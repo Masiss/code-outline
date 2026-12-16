@@ -1,0 +1,16 @@
+[package]
+name = "code-outline"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/Masiss/code-outline"
+publish = ["crates-io"]
+description = "A source-range-based parser for code indexing outlines."
+keywords = ["parser", "code", "indexing", "outline"]
+categories = ["development-tools", "parser-implementations"]
+include = ["src/**", "README.md", "LICENSE", "Cargo.toml"]
+
+[dependencies]
+memchr = "2.8.3"
+unicode-ident = "1.0.24"
