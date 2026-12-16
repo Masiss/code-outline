@@ -11,6 +11,23 @@ keywords = ["parser", "code", "indexing", "outline"]
 categories = ["development-tools", "parser-implementations"]
 include = ["src/**", "README.md", "LICENSE", "Cargo.toml"]
 
+[features]
+default = ["outline"]
+outline = []
+analysis = ["dep:serde", "dep:serde_json"]
+
 [dependencies]
 memchr = "2.8.3"
 unicode-ident = "1.0.24"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[[test]]
+name = "analysis_engine"
+path = "tests/analysis_engine.rs"
+required-features = ["analysis"]
+
+[[test]]
+name = "unified_profiles"
+path = "tests/unified_profiles.rs"
+required-features = ["analysis"]

@@ -4,6 +4,12 @@
 //! experimental frontend is Rust; other languages fail explicitly until their
 //! own lexer and grammar frontend are implemented.
 
+pub mod core;
+#[cfg(feature = "analysis")]
+pub mod analysis;
+#[cfg(feature = "analysis")]
+pub mod unified;
+
 mod c;
 mod component;
 mod cpp;
