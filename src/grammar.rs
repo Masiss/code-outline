@@ -26,6 +26,7 @@ pub fn is_member_modifier(word: &str) -> bool {
     )
 }
 
+#[cfg(feature = "analysis")]
 /// TypeScript parameter-property modifiers shared by parameter parsing paths.
 #[must_use]
 #[inline]
@@ -64,6 +65,7 @@ pub fn is_outline_statement_starter(word: &str) -> bool {
     )
 }
 
+#[cfg(feature = "analysis")]
 /// Identifiers that continue an expression across a line break in the deep
 /// fact parser's ASI handling.
 #[must_use]
@@ -120,6 +122,7 @@ pub fn is_deep_asi_continuation(word: &str) -> bool {
     )
 }
 
+#[cfg(feature = "analysis")]
 /// Identifiers that can start a new ASI-separated statement in the deep parser.
 #[must_use]
 #[inline]
@@ -144,6 +147,7 @@ pub fn is_deep_statement_starter(word: &str) -> bool {
     )
 }
 
+#[cfg(feature = "analysis")]
 /// Keywords that end a statement when followed by a line break in the deep
 /// parser's line-continuation check.
 #[must_use]

@@ -1,6 +1,6 @@
-use crate::analysis::lexer::TokenKind;
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::token::TokenKind;
 
 use super::Parser;
 

@@ -1,12 +1,13 @@
 use crate::SymbolKind;
-use crate::lexer::{Cursor, Token, TokenKind, js::Lexer};
+use crate::frontends::js_ts::lex::adapters::OutlineTokenSource;
+use crate::lexer::{Cursor, Token, TokenKind};
 use crate::{Declaration, Diagnostic, DiagnosticKind, ParseResult, ScopeId, TextRange};
 
 mod members;
 
 struct Parser<'a> {
     source: &'a str,
-    cursor: Cursor<Lexer<'a>>,
+    cursor: Cursor<OutlineTokenSource<'a>>,
     result: ParseResult,
     scopes: Vec<ScopeId>,
     pending_doc: Option<(usize, usize)>,
@@ -17,7 +18,7 @@ impl<'a> Parser<'a> {
     fn new(source: &'a str) -> Self {
         Self {
             source,
-            cursor: Cursor::new(Lexer::new(source)),
+            cursor: Cursor::new(OutlineTokenSource::new(source)),
             result: ParseResult::default(),
             scopes: Vec::new(),
             pending_doc: None,
@@ -323,31 +324,8 @@ impl<'a> Parser<'a> {
     }
 
     fn is_statement_starter(&self, token: Token) -> bool {
-        if token.kind != TokenKind::Identifier {
-            return false;
-        }
-        matches!(
-            self.text(token),
-            "function"
-                | "class"
-                | "const"
-                | "let"
-                | "var"
-                | "interface"
-                | "type"
-                | "enum"
-                | "namespace"
-                | "module"
-                | "export"
-                | "import"
-                | "declare"
-                | "abstract"
-                | "async"
-                | "public"
-                | "private"
-                | "protected"
-                | "static"
-        )
+        token.kind == TokenKind::Identifier
+            && crate::grammar::is_outline_statement_starter(self.text(token))
     }
 
     fn function_decl(&mut self, start: usize) {
@@ -836,7 +814,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub(super) fn parse(source: &str) -> ParseResult {
+pub(crate) fn parse(source: &str) -> ParseResult {
     Parser::new(source).parse()
 }
 

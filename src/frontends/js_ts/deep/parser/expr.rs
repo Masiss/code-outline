@@ -1,7 +1,8 @@
 use crate::analysis::events::*;
-use crate::analysis::lexer::{Token, TokenKind, template_interpolations};
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::template_interpolations;
+use crate::frontends::js_ts::lex::token::{Token, TokenKind};
 
 use super::Parser;
 
@@ -921,7 +922,7 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
                 continue;
             }
             let slice = &self.source[start..end];
-            let mut lex = crate::analysis::lexer::tokenize(slice);
+            let mut lex = crate::frontends::js_ts::lex::tokenize_deep(slice);
             let shift = span.start;
             for t in &mut lex.tokens {
                 t.span = Span::new(
@@ -1230,7 +1231,7 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
         }
     }
 
-    fn parse_identifier_primary(&mut self, token: crate::analysis::lexer::Token) -> ExprInfo {
+    fn parse_identifier_primary(&mut self, token: crate::frontends::js_ts::lex::Token) -> ExprInfo {
         let text = self.token_text(token);
         match text {
             "new" => self.parse_new_expression(),

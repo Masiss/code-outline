@@ -1,4 +1,4 @@
-use super::Lexer;
+use super::super::legacy_outline::Lexer;
 
 type TagHead = (Option<(usize, usize)>, bool, usize);
 

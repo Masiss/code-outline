@@ -1,30 +1,9 @@
-use crate::analysis::types::{DiagnosticFact, DiagnosticKind, Span};
-use crate::core::scan;
+use super::token::{LexOutput, Token, TokenKind};
+use crate::analysis::types::{DiagnosticFact, DiagnosticKind};
+use crate::scan;
+use crate::span::Span;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TokenKind {
-    Ident,
-    Number,
-    String,
-    Template,
-    Regex,
-    Punct,
-    Eof,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Token {
-    pub kind: TokenKind,
-    pub span: Span,
-    pub line_break_before: bool,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct LexOutput {
-    pub tokens: Vec<Token>,
-    pub diagnostics: Vec<DiagnosticFact>,
-}
-
+#[cfg(test)]
 #[must_use]
 pub fn tokenize(source: &str) -> LexOutput {
     let bytes = source.as_bytes();
@@ -146,14 +125,14 @@ pub fn tokenize(source: &str) -> LexOutput {
                 });
                 continue;
             }
-            if let Some(ch) = source[i..].chars().next() {
-                if ch.is_whitespace() {
-                    if matches!(ch, '\u{2028}' | '\u{2029}') {
-                        line_break = true;
-                    }
-                    i += ch.len_utf8();
-                    continue;
+            if let Some(ch) = source[i..].chars().next()
+                && ch.is_whitespace()
+            {
+                if matches!(ch, '\u{2028}' | '\u{2029}') {
+                    line_break = true;
                 }
+                i += ch.len_utf8();
+                continue;
             }
         }
         if b.is_ascii_digit() || (b == b'.' && i + 1 < len && bytes[i + 1].is_ascii_digit()) {
@@ -194,37 +173,19 @@ pub fn tokenize(source: &str) -> LexOutput {
     }
 }
 
-impl Token {
-    #[must_use]
-    pub fn text(self, source: &str) -> &str {
-        source
-            .get(self.span.start as usize..self.span.end as usize)
-            .unwrap_or("")
-    }
-}
-
+#[cfg(test)]
 fn regex_allowed(prev: Option<Token>, source: &str) -> bool {
     let Some(prev) = prev else {
         return true;
     };
     match prev.kind {
         TokenKind::Ident => scan::allows_expression_after_keyword(prev.text(source)),
-        TokenKind::Number | TokenKind::String | TokenKind::Template | TokenKind::Regex => false,
+        TokenKind::Number
+        | TokenKind::String
+        | TokenKind::Template
+        | TokenKind::Regex
+        | TokenKind::Jsx => false,
         TokenKind::Punct => !matches!(prev.text(source), ")" | "]" | "}" | "++" | "--"),
         TokenKind::Eof => true,
     }
-}
-
-/// Return byte spans of `${...}` expression interiors inside a template token.
-#[must_use]
-pub fn template_interpolations(source: &str, span: Span) -> Vec<Span> {
-    scan::template_interpolation_spans(source, span.start as usize, span.end as usize)
-        .into_iter()
-        .map(|(start, end)| {
-            Span::new(
-                u32::try_from(start).unwrap_or(u32::MAX),
-                u32::try_from(end).unwrap_or(u32::MAX),
-            )
-        })
-        .collect()
 }

@@ -1,8 +1,8 @@
 use crate::analysis::cfg::{CfgBuilder, LoopTargets};
 use crate::analysis::events::*;
-use crate::analysis::lexer::{LexOutput, Token, TokenKind};
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::token::{LexOutput, Token, TokenKind};
 
 mod control;
 mod decl;
@@ -681,11 +681,13 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
 
     fn token_ends_asi(&self, token: Token) -> bool {
         match token.kind {
-            TokenKind::String | TokenKind::Number | TokenKind::Template | TokenKind::Regex => true,
+            TokenKind::String
+            | TokenKind::Number
+            | TokenKind::Template
+            | TokenKind::Regex
+            | TokenKind::Jsx => true,
             TokenKind::Punct => matches!(self.token_text(token), ")" | "]" | "}" | "++" | "--"),
-            TokenKind::Ident => {
-                crate::core::grammar::is_deep_asi_continuation(self.token_text(token))
-            }
+            TokenKind::Ident => crate::grammar::is_deep_asi_continuation(self.token_text(token)),
             TokenKind::Eof => false,
         }
     }
@@ -694,10 +696,8 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
         match token.kind {
             TokenKind::String | TokenKind::Number => true,
             TokenKind::Punct => matches!(self.token_text(token), "@" | "#"),
-            TokenKind::Ident => {
-                crate::core::grammar::is_deep_statement_starter(self.token_text(token))
-            }
-            TokenKind::Template | TokenKind::Regex | TokenKind::Eof => false,
+            TokenKind::Ident => crate::grammar::is_deep_statement_starter(self.token_text(token)),
+            TokenKind::Template | TokenKind::Regex | TokenKind::Jsx | TokenKind::Eof => false,
         }
     }
 }

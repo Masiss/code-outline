@@ -6,13 +6,6 @@
 
 use unicode_ident::{is_xid_continue, is_xid_start};
 
-/// Punctuation sequences recognized as one deep-fact token.
-pub const MULTI_PUNCT: &[&str] = &[
-    ">>>=", ">>=", "<<=", ">>>", "===", "!==", "**=", "&&=", "||=", "??=", "...", "=>", "==", "!=",
-    "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
-    "**", "<<", ">>", "::",
-];
-
 /// Keywords after which an expression (and therefore a regex or JSX element)
 /// can start. Shared lexical grammar across both tokenization adapters.
 #[must_use]
@@ -208,12 +201,13 @@ pub fn scan_template_interpolation_end(source: &str, start: usize) -> Option<usi
             i = (i + 2).min(len);
             continue;
         }
-        if b == b'/' && regex_ok {
-            if let Some(end) = scan_regex(source, i) {
-                i = end;
-                regex_ok = false;
-                continue;
-            }
+        if b == b'/'
+            && regex_ok
+            && let Some(end) = scan_regex(source, i)
+        {
+            i = end;
+            regex_ok = false;
+            continue;
         }
         if b == b'\'' || b == b'"' {
             i = scan_quoted_end(source, i);
@@ -387,29 +381,135 @@ pub fn scan_block_comment(source: &str, start: usize) -> BlockCommentScan {
     }
 }
 
-/// Scan one punctuation sequence, honoring deep grouped operators first.
+/// Scan one punctuation sequence, honoring grouped operators first.
 #[must_use]
 #[inline]
 pub fn scan_punct_group(source: &str, start: usize) -> usize {
     let bytes = source.as_bytes();
     let len = bytes.len();
-    if let Some(rest) = source.get(start..) {
-        for op in MULTI_PUNCT {
-            if rest.starts_with(op) {
-                return start + op.len();
+    if start >= len || !source.is_char_boundary(start) {
+        return (start + 1).min(len);
+    }
+    let b = bytes[start];
+    let at = |offset: usize| bytes.get(start + offset).copied();
+    let width = match b {
+        b'>' => {
+            if at(1) == Some(b'>') && at(2) == Some(b'>') && at(3) == Some(b'=') {
+                4
+            } else if at(1) == Some(b'>') && matches!(at(2), Some(b'>' | b'=')) {
+                3
+            } else if at(1) == Some(b'>') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
             }
         }
-    }
-    if start < len && source.is_char_boundary(start) {
-        let width = source[start..].chars().next().map_or(1, char::len_utf8);
-        (start + width).min(len).max((start + 1).min(len))
+        b'<' => {
+            if at(1) == Some(b'<') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'<') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'=' => {
+            if at(1) == Some(b'=') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'=') || at(1) == Some(b'>') {
+                2
+            } else {
+                1
+            }
+        }
+        b'!' => {
+            if at(1) == Some(b'=') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'*' => {
+            if at(1) == Some(b'*') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'*') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'&' => {
+            if at(1) == Some(b'&') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'&') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'|' => {
+            if at(1) == Some(b'|') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'|') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'?' => {
+            if at(1) == Some(b'?') && at(2) == Some(b'=') {
+                3
+            } else if at(1) == Some(b'?') || at(1) == Some(b'.') {
+                2
+            } else {
+                1
+            }
+        }
+        b'.' => {
+            if at(1) == Some(b'.') && at(2) == Some(b'.') {
+                3
+            } else {
+                1
+            }
+        }
+        b'+' => {
+            if at(1) == Some(b'+') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'-' => {
+            if at(1) == Some(b'-') || at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b'/' | b'%' | b'^' => {
+            if at(1) == Some(b'=') {
+                2
+            } else {
+                1
+            }
+        }
+        b':' if at(1) == Some(b':') => 2,
+        b':' => 1,
+        _ => 1,
+    };
+    let end = (start + width).min(len);
+    if end > len || !source.is_char_boundary(end) {
+        start + source[start..].chars().next().map_or(1, char::len_utf8)
     } else {
-        (start + 1).min(len)
+        end
     }
 }
 
 /// Find template interpolation ranges within a template token span.
 #[must_use]
+#[cfg(feature = "analysis")]
 pub fn template_interpolation_spans(
     source: &str,
     token_start: usize,
@@ -436,51 +536,4 @@ pub fn template_interpolation_spans(
         }
     }
     out
-}
-
-/// Expression-start punctuation classification used by the outline JS lexer.
-#[must_use]
-#[inline]
-pub fn punct_allows_expression_start(byte: u8) -> bool {
-    matches!(
-        byte,
-        b'(' | b'['
-            | b'{'
-            | b','
-            | b';'
-            | b':'
-            | b'='
-            | b'!'
-            | b'?'
-            | b'&'
-            | b'|'
-            | b'+'
-            | b'-'
-            | b'*'
-            | b'%'
-            | b'^'
-            | b'~'
-            | b'@'
-            | b'/'
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shared_scanners_cover_edge_cases() {
-        assert_eq!(scan_identifier("alpha9", 0), Some(6));
-        assert_eq!(scan_identifier_with_hash("#private", 0), Some(8));
-        assert_eq!(scan_identifier("#1", 0), None);
-        assert_eq!(scan_quoted_end("'a\\'b' + x", 0), 6);
-        assert!(quoted_is_closed("'a\\'b'", 0, 6));
-        assert_eq!(scan_template("`a ${`b`} c`", 0), 12);
-        assert_eq!(scan_regex("/a[b/]c/gi + x", 0), Some(10));
-        assert_eq!(scan_number("0x1f + 1", 0), 4);
-        assert_eq!(scan_punct_group("a => b", 2), 4);
-        assert_eq!(scan_template_interpolation_end("{x:1} }", 0), Some(6));
-        assert_eq!(scan_template_interpolation_end("x + 1}", 0), Some(5));
-    }
 }

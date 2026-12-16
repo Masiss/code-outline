@@ -1,4 +1,4 @@
-use crate::js;
+use crate::frontends::js_ts::outline as js;
 use crate::{Declaration, Diagnostic, DiagnosticKind, ParseResult, ScopeId, TextRange};
 
 fn find_ascii_case_insensitive(haystack: &[u8], needle: &[u8], start: usize) -> Option<usize> {

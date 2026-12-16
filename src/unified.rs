@@ -1,7 +1,8 @@
 //! Unified profile facade over the shared frontend and deep analysis layer.
 
 use crate::analysis::{
-    AnalysisOptions, AnalysisResult, Profile as FactsProfile, Representation, analyze as analyze_facts,
+    AnalysisOptions, AnalysisResult, Profile as FactsProfile, Representation,
+    analyze as analyze_facts,
 };
 use crate::{Language, ParseError, ParseResult, parse_outline};
 
@@ -32,7 +33,7 @@ impl Profile {
 #[derive(Clone, Debug, PartialEq)]
 pub enum UnifiedResult {
     Outline(ParseResult),
-    Facts(AnalysisResult),
+    Facts(Box<AnalysisResult>),
 }
 
 /// Analyse a source unit under the requested profile.
@@ -40,7 +41,11 @@ pub enum UnifiedResult {
 /// Outline mode uses the streaming outline execution path and never enters the
 /// deep analysis pipeline. Deep profiles are currently implemented for
 /// JavaScript/TypeScript only.
-pub fn analyze(source: &str, language: Language, profile: Profile) -> Result<UnifiedResult, ParseError> {
+pub fn analyze(
+    source: &str,
+    language: Language,
+    profile: Profile,
+) -> Result<UnifiedResult, ParseError> {
     match profile.lower() {
         None => Ok(UnifiedResult::Outline(parse_outline(source, language)?)),
         Some(facts_profile) => match language {
@@ -49,7 +54,9 @@ pub fn analyze(source: &str, language: Language, profile: Profile) -> Result<Uni
                     profile: facts_profile,
                     representation: Representation::Direct,
                 };
-                Ok(UnifiedResult::Facts(analyze_facts(source, options)))
+                Ok(UnifiedResult::Facts(Box::new(analyze_facts(
+                    source, options,
+                ))))
             }
             _ => Err(ParseError::UnsupportedLanguage(language)),
         },

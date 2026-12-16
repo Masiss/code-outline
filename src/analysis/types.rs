@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-pub use crate::core::span::Span;
+pub use crate::span::Span;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

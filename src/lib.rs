@@ -4,9 +4,9 @@
 //! experimental frontend is Rust; other languages fail explicitly until their
 //! own lexer and grammar frontend are implemented.
 
-pub mod core;
 #[cfg(feature = "analysis")]
 pub mod analysis;
+pub mod frontends;
 #[cfg(feature = "analysis")]
 pub mod unified;
 
@@ -15,11 +15,13 @@ mod component;
 mod cpp;
 mod csharp;
 mod go;
+mod grammar;
 mod java;
-mod js;
 mod lexer;
 mod python;
 mod rust;
+mod scan;
+mod span;
 
 use std::fmt;
 
@@ -196,7 +198,7 @@ pub fn parse_outline(source: &str, language: Language) -> Result<ParseResult, Pa
         Language::Go => Ok(go::parse(source)),
         Language::Java => Ok(java::parse(source)),
         Language::Python => Ok(python::parse(source)),
-        Language::JavaScript | Language::TypeScript => Ok(js::parse(source)),
+        Language::JavaScript | Language::TypeScript => Ok(frontends::js_ts::outline::parse(source)),
         Language::Vue | Language::Svelte => Ok(component::parse(source)),
     }
 }

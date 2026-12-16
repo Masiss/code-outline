@@ -387,7 +387,10 @@ fn scopes_shadowing_and_unresolved_are_explicit() {
         .filter(|r| text(&source, r.name) == "missingGlobal")
         .collect();
     assert_eq!(missing.len(), 1);
-    assert_eq!(missing[0].resolution, code_outline::analysis::Resolution::Unresolved);
+    assert_eq!(
+        missing[0].resolution,
+        code_outline::analysis::Resolution::Unresolved
+    );
     assert_eq!(missing[0].binding_id, None);
     let left = f
         .bindings
@@ -426,7 +429,10 @@ fn calls_members_and_operations_are_typed() {
     let created = cf.calls.iter().find(|c| c.is_new).expect("new call");
     assert_eq!(created.arg_count, 2);
     assert_eq!(text(&calls_src, created.callee), "Widget");
-    assert_eq!(created.resolution, code_outline::analysis::Resolution::Unresolved);
+    assert_eq!(
+        created.resolution,
+        code_outline::analysis::Resolution::Unresolved
+    );
     assert!(
         cf.calls
             .iter()
@@ -438,8 +444,14 @@ fn calls_members_and_operations_are_typed() {
         .find(|c| text(&calls_src, c.callee) == "client.manager.update")
         .expect("update");
     assert_eq!(update.arg_count, 2);
-    assert_eq!(update.callee_kind, code_outline::analysis::CalleeKind::Member);
-    assert_eq!(update.resolution, code_outline::analysis::Resolution::Syntactic);
+    assert_eq!(
+        update.callee_kind,
+        code_outline::analysis::CalleeKind::Member
+    );
+    assert_eq!(
+        update.resolution,
+        code_outline::analysis::Resolution::Syntactic
+    );
     assert!(
         cf.members
             .iter()
@@ -454,12 +466,13 @@ fn calls_members_and_operations_are_typed() {
 
     let asrc = fixture("assignments_ops.ts");
     let af = run(&asrc, Profile::Full, Representation::Direct).facts;
-    let has_op =
-        |target: &str, kind: code_outline::analysis::OperationKind, target_kind: code_outline::analysis::TargetKind| {
-            af.operations.iter().any(|o| {
-                text(&asrc, o.target) == target && o.kind == kind && o.target_kind == target_kind
-            })
-        };
+    let has_op = |target: &str,
+                  kind: code_outline::analysis::OperationKind,
+                  target_kind: code_outline::analysis::TargetKind| {
+        af.operations.iter().any(|o| {
+            text(&asrc, o.target) == target && o.kind == kind && o.target_kind == target_kind
+        })
+    };
     assert!(has_op(
         "counter",
         code_outline::analysis::OperationKind::Write,
@@ -481,11 +494,15 @@ fn calls_members_and_operations_are_typed() {
         .operations
         .iter()
         .filter(|o| {
-            text(&asrc, o.target) == "state.count" && o.kind == code_outline::analysis::OperationKind::Write
+            text(&asrc, o.target) == "state.count"
+                && o.kind == code_outline::analysis::OperationKind::Write
         })
         .collect();
     assert_eq!(member_writes.len(), 1);
-    assert_eq!(member_writes[0].target_kind, code_outline::analysis::TargetKind::Member);
+    assert_eq!(
+        member_writes[0].target_kind,
+        code_outline::analysis::TargetKind::Member
+    );
     assert_eq!(
         member_writes[0].resolution,
         code_outline::analysis::Resolution::Resolved
@@ -504,9 +521,10 @@ fn calls_members_and_operations_are_typed() {
                 && o.resolution == code_outline::analysis::Resolution::Resolved)
     );
     assert!(
-        af.operations.iter().any(
-            |o| o.kind == code_outline::analysis::OperationKind::Read && text(&asrc, o.target) == "counter"
-        )
+        af.operations
+            .iter()
+            .any(|o| o.kind == code_outline::analysis::OperationKind::Read
+                && text(&asrc, o.target) == "counter")
     );
 }
 
@@ -773,13 +791,9 @@ const re = /a{1,2}\/b/gi;
     assert!(full.facts.declarations.iter().any(|d| d.kind
         == code_outline::analysis::DeclarationKind::TypeAlias
         && text(source, d.name) == "Pair"));
-    assert!(
-        full.facts
-            .declarations
-            .iter()
-            .any(|d| d.kind == code_outline::analysis::DeclarationKind::EnumMember
-                && text(source, d.name) == "Green")
-    );
+    assert!(full.facts.declarations.iter().any(|d| d.kind
+        == code_outline::analysis::DeclarationKind::EnumMember
+        && text(source, d.name) == "Green"));
     assert!(
         full.facts
             .declarations
@@ -787,21 +801,15 @@ const re = /a{1,2}\/b/gi;
             .any(|d| d.kind == code_outline::analysis::DeclarationKind::Class
                 && text(source, d.name) == "Account")
     );
-    assert!(
-        full.facts.declarations.iter().any(
-            |d| d.kind == code_outline::analysis::DeclarationKind::Method && text(source, d.name) == "save"
-        )
-    );
+    assert!(full.facts.declarations.iter().any(|d| d.kind
+        == code_outline::analysis::DeclarationKind::Method
+        && text(source, d.name) == "save"));
     assert!(full.facts.declarations.iter().any(|d| d.kind
         == code_outline::analysis::DeclarationKind::Property
         && text(source, d.name) == "owner"));
-    assert!(
-        full.facts
-            .declarations
-            .iter()
-            .any(|d| d.kind == code_outline::analysis::DeclarationKind::Function
-                && text(source, d.name) == "add")
-    );
+    assert!(full.facts.declarations.iter().any(|d| d.kind
+        == code_outline::analysis::DeclarationKind::Function
+        && text(source, d.name) == "add"));
     assert!(
         full.facts
             .references
@@ -826,7 +834,8 @@ const re = /a{1,2}\/b/gi;
         full.facts
             .bindings
             .iter()
-            .any(|b| text(source, b.name) == "err" && b.kind == code_outline::analysis::BindingKind::Catch)
+            .any(|b| text(source, b.name) == "err"
+                && b.kind == code_outline::analysis::BindingKind::Catch)
     );
     assert!(
         full.facts
@@ -834,13 +843,9 @@ const re = /a{1,2}\/b/gi;
             .iter()
             .any(|r| text(source, r.name) == "owner")
     );
-    assert!(
-        full.facts
-            .operations
-            .iter()
-            .any(|o| o.kind == code_outline::analysis::OperationKind::ReadWrite
-                && text(source, o.target).contains("count"))
-    );
+    assert!(full.facts.operations.iter().any(|o| o.kind
+        == code_outline::analysis::OperationKind::ReadWrite
+        && text(source, o.target).contains("count")));
     assert!(
         full.facts
             .cfg_edges

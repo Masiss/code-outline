@@ -1,7 +1,7 @@
 use crate::analysis::events::*;
-use crate::analysis::lexer::TokenKind;
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::token::TokenKind;
 
 use super::Parser;
 
@@ -259,7 +259,7 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
                 return;
             }
             let text = self.token_text(token);
-            let is_modifier = crate::core::grammar::is_member_modifier(text);
+            let is_modifier = crate::grammar::is_member_modifier(text);
             if !is_modifier {
                 return;
             }

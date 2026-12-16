@@ -1,5 +1,7 @@
-mod jsx;
-use super::{Token, TokenKind, TokenSource};
+#[cfg(test)]
+#[path = "legacy_jsx.rs"]
+mod legacy_jsx;
+use crate::lexer::{Token, TokenKind, TokenSource};
 use unicode_ident::{is_xid_continue, is_xid_start};
 
 pub(crate) struct Lexer<'a> {

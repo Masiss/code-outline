@@ -1,6 +1,6 @@
-use crate::analysis::lexer::TokenKind;
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::token::TokenKind;
 
 use super::Parser;
 
@@ -341,7 +341,7 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
             }
             loop {
                 let is_modifier = self.peek(0).kind == TokenKind::Ident
-                    && crate::core::grammar::is_parameter_property_modifier(
+                    && crate::grammar::is_parameter_property_modifier(
                         self.token_text(self.peek(0)),
                     );
                 if is_modifier {

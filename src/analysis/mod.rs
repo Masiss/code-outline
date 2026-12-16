@@ -1,9 +1,7 @@
-mod cfg;
+pub(crate) mod cfg;
 pub mod events;
 pub mod evidence;
 pub mod intern;
-pub mod lexer;
-pub mod parser;
 mod resolver;
 pub mod sink;
 pub mod types;
@@ -46,9 +44,16 @@ pub fn analyze(source: &str, options: AnalysisOptions) -> AnalysisResult {
     match options.representation {
         Representation::Direct => {
             let mut resolver = Resolver::new(source, caps);
-            let lex = lexer::tokenize(source);
+            let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
             let out = {
-                let parser = parser::Parser::new(source, lex, &mut resolver, caps, false, false);
+                let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+                    source,
+                    lex,
+                    &mut resolver,
+                    caps,
+                    false,
+                    false,
+                );
                 parser.parse()
             };
             let facts = resolver.finish();
@@ -57,8 +62,15 @@ pub fn analyze(source: &str, options: AnalysisOptions) -> AnalysisResult {
         Representation::EventStream | Representation::SelectiveIr => {
             let emit_structure = options.representation == Representation::EventStream;
             let mut buf = EventBuffer::new();
-            let lex = lexer::tokenize(source);
-            let parser = parser::Parser::new(source, lex, &mut buf, caps, false, emit_structure);
+            let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
+            let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+                source,
+                lex,
+                &mut buf,
+                caps,
+                false,
+                emit_structure,
+            );
             let out = parser.parse();
             let intermediate_events = buf.len() as u64;
             let intermediate_bytes = buf.bytes() as u64;
@@ -89,9 +101,16 @@ fn analyze_outline(
     let mut caps = Capabilities::none();
     caps.declarations = true;
     let mut resolver = Resolver::new(source, caps);
-    let lex = lexer::tokenize(source);
+    let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
     let out = {
-        let parser = parser::Parser::new(source, lex, &mut resolver, caps, true, false);
+        let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+            source,
+            lex,
+            &mut resolver,
+            caps,
+            true,
+            false,
+        );
         parser.parse()
     };
     let facts = resolver.finish();
@@ -102,7 +121,7 @@ fn build_result(
     options: AnalysisOptions,
     identity: SourceIdentity,
     facts: Facts,
-    out: parser::ParseOutput,
+    out: crate::frontends::js_ts::deep::parser::ParseOutput,
     intermediate_events: u64,
     intermediate_bytes: u64,
 ) -> AnalysisResult {

@@ -1,5 +1,5 @@
-use code_outline::unified::{Profile, UnifiedResult, analyze};
 use code_outline::Language;
+use code_outline::unified::{Profile, UnifiedResult, analyze};
 
 const SAMPLE: &str = r#"
 export interface Service { call(input: string): number; }
@@ -41,9 +41,18 @@ fn outline_profile_preserves_rich_outline_contract() {
 #[test]
 fn deep_profiles_match_fact_engine_contracts() {
     for (profile, facts_profile) in [
-        (Profile::References, code_outline::analysis::Profile::References),
-        (Profile::Operations, code_outline::analysis::Profile::Operations),
-        (Profile::ControlFlow, code_outline::analysis::Profile::ControlFlow),
+        (
+            Profile::References,
+            code_outline::analysis::Profile::References,
+        ),
+        (
+            Profile::Operations,
+            code_outline::analysis::Profile::Operations,
+        ),
+        (
+            Profile::ControlFlow,
+            code_outline::analysis::Profile::ControlFlow,
+        ),
         (Profile::Full, code_outline::analysis::Profile::Full),
     ] {
         let options = code_outline::analysis::AnalysisOptions {
@@ -55,7 +64,7 @@ fn deep_profiles_match_fact_engine_contracts() {
         let UnifiedResult::Facts(facts) = result else {
             panic!("facts result")
         };
-        assert_eq!(facts, expected);
+        assert_eq!(facts.as_ref(), &expected);
     }
 }
 
@@ -74,5 +83,8 @@ fn profile_lowering_is_selective() {
         Profile::ControlFlow.lower(),
         Some(code_outline::analysis::Profile::ControlFlow)
     );
-    assert_eq!(Profile::Full.lower(), Some(code_outline::analysis::Profile::Full));
+    assert_eq!(
+        Profile::Full.lower(),
+        Some(code_outline::analysis::Profile::Full)
+    );
 }

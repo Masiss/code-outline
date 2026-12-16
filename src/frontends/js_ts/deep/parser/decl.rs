@@ -1,7 +1,7 @@
 use crate::analysis::events::*;
-use crate::analysis::lexer::TokenKind;
 use crate::analysis::sink::EventSink;
 use crate::analysis::types::*;
+use crate::frontends::js_ts::lex::token::TokenKind;
 
 use super::Parser;
 
@@ -752,7 +752,7 @@ impl<'a, 's, S: EventSink> Parser<'a, 's, S> {
 }
 
 pub(crate) fn is_line_continuation(prev: &str, next: &str) -> bool {
-    if crate::core::grammar::is_line_starter_keyword(next) {
+    if crate::grammar::is_line_starter_keyword(next) {
         return false;
     }
     let prev_continues = matches!(

@@ -158,3 +158,24 @@ Raw JSON/TSV summaries are in
   own source text. It is not published to crates.io; `cargo publish --dry-run`
   and standalone-consumer packaging checks are recorded in the Phase 6 section
   of the plan.
+
+## Unified JS/TS frontend pilot (2026-12-16)
+
+The crate now has one feature-gated package layout and a single canonical
+JS/TS lexical engine under `src/frontends/js_ts/lex/`:
+
+- default feature `outline`: streaming rich outline parsing (no token vector,
+  canonical streaming adapter);
+- feature `analysis`: deep fact engine and unified profile facade; legacy
+  tokenizers remain test-only conformance oracles;
+- outline and deep grammars live under the JS/TS language frontend and share
+  lexical semantics plus grammar predicates in `src/grammar.rs`.
+
+The pilot preserved exact outline output on 18,591 VSCode/Kibana files and exact
+deep facts/diagnostics on 9,631 JS/TS files (only private-identifier token
+counts changed), passed 10k malformed-input fuzz cases, and kept outline
+throughput within noise of baseline while eliminating the legacy duplicate
+lexer. Full single-grammar parser unification was deferred because the measured
+rich-contract and streaming-token gap requires a large rewrite; see
+`docs/PILOT-UNIFY-JS-20261216.md` for receipts, measurements, and the staged
+next step.

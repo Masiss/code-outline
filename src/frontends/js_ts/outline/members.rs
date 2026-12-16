@@ -41,21 +41,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let word = self.word_at(0).to_owned();
-            let modifier = matches!(
-                word.as_str(),
-                "public"
-                    | "private"
-                    | "protected"
-                    | "static"
-                    | "readonly"
-                    | "abstract"
-                    | "override"
-                    | "async"
-                    | "accessor"
-                    | "declare"
-                    | "get"
-                    | "set"
-            );
+            let modifier = crate::grammar::is_member_modifier(word.as_str());
             if !modifier {
                 break;
             }
