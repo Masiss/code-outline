@@ -1,3 +1,8 @@
+> **Historical experiment report (archived reference).** This file documents the
+> independent frontend study at its original date; status/working-tree wording
+> is historical. See [../README.md](../README.md) and [docs/EVIDENCE.md](../../docs/EVIDENCE.md)
+> for the current classification.
+
 # Independent Language-Frontend Readiness Experiment — Sprig
 
 Status: completed (Phase 12 E6 onboarding dry run).

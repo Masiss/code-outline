@@ -1,0 +1,230 @@
+# Evidence and Reproducibility Register
+
+Status: living index of source identities, report hashes, receipt bundles,
+benchmark/qualification history, and evidence limitations for the M3
+stabilization. Historical measurements are preserved with their original
+conditions and are not rewritten to fit newer architecture.
+
+## 1. Evidence policy and storage
+
+- Frozen reports live in [archive/](archive/README.md); their byte-for-byte
+  SHA-256 hashes are listed in §4. They retain historical paths/status wording.
+- Raw receipts, logs, manifests, tarballs, and source checkpoints are kept under
+  the ignored workspace cache
+  `.cache/code-parser-20261215/phase12-20261217/receipts/<bundle>/`. `.cache/`
+  is excluded by `.git/info/exclude`; these raw artifacts are **not in Git** and
+  may be absent from a fresh clone. Reports/hashes in this file preserve the
+  recorded identities; `tools/` and test probes provide the reproducibility
+  path for new runs.
+- No raw evidence was modified during documentation consolidation. Only report
+  file locations moved into `docs/archive/`; operations that changed only docs
+  do not invalidate M3 runtime results.
+- Current verification commands/protocol are in [QUALIFICATION.md](QUALIFICATION.md)
+  and [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md). Add new
+  receipts/identities here rather than editing archived measurements.
+
+## 2. Git and current source identity
+
+| Identity | Value |
+|---|---|
+| Repository remote | `https://github.com/Masiss/code-outline.git` |
+| Git history through M3 | `d84225a` initial crate → `9e84b71` analysis/feature-gate consolidation → `7001599` (`v0.1.0`, unified JS/TS pilot) → `b4ce579` 2026-12-16 handoff (last pre-M3 commit, `origin/develop`) → `cd13f40` M3 stabilization (`origin/main`) |
+| M3 commit | `cd13f40d7be22c52e44bc34a3bd9be775abeaef5` — `feat: consolidate and stabilize parser framework` |
+| Annotated tag | `m3-stabilized-framework` → tag object `0b0cc2a907fe18f228cd4d8955bc6edf6ac1e844` → commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5` |
+| M3 commit content | 297 changed files (`+113,589 / −3,975`); 346 files verified equal to stabilized source checkpoint; no cache/build/receipt artifacts committed |
+| Official source checkpoint | `.cache/.../receipts/stabilization-20261219/current-source-checkpoint.tar.gz` — SHA-256 `f0aad4699073d4878a779108dfdf496f356ef49d22800a243b149f9b54dcca20` (manifest: `source-manifest.sha256`, 350 entries; report hash: `report.sha256`) |
+| M3 report | [archive/STABILIZATION-20261219.md](archive/STABILIZATION-20261219.md), SHA-256 `15573f5185f2d9012b88a6608a07b8dd5b520ab3f78ea968010d669522cd8094` |
+| Toolchain recorded for M3-era receipts | `rustc 1.98.1 (48a229cea 2026-09-01)`, `cargo 1.98.1 (797e8a9bc 2026-08-05)`; toolchain/host details in each bundle's `toolchain-and-git.txt` |
+| Post-M3 documentation consolidation | Documentation-only commit after `cd13f40`; source/grammars/tests/feature defaults unchanged. Do not use the docs commit as a runtime source identity. |
+
+The source manifests inside older receipts include docs/README/AGENTS/MEMORY
+files; after the documentation-only archival move they no longer all hash-match
+the current working tree by design. Runtime source identity is unchanged from
+M3 and validated by Git diff (docs-only changes). Verify checkpoint archives
+against their own recorded `.sha256` files when present.
+
+## 3. Source checkpoint chain (ignored receipt cache)
+
+Each checkpoint is relative to
+`.cache/code-parser-20261215/phase12-20261217/receipts/<bundle>/`; hashes were
+verified against the `.sha256` files and archive contents where present.
+
+| Bundle | Snapshot role | Archive SHA-256 | Report / SHA-256 |
+|---|---|---|---|
+| `consolidated-milestones-20261219` | M2-era pre-benchmark / with-harness / final | pre `158b5710ef630483d156339e7632925ea9550e265c0d2a2c1f41cc4ae8b125d8`; with-harness `55ce8b82326ccd1eef356e9d8bdfffb2963f6d0db353220ad0c4b1ad8489e7fd`; final `fb0b928b3dbd1ffe8901be096304e06deeb4a15dd84f50a1d7aa5f6d84e3f9f2` | `CONSOLIDATED-MILESTONES-COMPARISON-20261219.md` — `60f9ffd6d88a44334efb401ac5d6e9e99a7d1eec8108aaeca1cd52ab08ccee20` |
+| `consolidated-followup-20261219` | Follow-up pre-benchmark / final | pre `e7d29495961654a2497c9939e6fd960cf3f342c458d5184f17a4672332123f0a`; final `c93319ffe8cfbc9b160f62e80e3c9226043c351c6340b511d5d5f21b4c26250a` | `CONSOLIDATED-FOLLOWUP-20261219.md` — `3e5eddc7c14e150bbff30c3d3d7f16a3e9758257e6e33ce72418ec3baa9c92a3` |
+| `transparent-cache-and-real-world-20261219` | Cache + initial real-world coverage | `3c5f0e05fe850d740ef58424859c62cdd97964683941a3a5cff2bb8e3e12733f` | `CONSOLIDATED-TRANSPARENT-AND-REAL-WORLD-20261219.md` — `e45cccf15937b60106569778330615fb143e65cedcc32ede5099e6718329b7d8` |
+| `real-world-js-modern-20261219` | Modern JS subset / table cleanup | `5ae230436ef30585792caa76c33934847a292c9ee9f25e047853276b3056a746` | `CONSOLIDATED-REAL-WORLD-JS-20261219.md` — `653cf300a27294c3dd085552d3bd9481978c91132a8946d826099e061351a3d7` |
+| `contextual-terminals-and-python-modern-20261219` | Contextual terminals + Python modern | `f65f791388d14303c14850d7b898dd84539edf97d47bddd33e9e7d040bebb023` | `CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219.md` — `8b21cdf7b2ad2fe4ac3e344693aa603e84c1a4c07d63bc190877a0c8e988a51f` |
+| `structural-consolidation-and-nested-interpolation-20261219` | M2-final / review baseline | `6d5fbb8be0d28f5f98dfbcb9e2380c52fd8336ca51b35becaec6ef7a9511df70` | `CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md` — `f781342614becf779caa94c5af2802ab45c000604f2775b4ffbac0effdbc6c58` |
+| `stabilization-20261219` | M3 stabilized source | `f0aad4699073d4878a779108dfdf496f356ef49d22800a243b149f9b54dcca20` | `STABILIZATION-20261219.md` — `15573f5185f2d9012b88a6608a07b8dd5b520ab3f78ea968010d669522cd8094` |
+
+Historical source availability caveat (recorded in
+[CONSOLIDATED-MILESTONES-COMPARISON-20261219](archive/CONSOLIDATED-MILESTONES-COMPARISON-20261219.md)):
+M0/M1 source snapshots were not found in the workspace/git/cache; their rows are
+frozen raw log references, not reruns. Earlier test receipts under
+`baseline-20261217`, `final-20261217`, `integrated-qualification-20261218`, etc.
+retain their own manifests/logs/checksums where present, but there is no
+single uniform checkpoint archive for every phase.
+
+## 4. Frozen archived report hashes
+
+All 30 archived reports below match their pre-archive content byte-for-byte
+(verified against `HEAD:docs/<name>` before the documentation commit). This
+includes the M3 report and architecture review.
+
+| Archived report | SHA-256 |
+|---|---|
+| `ARCHITECTURE-DEBT-AUDIT-20261217.md` | `33cb4acfe43170b18747f81c9270f11aa73ff6ab26f853d653fc001357d7bb1d` |
+| `ARCHITECTURE-REVIEW-AND-STABILIZATION-20261219.md` | `8c67fd5fd193384e6109b55938d3ef77f0530a1f991255b9a5d2882bcaf375f1` |
+| `CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219.md` | `8b21cdf7b2ad2fe4ac3e344693aa603e84c1a4c07d63bc190877a0c8e988a51f` |
+| `CONSOLIDATED-FOLLOWUP-20261219.md` | `3e5eddc7c14e150bbff30c3d3d7f16a3e9758257e6e33ce72418ec3baa9c92a3` |
+| `CONSOLIDATED-MILESTONES-COMPARISON-20261219.md` | `60f9ffd6d88a44334efb401ac5d6e9e99a7d1eec8108aaeca1cd52ab08ccee20` |
+| `CONSOLIDATED-PERFORMANCE-BASELINE-20261218.md` | `561c334c862dcf4f1954b9704da437c48ab4d0906cbdaa684b4e47d54889b517` |
+| `CONSOLIDATED-REAL-WORLD-JS-20261219.md` | `653cf300a27294c3dd085552d3bd9481978c91132a8946d826099e061351a3d7` |
+| `CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md` | `f781342614becf779caa94c5af2802ab45c000604f2775b4ffbac0effdbc6c58` |
+| `CONSOLIDATED-TRANSPARENT-AND-REAL-WORLD-20261219.md` | `e45cccf15937b60106569778330615fb143e65cedcc32ede5099e6718329b7d8` |
+| `CORE-DESIGN.md` | `5dbf1c60585ab27598918dc83ef91d37affb5021a0808c1a670c567af6fc5dfe` |
+| `CORE-IMPLEMENTATION-20261216.md` | `d71b5c0d54739aac1a3e31211afe8231bc4bfcb74ecf628db70a04cc14754475` |
+| `CORE-INDEPENDENT-REVIEW-20261216.md` | `95d28c8fe116aba5d104875343c89cd0501a2a9ff2cc9f3d14a6251d77a4a0f2` |
+| `CORE-PLAN.md` | `0e33fefba652db7674d3e20a09786683e9126b18dacce71e1794a07121df162e` |
+| `CORE-QUALIFICATION-20261217.md` | `3d2ca5f3292f63b1649c6897ae080d95f9db6b2a73d98dd081f090492c236548` |
+| `CORE-QUALIFICATION.md` | `d12f9a8789aa624a019c1d97c200a28920cb461c31be010021a9ec50804021e6` |
+| `CORE-REVIEW-20261216.md` | `07123daa9b51d72f7384a43155e5d2d4c1e740d932fbeadbe1afdff7eb31a53e` |
+| `CORE-ROADMAP-20261217.md` | `7546f307e7c56a6bee7607c4a8056eca95173ca83ec9bd6bc70705c37358533e` |
+| `CORETREE-JS-FEASIBILITY-20261217.md` | `d8f7706ee791136189ec56e45fdaad71ae40dbd730a8d8825ac496b4400eac5e` |
+| `CORETREE-JS-STAGE45-20261217.md` | `f21c8950b58bd5338499f9dd660a039c32af231554cd5e5deb0b79e5e3f7609b` |
+| `CORETREE-JS-STAGE6-20261217.md` | `2b26001c1ba435d6829cbd46efb946a454f8b7f04570d589ef8ca6124c9ff060` |
+| `HANDOFF-20261216.md` | `22e018653f74ed782c698c55d28bc957ba7a979eb572cdfc30296eb55e7477dc` |
+| `HANDOFF-20261217.md` | `84d02fa6004717dfbe222a570018bc393156391479b4b4592c5433cd72b71708` |
+| `PHASE12-ARCHITECTURE-AUDIT-20261217.md` | `1cb8957cb7990c1feeafe63b553b6346d68076890fbdf9ca3896e927e39683bf` |
+| `PILOT-UNIFY-JS-20261216.md` | `f3a8b2c6737d97d6f3626c5cd36878f2c2783d079135da801e837e2c93720e3e` |
+| `RUNTIME-INFORMATION-DENSITY-PYTHON-20261218.md` | `47d0549f35326abdc5c8ff488596e4311ed85c3dda842ef33b6dee7367f89f8f` |
+| `RUNTIME-REPRESENTATION-AND-GENERALITY-20261218.md` | `5fcd6d4ffebfe94883d1e5fce237cf9df5996fe288d029aa792f94bc72f0fa33` |
+| `RUNTIME-REPRESENTATION-GENERALITY-RESULTS-20261218.md` | `4c8c737e88f9f5e3f67fa6d5b53589977fab7df4690160964248575137a56903` |
+| `SEMANTIC-REPRESENTATION-RESEARCH-20261218.md` | `cc1aa12c907648d41acb06e0d606b4ffcb0f718d83888bda7f940bc5ac36d866` |
+| `STABILIZATION-20261219.md` | `15573f5185f2d9012b88a6608a07b8dd5b520ab3f78ea968010d669522cd8094` |
+| `TREE-SITTER-STUDY-20261217.md` | `41fabbcbf9c4f6d2e632c84a71dcb5476aac5b9242caa7666c5078df43e6f140` |
+
+## 5. Receipt bundle inventory
+
+43 receipt bundles were present under
+`.cache/code-parser-20261215/phase12-20261217/receipts/` at M3 close:
+
+```text
+architecture-consolidation-20261219
+attribution-20261217
+baseline-20261217
+consolidated-followup-20261219
+consolidated-milestones-20261219
+contextual-terminals-and-python-modern-20261219
+coretree-direct-construction-20261217
+coretree-direct-profile-20261217
+coretree-feasibility-20261217
+coretree-js-feasibility-20261217
+coretree-js-stage45-20261217
+coretree-stage6-measurement-20261217
+e1-canonical-f3-opt-20261217
+e1-direct-closure-stress-20261217
+e1-f2-opt-20261217
+f2-unary-closure-matched-20261217
+f3-integrated-workloads-20261218
+f3-qualification-followup-20261218
+final-20261217
+fused-compact-20261218
+fused-table-build-qualification-20261218
+glr-recovery-incremental-20261217
+integrated-completion-validation-20261218
+integrated-qualification-20261218
+iteration-close-baseline-20261218
+kernel-hw-counters-20261217
+kernel-v0-ab-20261217
+kernel-v0-f3-stress-20261217
+p1-core-opt-20261217
+p1-core-opt2-20261217
+post-consolidation-20261217
+real-world-coverage-20261219
+real-world-js-modern-20261219
+representations-20261218
+runtime-density-python-20261218
+runtime-representation-generality-20261218
+scaling-redundancy-20261217
+semantic-profile-scaling-20261217
+semantic-representation-research-20261218
+stabilization-20261219
+stage6-checkpoint-20261218
+stage6-qualification-20261218
+structural-consolidation-and-nested-interpolation-20261219
+transparent-cache-and-real-world-20261219
+```
+
+Common receipt contents vary by bundle: commands/configuration, host and
+pressure snapshots before/after, raw stdout/stderr, `/usr/bin/time -v` stats,
+source manifests, toolchain/git snapshots, `SHA256SUMS`/`.sha256` files, and
+sometimes source checkpoint tarballs. Structural/work/memory equality logs are
+deterministic evidence; timing values are host-conditioned.
+
+## 6. Benchmark history and caveats
+
+| Phase / report | Key recorded outcomes | Conditions / interpretation |
+|---|---|---|
+| Phase 12 baseline qualification ([CORE-QUALIFICATION-20261217](archive/CORE-QUALIFICATION-20261217.md)) | Core contracts/qualified bounded scope; historical F2/direct-codegen and F3 experiments documented; top closeout banner records bounded-scope F2 PASS/Phase 12 complete at that date | Shared host, `powersave`, pinned CPU 19 where noted; historical gate claims are **not** M3 stable-host hardware certification. Later review says F2/F3 stable-host gates/open limitations are not waived |
+| Semantic representation research ([SEMANTIC-REPRESENTATION-RESEARCH-20261218](archive/SEMANTIC-REPRESENTATION-RESEARCH-20261218.md)) | Clean whole-document path, zero-copy input trade-off (latency +2.7–4.0% for allocation −32.9%/peak extra −40.9%), recovered prefix reuse, allocation/peak reductions | Shared/unpinned; zero-copy A/B matched 64 interleaved runs, 6 KB; not all changes additive. Source checkpoints for this phase are not uniformly archived |
+| Runtime representation/generality ([RUNTIME-REPRESENTATION-GENERALITY-RESULTS-20261218](archive/RUNTIME-REPRESENTATION-GENERALITY-RESULTS-20261218.md), [CONSOLIDATED-PERFORMANCE-BASELINE-20261218](archive/CONSOLIDATED-PERFORMANCE-BASELINE-20261218.md)) | Interned runtime footprint win (~60% JS subset, ~83–87% stress grammars), recognition fusion advantage reduced from 2.05× to ~1.15×, semantic fused ~6% slower than reference, grammar-tier steps +54%/reductions +88% on unchanged JS source, expanded projection/session gaps observed | Matched/shared-host diagnostics; not additive with prior ratios. M0/M1 sources unavailable; closeout baseline frozen |
+| M0/M1/M2 comparison ([CONSOLIDATED-MILESTONES-COMPARISON-20261219](archive/CONSOLIDATED-MILESTONES-COMPARISON-20261219.md)) | Generated/procedural JS ratio ~1.67× versus M1 1.43× explained by extra transparent productions (retained tree bytes/nodes unchanged while steps +54.3% and reductions +88.3%); per-reduction F3 reference 267→156 ns; M2 vs M1 absolute run differences confounded by procedural/host drift | Shared unpinned host, `grep`/desktop load; historical M0/M1 source unavailable; do not form cumulative speedup. Final checkpoint `fb0b928b...` |
+| Follow-up contract closure ([CONSOLIDATED-FOLLOWUP-20261219](archive/CONSOLIDATED-FOLLOWUP-20261219.md)) | Expanded valid fixtures Complete/0 diagnostics/lossless initial+session parity; M2 → follow-up common medians: JS Full 3.767→2.779 ms (−26.2%), JS Outline 4.934→2.784 ms (−43.6%), Python Full 1.799→1.299 ms (−27.8%), Python Outline 2.773→1.300 ms (−53.1%), expanded JS/Python Full −31.8%/−27.3%; fused storage became 80.1% dense JS (64,760→97,864 B) as an explicit density/layout trade-off; semantic fused ~6.7% slower than reference in stage probe | Shared-host cross-window ratios (report notes host drift); matched stage/recognition evidence only. Final checkpoint `c93319ff...` |
+| Transparent-tail cache + real-world ([CONSOLIDATED-TRANSPARENT-AND-REAL-WORLD-20261219](archive/CONSOLIDATED-TRANSPARENT-AND-REAL-WORLD-20261219.md)) | Same-process paired cache A/B: JS 24,320 B 1,605,813→1,399,283 ns (0.785×), Python 30,976 B 2,202,863→1,956,483 ns (0.887×); rejected after-every-reduction variant ~0.88×; cache adds no heap/static table bytes (~6 KiB stack). Current-vs-follow-up matched window: common JS Full 2.779→2.458 ms, JS Outline 2.784→2.412 ms, Python Full 1.299→1.120 ms, Python Outline 1.300→1.160 ms, expanded JS Full 3.725→3.256 ms; semantic fused/reference in-window 0.971× (previously 1.067×) | 21 alternating samples; shared host with host snapshots; cross-window absolute drift; template literal initially opaque/Partial (later superseded by nested structural work) |
+| Modern JS + contextual grammar cleanup ([CONSOLIDATED-REAL-WORLD-JS-20261219](archive/CONSOLIDATED-REAL-WORLD-JS-20261219.md)) | JS modern fixture Complete; grammar reduction removed duplicated statement tower; intermediate table growth documented (`js_subset` 257→464 states before contextual cleanup), boundary-bug fix, full grammar-dev 281 passed/21 ignored | Shared/noisy host; intermediate 464-state footprint later reduced by contextual capability; not a final footprint claim for later source |
+| Contextual terminals + Python modern ([CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219](archive/CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219.md)) | Grammar/table reduction after contextual capability: JS 464→362 states, 246→187 productions, compact 62,492→46,266 B, codegen 98,393→71,383 B; Python expanded to 349 states/90 terminals/82 NT/213 prod, compact 46,726 B; matched parse within ±~6%; contextual scalar/fused overhead ~10% noted; F3 semantic-profile bug caught/fixed | Five paired windows for table stats, shared host build-time variance; final affected/targeted batches passed, report states no monolithic full grammar-dev run after final bitmask optimization (superseded by structural/M3 full runs) |
+| Structural consolidation + nested interpolation ([CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219](archive/CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md)) | Shared JS/Python structural scan/cuts; nested JS templates and Python f-strings Complete/lossless/session parity; check.sh 389 passed/4 ignored; full grammar-dev 287 passed/21 ignored; Tree-sitter accepts all 8 real-world supported/gap/modern/template/f-string fixtures; paired prior/current timings 1.05–1.13× (no demonstrated speedup) | Shared noisy host (unrelated 99.5% CPU grep); equivalent structural equality; no speedup claim. Final checkpoint `6d5fbb8b...` (review baseline) |
+| M3 stabilization ([STABILIZATION-20261219](archive/STABILIZATION-20261219.md)) | 389 passed/4 ignored in `check.sh`; 288 passed/21 ignored full grammar-dev; no-default/deslop pass; cold init JS 3.609→2.064 ms (0.572×), Python 2.715→1.869 ms (0.688×); 43 structural/work/memory lines equal baseline; 18-process alternating timing mostly 0.931–0.980×, JS Full 1.023× with overlapping ranges; concurrency 0.962–1.063× | Single cold sample per source; shared unpinned host; structural/work/allocator equality stronger than timing; no speedup claim. Source `f0aad469...` / commit `cd13f40` |
+| Post-M3 docs consolidation | Documentation-only changes: archived reports verified byte-for-byte, canonical links/inventory rewritten, root docs reconciled | No runtime tests/measurements required or re-run for code (none changed); link/consistency/hash checks recorded in [QUALIFICATION.md](QUALIFICATION.md) §Post-M3 documentation consolidation check |
+
+## 7. Qualification history summary
+
+| Date/phase | Recorded verification scope | Link |
+|---|---|---|
+| 2026-12-16/17 | Early implementation/qualified core, fuzz/incremental/GLR/predeclared protocol and E1 experiments; test counts vary by checkpoint | `archive/CORE-QUALIFICATION.md`, `archive/CORE-QUALIFICATION-20261217.md` |
+| 2026-12-18 | Semantic/runtime research, integrated/recovery/depth boundary validation, generated Python/JS stage qualification; targeted logs often used instead of a clean monolithic run | `archive/SEMANTIC-REPRESENTATION-RESEARCH-20261218.md`, `archive/RUNTIME-*`, receipts `integrated-qualification-20261218`, `f3-qualification-followup-20261218`, `stage6-qualification-20261218` |
+| 2026-12-19 follow-up | `check.sh` pass; full grammar-dev 275 passed/21 ignored; no-default/deslop pass | `consolidated-followup-20261219/README.md` |
+| 2026-12-19 real-world JS/contextual | 281 passed/21 ignored after JS modern; later targeted batches after contextual fix; intermediate runs not directly comparable counts due added tests | `real-world-js-modern-20261219/README.md`, contextual report §6 |
+| 2026-12-19 structural | `check.sh` 389 passed/4 ignored; full grammar-dev 287 passed/21 ignored; no-default/deslop; Tree-sitter 8-fixture probe | `CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md` |
+| 2026-12-19 M3 stabilization | `check.sh` 389 passed/4 ignored; full grammar-dev 288 passed/21 ignored; no-default/deslop; package hygiene; final source checkpoint `f0aad...` | [QUALIFICATION.md](QUALIFICATION.md), `stabilization-20261219/README.md` |
+
+Counts are not monotonic across phases because suites/tests were added or
+reorganized. Manual/ignored probes, Python AST oracle checks, and Tree-sitter
+comparisons are not part of default Rust pass counts unless explicitly run; see
+[QUALIFICATION.md](QUALIFICATION.md).
+
+## 8. Known evidence gaps and unresolved discrepancies
+
+- **Raw receipts are local-only and excluded from Git.** A fresh clone has
+  reports/documentation but not `.cache/` logs/tarballs. Re-running manual
+  probes requires their environment/tooling; some historical logs cannot be
+  regenerated byte-identically (host/order/time). This is a reproducibility
+  limitation, not hidden evidence.
+- **M0/M1 historical source snapshots are unavailable** per the consolidated
+  milestone receipt; their numbers are reference logs only and no cumulative
+  speedup multiplier is valid.
+- **F2/F3 gate wording differs by historical date/scope.** The archived
+  2026-12-17 qualification report's top closeout banner records bounded-scope
+  F2 PASS/Phase 12 complete; later 2026-12-19 architecture review/project
+  baseline explicitly keeps F2/F3 stable-host gates and open qualification
+  limitations unwaived. [QUALIFICATION.md](QUALIFICATION.md) treats formal M3
+  stable-host gates as OPEN for release claims. Do not flatten these into one
+  timeless claim.
+- **Shared-host timing limitations:** host load/order effects were recorded in
+  receipts; absolute cross-window latency and cumulative speedup claims are
+  invalid. Independent probes count different things (recognition, semantic,
+  full trees, table build); compare matched probes only.
+- **Intermediate verification gaps are explicit:** contextual report did not
+  rerun a monolithic full grammar-dev suite after its final bitmask fix;
+  subsequent structural/M3 runs supplied final full-suite evidence. Earlier
+  reports have their own caveats preserved in archive.
+- **Archived links/path strings** refer to pre-archive `docs/...` layout and are
+  intentionally unchanged to preserve report hashes. Use
+  [archive/README.md](archive/README.md) to map names.
+- **M3 manifest vs current docs:** source manifests/hashes from the frozen M3
+  source are valid for the checkpoint archive; current docs/README/AGENTS/MEMORY
+  have changed in this documentation-only consolidation. No stale historical
+  values should be "fixed" in archive.

@@ -1,10 +1,18 @@
-# CORE-CONTRACTS — Phase 12 Core Engine Contracts
+# CORE-CONTRACTS — Core Engine Contracts
 
-Status: design checkpoint (normative MUST/SHOULD/MAY). Related: `CORE-DESIGN.md`,
-`CORE-PLAN.md`, `CORE-QUALIFICATION.md`, `CORE-REVIEW-20261216.md`.
-Compatibility: existing public `outline` and `analysis` contracts remain binding until an
-explicit versioned migration is approved. New core APIs are separate/versioned, never a lossy
-overload of legacy types.
+Status (reconciled at M3, 2026-12-19): normative MUST/SHOULD/MAY contract
+specification. Normative labels state required behavior for the surface they
+govern; they do not by themselves assert that every future-facing or
+qualification-only requirement is implemented in every product stack. Implemented
+coverage and gate status are recorded in [QUALIFICATION.md](QUALIFICATION.md),
+with evidence in [EVIDENCE.md](EVIDENCE.md). Sections C10–C12 and later dated
+appendices retain target requirements/decisions whose current limits are marked
+at each section; F2/F3 formal gates remain open where stated below.
+
+Compatibility: existing public `outline` and `analysis` contracts remain binding
+until an explicit versioned migration is approved. New core APIs are
+separate/versioned, never a lossy overload of legacy types. Dated design/review
+records are frozen in [archive/](archive/README.md).
 
 ## 0. Versioning, status vocabulary, and scope
 
@@ -341,6 +349,14 @@ Requirements:
 
 ## C10. Frontend package and multi-agent ownership
 
+**M3 status.** The engine has built-in language ownership under
+`src/engine/frontends/`, a versioned schema/registry boundary, and two
+generated frontends validated against real-world fixtures. There is no public
+plugin ABI or dynamic loading; multi-agent package isolation, deterministic
+aggregate registry generation, and onboarding evidence from two independently
+developed third-party adapters remain roadmap target conditions, not a current
+capability claim.
+
 - Each language owns directory: manifest, lexical state/scanner, recognition grammar (canonical
   generated grammar and/or procedural parser module), syntax schema + generated accessors,
   outline projection, optional fact projection, recovery/incremental-boundary policy, fixtures/
@@ -367,6 +383,12 @@ Requirements:
   without editing core or each other's source.
 
 ## C11. Selective parsing, requests, projections, and facts
+
+**M3 status.** `ParsePlan` implements `FullSyntax`, `Surface`, and `Outline`;
+included-range requests and validation are implemented with explicit unsupported
+handling. The full request taxonomy, certified selective recognition,
+materialization dimensions, and future facts-research routes remain roadmap or
+research surfaces. Query selection is not evidence of selective parsing.
 
 - Distinguish FOUR operations explicitly:
   1. **Included ranges** — define which source regions constitute the parsed document/embedded
@@ -411,6 +433,13 @@ Requirements:
 
 ## C12. Automated verification contract
 
+**M3 status.** The concrete required matrix and ignored-probe policy are in
+[QUALIFICATION.md](QUALIFICATION.md); architecture/lossless/incremental/recovery
+suites enforce the contracts listed here. Some long-horizon items (independent
+fresh holdouts, multi-agent package isolation, exhaustive cross-language
+corpora, and hardware performance gates) remain targets, not completed
+qualification.
+
 - Every change passes fmt/clippy `-D warnings` (all real feature combos), unit/contract tests,
   grammar/schema validation + freshness, package/dependency audit, and language conformance.
 - Baseline reproducibility: frozen v0.1.0 + reconstructable corpus selection manifests/digests/
@@ -439,29 +468,31 @@ Requirements:
   executing every logical reduction and limit check; Level 3 recognition work
   reduction remains a research/prototype surface and must not drop logical
   `used_productions`, steps, diagnostics, recovery or resource status.
-- The `grammar-dev::semantics` spike establishes bottom-up semantic values,
-  node/field/span/trivia ownership, branch-local GLR ownership,
-  recovery/resource accounting, and reuse descriptors with lexical content
-  digests. Bounded Stage 6 now exercises a production-schema `javascript-generated`
-  frontend with lossless CoreTree output, projection, included ranges and
-  session-native changed-item checkpoint reuse; these contracts are qualified
-  only for `js_subset` and do not freeze the internal representation.
-- `runtime::compact_fused` supplies both the recognition-only LR candidate and
-  the semantic cell decoder used by the opt-in `javascript-generated` CoreTree
-  path. The generated frontend executes decoded logical actions directly through
-  the existing reducer; each action keeps its budget checks and branch-owned
-  values/trivia, and checkpoint resume uses the same fused table. Error,
-  conflict, and unsupported cells fall through before any action is applied, at
-  the current logical state; no prefix replay or event materialization occurs.
-  GLR-forked branches disable constant-GOTO fusion and keep reference GOTO,
-  because conflict reductions are not included in deterministic target proofs.
-  Differential tests cover tree/diagnostic/status parity, used productions,
-  logical action counts, budget counters, malformed recovery, and session resume.
-- Gate status (2026-12-18): F2 **OPEN** (the >=0.5x sub-rule was reached in one
-  shared-host receipt, but formal stable qualification is outstanding); F3
-  semantic integration is implemented for the bounded generated JS slice, while
-  formal performance/memory/lifecycle and broader qualification remain **OPEN**;
-  procedural remains the production default.
+- The `grammar-dev::semantics` module contains both the F3-qualification
+  semantic-arena spike (`SemanticTree`/`parse_semantic*`) and the canonical
+  CoreTree helpers (input preparation, dispatch, reduction, recovery,
+  checkpoints, and transparent-tail execution). Bounded generated JS and Python
+  frontends exercise production-schema lossless CoreTree output, projection,
+  included ranges, contextual terminals, nested interpolation, recovery, and
+  session/checkpoint reuse. Those contracts are qualified only for the declared
+  generated subsets and do not freeze an internal representation; archived
+  `SemanticTree` is not a production frontend representation.
+- `runtime::compact_fused` supplies the derived compact semantic-table path used
+  by generated CoreTree execution; `runtime::compact`, kernel, contract, and E1
+  variants are non-canonical research accelerations reachable through
+  `grammar::research`. Fused tables carry the source `ParseTable` digest and
+  fall back to the canonical reference on mismatch. Error, conflict, and
+  unsupported cells fall through before applying optimized work at the current
+  logical state; no prefix replay or event materialization occurs. GLR-forked
+  branches disable constant-GOTO fusion and retain reference GOTO. Differential
+  tests cover tree/diagnostic/status parity, used productions, logical action
+  counts, budget counters, malformed recovery, and session/checkpoint resume.
+- Gate status at M3 (2026-12-19): formal F2/F3 stable-host
+  performance/memory/lifecycle gates remain **OPEN** and were not waived by
+  stabilization. Historical matched receipts show isolation improvements and
+  bounded-suite parity, but shared/unpinned host windows are diagnostic;
+  procedural frontends remain the production default and generated frontends
+  remain opt-in under `grammar-dev`.
 
 ## C13. Shared logical execution state and exactness harness (grammar-dev, 2026-12-17)
 

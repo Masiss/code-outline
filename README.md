@@ -1,244 +1,151 @@
 # code-outline
 
-A source-range-based parser for code indexing outlines plus the Phase 12
-lossless core engine. The legacy outline API is the single production parser for
-code extraction in `zg-engine`; the crate remains independent of `zg-engine` and
-has only `memchr` and `unicode-ident` as normal dependencies.
+A Rust 2024 library for lossless source parsing, syntax indexing, and framework
+experiments. Its production surface is primarily a range-based outline parser;
+the stabilized M3 core adds an independent lossless parser engine with immutable
+syntax trees, persistent incremental sessions, projections, recovery, and
+derived execution accelerations.
 
-**Living developer documentation:** start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-for module ownership, dependency rules, and the change map, then
-[`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) for frontend onboarding,
-debugging, benchmarking, and qualification workflows. Normative core contracts
-are in `docs/CORE-CONTRACTS.md`; the Phase 12 engine is described below and in
-those living documents.
+**Current milestone:** M3 stabilized framework, annotated tag
+`m3-stabilized-framework` (tag object
+`0b0cc2a907fe18f228cd4d8955bc6edf6ac1e844`) pointing to commit
+`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. The post-M3 documentation
+consolidation changed documentation only; runtime source, tests, grammars, and
+feature defaults are unchanged from that commit.
 
-## Current state
+## Documentation map
 
-All supported language frontends are implemented behind
-`parse_outline(source, Language)`. The public API has no unsupported-language
-fallback and no Tree-sitter dependency. `zg-engine` consumes the outline through
-a thin adapter that owns legacy signature/documentation normalization, scope
-naming, C# namespace spans, and entity range narrowing for multi-declarator
-fields.
+| Start here | Purpose |
+|---|---|
+| [docs/README.md](docs/README.md) | Documentation hierarchy, ownership, and complete canonical/archive index |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Current module ownership, dependency rules, dataflow, feature gates, and known architectural debt |
+| [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md) | Normative engine contracts and explicit qualification status of extensions |
+| [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) | Build/test workflows, frontend integration, debugging, and where to record findings |
+| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and M3 verification record |
+| [docs/PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) | Measurement protocol, host capture, and evidence rules |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Completed scope, remaining backlog, and entry conditions for future work |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3 |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Consolidated architecture decisions and rationale |
+| [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | Failed, rejected, superseded, inconclusive, and deferred experiment ledger |
+| [docs/EVIDENCE.md](docs/EVIDENCE.md) | Source checkpoint, report, receipt, and benchmark evidence register |
+| [docs/archive/README.md](docs/archive/README.md) | Frozen historical reports, handoffs, reviews, and dated research records |
 
-- **Rust**: modules, impls, traits, structs/unions, enums, functions, values
-  (including `static mut`), aliases, outer attributes, and preceding-comment
-  documentation spans. `ParsedOutline::documentation_fragments` is a side table
-  of raw `OuterComment`, decoded `DocAttribute` (raw/escaped/unicode), and
-  `InnerDoc` fragments with declaration owners (`None` = crate root). The
-  `zg-engine` adapter decodes those fragments and attaches inner documentation
-  to its owner; when a file has no separate module entity, crate-level inner
-  docs are attached to the first top-level declaration. Contextual keywords
-  elsewhere in expressions are not declarations; const/static initializers with
-  angle tokens or balanced blocks stay bounded.
-- **C**: functions, struct/union/enum aggregates and members, typedefs/aliases,
-  declarators (including function-pointer typedefs), variables, and preceding
-  comments as documentation spans. Postfix attributes after aggregate bodies are
-  skipped instead of becoming bogus aliases.
-- **C++**: namespaces, class/struct/union/enum declarations, templates and
-  function template specializations (base name), common
-  functions/constructors/destructors/operators/conversions, aliases/typedefs,
-  linkage blocks, and preceding comments as documentation spans. It does not
-  index plain fields or variables; macro prefixes are not expanded. All
-  preprocessor branches are parsed without conditional evaluation, matching the
-  legacy preprocessor policy; branch-split braces can surface at EOF as
-  recoverable `UnclosedDelimiter` diagnostics rather than being silently hidden.
-- **C#**: namespaces, types/records/interfaces/enums/delegates,
-  constructors/operators/methods, properties/fields/events, indexers, and local
-  functions inside method/constructor bodies (including tuple returns and
-  top-level local functions). Preprocessor branches are parsed without
-  evaluation. On the pinned Ricons snapshot (10,047 files / 53,236,101 bytes) it
-  emits 160,315 declarations with zero diagnostics.
-- **Go**: functions, methods with receivers, struct/interface type specs and
-  fields, embedded interface entries, aliases, and preceding-comment
-  documentation.
-- **Java**: classes/interfaces/records/enums/annotations, constructors, methods,
-  fields/constants, and preceding-comment documentation.
-- **JavaScript/TypeScript/TSX**: exports, classes and members (field/method/accessor
-  arrows, generic/async values, object-literal return types), functions,
-  interfaces/type aliases/enums/namespaces/modules (`declare global` is
-  transparent), templates, regex literals, and opaque JSX boundaries. JSX text,
-  elements, and expression containers are skipped as one literal token;
-  function/block-local declarations inside JSX callbacks are not indexed under
-  the outline contract's opaque function-body policy.
-- **Python**: indentation-driven classes/functions, decorators, nested
-  definitions, annotations/signatures, and docstrings.
-- **Vue/Svelte**: finds `<script>` blocks, parses them with the JS/TS
-  frontend, and translates declaration/diagnostic ranges and scope IDs back to
-  the original file. Template markup is not parsed for declarations.
+## Feature matrix
 
-Accepted limitations after Phase 8 qualification: C/C++ macro expansion,
-complete template/declarator grammar, and compound namespace/out-of-line
-qualified member scope aggregation; C/C++ branches are not conditionally
-evaluated; Java anonymous-class and enum-constant bodies are not indexed; JS/TS
-function-body locals are intentionally opaque (legacy indexed some of them);
-top-level destructuring binding names in `const`/`let`/`var` patterns are
-indexed (JSX expression interiors are opaque); `module.exports = ...` is represented as a
-module named `exports` for CommonJS heuristic compatibility; quoted ambient
-module scope paths and quoted/computed interface members are not normalized to
-the TypeScript compiler spelling; Rust crate-level inner docs are attached to
-the first top-level declaration when there is no module entity; Go defined
-types are represented with `Alias` and embedded qualified interface type names
-use the last segment; C anonymous typedef aggregate declarations have a raw
-placeholder range without the alias in the signature (adapter skips the
-placeholder); Vue/Svelte templates are not indexed. The `zg-engine` adapter narrows multi-declarator C/C#/Java/Go
-ranges per declarator, skips C typedef aggregate placeholders shadowed by their
-alias, and keeps legacy C# namespace handling. Full lossless CST output was
-deferred in Phase 6 for the legacy outline path; production indexing uses outline
-mode, while the new `engine` module provides a lossless CST separately.
+| Feature / build | What it includes | What it does not include |
+|---|---|---|
+| default (`outline`) | Legacy range-only outline API (`parse_outline`, `Language`, `ParseResult`) and the always-compiled core engine modules | No Serde dependency; no generated grammar frontends |
+| `--no-default-features` | Engine/frontend leaves and shared scan/span code required for a featureless library build (`cargo check --no-default-features`) | No legacy outline facade and no analysis facade |
+| `analysis` (implies `outline`) | Optional Serde-backed fact engine, deep JS/TS fact grammar, and unified analysis profiles | Generated grammar frontends remain opt-in under `grammar-dev` |
+| `grammar-dev` | Declarative grammar tooling, generated tables, generated JS/Python frontends (`javascript-generated`, `python-generated`), differential/qualification harnesses, and archived research APIs | Does not promote generated frontends to production defaults; ordinary default build stays unchanged |
 
-## Phase 12 core engine (working tree, 2026-12-17)
+With the default feature enabled, `--features grammar-dev` compiles the default
+frontends plus the generated frontends. `grammar-dev` does not itself imply
+`outline` when default features are disabled.
 
-The `code_outline::engine` module provides a backend-neutral lossless persistent
-syntax tree, language-spec schema, transactional event protocol, bounded
-recovery/resource accounting, query/cursor traversal, validated incremental
-reuse with snapshots and long-history reclamation, and built-in JavaScript/
-TypeScript/Python frontends. It is compiled even with `--no-default-features`;
-the legacy `parse_outline` API above remains gated by the default `outline`
-feature and unchanged for production indexing.
+Default registry entries are `javascript`, `python`, and `typescript`.
+`grammar-dev` adds `javascript-generated` and `python-generated`. The generated
+frontends are qualification-grade, bounded subset frontends; the procedural
+built-ins remain the shipping registry implementations.
 
-- `grammar-dev` adds an opt-in grammar DSL, canonical LR(1)/LALR(1) table
-  builder, bounded GLR runtime, compact table codegen, generated model tables,
-  and an E1 procedural comparator. It is research/qualification infrastructure,
-  not the default recognition backend.
-- Architecture consolidation split oversized parsers by grammar concern, moved
-  the canonical JS scanner to `engine::js_lex`, removed the `analysis ↔
-  frontends` and legacy `outline_api ↔ component` module cycles, and added
-  `tests/architecture_rules.rs` + `tools/check.sh` enforcement.
-- Developer knowledge base: `docs/ARCHITECTURE.md`, `docs/DEVELOPER-GUIDE.md`,
-  `docs/ARCHITECTURE-DEBT-AUDIT-20261217.md`, `docs/TREE-SITTER-STUDY-20261217.md`,
-  `docs/CORE-QUALIFICATION-20261217.md`, and the independent frontend experiment
-  in `experiments/independent_frontend/`.
-- The legacy outline path remains range-only; lossless CST output is provided by
-  the new engine, not by `parse_outline`. Production migration of `zg-engine` is
-  out of scope for Phase 12.
+## Core capabilities and boundaries
 
-## Frozen-corpus structural audit
+- **Lossless persistent trees.** `GreenNode`/`CoreTree` store width-based
+  immutable nodes with ordered children, field IDs, tokens, trivia, missing
+  leaves, and opaque-region descriptors. Lossless and schema validation are
+  public checks at external boundaries.
+- **Canonical semantics plus derived acceleration.** The scalar LR/GLR
+  reference and CoreTree semantic path are the correctness truth. Fused and
+  compact tables are derived runtime tables guarded by source table identity;
+  mismatched tables fall back to the reference. Qualification-only semantic
+  trees and E1/closure prototypes remain archived behind `engine::grammar::research`.
+- **Execution strategies with explicit fallback.** Clean whole-document and
+  project clean paths share validated immutable artifacts; malformed recovery,
+  ambiguous inputs, and incremental/checkpoint paths fall back to canonical
+  behavior where required. Incremental sessions reuse only validated prefix
+  or item state and must match a fresh parse.
+- **Projection.** `FullSyntax`, `Surface`, and `Outline` plans preserve a
+  lossless tree for the included source; Surface/Outline collapse bodies and
+  prune unnecessary structure. Included-range and selective plans retain
+  explicit rejection when a frontend does not support them.
+- **Recovery.** Malformed input returns lossless partial coverage with
+  diagnostics and status; affected regions are marked and later declarations
+  remain parseable. Whole-file ERROR swallowing is not an accepted recovery
+  result.
+- **Public surface and trust.** M3 narrowed runtime/qualification plumbing
+  behind `engine::grammar::runtime` and the hidden `research` facade. Built-in
+  release frontends rely on validated immutable artifacts and collect opaque
+  regions; debug builds and external frontends retain full tree validation.
 
-The Phase 3 frozen corpora under
-`~/.cache/zvec-grep/code-parser-20261215/corpora/phase3-v1/` plus `zed-rust`
-were audited with the internal frontend alone. Each run checks
-UTF-8/range/scope/fragment-owner invariants and panics; elapsed times are
-informational only, not performance qualification.
+The detailed normative requirements, including experimental or qualification
+gates, are in [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md). Architecture
+and dependency direction are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-| corpus | language | files | bytes | declarations | diagnostics | invariant violations |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| linux-c | C | 27,007 | 910,947,940 | 1,278,627 | 20 | 0 |
-| chromium-cpp | C++ | 7,890 | 64,243,597 | 132,169 | 12 | 0 |
-| kibana-js-ts | JS/TS | 3,265 | 14,112,687 | 16,742 | 0 | 0 |
-| vscode-js-ts | JS/TS/TSX | 15,326 | 248,694,661 | 372,259 | 0 | 0 |
-| prometheus-go | Go | 719 | 13,537,104 | 20,719 | 0 | 0 |
-| spring-java | Java | 3,512 | 18,834,383 | 46,287 | 0 | 0 |
-| django-python | Python | 2,937 | 19,650,197 | 44,256 | 0 | 0 |
-| element-plus-vue | Vue | 1,287 | 4,887,997 | 6,651 | 0 | 0 |
-| svelte-svelte | Svelte | 9,364 | 5,964,975 | 13,758 | 0 | 0 |
-| zed-rust | Rust | 1,771 | 61,759,355 | 74,621 | 0 | 0 |
+## Language coverage
 
-These are the Phase 3 frozen audit receipts; Phase 6/7 fixes changed a few
-declaration counts (final Phase 7 metrics: Linux 1,277,471; Chromium 132,169;
-Java 46,424; total 2,170,158). Phase 8 added top-level JS/TS destructuring
-bindings: element-plus-vue 7,469; svelte-svelte 14,738; kibana-js-ts 16,773;
-vscode-js-ts 372,371 declarations on the same selected files. The 20 Linux-C and 12 Chromium-C++ diagnostics are `UnclosedDelimiter` at EOF
-where parse-all preprocessor branches contain braces split across `#if`
-branches; they are structural diagnostics, not invariant failures or panics.
-Raw JSON/TSV summaries are in
-`~/.cache/zvec-grep/code-parser-20261215/verification/phase3-corpus-audit-final-v1/results/`.
+| Frontend | Availability | Current scope and explicit gaps |
+|---|---|---|
+| Legacy `outline` facade | Default | Rust, C, C++, C#, Go, Java, Python, JavaScript, TypeScript, Vue, Svelte. Range-based compatibility surface, not a lossless CST; historical limitations are retained in the archive |
+| Legacy `analysis` facade | `analysis` feature | Fact engine and unified profiles over extra languages; not part of the CoreTree engine contract |
+| Procedural JavaScript/TypeScript and Python engine frontends | Default build | Shipping CoreTree outline/full-syntax/recovery/session behavior used by core tests and registry |
+| `javascript-generated` | `grammar-dev` only | Bounded modern JavaScript subset: imports/exports (named, aliases, namespace, default), object/array spread, classes/function expressions, `async`/`await`, arrow functions, `for...of`, regex literals, contextual `from`/`as`/`of`, nested template interpolation. Known gaps include optional chaining/nullish coalescing, destructuring/default parameters, tagged templates, JSX/TypeScript syntax, and full ECMAScript/ASI |
+| `python-generated` | `grammar-dev` only | Bounded modern Python subset: decorators, lambda, multiple returns, `async`/`await`, `try`/`except`/`else`/`finally`, `with`, `yield from`, tuple/dict unpacking, contextual `type`, nested f-string interpolation, simple format specs. Known gaps include `match`/`case`, walrus expressions, triple-quoted and deeply nested format parsing, and full Python grammar |
 
-## Verification, integration, and performance
+The real-world fixtures under `tests/fixtures/real_world/` record both positive
+coverage and explicit gap behavior. Unsupported fixture constructs remain
+lossless and explicitly non-Complete/diagnostic; they are not silently reported
+as Complete. Generated frontends are opt-in validation artifacts and are not
+production defaults.
 
-- Current Phase 12 working-tree gate (`tools/check.sh`): default configuration
-  **178 passed, 2 env-gated Python oracle tests ignored**; `analysis`
-  **197 passed, 2 ignored**; `grammar-dev` qualification **7 passed**; strict
-  Clippy `-D warnings` passes in default/analysis/grammar-dev; formatting,
-  architecture rules (`tests/architecture_rules.rs`), and package-list hygiene
-  pass. Independent frontend experiment: **13 passed**. The historical legacy
-  baseline was 98 crate tests with `deslop-please code-outline` passing. The
-  normal dependency tree is only `memchr` and `unicode-ident` (optional `serde`
-  under `analysis`; `serde_json` dev-only). Phase 12 performance/qualification
-  evidence and open gates are in `docs/CORE-QUALIFICATION-20261217.md`. Phase 7
-  fuzzing (1.5M deterministic cases across 3 seeds)
-  found and fixed Rust block-comment EOF bounds and Go malformed grouped
-  type/var/const non-progress loops, with regression tests; final fuzz has
-  0 panics/invariant/parse errors. Phase 7 also fixed two quadratic scans
-  (Rust UTF-8 identifier validation, C/C++ doc predecessor search) and Java
-  record/field recovery bugs; Phase 8 fixed JS/TS destructuring and a non-null
-  assertion line-continuation swallow; see the Phase 7/8 reports under
-  `~/.cache/zvec-grep/code-parser-20261215/phase7-20261216/`.
-- A 13-corpus legacy golden differential gate from Phase 3 is under
-  `~/.cache/zvec-grep/code-parser-20261215/verification/golden-diff-v1/`. Phase 4
-  then compared the integrated `zg-engine` extraction output against the legacy
-  golden outputs across the same 13 corpora; the report is
-  `~/.cache/zvec-grep/code-parser-20261215/verification/phase4-golden-integrated-v1/REPORT.md`.
-  Rust has 0 old-only entities with exact matched ranges; C# has 0 old-only and
-  0 non-fallback new-only; Python has 0 old-only. Residuals remain classified by
-  language as legacy fallback/over-indexing, raw-span representation, or accepted
-  limitations.
-- Phase 4 production dependencies no longer include Tree-sitter. The only
-  remaining Tree-sitter dependency is a test-only dev-dependency for the
-  unrelated RAG-candidate research fixture under
-  `zg-engine/src/extraction/tests/rag_candidate/`.
-- Phase 7 receipts are under
-  `~/.cache/zvec-grep/code-parser-20261215/phase7-20261216/`: paired all-13
-  extraction (1,418.3 MB / 83,302 files) improved wall **232.63 s -> 17.70 s
-  (13.14x)**, parser sum 157.57 s -> 5.33 s (29.6x), legacy fallbacks
-  13,497 -> 0, and peak sampled PSS was lower on all 13 corpora. The
-  13-corpus parser-only harness runs at ~181 MB/s aggregate (3-repeat receipt);
-  Linux-C 0.91 GB scales 1.81 s -> 0.30 s at 16 threads (6.11x). C/C++ Clang
-  reference was not a valid full-grammar oracle with stripped includes, and
-  JS/TS destructuring was closed in Phase 8 (element-plus-vue recall 87.20% ->
-  97.95%, svelte 93.02% -> 99.65%); residual misses are parent-scoped
-  function-body/quoted members and ambient module spellings.
-- Phase 5 receipts are under
-  `~/.cache/zvec-grep/code-parser-20261215/measurements/phase5-20261216/`.
-  Paired full-corpus extraction improved wall throughput 17.2x (Ricons C#),
-  9.3x (zed Rust), and 15.3x (Chromium C++), with smaller peak sampled PSS on all
-  three; standalone parser-only throughput was 214-333 MB/s. A paired
-  mixed-language indexing E2E improved wall time 6.77s -> 4.89s (1.38x) while
-  indexing more entities; see the plan and Phase 5 report for host-state
-  caveats and the noisy full-Ricons stress run.
-- The crate emits byte ranges and scope IDs; it does not build a syntax tree or
-  own source text. It is not published to crates.io; `cargo publish --dry-run`
-  and standalone-consumer packaging checks are recorded in the Phase 6 section
-  of the plan.
+## Quick start
 
-## Unified JS/TS frontend pilot (2026-12-16)
+Requires Rust 1.98 or later.
 
-The crate now has one feature-gated package layout and a single canonical
-JS/TS lexical engine under `src/frontends/js_ts/lex/`:
+```sh
+cargo build
+cargo test
+cargo test --features analysis
+cargo test --features grammar-dev -- --test-threads=1
+tools/check.sh
+cargo check --no-default-features
+```
 
-- default feature `outline`: streaming rich outline parsing (no token vector,
-  canonical streaming adapter);
-- feature `analysis`: deep fact engine and unified profile facade; legacy
-  tokenizers remain test-only conformance oracles;
-- outline grammar lives under `src/frontends/js_ts/outline/`; the deep fact
-  grammar now lives under analysis (`src/analysis/js_deep/`) and consumes the
-  neutral lexical views from `src/frontends/js_ts/lex/`. The canonical scanner
-  is `src/engine/js_lex/`, re-exported for compatibility by
-  `src/frontends/js_ts/lex/engine.rs`; this supersedes the earlier physical
-  layout while preserving the pilot's single lexical semantics.
+Use `tools/check.sh` for the automated formatting, architecture, Clippy, and
+test matrix. Full `grammar-dev` qualification takes longer because it includes
+large-grammar and qualification suites; ignored manual probes are listed in
+[docs/QUALIFICATION.md](docs/QUALIFICATION.md). Raw benchmark receipts live in
+the ignored workspace cache, not in Git; see [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
-The pilot preserved exact outline output on 18,591 VSCode/Kibana files and exact
-deep facts/diagnostics on 9,631 JS/TS files (only private-identifier token
-counts changed), passed 10k malformed-input fuzz cases, and kept outline
-throughput within noise of baseline while eliminating the legacy duplicate
-lexer. Full single-grammar parser unification was deferred because the measured
-rich-contract and streaming-token gap requires a large rewrite; see
-`docs/PILOT-UNIFY-JS-20261216.md` for receipts, measurements, and the staged
-next step.
+## Repository layout
 
+```text
+src/engine/                 Core engine: schema, lexing, events, tree, sessions,
+                            recovery, projection, frontend/grammar runtime
+src/engine/frontends/       Built-in procedural JS/TS/Python frontends and
+                            opt-in generated JS/Python frontends
+src/engine/grammar/         Grammar tooling, LR/GLR tables, generated tables,
+                            semantics, and archived research APIs
+src/analysis/, src/unified.rs
+                            Analysis feature stack
+src/frontends/, src/component/, src/lexer/, src/outline.rs
+                            Legacy range-only outline stack (default `outline`)
+grammars/                   Declarative subset/stress grammars
+tests/, examples/, tools/   Contract, qualification, probe, and generator tools
+experiments/                Frozen standalone experiments kept for reproduction
+docs/archive/               Immutable historical reports and handoffs
+```
 
-## Architecture stabilization (2026-12-19)
+## Verification and known limits
 
-The post-research S0–S4 stabilization kept the immutable lossless
-GreenNode/CoreTree, schema, request/plan, budget, projection, and snapshot
-contracts. Generated `grammar-dev` frontends now load a precomputed `DENSE`
-table manifest (no runtime grammar-text parsing or compact-to-dense rebuild),
-validate artifact bindings once, and reuse that validation context across
-document/item/session paths. Canonical `engine::grammar::runtime` exposes the
-scalar LR/GLR reference oracle; E1 procedural/closure/compact/kernel/contract
-prototypes are archived behind `engine::grammar::research` for reproducible
-qualification evidence. Built-in release frontends trust their constructor
-invariants and collect opaque regions only, while debug builds and external
-frontends retain full tree validation. See `docs/ARCHITECTURE.md` and
-`docs/STABILIZATION-20261219.md` for boundaries, verification, and residual
-debt.
+The M3 source passed `tools/check.sh` (389 passed, 0 failed, 4 ignored across
+76 suite invocations; grammar qualification 7/7; package hygiene OK), full
+`cargo test --features grammar-dev -- --test-threads=1` (288 passed, 0 failed,
+21 ignored), `cargo check --no-default-features`, and default/grammar-dev
+`deslop-please` checks. The raw logs and final source checkpoint are recorded
+in [docs/EVIDENCE.md](docs/EVIDENCE.md). Re-run the appropriate matrix after
+source changes; documentation-only changes do not rerun runtime suites.
+
+Known limits are deliberate and tracked in [docs/ROADMAP.md](docs/ROADMAP.md):
+bounded generated-language coverage, sidecar grammar/language glue, no unified
+stateful engine across every product stack, and performance evidence that is
+host-conditioned rather than a hardware release gate.

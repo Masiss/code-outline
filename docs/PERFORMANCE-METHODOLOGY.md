@@ -1,10 +1,45 @@
-# CORE-PERF-METHODOLOGY — Phase 12 predeclared performance, memory, and E1 Gate 2 protocol (2026-12-17)
+# Performance and Measurement Methodology
 
-This protocol is predeclared **before** running the Phase 12 measurements. Its
-purpose is to prevent post-hoc threshold selection. Results and raw receipts
-are recorded separately in `.cache/code-parser-20261215/phase12-20261217/` and
-summarized in `docs/CORE-IMPLEMENTATION-20261216.md` (continuation section).
-No private developer path is required to reproduce the synthetic workloads.
+Status: living normative protocol (renamed from `CORE-PERF-METHODOLOGY-20261217.md`
+during post-M3 documentation consolidation). The numbered sections and dated
+appendices below were predeclared before their respective measurements; they
+are preserved so thresholds and methods are not rewritten after seeing results.
+Current qualification evidence is indexed in [EVIDENCE.md](EVIDENCE.md), with
+verification state in [QUALIFICATION.md](QUALIFICATION.md). Raw receipts live
+in the ignored workspace cache (`.cache/code-parser-20261215/phase12-20261217/receipts/`),
+not in Git. No private developer path is required to reproduce synthetic
+workloads; host-specific checksums and limitations are recorded in receipts.
+
+## 0. Operational rules for current measurements
+
+These rules apply to new research/optimization work without changing the
+predeclared gates below:
+
+- Record host/process state immediately before and after every measurement:
+  load, memory/swap/pressure, affinity/governor, and competing CPU consumers.
+  Allocate one logical condition per fresh child process where practical.
+- Prefer matched comparisons of the same probe/workload/source shape. When a
+  shared host drifts with run order, use interleaved alternating processes and
+  report every sample plus median and range; do not present unmatched absolute
+  cross-window latencies as speedups.
+- Mark single-run results as single-run uncertainty. Structural, work-counter,
+  allocator-byte, and exact-equality checks are deterministic evidence separate
+  from noisy timing medians.
+- Report logical work (`steps`, reductions, nodes) separately from physical
+  dispatch/fusion/tail-cache counters. Optimizations must preserve observable
+  status, diagnostics, tree/schema/lossless contracts, budgets, and accounting
+  unless an explicit contract change is approved.
+- Preserve raw stdout/stderr, host snapshots, commands, toolchain, and source
+  manifests/checkpoints under the ignored receipt directory; cite them in
+  [EVIDENCE.md](EVIDENCE.md). Do not commit raw receipts, tarballs, build
+  outputs, or logs.
+- Exploratory or mismatched probes are not definitive conclusions. F2/F3 formal
+  stable-host gates remain subject to their predeclared rules; historical
+  shared-host results do not waive them.
+
+Results and raw receipts are recorded separately in
+`.cache/code-parser-20261215/phase12-20261217/` and summarized in the frozen
+historical record [archive/CORE-IMPLEMENTATION-20261216.md](archive/CORE-IMPLEMENTATION-20261216.md).
 
 ## 1. Measurement environment and protocol (Q9/Q10)
 
@@ -124,7 +159,7 @@ cannot be inferred from LR action counts.
 ## 4. Predeclared performance/memory/incremental thresholds (future migration gates)
 
 These are provisional thresholds for the new core foundation; legacy migration
-thresholds remain per `CORE-QUALIFICATION.md` and require paired baseline.
+thresholds remain per the dated qualification records and require a paired baseline (see [QUALIFICATION.md](QUALIFICATION.md)).
 A failed threshold is reported and investigated; it is not hidden or waived.
 
 - **P1 throughput (single-core release, synthetic baseline)**: median
@@ -274,7 +309,8 @@ qualify against this follow-up.
 
 ### Production-like large grammars
 
-Reuse the existing checked-in `grammars/stress/{rust,c,cpp,csharp}_stress.gr`
+Reuse the existing checked-in `grammars/stress/rust_stress.gr`, `grammars/stress/c_stress.gr`,
+`grammars/stress/cpp_stress.gr`, `grammars/stress/csharp_stress.gr`
 and `javascript_context.gr` and their valid token sequences in
 `tests/core_grammar_cross_language.rs` / `tests/core_grammar_coretree_stress.rs`.
 Retain the 160/300-rule chains only as synthetic controls. On each fresh table,

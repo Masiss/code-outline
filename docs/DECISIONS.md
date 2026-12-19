@@ -1,0 +1,227 @@
+# Architecture Decisions
+
+Status: consolidated decision record for the stabilized M3 baseline. Decisions
+are append-only when superseded; historical rationale remains in archived
+reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
+[EXPERIMENTS.md](EXPERIMENTS.md), and remaining debt in
+[ROADMAP.md](ROADMAP.md).
+
+## ADR-001 — Preserve the immutable tree/schema/request core
+
+- **Status:** Accepted (M3 consolidation, 2026-12-19; rationale consolidated
+  from 2026-12-16..19 review/design records).
+- **Context:** The research campaign evaluated representation, allocation,
+  validation, and execution alternatives, including arena/flat storage and
+  semantic-tree layouts. Measured gains were not demonstrated as
+  representation-independent, while existing contracts were heavily tested.
+- **Decision:** Retain the lossless immutable `GreenNode`/`CoreTree` storage,
+  ID-based schema, request/plan, source-map, budget/accounting, lossless,
+  projection, and snapshot-sharing contracts. Do not perform a structural core
+  rewrite. Confine representation experiments to separate evidence-backed work.
+- **Rationale/consequences:** The main issues were duplicated orchestration and
+  sidecar language knowledge, not proven failure of tree storage. Keeping the
+  core preserves compatibility and the differential oracle; future storage
+  changes require fresh workload/qualification evidence. See `archive/STABILIZATION-20261219.md`,
+  `archive/ARCHITECTURE-REVIEW-AND-STABILIZATION-20261219.md`.
+
+## ADR-002 — One canonical semantic truth with derived guarded acceleration
+
+- **Status:** Accepted (stabilization S3).
+- **Context:** Multiple execution variants accumulated: scalar reference,
+  compact/fused tables, kernels, closure prototypes, and qualification semantic
+  trees. Their semantics and public roles overlapped.
+- **Decision:** Treat the scalar LR/GLR reference and CoreTree semantic path as
+  correctness truth. Treat fused/compact execution as derived acceleration;
+  fused tables carry the source `ParseTable` digest and fall back to reference on
+  mismatch or unsupported/error cells. Keep non-canonical compact/kernel/contract
+  and E1/closure variants only through `engine::grammar::research` for
+  differential/receipt reproduction. Qualification `SemanticTree`/`parse_semantic*`
+  remains a separately named spike, not used by built-in frontends.
+- **Rationale/consequences:** Preserves one oracle for parity and fallback while
+  retaining research reproducibility. Public surface narrows; archived variants
+  are not supported production APIs. See `archive/STABILIZATION-20261219.md`,
+  `CORE-CONTRACTS.md` C13–C15, `tests/core_grammar_fused.rs`.
+
+## ADR-003 — Compact fused runtime tables, not direct-codegen, for generated execution
+
+- **Status:** Accepted after direct-codegen experiment rejected.
+- **Context:** Direct-coded LR generated Rust failed the historical F2 efficiency
+  criterion and required very large per-grammar code; polymorphic generic code
+  also failed efficiency/scale. Compact/fused 64-bit table cells avoided
+  per-grammar generated code while preserving table-driven runtime parity.
+- **Decision:** Use table-driven compact/fused representations for generated
+  frontends; do not adopt direct-codegen as a production or general runtime
+  mechanism. Use static table manifests rather than runtime dense
+  reconstruction (ADR-005). Keep performance claims tied to matched evidence;
+  F2/F3 formal stable-host gates remain open.
+- **Rationale/consequences:** Footprint/init gains are demonstrated in receipts;
+  semantic fusion is near parity or slower than reference on measured
+  workloads, so recognition fusion and semantic fusion are treated as distinct
+  costs. See `EXPERIMENTS.md` (direct-codegen, unary closure/kernel entries),
+  `archive/CORE-QUALIFICATION-20261217.md`, `archive/RUNTIME-REPRESENTATION-GENERALITY-RESULTS-20261218.md`.
+
+## ADR-004 — Unified document orchestration with explicit strategy fallback
+
+- **Status:** Accepted (stabilization S1).
+- **Context:** Whole-document stateless paths, item/session paths, recovered
+  prefix reuse, and projection had duplicated validation/ownership and could
+  diverge in counters/status.
+- **Decision:** Put shared document orchestration, speculative budget handling,
+  top-item/status flags, and clean/recovered/prefix decisions in
+  `engine::document`. Generated languages implement a narrow document protocol
+  (terminal mapping, cuts, projection rewrite). Keep separate canonical
+  item/session/recovery strategies where behavior differs; invalid, dirty,
+  ambiguous, partial, or mismatched fast results fall back to canonical paths.
+- **Rationale/consequences:** One owner for fallback/accounting avoids silent
+  divergence without forcing all execution strategies into one algorithm.
+  Tests enforce fresh/session tree parity and exact fallback accounting. See
+  `ARCHITECTURE.md` §5, `src/engine/document.rs`, `src/engine/document/generated.rs`.
+
+## ADR-005 — Static dense manifests and one-time immutable artifact validation
+
+- **Status:** Accepted (stabilization S2).
+- **Context:** Generated artifacts rebuilt dense tables from compact tables and
+  repeatedly validated invariant binding/recovery metadata on runtime paths.
+- **Decision:** `grammar_codegen` emits a static dense manifest; generated
+  artifacts construct `ParseTable` directly from it and validate table,
+  binding, schema, and recovery invariants once in immutable
+  `GeneratedArtifacts`/`ValidatedEntry`. Debug builds and external frontends
+  retain full tree validation; built-in release frontends rely on constructor
+  invariants and collect opaque regions.
+- **Rationale/consequences:** Cold initialization improved substantially in
+  matched single-sample probes and structural behavior stayed identical. The
+  trade-off is larger generated source/binary size and one-time metadata
+  binding; compact encoding remains backlog. Trust boundaries stay explicit.
+  See `archive/STABILIZATION-20261219.md` §3, §8.
+
+## ADR-006 — Keep generated frontends and grammar tooling opt-in
+
+- **Status:** Accepted (reaffirmed at M3).
+- **Context:** Generated JS/Python subsets demonstrate framework generality and
+  real-world coverage, but remain bounded and use experimental grammar
+  artifacts; procedural frontends are default compatibility paths.
+- **Decision:** Keep generated frontends, grammar tooling, qualification
+  harnesses, and archived research under `grammar-dev`; keep default registry
+  `javascript`, `python`, `typescript`, and require explicit separate scope to
+  promote or change defaults. Do not add a public plugin ABI without evidence.
+- **Rationale/consequences:** Prevents bounded subset coverage from regressing
+  production behavior and preserves a clean default dependency surface. See
+  `Cargo.toml`, `src/engine/registry.rs`, `tests/core_engine.rs`.
+
+## ADR-007 — Contextual terminals are a grammar/table/runtime capability
+
+- **Status:** Accepted.
+- **Context:** Contextual keywords (`from`/`as`/`of` in JS; `type` in Python,
+  object-brace ambiguity) otherwise cause duplicated grammar towers or
+  language-specific parser hacks.
+- **Decision:** Grammar declarations specify `contextual PRIMARY FALLBACK [...]`.
+  Validation/digests/round-trip include them; `ParseTable` stores compact
+  fallback lists plus a derived primary bitmask and resolves according to parser
+  state. Canonical, GLR, optimized, and semantic paths share that contract.
+- **Rationale/consequences:** Eliminates duplicate grammar towers and
+  supports both real consumers without sidecar parser workarounds. Contextual
+  resolution has measured overhead on some paths; it is accepted as capability
+  cost and only revisited if matched data shows material impact. See
+  `archive/CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219.md`,
+  `tests/core_grammar_contextual_terminals.rs`.
+
+## ADR-008 — Projection is lossless cut/reparenting with shared structural scanning
+
+- **Status:** Accepted.
+- **Context:** Earlier projection computed cuts in separate scanners, could
+  mis-handle zero-width layout tokens, and duplicated language boundary logic.
+- **Decision:** Language scanners compute structure/cuts once per item;
+  projection consumes precomputed cuts and a shared pruned keyed rewrite
+  preserves exact zero-width token ownership. Clean projected whole-document
+  paths use a borrowed prepared view and projected entry parser; dirty or
+  unsupported cases fall back to canonical item/session paths.
+- **Rationale/consequences:** Expanded valid fixtures become Complete/lossless
+  with token inventory and session parity, while projection stays a lossless
+  view contract. See `archive/CONSOLIDATED-FOLLOWUP-20261219.md`,
+  `archive/CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md`,
+  `src/engine/projection.rs`.
+
+## ADR-009 — Accept transparent-tail cache; reject broader per-node cache variant
+
+- **Status:** Accepted (variant rejected).
+- **Context:** Repeated short transparent reduction tails caused redundant
+  simulation/dispatch on canonical semantic execution.
+- **Decision:** Cache up to bounded transparent-tail recipes in a lazy
+  fixed-size parser-stack cache (no shared artifact heap) and replay with exact
+  budget/profile/checkpoint parity; fall back to scalar on invalid/cycle/budget
+  cases. Do not apply cache lookup after every node reduction.
+- **Rationale/consequences:** Paired same-process 24 KB semantic runs improved
+  (~0.785× JS, ~0.887× Python in the recorded shared-host window), while the
+  after-every-reduction variant was ~0.88× slower and was rejected. Evidence is
+  host-conditioned; no default behavior change. See
+  `archive/CONSOLIDATED-TRANSPARENT-AND-REAL-WORLD-20261219.md` and
+  `EXPERIMENTS.md`.
+
+## ADR-010 — Language-owned lexical/node semantics remains the target architecture direction
+
+- **Status:** Accepted direction; not implemented as a structural replacement.
+- **Context:** Architecture review found grammar/language knowledge split
+  across wrappers, scanners, bindings, and boundary logic (AL-1..AL-4).
+- **Decision:** Preserve current M3 baseline and record a selective
+  subsystem-evolution direction: a grammar-attached language package
+  (scanner/mode + node/field/production metadata), selective stateful document/
+  incremental/recovery engine, eliminating duplicate execution variants through
+  evidence-backed replacement. No structural replacement starts without a new
+  approved milestone and third-language/generalization evidence.
+- **Rationale/consequences:** This debt is real but did not justify a rewrite
+  during M3; moving it now would risk contracts without evidence. See
+  `archive/ARCHITECTURE-REVIEW-AND-STABILIZATION-20261219.md` §Findings/§Decision,
+  `ROADMAP.md`.
+
+## ADR-011 — Tree-sitter is an external reference, not a dependency or parity claim
+
+- **Status:** Accepted.
+- **Context:** Tree-sitter provides a mature observable parser reference; the
+  project study inspected its grammar/tooling model and compared selected
+  fixtures. Different error/node/shape contracts prevent naive equivalence.
+- **Decision:** Keep Tree-sitter optional/manual comparison via tools and
+  fixtures, never a runtime dependency, and compare only defined observable
+  contracts on matched fixtures. Do not claim complete Tree-sitter replacement
+  or performance parity from limited probes.
+- **Rationale/consequences:** Preserves dependency/feature boundaries and keeps
+  comparisons honest. See `archive/TREE-SITTER-STUDY-20261217.md`,
+  `tools/tree_sitter_observable_probe.py`, `archive/CONSOLIDATED-CONTEXTUAL-AND-PYTHON-MODERN-20261219.md`.
+
+## ADR-012 — Real-world coverage grows in bounded, opt-in increments
+
+- **Status:** Accepted.
+- **Context:** Grammar expansion exposed architecture gaps (contextual
+  terminals, duplicated towers, boundary bugs) and bounded subset limits.
+- **Decision:** Add modern language coverage incrementally to generated subset
+  grammars/bindings/layout/projection, with supported and explicit gap fixtures;
+  nested template/f-string contexts use the shared restartable outer /
+  non-restartable inner wrapper pattern. Keep unsupported constructs lossless and
+  non-Complete/diagnostic; do not imply full JavaScript/Python coverage.
+- **Rationale/consequences:** Capability grows without silently changing default
+  frontends or hiding gaps. Current supported/gap boundaries are in README and
+  `tests/fixtures/real_world/`. See `archive/CONSOLIDATED-STRUCTURAL-AND-NESTED-INTERPOLATION-20261219.md`.
+
+## ADR-013 — Stabilization trade-offs accepted for M3
+
+- **Status:** Accepted.
+- **Decision:** Accept the static-manifest size increase for faster cold
+  initialization and simpler runtime artifacts; accept release-built-in trust
+  boundary with debug/external full validation; keep canonical fallback on
+  semantic/session uncertainty; preserve `grammar-dev` gate and procedural
+  defaults; leave F2/F3 formal gates open rather than waiving them.
+- **Rationale/consequences:** These choices preserve correctness/compatibility
+  and remove duplicated runtime work with measured structural parity. Residual
+  costs are tracked in `ROADMAP.md`. See `archive/STABILIZATION-20261219.md`
+  §5–§9.
+
+## ADR-014 — Documentation has one canonical hierarchy and a frozen archive
+
+- **Status:** Accepted (post-M3 documentation consolidation).
+- **Decision:** Living canonical docs are indexed in `docs/README.md`; dated
+  reports/handoffs/reviews move byte-for-byte to `docs/archive/` and are not
+  edited. Root README/AGENTS/MEMORY point to the hierarchy; negative results and
+  evidence inventories are maintained in `EXPERIMENTS.md` and `EVIDENCE.md`.
+- **Rationale/consequences:** Prevents stale historical claims from being read
+  as current state while preserving reproducibility and original measurements.
+  Raw receipts remain ignored under `.cache/`; archived path strings remain
+  historical. This decision governs documentation only, not runtime.
