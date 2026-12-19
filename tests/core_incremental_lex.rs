@@ -1,0 +1,355 @@
+use code_outline::engine::budget::{ParseBudget, ParseLimits};
+use code_outline::engine::frontend::{Frontend, ItemParse, ParsePlan, parse};
+use code_outline::engine::frontends::{javascript, python};
+use code_outline::engine::lex::{LexedSource, LosslessToken};
+use code_outline::engine::schema::LanguageSpec;
+use code_outline::engine::session::IncrementalSession;
+use code_outline::engine::source::Edit;
+
+fn js_frontend() -> &'static dyn Frontend {
+    javascript::frontend()
+}
+
+fn py_frontend() -> &'static dyn Frontend {
+    python::frontend()
+}
+
+fn js_source(units: usize) -> String {
+    let mut source = String::new();
+    for index in 0..units {
+        source.push_str(&format!(
+            "function f{index}(a, b) {{\n  // comment {index}\n  const x = a + b * {index};\n  if (x > 0) {{ return x; }}\n  return `value ${{x}}`;\n}}\nclass K{index} extends Base {{ m(y) {{ return y; }} }}\nlet v{index} = new Foo({index}, \"s\");\n"
+        ));
+    }
+    source
+}
+
+fn py_source(units: usize) -> String {
+    let mut source = String::new();
+    for index in 0..units {
+        source.push_str(&format!(
+            "# comment {index}\ndef f{index}(a, b):\n    x = a + b * {index}\n    if x > 0:\n        return x\n    for item in [a, b]:\n        item = item + 1\n    return f\"value {index}\"\nclass K{index}(Base):\n    def m(self, y):\n        return y\nv{index} = f{index}(1, 2)\n"
+        ));
+    }
+    source
+}
+
+fn token_mismatch(
+    left: &[code_outline::engine::lex::LosslessToken],
+    right: &[code_outline::engine::lex::LosslessToken],
+) -> String {
+    if left.len() != right.len() {
+        let min_len = left.len().min(right.len());
+        let first = (0..min_len).find(|index| left[*index] != right[*index]);
+        return format!(
+            "length {} != {} first_diff={:?} left={:?} right={:?}",
+            left.len(),
+            right.len(),
+            first.map(|index| (index, left[index], right[index])),
+            first.and_then(|index| left.get(index)),
+            first.and_then(|index| right.get(index))
+        );
+    }
+    for (index, (a, b)) in left.iter().zip(right.iter()).enumerate() {
+        if a != b {
+            return format!("index {index}: {a:?} != {b:?}");
+        }
+    }
+    String::new()
+}
+
+#[test]
+fn incremental_lex_matches_fresh_tokens_and_diagnostics_across_edit_matrix() {
+    let cases: Vec<(&str, &'static dyn Frontend, String, Vec<Edit>)> = vec![
+        (
+            "js_matrix",
+            js_frontend(),
+            js_source(4),
+            vec![
+                Edit::new(0, 0, "// lead\n"),
+                Edit::new(4, 4, "x"),
+                Edit::new(10, 20, "let replaced = 1;"),
+                Edit::new(0, 0, "\n"),
+                Edit::new(30, 30, "`template ${x}`"),
+                Edit::new(45, 45, "/*"),
+                Edit::new(60, 70, "\"unterminated"),
+                Edit::new(90, 91, "\n"),
+                Edit::new(100, 100, "\r\n"),
+                Edit::new(130, 130, "é中"),
+            ],
+        ),
+        (
+            "py_matrix",
+            py_frontend(),
+            py_source(4),
+            vec![
+                Edit::new(0, 0, "# lead\n"),
+                Edit::new(5, 5, "    "),
+                Edit::new(12, 18, "    pass "),
+                Edit::new(20, 20, "def g():\n    return 1\n"),
+                Edit::new(30, 30, "\n    \n"),
+                Edit::new(50, 55, "\"unclosed"),
+                Edit::new(65, 65, "\r\n"),
+                Edit::new(80, 81, "\t"),
+                Edit::new(100, 100, "é中"),
+            ],
+        ),
+    ];
+    for (label, frontend, source, edits) in cases {
+        let old = frontend.tokenize_document(&source);
+        assert_eq!(
+            old.lexed.tokens,
+            frontend.tokenize(&source).tokens,
+            "{label}: full document differs"
+        );
+        for (index, edit) in edits.iter().enumerate() {
+            let new_source = edit.apply(&source).expect("apply");
+            let result = frontend
+                .lex_incremental(&source, &old, edit, &new_source)
+                .unwrap_or_else(|error| {
+                    panic!("{label} edit#{index}: incremental lex failed: {error}")
+                });
+            let fresh = frontend.tokenize_document(&new_source);
+            let mismatch = token_mismatch(&result.document.lexed.tokens, &fresh.lexed.tokens);
+            assert!(
+                mismatch.is_empty(),
+                "{label} edit#{index}: token mismatch {:?}: {mismatch}",
+                edit
+            );
+            assert_eq!(
+                result.document.lexed.diagnostics, fresh.lexed.diagnostics,
+                "{label} edit#{index}: diagnostic mismatch {:?}",
+                edit
+            );
+            assert_eq!(
+                result.document.checkpoints.len(),
+                result.document.lexed.tokens.len() + 1,
+                "{label} edit#{index}: checkpoint count"
+            );
+            assert!(
+                result.bytes_scanned <= new_source.len() as u64,
+                "{label} edit#{index}: scanned {} > len {}",
+                result.bytes_scanned,
+                new_source.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn incremental_python_lex_rechecks_line_start_indentation_at_file_start() {
+    let frontend = py_frontend();
+    let old_source = "c\n = 3;\n ";
+    let old = frontend.tokenize_document(old_source);
+    let edit = Edit::new(0, 3, " + 1");
+    let new_source = edit.apply(old_source).unwrap();
+    let result = frontend
+        .lex_incremental(old_source, &old, &edit, &new_source)
+        .unwrap_or_else(|error| panic!("leading indentation edit failed: {error}"));
+    let fresh = frontend.tokenize(&new_source);
+    let mismatch = token_mismatch(&result.document.lexed.tokens, &fresh.tokens);
+    assert!(mismatch.is_empty(), "{mismatch}");
+    assert_eq!(result.document.lexed.diagnostics, fresh.diagnostics);
+    assert!(
+        result
+            .document
+            .lexed
+            .tokens
+            .iter()
+            .any(|token| token.kind == 23 && token.width() == 0)
+    );
+}
+
+#[test]
+fn incremental_lex_reuses_tail_for_edits_near_end_and_prefix_near_start() {
+    for (label, frontend, mut source) in [
+        ("js", js_frontend(), js_source(40)),
+        ("py", py_frontend(), py_source(40)),
+    ] {
+        let old = frontend.tokenize_document(&source);
+        let classify_len = source.len();
+        // Edit near the end: tail reuse should converge after the edit.
+        let pos = (source.len() * 92 / 100) as u32;
+        let edit = Edit::new(pos, pos, " ");
+        let new_source = edit.apply(&source).expect("apply");
+        let result = frontend
+            .lex_incremental(&source, &old, &edit, &new_source)
+            .unwrap_or_else(|error| panic!("{label} tail edit failed: {error}"));
+        let mismatch = token_mismatch(
+            &result.document.lexed.tokens,
+            &frontend.tokenize(&new_source).tokens,
+        );
+        assert!(mismatch.is_empty(), "{label} tail edit: {mismatch}");
+        assert_eq!(
+            result.document.lexed.diagnostics,
+            frontend.tokenize(&new_source).diagnostics
+        );
+        assert!(
+            result.bytes_scanned < (classify_len as u64) / 2,
+            "{label}: expected localized scan (<50%), scanned {} of {}",
+            result.bytes_scanned,
+            new_source.len()
+        );
+        assert!(result.converged, "{label}: tail reuse should converge");
+        assert!(result.reused_prefix_tokens > 0 && result.reused_tail_tokens > 0);
+
+        // Chained edits: use incremental document as next input.
+        source = new_source;
+        let mut current = result.document;
+        let mut current_source = source;
+        for step in 0..12 {
+            let pos = ((current_source.len() * (88 - step * 5)) / 100) as u32;
+            let pos = current_source
+                .char_indices()
+                .map(|(index, _)| index)
+                .next_back()
+                .filter(|_| pos > 0)
+                .map(|_| {
+                    let mut boundary = pos as usize;
+                    while boundary > 0 && !current_source.is_char_boundary(boundary) {
+                        boundary -= 1;
+                    }
+                    boundary as u32
+                })
+                .unwrap_or(0);
+            let edit = Edit::new(pos, pos, if step % 2 == 0 { " " } else { "x" });
+            let next_source = edit.apply(&current_source).expect("apply");
+            let next = frontend
+                .lex_incremental(&current_source, &current, &edit, &next_source)
+                .unwrap_or_else(|error| panic!("{label} chain#{step}: {error}"));
+            let mismatch = token_mismatch(
+                &next.document.lexed.tokens,
+                &frontend.tokenize(&next_source).tokens,
+            );
+            assert!(mismatch.is_empty(), "{label} chain#{step}: {mismatch}");
+            assert_eq!(
+                next.document.lexed.diagnostics,
+                frontend.tokenize(&next_source).diagnostics,
+                "{label} chain#{step}: diagnostics"
+            );
+            current = next.document;
+            current_source = next_source;
+        }
+    }
+}
+
+#[test]
+fn incremental_lex_deterministic_fuzz_matches_fresh() {
+    for (label, frontend, initial) in [
+        ("js", js_frontend(), js_source(3)),
+        ("py", py_frontend(), py_source(3)),
+    ] {
+        let mut source = initial;
+        let mut doc = frontend.tokenize_document(&source);
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        for step in 0..80 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let len = source.len();
+            let start = if len == 0 {
+                0
+            } else {
+                seed as usize % (len + 1)
+            };
+            let mut start_boundary = start as u32;
+            while start_boundary > 0 && !source.is_char_boundary(start_boundary as usize) {
+                start_boundary -= 1;
+            }
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let max_delete = len.saturating_sub(start_boundary as usize).min(8);
+            let delete = if max_delete == 0 {
+                0
+            } else {
+                seed as usize % (max_delete + 1)
+            };
+            let mut end_boundary = (start_boundary as usize + delete) as u32;
+            while end_boundary < len as u32 && !source.is_char_boundary(end_boundary as usize) {
+                end_boundary += 1;
+            }
+            let replacements = [
+                " ", "\n", "  ", "x", "1", "/*", "*/", "\"", "'", ":", "if", "def", "é",
+            ];
+            let replacement = replacements[(step + seed as usize) % replacements.len()];
+            let edit = Edit::new(start_boundary, end_boundary, replacement);
+            let new_source = edit.apply(&source).expect("apply");
+            let result = frontend
+                .lex_incremental(&source, &doc, &edit, &new_source)
+                .unwrap_or_else(|error| panic!("{label} fuzz#{step}: {error} edit={edit:?}"));
+            let fresh = frontend.tokenize(&new_source);
+            let mismatch = token_mismatch(&result.document.lexed.tokens, &fresh.tokens);
+            assert!(
+                mismatch.is_empty(),
+                "{label} fuzz#{step}: token mismatch edit={edit:?}: {mismatch}"
+            );
+            assert_eq!(
+                result.document.lexed.diagnostics, fresh.diagnostics,
+                "{label} fuzz#{step}: diagnostic mismatch edit={edit:?}"
+            );
+            doc = result.document;
+            source = new_source;
+        }
+    }
+}
+
+struct NonIncrementalFrontend(&'static dyn Frontend);
+
+impl Frontend for NonIncrementalFrontend {
+    fn spec(&self) -> &'static LanguageSpec {
+        self.0.spec()
+    }
+
+    fn tokenize(&self, source: &str) -> LexedSource {
+        self.0.tokenize(source)
+    }
+
+    fn parse_top_item(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        self.0.parse_top_item(source, tokens, start, plan, budget)
+    }
+}
+
+#[test]
+fn forced_non_incremental_frontend_falls_back_without_reuse() {
+    let frontend: &'static dyn Frontend =
+        Box::leak(Box::new(NonIncrementalFrontend(js_frontend())));
+    let source = "function a() { return 1; }\nfunction b() { return 2; }\n";
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let edit = Edit::new(
+        source.find("return 2").unwrap() as u32,
+        source.find("return 2").unwrap() as u32 + 8,
+        "return 20",
+    );
+    let result = session.apply_edit(edit).unwrap();
+    let new_source = session.source();
+    result.tree.validate_lossless(new_source.as_ref()).unwrap();
+    assert_eq!(
+        session.last_fallback_reason(),
+        Some("frontend_lexer_not_incremental")
+    );
+    assert_eq!(result.work.incremental_fallbacks, 1);
+    assert_eq!(result.work.reused_nodes, 0);
+    assert_eq!(result.work.bytes_lexed, new_source.len() as u64);
+    let fresh = parse(
+        frontend,
+        new_source.as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(result.diagnostics.len(), fresh.diagnostics.len());
+    assert_eq!(result.status, fresh.status);
+}

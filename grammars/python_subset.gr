@@ -1,0 +1,181 @@
+# Representative Python subset with layout terminals supplied by the lossless
+# Python lexer. Covers imports (dotted/aliases/parenthesized), assignments and
+# augmented assignments, defs/classes with defaults and keyword args, suites,
+# if/elif/else, while/for, break/continue, raise/assert, with, try/except/
+# else/finally, dict/list literals, comprehensions, calls/attributes/subscripts
+# and precedence-resolved expressions including membership/bitwise operators.
+grammar python_subset version 1 start program
+token IDENT
+token NUMBER
+token STRING
+token FSTRING_HEAD
+token FSTRING_MIDDLE
+token FSTRING_TAIL
+token DEF
+token CLASS
+token IF
+token ELIF
+token ELSE
+token WHILE
+token FOR
+token IN
+token RETURN
+token PASS
+token BREAK
+token CONTINUE
+token RAISE
+token ASSERT
+token WITH
+token TRY
+token EXCEPT
+token FINALLY
+token AS
+token IMPORT
+token FROM
+token TRUE
+token FALSE
+token NONE
+token AND
+token OR
+token NOT
+token IS
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token SLASH_SLASH
+token PERCENT
+token STAR_STAR
+token AMP
+token PIPE
+token CARET
+token SHIFT_LEFT
+token SHIFT_RIGHT
+token TILDE
+token AT
+token EQ
+token NEQ
+token LT
+token GT
+token LE
+token GE
+token LPAREN
+token RPAREN
+token LBRACKET
+token RBRACKET
+token LBRACE
+token RBRACE
+token COMMA
+token COLON
+token DOT
+token ASSIGN
+token PLUS_ASSIGN
+token MINUS_ASSIGN
+token STAR_ASSIGN
+token SLASH_ASSIGN
+token PERCENT_ASSIGN
+token SLASH_SLASH_ASSIGN
+token STAR_STAR_ASSIGN
+token AMP_ASSIGN
+token PIPE_ASSIGN
+token CARET_ASSIGN
+token SHIFT_LEFT_ASSIGN
+token SHIFT_RIGHT_ASSIGN
+token AT_ASSIGN
+token NEWLINE
+token INDENT
+token DEDENT
+token PREC_UNARY
+token LAMBDA
+token ASYNC
+token AWAIT
+token GLOBAL
+token NONLOCAL
+token YIELD
+token ARROW
+token TYPE
+contextual TYPE IDENT
+rule program : statements ;
+rule statements : statements statement | %empty ;
+rule statement : simple_stmt NEWLINE | compound_stmt ;
+rule simple_stmt : expr_stmt | return_stmt | pass_stmt | break_stmt | continue_stmt | raise_stmt | assert_stmt | import_stmt | global_stmt | nonlocal_stmt | yield_stmt | type_alias ;
+rule expr_stmt : assign_targets ASSIGN expr_list | IDENT augassign expr | expr ;
+rule assign_targets : assign_target | assign_targets COMMA assign_target ;
+rule assign_target : IDENT | TYPE ;
+rule type_alias : TYPE IDENT ASSIGN expr ;
+rule expr_list : expr | expr_list COMMA expr ;
+rule global_stmt : GLOBAL ident_list ;
+rule nonlocal_stmt : NONLOCAL ident_list ;
+rule ident_list : IDENT | ident_list COMMA IDENT ;
+rule yield_stmt : YIELD | YIELD yield_value ;
+rule yield_value : FROM expr | expr_list ;
+rule augassign : PLUS_ASSIGN | MINUS_ASSIGN | STAR_ASSIGN | SLASH_ASSIGN | PERCENT_ASSIGN | SLASH_SLASH_ASSIGN | STAR_STAR_ASSIGN | AMP_ASSIGN | PIPE_ASSIGN | CARET_ASSIGN | SHIFT_LEFT_ASSIGN | SHIFT_RIGHT_ASSIGN | AT_ASSIGN ;
+rule return_stmt : RETURN expr_list | RETURN ;
+rule pass_stmt : PASS ;
+rule break_stmt : BREAK ;
+rule continue_stmt : CONTINUE ;
+rule raise_stmt : RAISE | RAISE expr ;
+rule assert_stmt : ASSERT expr | ASSERT expr COMMA expr ;
+rule import_stmt : IMPORT import_items | FROM dotted_name IMPORT import_names | FROM dotted_name IMPORT LPAREN import_names RPAREN | FROM dotted_name IMPORT STAR ;
+rule import_items : import_item | import_items COMMA import_item ;
+rule import_item : dotted_name | dotted_name AS IDENT ;
+rule import_names : import_name | import_names COMMA import_name ;
+rule import_name : IDENT | IDENT AS IDENT ;
+rule dotted_name : IDENT | dotted_name DOT IDENT ;
+rule compound_stmt : def_stmt | class_stmt | if_stmt | while_stmt | for_stmt | with_stmt | try_stmt | decorated_stmt | async_stmt ;
+rule async_stmt : ASYNC def_stmt | ASYNC with_stmt | ASYNC for_stmt ;
+rule decorated_stmt : decorators def_stmt | decorators class_stmt ;
+rule decorators : decorator | decorators decorator ;
+rule decorator : AT expr NEWLINE ;
+rule def_stmt : DEF IDENT LPAREN params RPAREN COLON suite | DEF IDENT LPAREN params RPAREN ARROW expr COLON suite ;
+rule params : param_list | %empty ;
+rule param_list : param_list COMMA param | param ;
+rule param : IDENT | IDENT COLON expr | IDENT ASSIGN expr | IDENT COLON expr ASSIGN expr ;
+rule class_stmt : CLASS IDENT class_bases COLON suite ;
+rule class_bases : LPAREN args RPAREN | %empty ;
+rule if_stmt : IF expr COLON suite elif_clauses else_clause ;
+rule elif_clauses : elif_clauses ELIF expr COLON suite | %empty ;
+rule else_clause : ELSE COLON suite | %empty ;
+rule while_stmt : WHILE expr COLON suite ;
+rule for_stmt : FOR IDENT IN expr COLON suite ;
+rule with_stmt : WITH with_items COLON suite ;
+rule with_items : with_item | with_items COMMA with_item ;
+rule with_item : expr | expr AS IDENT ;
+rule try_stmt : TRY COLON suite except_clauses else_clause finally_clause ;
+rule except_clauses : except_clauses except_clause | %empty ;
+rule except_clause : EXCEPT COLON suite | EXCEPT expr COLON suite | EXCEPT expr AS IDENT COLON suite ;
+rule finally_clause : FINALLY COLON suite | %empty ;
+rule suite : NEWLINE INDENT statements DEDENT ;
+rule expr : or_test | LAMBDA lambda_params COLON expr ;
+rule lambda_params : lambda_param_list | %empty ;
+rule lambda_param_list : lambda_param_list COMMA lambda_param | lambda_param ;
+rule lambda_param : IDENT | IDENT ASSIGN expr ;
+rule or_test : or_test OR and_test | and_test ;
+rule and_test : and_test AND not_test | not_test ;
+rule not_test : NOT not_test | comparison ;
+rule comparison : comparison comp_op bitwise_or | bitwise_or ;
+rule comp_op : EQ | NEQ | LT | GT | LE | GE | IN | IS | NOT IN | IS NOT ;
+rule bitwise_or : bitwise_or PIPE bitwise_xor | bitwise_xor ;
+rule bitwise_xor : bitwise_xor CARET bitwise_and | bitwise_and ;
+rule bitwise_and : bitwise_and AMP shift_expr | shift_expr ;
+rule shift_expr : shift_expr SHIFT_LEFT additive_expr | shift_expr SHIFT_RIGHT additive_expr | additive_expr ;
+rule additive_expr : additive_expr PLUS multiplicative_expr | additive_expr MINUS multiplicative_expr | multiplicative_expr ;
+rule multiplicative_expr : multiplicative_expr STAR factor | multiplicative_expr SLASH factor | multiplicative_expr SLASH_SLASH factor | multiplicative_expr PERCENT factor | multiplicative_expr AT factor | factor ;
+rule factor : MINUS factor | TILDE factor | AWAIT factor | power ;
+rule power : postfix | postfix STAR_STAR factor ;
+rule postfix : postfix LPAREN args RPAREN | postfix DOT IDENT | postfix LBRACKET subscript RBRACKET | primary ;
+rule subscript : expr | tuple_expr ;
+rule tuple_expr : expr COMMA | expr COMMA expr_list ;
+rule args : arg_list | %empty ;
+rule arg_list : arg_list COMMA arg | arg ;
+rule arg : expr | IDENT ASSIGN expr ;
+rule primary : IDENT | TYPE | NUMBER | STRING | fstring | TRUE | FALSE | NONE | LPAREN expr RPAREN | LPAREN tuple_expr RPAREN | LPAREN expr comp_for RPAREN | LBRACKET elements RBRACKET | LBRACKET expr comp_for RBRACKET | LBRACE dict_entries RBRACE ;
+rule fstring : FSTRING_HEAD expr fstring_chunks ;
+rule fstring_chunks : FSTRING_TAIL | FSTRING_MIDDLE expr fstring_chunks ;
+rule elements : element_list | %empty ;
+rule element_list : element_list COMMA expr | expr ;
+rule dict_entries : dict_entry_list | %empty ;
+rule dict_entry_list : dict_entry_list COMMA dict_entry | dict_entry ;
+rule dict_entry : expr COLON expr | STAR_STAR expr ;
+rule comp_for : FOR IDENT IN expr comp_tail ;
+rule comp_tail : comp_tail IF expr | comp_tail FOR IDENT IN expr | %empty ;

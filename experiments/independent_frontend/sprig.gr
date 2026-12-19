@@ -1,0 +1,25 @@
+grammar sprig version 1 start module
+token IDENT
+token NUMBER
+token LET
+token FN
+token IF_KW
+token RETURN_KW
+token ASSIGN
+token SEMI
+token PLUS
+token STAR
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+rule module : module item | %empty ;
+rule item : binding | FN IDENT LPAREN parameter RPAREN block ;
+rule parameter : IDENT | %empty ;
+rule binding : LET IDENT ASSIGN sum SEMI ;
+rule block : LBRACE statements RBRACE ;
+rule statements : statements statement | %empty ;
+rule statement : binding | RETURN_KW sum SEMI | IF_KW sum block ;
+rule sum : sum PLUS product | product ;
+rule product : product STAR atom | atom ;
+rule atom : NUMBER | IDENT | LPAREN sum RPAREN ;

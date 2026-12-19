@@ -1,0 +1,11 @@
+# Classic grammar that is LR(1) but not LALR(1); LALR state merging must
+# introduce a reduce/reduce conflict, so the backend comparison can report it.
+grammar lr1_not_lalr1 version 1 start s
+token A
+token B
+token C
+token D
+token E
+rule s : A x D | B y D | A y E | B x E ;
+rule x : C ;
+rule y : C ;

@@ -1,0 +1,115 @@
+use super::core::PyParser;
+use super::*;
+use crate::engine::frontend::ParsePlan;
+use crate::engine::lex_incremental::{
+    IncrementalLex, LexDocument, build_lex_document, incremental_lex_document,
+};
+use crate::engine::source::Edit;
+
+impl Frontend for PyFrontend {
+    fn spec(&self) -> &'static LanguageSpec {
+        &PY_SPEC
+    }
+
+    fn guarantees_tree_invariants(&self) -> bool {
+        true
+    }
+
+    fn reuse_boundary_safe(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        after_raw: usize,
+        node: &GreenNode,
+    ) -> bool {
+        self.reuse_boundary_impl(source, tokens, after_raw, node)
+    }
+
+    fn tokenize(&self, source: &str) -> LexedSource {
+        self.tokenize_impl(source)
+    }
+
+    fn tokenize_document(&self, source: &str) -> LexDocument {
+        build_lex_document::<super::lexer::PyLexer<'_>>(source)
+            .unwrap_or_else(|_| LexDocument::without_checkpoints(self.tokenize_impl(source)))
+    }
+
+    fn lex_incremental(
+        &self,
+        old_source: &str,
+        old: &LexDocument,
+        edit: &Edit,
+        new_source: &str,
+    ) -> Result<IncrementalLex, &'static str> {
+        incremental_lex_document::<super::lexer::PyLexer<'_>>(old_source, old, edit, new_source)
+    }
+
+    fn parse_top_item(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        parse_frontend_top_item(source, tokens, start, plan, budget, None)
+    }
+
+    fn parse_top_item_with_reuse<'a>(
+        &self,
+        source: &'a str,
+        tokens: &'a [LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+        reuse: &'a mut crate::engine::frontend::ReuseCandidates,
+    ) -> Result<ItemParse, &'static str> {
+        parse_frontend_top_item(source, tokens, start, plan, budget, Some(reuse))
+    }
+
+    fn item_trees_are_trivia_normalized(&self) -> bool {
+        true
+    }
+
+    fn reuse_statement_parent_kinds(&self) -> &'static [crate::engine::schema::NodeKindId] {
+        &[super::BLOCK]
+    }
+}
+
+fn parse_frontend_top_item<'a>(
+    source: &'a str,
+    tokens: &'a [LosslessToken],
+    start: usize,
+    plan: ParsePlan,
+    budget: &mut ParseBudget,
+    reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
+) -> Result<ItemParse, &'static str> {
+    let mut parser = PyParser {
+        cursor: TokenCursor::new(source, tokens, start),
+        depth: 0,
+        pending_diagnostics: Vec::new(),
+        pending_recovered: false,
+        full_syntax: matches!(plan, ParsePlan::FullSyntax),
+        reuse,
+    };
+    let mut buffer = EventBuffer::new();
+    parser.parse_top_level(&mut buffer, budget);
+    let node = event_buffer_to_green(&buffer).map_err(|_| "unbalanced_events")?;
+    let diagnostics = std::mem::take(&mut parser.pending_diagnostics);
+    Ok(crate::engine::frontends::common::finish_item(
+        node,
+        diagnostics,
+        parser.pending_recovered,
+        budget,
+        parser.cursor.source_pos(),
+    ))
+}
+
+impl<'a> PyParser<'a> {
+    // Statements and expressions are grouped into domain submodules below.
+}
+
+mod collection;
+mod decl;
+mod expr;
+mod stmt;

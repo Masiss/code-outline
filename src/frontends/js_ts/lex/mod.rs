@@ -1,11 +1,11 @@
 //! Canonical JS/TS lexical engine and execution-mode adapters.
 
 pub mod adapters;
+#[cfg(feature = "analysis")]
+pub mod diagnostic;
 pub mod engine;
 #[cfg(feature = "analysis")]
 pub mod token;
-
-mod jsx;
 
 #[cfg(all(test, feature = "analysis"))]
 mod legacy_deep;
@@ -205,5 +205,5 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "outline"))]
 mod legacy_outline;

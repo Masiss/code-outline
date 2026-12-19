@@ -1,0 +1,12 @@
+# Nullable list plus precedence-resolved binary operators; exercises delayed
+# LR(1) decisions and epsilon productions.
+grammar nullable_delayed version 1 start s
+token IDENT
+token ASSIGN
+token PLUS
+token NUMBER
+precedence left PLUS
+rule s : seq ;
+rule seq : seq item | %empty ;
+rule item : IDENT | IDENT ASSIGN expr ;
+rule expr : expr PLUS expr | NUMBER ;

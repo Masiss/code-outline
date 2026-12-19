@@ -1,0 +1,203 @@
+//! Deterministic language frontend registry and legacy compatibility mapping.
+
+use crate::engine::frontend::Frontend;
+use crate::engine::schema::{LanguageSpec, SpecValidation, validate_spec};
+#[cfg(feature = "outline")]
+use crate::language::Language;
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy)]
+struct RegistryEntry {
+    id: &'static str,
+    frontend: &'static dyn Frontend,
+}
+
+static REGISTRY: OnceLock<Vec<RegistryEntry>> = OnceLock::new();
+
+/// Owned, deterministic frontend registry for embedders and tests. Built-in
+/// language ids remain registered by default; custom frontends must have a
+/// unique non-empty id and a valid language specification.
+#[derive(Clone, Default)]
+pub struct FrontendRegistry {
+    entries: Vec<RegistryEntry>,
+}
+
+impl FrontendRegistry {
+    #[must_use]
+    pub fn builtins() -> Self {
+        let mut result = Self::default();
+        for entry in registry() {
+            result.entries.push(RegistryEntry {
+                id: entry.id,
+                frontend: entry.frontend,
+            });
+        }
+        result
+    }
+
+    /// Register one frontend, rejecting duplicate/empty ids and invalid specs.
+    pub fn register(&mut self, frontend: &'static dyn Frontend) -> Result<(), String> {
+        let id = frontend.spec().id;
+        if id.is_empty() {
+            return Err("frontend id must not be empty".to_owned());
+        }
+        if self.entries.iter().any(|entry| entry.id == id) {
+            return Err(format!("duplicate frontend id: {id}"));
+        }
+        let validation = validate_spec(frontend.spec());
+        if !validation.is_ok() {
+            return Err(format!("invalid frontend spec {id}: {validation}"));
+        }
+        self.entries.push(RegistryEntry { id, frontend });
+        self.entries.sort_by_key(|entry| entry.id);
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn find(&self, id: &str) -> Option<&'static dyn Frontend> {
+        self.entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.frontend)
+    }
+
+    #[must_use]
+    pub fn ids(&self) -> Vec<&'static str> {
+        self.entries.iter().map(|entry| entry.id).collect()
+    }
+}
+
+/// Register frontends in deterministic sorted-by-id order.
+fn build_registry() -> Vec<RegistryEntry> {
+    let mut entries = vec![
+        RegistryEntry {
+            id: "javascript",
+            frontend: crate::engine::frontends::javascript::frontend(),
+        },
+        RegistryEntry {
+            id: "python",
+            frontend: crate::engine::frontends::python::frontend(),
+        },
+        RegistryEntry {
+            id: "typescript",
+            frontend: crate::engine::frontends::javascript::typescript_frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "javascript-generated",
+            frontend: crate::engine::frontends::javascript::generated::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "python-generated",
+            frontend: crate::engine::frontends::python::generated::frontend(),
+        },
+    ];
+    entries.sort_by_key(|entry| entry.id);
+    entries
+}
+
+fn registry() -> &'static [RegistryEntry] {
+    REGISTRY.get_or_init(build_registry)
+}
+
+#[must_use]
+pub fn list_ids() -> Vec<&'static str> {
+    registry().iter().map(|entry| entry.id).collect()
+}
+
+#[must_use]
+pub fn find(id: &str) -> Option<&'static dyn Frontend> {
+    registry()
+        .iter()
+        .find(|entry| entry.id == id)
+        .map(|entry| entry.frontend)
+}
+
+#[cfg(feature = "outline")]
+pub fn frontend_for_language(language: Language) -> Option<&'static dyn Frontend> {
+    match language {
+        Language::JavaScript => find("javascript"),
+        Language::TypeScript => find("typescript"),
+        Language::Python => find("python"),
+        _ => None,
+    }
+}
+
+/// Validate every registered language specification (deterministic report).
+#[must_use]
+pub fn validate_registry() -> Vec<(String, SpecValidation)> {
+    registry()
+        .iter()
+        .map(|entry| (entry.id.to_owned(), validate_spec(entry.frontend.spec())))
+        .collect()
+}
+
+#[must_use]
+pub fn spec_for(id: &str) -> Option<&'static LanguageSpec> {
+    find(id).map(Frontend::spec)
+}
+
+/// Legacy language coverage metadata: existing specialized outline parsers
+/// remain supported through `parse_outline`; new engine full-syntax support is
+/// advertised explicitly per frontend.
+#[cfg(feature = "outline")]
+#[must_use]
+pub fn legacy_language_support() -> Vec<(Language, bool)> {
+    vec![
+        (Language::C, false),
+        (Language::Cpp, false),
+        (Language::CSharp, false),
+        (Language::Go, false),
+        (Language::Java, false),
+        (Language::JavaScript, true),
+        (Language::Python, true),
+        (Language::Rust, false),
+        (Language::TypeScript, true),
+        (Language::Vue, false),
+        (Language::Svelte, false),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_is_sorted_unique_and_valid() {
+        let ids = list_ids();
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(ids, sorted);
+        for (id, validation) in validate_registry() {
+            assert!(validation.is_ok(), "{id}: {validation}");
+        }
+        assert!(find("javascript").is_some());
+        assert!(find("typescript").is_some());
+        assert!(find("python").is_some());
+        assert!(find("missing").is_none());
+        assert!(spec_for("javascript").is_some());
+    }
+    #[test]
+    fn owned_registry_validates_unique_sorted_frontends() {
+        let mut registry = FrontendRegistry::builtins();
+        let expected = if cfg!(feature = "grammar-dev") {
+            vec![
+                "javascript",
+                "javascript-generated",
+                "python",
+                "python-generated",
+                "typescript",
+            ]
+        } else {
+            vec!["javascript", "python", "typescript"]
+        };
+        assert_eq!(registry.ids(), expected);
+        assert!(registry.find("javascript").is_some());
+        assert!(registry.register(find("javascript").unwrap()).is_err());
+        let mut empty = FrontendRegistry::default();
+        assert!(empty.register(find("python").unwrap()).is_ok());
+        assert!(empty.register(find("python").unwrap()).is_err());
+    }
+}

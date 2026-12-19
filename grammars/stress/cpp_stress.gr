@@ -1,0 +1,184 @@
+# C++-like stress grammar: namespaces, classes/templates/inheritance,
+# declarations/declarators, references/new/delete and precedence.
+grammar cpp_stress version 1 start program
+token IDENT
+token TYPE_IDENT
+token NUMBER
+token STRING
+token NAMESPACE
+token CLASS
+token STRUCT
+token ENUM
+token TEMPLATE
+token TYPENAME
+token PUBLIC
+token PRIVATE
+token PROTECTED
+token USING
+token VIRTUAL
+token STATIC
+token INLINE
+token EXTERN
+token CONST
+token INT
+token CHAR
+token VOID
+token LONG
+token SHORT
+token UNSIGNED
+token SIGNED
+token BOOL
+token DOUBLE
+token TRUE
+token FALSE
+token NULLPTR
+token THIS
+token NEW
+token DELETE
+token SIZEOF
+token IF
+token ELSE
+token WHILE
+token FOR
+token DO
+token RETURN
+token BREAK
+token CONTINUE
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token SEMI
+token COMMA
+token DOT
+token ARROW
+token COLON
+token COLONCOLON
+token QUESTION
+token ASSIGN
+token PLUSEQ
+token MINUSEQ
+token EQ
+token NEQ
+token LT
+token GT
+token LE
+token GE
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token SHL
+token SHR
+token ANDAND
+token OROR
+token AMP
+token AMPAMP
+token PIPE
+token CARET
+token BANG
+token TILDE
+token INC
+token DEC
+token LANGLE
+token RANGLE
+token PREC_UNARY
+precedence left OROR
+precedence left ANDAND
+precedence left PIPE
+precedence left CARET
+precedence left AMP
+precedence left EQ NEQ
+precedence left LT GT LE GE
+precedence left SHL SHR
+precedence left PLUS MINUS
+precedence left STAR SLASH PERCENT
+precedence right PREC_UNARY
+precedence right ASSIGN PLUSEQ MINUSEQ
+precedence left RPAREN
+precedence left ELSE
+rule program : items ;
+rule items : items item | %empty ;
+rule item : namespace_decl | class_decl | struct_decl | enum_decl | using_decl | template_decl | declaration ;
+rule namespace_decl : NAMESPACE IDENT LBRACE items RBRACE ;
+rule using_decl : USING NAMESPACE expr_path SEMI | USING IDENT ASSIGN type_spec SEMI ;
+rule template_decl : TEMPLATE LANGLE template_params RANGLE template_target ;
+rule template_target : class_decl | struct_decl | declaration ;
+rule template_params : template_param_list | %empty ;
+rule template_param_list : template_param_list COMMA template_param | template_param ;
+rule template_param : TYPENAME IDENT | CLASS IDENT | CONST TYPENAME IDENT ;
+rule class_decl : CLASS IDENT base_clause LBRACE class_members RBRACE SEMI ;
+rule struct_decl : STRUCT IDENT base_clause LBRACE class_members RBRACE SEMI ;
+rule enum_decl : ENUM IDENT LBRACE enumerator_list RBRACE SEMI | ENUM IDENT LBRACE RBRACE SEMI ;
+rule enumerator_list : enumerator_list COMMA enumerator | enumerator ;
+rule enumerator : IDENT | IDENT ASSIGN const_expr ;
+rule base_clause : COLON base_list | %empty ;
+rule base_list : base_list COMMA base_spec | base_spec ;
+rule base_spec : access_spec type_path generic_args_opt | type_path generic_args_opt ;
+rule access_spec : PUBLIC | PRIVATE | PROTECTED ;
+rule class_members : class_members class_member | %empty ;
+rule class_member : access_spec COLON | declaration | SEMI ;
+rule declaration : decl_specs init_declarator_list SEMI | decl_specs declarator function_body | decl_specs SEMI ;
+rule decl_specs : type_spec | type_quals type_spec | storage_prefix type_spec | storage_prefix type_quals type_spec ;
+rule storage_prefix : storage_prefix STATIC | storage_prefix INLINE | storage_prefix EXTERN | storage_prefix VIRTUAL | STATIC | INLINE | EXTERN | VIRTUAL ;
+rule type_quals : type_quals CONST | CONST ;
+rule type_spec : builtin_type | type_path generic_args_opt ;
+rule builtin_type : INT | CHAR | VOID | LONG | SHORT | UNSIGNED | SIGNED | BOOL | DOUBLE ;
+rule type_path : TYPE_IDENT | type_path COLONCOLON TYPE_IDENT ;
+rule expr_path : IDENT | expr_path COLONCOLON IDENT ;
+rule init_declarator_list : init_declarator_list COMMA init_declarator | init_declarator ;
+rule init_declarator : declarator | declarator ASSIGN initializer ;
+rule declarator : direct_declarator | ptr_prefix direct_declarator ;
+rule ptr_prefix : ptr_prefix STAR | ptr_prefix STAR type_quals | ptr_prefix AMP | STAR | STAR type_quals | AMP ;
+rule direct_declarator : IDENT | LPAREN declarator RPAREN | direct_declarator LBRACKET expr_opt RBRACKET | direct_declarator LPAREN param_list_opt RPAREN ;
+rule initializer : assignment_expr | LBRACE initializer_list RBRACE ;
+rule initializer_list : initializer_items | %empty ;
+rule initializer_items : initializer_item_list COMMA | initializer_item_list ;
+rule initializer_item_list : initializer_item_list COMMA initializer | initializer ;
+rule function_body : LBRACE statements RBRACE ;
+rule param_list_opt : param_list | %empty ;
+rule param_list : param_list COMMA param | param ;
+rule param : decl_specs declarator | decl_specs abstract_declarator | decl_specs ;
+rule abstract_declarator : direct_abstract_declarator | ptr_prefix direct_abstract_declarator ;
+rule direct_abstract_declarator : LPAREN abstract_declarator RPAREN | direct_abstract_declarator LBRACKET expr_opt RBRACKET | direct_abstract_declarator LPAREN param_list_opt RPAREN | LBRACKET expr_opt RBRACKET | LPAREN param_list_opt RPAREN ;
+rule generic_args_opt : LANGLE type_args RANGLE | %empty ;
+rule type_args : type_arg_list | %empty ;
+rule type_arg_list : type_arg_list COMMA type_arg | type_arg ;
+rule type_arg : type_spec | NUMBER ;
+rule block : LBRACE statements RBRACE ;
+rule statements : statements statement | %empty ;
+rule statement : declaration | expr_stmt | block | if_stmt | while_stmt | for_stmt | do_stmt | return_stmt | break_stmt | continue_stmt | SEMI ;
+rule expr_stmt : expr SEMI ;
+rule if_stmt : IF LPAREN expr RPAREN statement ELSE statement | IF LPAREN expr RPAREN statement ;
+rule while_stmt : WHILE LPAREN expr RPAREN statement ;
+rule do_stmt : DO statement WHILE LPAREN expr RPAREN SEMI ;
+rule for_stmt : FOR LPAREN for_init SEMI expr_opt SEMI expr_opt RPAREN statement ;
+rule for_init : expr | %empty ;
+rule return_stmt : RETURN expr_opt SEMI ;
+rule break_stmt : BREAK SEMI ;
+rule continue_stmt : CONTINUE SEMI ;
+rule expr : assignment_expr | expr COMMA assignment_expr ;
+rule assignment_expr : conditional_expr | unary assign_op assignment_expr ;
+rule assign_op : ASSIGN | PLUSEQ | MINUSEQ ;
+rule conditional_expr : logical_or | logical_or QUESTION expr COLON conditional_expr ;
+rule logical_or : logical_or OROR logical_and | logical_and ;
+rule logical_and : logical_and ANDAND bit_or | bit_or ;
+rule bit_or : bit_or PIPE bit_xor | bit_xor ;
+rule bit_xor : bit_xor CARET bit_and | bit_and ;
+rule bit_and : bit_and AMP equality | equality ;
+rule equality : equality EQ relational | equality NEQ relational | relational ;
+rule relational : relational LT shift | relational GT shift | relational LE shift | relational GE shift | shift ;
+rule shift : shift SHL additive | shift SHR additive | additive ;
+rule additive : additive PLUS multiplicative | additive MINUS multiplicative | multiplicative ;
+rule multiplicative : multiplicative STAR unary | multiplicative SLASH unary | multiplicative PERCENT unary | unary ;
+rule unary : postfix | INC unary | DEC unary | unary_op unary | DELETE unary | SIZEOF LPAREN type_spec RPAREN ;
+rule unary_op : AMP | AMPAMP | STAR | PLUS | MINUS | BANG | TILDE ;
+rule postfix : postfix LPAREN arg_list_opt RPAREN | postfix LBRACKET expr RBRACKET | postfix DOT IDENT | postfix ARROW IDENT | postfix INC | postfix DEC | primary ;
+rule arg_list_opt : arg_list | %empty ;
+rule arg_list : arg_list COMMA assignment_expr | assignment_expr ;
+rule primary : expr_path generic_args_opt | NUMBER | STRING | TRUE | FALSE | NULLPTR | THIS | LPAREN expr RPAREN | NEW type_path generic_args_opt LPAREN arg_list_opt RPAREN ;
+rule const_expr : conditional_expr ;
+rule expr_opt : expr | %empty ;

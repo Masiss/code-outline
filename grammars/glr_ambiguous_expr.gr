@@ -1,0 +1,6 @@
+# Ambiguous expression grammar for bounded-GLR branch lifetime/cap tests.
+grammar glr_ambiguous_expr version 1 start expr
+token NUMBER
+token PLUS
+token STAR
+rule expr glr : expr PLUS expr | expr STAR expr | NUMBER ;

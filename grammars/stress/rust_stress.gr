@@ -1,0 +1,150 @@
+# Rust-like stress grammar: items, attributes, visibility, generics/lifetimes,
+# trait/impl/struct/enum, where clauses, match, loops and precedence.
+grammar rust_stress version 1 start program
+token IDENT
+token NUMBER
+token STRING
+token LIFETIME
+token FN
+token STRUCT
+token ENUM
+token IMPL
+token TRAIT
+token TYPE
+token LET
+token MUT
+token CONST
+token PUB
+token USE
+token MOD
+token CRATE
+token AS
+token WHERE
+token FOR
+token IN
+token IF
+token ELSE
+token MATCH
+token LOOP
+token WHILE
+token RETURN
+token BREAK
+token CONTINUE
+token TRUE
+token FALSE
+token UND
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token SEMI
+token COMMA
+token COLON
+token COLONCOLON
+token DOT
+token ARROW
+token FATARROW
+token HASH
+token AMP
+token ASSIGN
+token EQ
+token NEQ
+token CMP_LT
+token CMP_GT
+token LE
+token GE
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token ANDAND
+token OROR
+token BANG
+token QUESTION
+token LANGLE
+token RANGLE
+token PREC_UNARY
+precedence left OROR
+precedence left ANDAND
+precedence left EQ NEQ
+precedence left CMP_LT CMP_GT LE GE
+precedence left PLUS MINUS
+precedence left STAR SLASH PERCENT
+precedence right ASSIGN
+precedence right PREC_UNARY
+rule program : items ;
+rule items : items item | %empty ;
+rule item : attribute_list visibility item_kind ;
+rule item_kind : fn_decl | struct_decl | enum_decl | trait_decl | impl_decl | use_decl | const_decl | type_decl | mod_decl ;
+rule attribute_list : attribute_list attribute | %empty ;
+rule attribute : HASH LBRACKET IDENT attr_args RBRACKET ;
+rule attr_args : LPAREN args RPAREN | %empty ;
+rule visibility : PUB | %empty ;
+rule fn_decl : FN IDENT generics LPAREN params RPAREN return_type where_clause block ;
+rule generics : LANGLE generic_params RANGLE | %empty ;
+rule generic_params : generic_param_list | %empty ;
+rule generic_param_list : generic_param_list COMMA generic_param | generic_param ;
+rule generic_param : lifetime | IDENT bound_clause ;
+rule bound_clause : COLON bound_list | %empty ;
+rule bound_list : bound_list PLUS bound | bound ;
+rule bound : IDENT generic_args_opt | lifetime ;
+rule lifetime : LIFETIME ;
+rule params : param_list | %empty ;
+rule param_list : param_list COMMA param | param ;
+rule param : MUT IDENT COLON type | IDENT COLON type ;
+rule return_type : ARROW type | %empty ;
+rule where_clause : WHERE where_bounds | %empty ;
+rule where_bounds : where_bounds COMMA where_bound | where_bound ;
+rule where_bound : IDENT bound_clause ;
+rule block : LBRACE statements RBRACE ;
+rule statements : statements statement | %empty ;
+rule statement : LET MUT IDENT type_annot ASSIGN expr SEMI | LET IDENT type_annot ASSIGN expr SEMI | expr SEMI | return_stmt | if_stmt | while_stmt | loop_stmt | block | SEMI ;
+rule type_annot : COLON type | %empty ;
+rule type_path_tail : COLONCOLON IDENT type_path_tail | %empty ;
+rule return_stmt : RETURN expr SEMI | RETURN SEMI ;
+rule if_stmt : IF expr block else_clause ;
+rule else_clause : ELSE if_stmt | ELSE block | %empty ;
+rule while_stmt : WHILE expr block ;
+rule loop_stmt : LOOP block ;
+rule expr : expr OROR expr | expr ANDAND expr | expr EQ expr | expr NEQ expr | expr CMP_LT expr | expr CMP_GT expr | expr LE expr | expr GE expr | expr PLUS expr | expr MINUS expr | expr STAR expr | expr SLASH expr | expr PERCENT expr | expr ASSIGN expr | BANG expr %prec PREC_UNARY | MINUS expr %prec PREC_UNARY | STAR expr %prec PREC_UNARY | AMP expr %prec PREC_UNARY | postfix ;
+rule postfix : postfix LPAREN args RPAREN | postfix DOT IDENT | postfix LBRACKET expr RBRACKET | postfix QUESTION | primary ;
+rule args : arg_list | %empty ;
+rule arg_list : arg_list COMMA expr | expr ;
+rule primary : path_expr generic_args_opt | NUMBER | STRING | TRUE | FALSE | LPAREN expr RPAREN | LBRACKET elements RBRACKET | match_expr ;
+rule path_expr : IDENT | COLONCOLON IDENT | path_expr COLONCOLON IDENT ;
+rule elements : element_list | %empty ;
+rule element_list : element_list COMMA expr | expr ;
+rule generic_args_opt : LANGLE type_args RANGLE | %empty ;
+rule type_args : type_arg_list | %empty ;
+rule type_arg_list : type_arg_list COMMA type_arg | type_arg ;
+rule type_arg : type | lifetime | NUMBER ;
+rule match_expr : MATCH expr LBRACE match_arms RBRACE ;
+rule match_arms : match_arm_list | %empty ;
+rule match_arm_list : match_arm_list match_arm | match_arm ;
+rule match_arm : pattern FATARROW expr COMMA | pattern FATARROW block ;
+rule pattern : IDENT | NUMBER | TRUE | FALSE | UND | AMP MUT pattern | AMP pattern ;
+rule struct_decl : STRUCT IDENT generics struct_body ;
+rule struct_body : LBRACE field_list RBRACE | LPAREN tuple_types RPAREN SEMI | SEMI ;
+rule field_list : field_list field | %empty ;
+rule field : visibility IDENT COLON type SEMI ;
+rule tuple_types : tuple_type_list | %empty ;
+rule tuple_type_list : tuple_type_list COMMA type | type ;
+rule enum_decl : ENUM IDENT generics LBRACE variant_list RBRACE ;
+rule variant_list : variant_list variant | %empty ;
+rule variant : IDENT variant_data | IDENT ASSIGN expr ;
+rule variant_data : LPAREN tuple_types RPAREN | LBRACE field_list RBRACE | %empty ;
+rule trait_decl : TRAIT IDENT generics trait_bounds LBRACE assoc_items RBRACE ;
+rule trait_bounds : COLON bound_list | %empty ;
+rule impl_decl : IMPL generics type FOR type LBRACE assoc_items RBRACE | IMPL generics type LBRACE assoc_items RBRACE ;
+rule assoc_items : assoc_items assoc_item | %empty ;
+rule assoc_item : attribute_list visibility fn_decl | type_decl | const_decl | SEMI ;
+rule use_decl : USE use_tree SEMI ;
+rule use_tree : path_expr | LBRACE use_list RBRACE ;
+rule use_list : use_list COMMA use_tree | use_tree ;
+rule const_decl : CONST IDENT type_annot ASSIGN expr SEMI ;
+rule type_decl : TYPE IDENT generics ASSIGN type SEMI ;
+rule mod_decl : MOD IDENT SEMI | MOD IDENT block ;
+rule type : AMP lifetime type | AMP MUT type | AMP type | STAR MUT type | STAR type | IDENT type_path_tail generic_args_opt | LPAREN type RPAREN | LBRACKET type SEMI NUMBER RBRACKET | LBRACKET type RBRACKET ;

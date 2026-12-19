@@ -1,0 +1,177 @@
+//! E1 model grammars, token-to-terminal mapping, deterministic corpora and
+//! fault injection for the generated-vs-procedural recognition comparison.
+
+use super::lr::{ParseTable, TableAlgorithm, build_table};
+use super::runtime_token::RuntimeToken;
+use super::{Grammar, GrammarDiagnostic, TerminalId, parse_grammar};
+use std::collections::BTreeSet;
+
+pub const JS_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/js_subset.gr");
+pub const PYTHON_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/python_subset.gr");
+pub const LR1_NOT_LALR1_SOURCE: &str = include_str!("../../../grammars/lr1_not_lalr1.gr");
+pub const GLR_DANGLING_ELSE_SOURCE: &str = include_str!("../../../grammars/glr_dangling_else.gr");
+pub const GLR_AMBIGUOUS_EXPR_SOURCE: &str = include_str!("../../../grammars/glr_ambiguous_expr.gr");
+pub const NULLABLE_DELAYED_SOURCE: &str = include_str!("../../../grammars/nullable_delayed.gr");
+
+pub const INVALID_TERMINAL: TerminalId = u16::MAX;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum E1Language {
+    JsSubset,
+    PythonSubset,
+}
+
+impl E1Language {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::JsSubset => "js_subset",
+            Self::PythonSubset => "python_subset",
+        }
+    }
+
+    #[must_use]
+    pub const fn grammar_source(self) -> &'static str {
+        match self {
+            Self::JsSubset => JS_GRAMMAR_SOURCE,
+            Self::PythonSubset => PYTHON_GRAMMAR_SOURCE,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct GrammarBuildReport {
+    pub name: &'static str,
+    pub source: &'static str,
+    pub grammar: Result<Grammar, Vec<GrammarDiagnostic>>,
+    pub canonical: Result<ParseTable, Vec<GrammarDiagnostic>>,
+    pub lalr: Result<ParseTable, Vec<GrammarDiagnostic>>,
+}
+
+pub fn build_all_grammars() -> Vec<GrammarBuildReport> {
+    let sources: [(&'static str, &'static str); 6] = [
+        ("js_subset", JS_GRAMMAR_SOURCE),
+        ("python_subset", PYTHON_GRAMMAR_SOURCE),
+        ("lr1_not_lalr1", LR1_NOT_LALR1_SOURCE),
+        ("glr_dangling_else", GLR_DANGLING_ELSE_SOURCE),
+        ("glr_ambiguous_expr", GLR_AMBIGUOUS_EXPR_SOURCE),
+        ("nullable_delayed", NULLABLE_DELAYED_SOURCE),
+    ];
+    sources
+        .into_iter()
+        .map(|(name, source)| {
+            let grammar = parse_grammar(source);
+            let (canonical, lalr) = match &grammar {
+                Ok(grammar) => (
+                    build_table(grammar, TableAlgorithm::CanonicalLr1),
+                    build_table(grammar, TableAlgorithm::Lalr1),
+                ),
+                Err(error) => (Err(error.clone()), Err(error.clone())),
+            };
+            GrammarBuildReport {
+                name,
+                source,
+                grammar,
+                canonical,
+                lalr,
+            }
+        })
+        .collect()
+}
+
+#[must_use]
+pub fn grammar_sources() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("js_subset", JS_GRAMMAR_SOURCE),
+        ("python_subset", PYTHON_GRAMMAR_SOURCE),
+        ("lr1_not_lalr1", LR1_NOT_LALR1_SOURCE),
+        ("glr_dangling_else", GLR_DANGLING_ELSE_SOURCE),
+        ("glr_ambiguous_expr", GLR_AMBIGUOUS_EXPR_SOURCE),
+        ("nullable_delayed", NULLABLE_DELAYED_SOURCE),
+    ]
+}
+
+#[must_use]
+pub fn model_grammar(language: E1Language) -> Grammar {
+    parse_grammar(language.grammar_source()).expect("model grammar must be valid")
+}
+
+#[must_use]
+pub fn terminal_coverage(tokens: &[RuntimeToken]) -> BTreeSet<TerminalId> {
+    tokens
+        .iter()
+        .filter(|token| token.terminal != INVALID_TERMINAL)
+        .map(|token| token.terminal)
+        .collect()
+}
+
+/// Valid JavaScript subset corpus with deterministic parameters. Covers every
+/// production and scanner terminal used by the grammar.
+#[must_use]
+pub fn js_valid_corpus(units: usize) -> String {
+    let mut source = String::new();
+    let units = units.max(1);
+    for index in 0..units {
+        source.push_str(&format!(
+            "let p{index};\nlet v{index} = {index} + 2 * 3, q{index} = 1;\nconst c{index} = true && false != null;\nvar r{index} = this;\nr{index} = (v{index} - 1) % 4 / 2;\nif (v{index} >= 0 && v{index} < 100) {{ v{index} = -v{index}; }} else {{ v{index} = !v{index}; }}\nif (c{index}) if (r{index}) v{index} = 1; else v{index} = 2;\nif (v{index} == 0 || v{index} <= 1) {{ v{index} = 3; }}\nwhile (v{index} > 0) {{ v{index} = v{index} - 1; }}\nfor (let i = 0; i < 2; i++) {{ if (i == 1) {{ break; }} else {{ continue; }} }}\nfor (var j = 0; j < 1; ) {{ v{index} = j; }}\nfor (const k = 0; ; k += 1) {{ v{index} = k; break; }}\nfor (;;) {{ break; }}\nfor (v{index} = 0; v{index} < 1; v{index} = v{index} + 1) {{ v{index} = 1; }}\ndo {{ v{index}++; }} while (v{index} < 0);\nswitch (v{index}) {{ case 0: v{index} = 1; break; case 1: v{index} = 2; break; default: v{index} = 3; }}\nfunction f{index}(a, b) {{ let arr = [a, b, \"s\"]; let empty = []; let obj = new Thing(); return arr[0] + obj.x; }}\nfunction g{index}() {{ return; }}\nfunction h{index}() {{ throw new Error(v{index}); }}\ntry {{ h{index}(); }} catch (err) {{ v{index} = err; }}\ntry {{ v{index} = 1; }} finally {{ v{index} = 2; }}\nclass K{index} extends Base {{ m(x) {{ return x || 1; }} field; }}\nclass Plain{index} {{ field; }}\nclass Empty{index} {{}}\nobj.call(v{index}, new Foo(1), arr[0], obj.y);\nconst template{index} = `value {index}`;
+const interpolated = `head ${{v0}} mid ${{v0}} tail`;
+const nestedTemplate = `outer ${{`inner ${{v0}}`}}`;\nconst regex{index} = /ab+c/gi;\nconst arrow{index} = x => x + 1;\nconst blockArrow{index} = x => {{ return x * 2; }};\nconst zeroArrow{index} = () => 7;\nconst zeroBlock{index} = () => {{ return 0; }};\nlet kind{index} = typeof v{index};\nlet gone{index} = void 0;\nv{index} = v{index} > 0 ? v{index} + 1 : v{index} - 1;\nv{index} += 2; v{index} -= 1; v{index} *= 3; v{index} /= 2; v{index} %= 2;\n++v{index}; --v{index}; v{index}++; v{index}--;\nimport \"side\";\nimport def{index} from \"pkg\";\nimport {{ one, two as alias }} from \"pkg\";\nimport {{}} from \"pkg\";\nimport def2{index}, {{ three }} from \"pkg\";\nimport * as ns{index} from \"pkg\";\nimport def3{index}, * as ns2{index} from \"pkg\";\nexport const ec{index} = 1;\nexport let el{index};\nexport var ev{index} = 2;\nexport function ef{index}() {{ return 1; }}\nexport async function eaf{index}() {{ return 1; }}\nexport class EK{index} {{ m() {{ return 1; }} }}\nexport default ec{index} + 1;\nexport {{ ec{index}, el{index} as out{index} }};\nexport {{}};\nexport * from \"pkg\";\nasync function af{index}() {{ return await p{index}; }}\nfor (const item{index} of items{index}) {{ v{index} = item{index}; }}\nconst obj{index} = {{}};\nconst objFull{index} = {{a: 1, \"b\": 2, 3: c{index}, d{index}, ...e{index},}};\nconst arrFull{index} = [a{index}, ...b{index},];\nconst fnExpr{index} = function (a) {{ return a; }};\nconst asyncFnExpr{index} = async function () {{ return 1; }};\nconst classExpr{index} = class extends Base {{ m() {{ return 1; }} }};\nconst classEmpty{index} = class {{}};\nconst arrowList{index} = (a, b) => a + b;\nconst arrowListBlock{index} = (a, b) => {{ return a; }};\nconst asyncArrow{index} = async (p) => await p;\nconst asyncArrowBlock{index} = async (p) => {{ return p; }};\nconst asyncIdent{index} = async x => x + 1;\nconst asyncIdentBlock{index} = async x => {{ return x; }};\nx{index} => x{index};\nx{index} => {{ return x{index}; }};\nasync x => x;\nasync x => {{ return x; }};\na{index} = b{index}; a{index} += 1; a{index} -= 1; a{index} *= 2; a{index} /= 2; a{index} %= 2;\na{index} + b{index}; a{index} - b{index}; a{index} * b{index}; a{index} / b{index}; a{index} % b{index};\na{index} && b{index} || c{index}; a{index} == b{index}; a{index} != b{index};\na{index} < b{index}; a{index} > b{index}; a{index} <= b{index}; a{index} >= b{index};\na{index} ? b{index} : c{index};\ntypeof a{index}; void a{index}; await a{index}; ++a{index}; --a{index}; -a{index}; !a{index}; a{index};\na{index}(b{index}); a{index}.b; a{index}[b{index}]; a{index}++; a{index}--;\nx{index}; 1; \"s\"; `plain`; /ab/; true; false; null; this; (a{index}); new Thing(); [a{index}, ...b{index}];\nconst objOne{index} = {{a: 1}};\nconst assigns{index} = (a{index} -= 1, b{index} *= 2, c{index} /= 2, d{index} %= 2);\nconst preInc{index} = ++a{index};\nconst preDec{index} = --a{index};\nconst callExpr{index} = a{index}(1, 2);\nconst postInc{index} = a{index}++;\nconst postDec{index} = a{index}--;\n;\n"
+        ));
+    }
+    source
+}
+
+/// Valid Python subset corpus with deterministic parameters.
+#[must_use]
+pub fn python_valid_corpus(units: usize) -> String {
+    let mut source = String::new();
+    let units = units.max(1);
+    for index in 0..units {
+        source.push_str(&format!(
+            "import os, sys as system\nimport pkg.sub.mod\nfrom pkg.sub import thing, other as alias\nfrom pkg import (a, b as c)\nfrom pkg import *\ntype Alias{index} = list[int]\nasync def fetch{index}(url: str, tries: int = 1) -> str:\n    async with open(url) as handle:\n        steps = 0\n        async for item in handle:\n            steps = steps + 1\n        return await handle.read(url)\nclass K{index}(Base):\n    def m(self, a, b = 2):\n        return a + b * 2\n    field = 1\nclass Plain:\n    pass\ndef h{index}():\n    return\ndef f{index}(a, b = 1):\n    x = (a - b) ** 2 % 4 // 2\n    y = ~x & 3 | 4 ^ 1 << 2\n    z = a + b @ x\n    div = x / 2\n    shift_r = x >> 1\n    attr = x.foo\n    arr = [a, b, \"s\"]\n    empty = []\n    d = {{\"a\": a, \"b\": b}}\n    empty_dict = {{}}\n    x += 1\n    x -= 1\n    x *= 2\n    x /= 2\n    x %= 3\n    x //= 2\n    x **= 2\n    x &= 3\n    x |= 1\n    x ^= 1\n    x <<= 1\n    x >>= 1\n    x @= 2\n    if x >= 0 and x < 100:\n        x = -x\n    elif x == 1 or not x:\n        pass\n    else:\n        x = arr[0]\n    if x != 1 and x <= 2:\n        pass\n    if x is None or x in arr:\n        x = arr[0]\n    if x not in arr or x is not None:\n        x = arr[0]\n    while x > 0:\n        x = x - 1\n    for item in arr:\n        if item is None:\n            continue\n        if item in arr:\n            break\n        item = item + 1\n    vals = [item * 2 for item in arr if item]\n    pairs = [item + other for other in arr for item in vals]\n    with open() as handle, lock:\n        used = handle\n    try:\n        risky()\n    except ValueError as err:\n        x = err\n    except ValueError:\n        x = 0\n    except:\n        pass\n    else:\n        x = 1\n    finally:\n        cleanup()\n    try:\n        risky()\n    except:\n        pass\n    assert x > 0\n    assert x > 0, \"positive\"\n    if x == 0:\n        raise ValueError\n    if x == 9:\n        raise\n    global g{index}, h{index}\n    nonlocal n{index}\n    yield\n    yield x\n    yield x, a\n    yield from arr\n    type = 1\n    typed = obj.type\n    typed_call = type(x)\n    sub = arr[x, a]\n    one = (x,)\n    xy = (x, a)\n    merged = {{**d, \"c\": 1}}\n    gen = (v for v in arr)\n    message = f\"head {{x}} mid {{a}} tail\"\n    nested = f\"outer {{f'inner {{x}}'}} end\"\n    formatted = f\"{{x:04d}}\"\n    total, best = 0, None\n    wait = await fetch{index}()\n    def local{index}(p: int, q: int = 2, r: int = 3) -> tuple[int, int]:\n        global g{index}\n        return p, q\n    return x\n\n@first\ndef decorated{index}():\n    return 1\n\n@first\n@second\ndef pair{index}():\n    return 1, 2\n\n@first\n@second\nclass Decorated{index}:\n    pass\n\nlam{index} = lambda a, b = 1: a + b\nempty_lam{index} = lambda: 1\n\nr{index} = f{index}(True, False)\ny = None\nz = f{index}(1, b = 2, c = 3)\nf{index}()\n"
+        ));
+    }
+    source
+}
+
+#[must_use]
+pub fn valid_corpus(language: E1Language, units: usize) -> String {
+    match language {
+        E1Language::JsSubset => js_valid_corpus(units),
+        E1Language::PythonSubset => python_valid_corpus(units),
+    }
+}
+
+/// Deterministic malformed variants for recovery comparison.
+#[must_use]
+pub fn malformed_corpus(language: E1Language) -> Vec<(&'static str, String)> {
+    match language {
+        E1Language::JsSubset => vec![
+            (
+                "missing_semicolon",
+                "let a = 1;\nlet b = 2\nfunction f(x) { return x + 1; }\nlet c = 3;\n".to_owned(),
+            ),
+            (
+                "broken_if_condition",
+                "if (a + ) { b = 1; }\nfunction g(y) { return y; }\nlet ok = 1;\n".to_owned(),
+            ),
+            (
+                "unknown_token",
+                "let a = 1;\nlet b = @ 2;\nfunction f(x) { return x; }\n".to_owned(),
+            ),
+            (
+                "unclosed_block",
+                "function f(x) { let a = x + 1;\nlet after = 2;\n".to_owned(),
+            ),
+        ],
+        E1Language::PythonSubset => vec![
+            (
+                "missing_colon",
+                "def f(x)\n    return x + 1\ny = f(1)\n".to_owned(),
+            ),
+            ("broken_expression", "x = 1 +\ny = 2\n".to_owned()),
+            ("bad_indent", "def f(x):\n    y = x\n  z = 1\n".to_owned()),
+            ("unknown_token", "x = @\ny = 2\n".to_owned()),
+        ],
+    }
+}

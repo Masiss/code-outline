@@ -1,0 +1,201 @@
+# C#-like stress grammar: namespaces/usings, attributes, classes/structs/
+# interfaces/enums, generics, nullable/array types, properties and precedence.
+grammar csharp_stress version 1 start program
+token IDENT
+token TYPE_IDENT
+token NUMBER
+token STRING
+token USING
+token NAMESPACE
+token CLASS
+token STRUCT
+token INTERFACE
+token ENUM
+token PUBLIC
+token PRIVATE
+token PROTECTED
+token INTERNAL
+token STATIC
+token READONLY
+token CONST
+token ABSTRACT
+token SEALED
+token VIRTUAL
+token OVERRIDE
+token ASYNC
+token PARTIAL
+token INT
+token CHAR
+token VOID
+token LONG
+token SHORT
+token UNSIGNED
+token SIGNED
+token BOOL
+token DOUBLE
+token KW_STRING
+token OBJECT
+token DECIMAL
+token GET
+token SET
+token IF
+token ELSE
+token WHILE
+token FOR
+token FOREACH
+token IN
+token DO
+token RETURN
+token BREAK
+token CONTINUE
+token AWAIT
+token TYPEOF
+token TRUE
+token FALSE
+token NULL
+token NEW
+token THIS
+token BASE
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token SEMI
+token COMMA
+token DOT
+token COLON
+token COLONCOLON
+token QUESTION
+token ASSIGN
+token PLUSEQ
+token MINUSEQ
+token EQ
+token NEQ
+token LT
+token GT
+token LE
+token GE
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token SHL
+token SHR
+token ANDAND
+token OROR
+token AMP
+token PIPE
+token CARET
+token BANG
+token TILDE
+token INC
+token DEC
+token LANGLE
+token RANGLE
+token PREC_UNARY
+precedence left OROR
+precedence left ANDAND
+precedence left PIPE
+precedence left CARET
+precedence left AMP
+precedence left EQ NEQ
+precedence left LT GT LE GE
+precedence left SHL SHR
+precedence left PLUS MINUS
+precedence left STAR SLASH PERCENT
+precedence right PREC_UNARY
+precedence right ASSIGN PLUSEQ MINUSEQ
+precedence left RPAREN
+precedence left ELSE
+rule program : items ;
+rule items : items item | %empty ;
+rule item : using_decl | namespace_decl | attr_list type_decl ;
+rule using_decl : USING type_path SEMI | USING IDENT ASSIGN type_spec SEMI ;
+rule namespace_decl : NAMESPACE type_path LBRACE items RBRACE ;
+rule attr_list : attr_list attribute | %empty ;
+rule attribute : LBRACKET attr_name attr_args_opt RBRACKET ;
+rule attr_name : IDENT | type_path ;
+rule attr_args_opt : LPAREN args RPAREN | %empty ;
+rule type_decl : class_decl | struct_decl | interface_decl | enum_decl ;
+rule class_decl : CLASS IDENT generic_params_opt base_clause LBRACE class_members RBRACE | modifiers CLASS IDENT generic_params_opt base_clause LBRACE class_members RBRACE ;
+rule struct_decl : STRUCT IDENT generic_params_opt base_clause LBRACE class_members RBRACE | modifiers STRUCT IDENT generic_params_opt base_clause LBRACE class_members RBRACE ;
+rule interface_decl : INTERFACE IDENT generic_params_opt base_clause LBRACE class_members RBRACE | modifiers INTERFACE IDENT generic_params_opt base_clause LBRACE class_members RBRACE ;
+rule enum_decl : ENUM IDENT LBRACE enumerator_list RBRACE | modifiers ENUM IDENT LBRACE enumerator_list RBRACE ;
+rule modifiers : modifiers PUBLIC | modifiers PRIVATE | modifiers PROTECTED | modifiers INTERNAL | modifiers STATIC | modifiers READONLY | modifiers ABSTRACT | modifiers SEALED | modifiers VIRTUAL | modifiers OVERRIDE | modifiers ASYNC | modifiers PARTIAL | PUBLIC | PRIVATE | PROTECTED | INTERNAL | STATIC | READONLY | ABSTRACT | SEALED | VIRTUAL | OVERRIDE | ASYNC | PARTIAL ;
+rule generic_params_opt : LANGLE generic_params RANGLE | %empty ;
+rule generic_params : generic_param_list | %empty ;
+rule generic_param_list : generic_param_list COMMA generic_param | generic_param ;
+rule generic_param : type_path ;
+rule base_clause : COLON base_list | %empty ;
+rule base_list : base_list COMMA type_spec | type_spec ;
+rule class_members : class_members class_member | %empty ;
+rule class_member : attr_list member_decl | SEMI ;
+rule member_decl : member_base | modifiers member_base ;
+rule member_base : field_decl | method_decl | property_decl | const_decl ;
+rule field_decl : type_spec declarator_list SEMI ;
+rule declarator_list : declarator_list COMMA declarator | declarator ;
+rule declarator : IDENT | IDENT ASSIGN initializer ;
+rule method_decl : type_spec IDENT generic_params_opt LPAREN params RPAREN method_body ;
+rule method_body : block | SEMI ;
+rule property_decl : type_spec IDENT LBRACE accessor_list RBRACE ;
+rule accessor_list : accessor_list accessor | accessor ;
+rule accessor : GET SEMI | SET SEMI ;
+rule const_decl : CONST type_spec declarator_list SEMI ;
+rule type_path : TYPE_IDENT | type_path COLONCOLON TYPE_IDENT ;
+rule type_spec : builtin_type | type_spec QUESTION | type_spec LBRACKET RBRACKET | type_path generic_args_opt ;
+rule builtin_type : INT | CHAR | VOID | LONG | SHORT | UNSIGNED | SIGNED | BOOL | DOUBLE | KW_STRING | OBJECT | DECIMAL ;
+rule generic_args_opt : LANGLE type_args RANGLE | %empty ;
+rule type_args : type_arg_list | %empty ;
+rule type_arg_list : type_arg_list COMMA type_spec | type_spec ;
+rule initializer : assignment_expr | LBRACE initializer_list RBRACE ;
+rule initializer_list : initializer_items | %empty ;
+rule initializer_items : initializer_item_list COMMA | initializer_item_list ;
+rule initializer_item_list : initializer_item_list COMMA initializer | initializer ;
+rule params : param_list | %empty ;
+rule param_list : param_list COMMA param | param ;
+rule param : type_spec IDENT | type_spec ;
+rule block : LBRACE statements RBRACE ;
+rule statements : statements statement | %empty ;
+rule statement : local_decl | const_local | expr_stmt | block | if_stmt | while_stmt | for_stmt | foreach_stmt | do_stmt | return_stmt | break_stmt | continue_stmt | SEMI ;
+rule local_decl : type_spec declarator_list SEMI ;
+rule const_local : CONST type_spec declarator_list SEMI ;
+rule expr_stmt : expr SEMI ;
+rule if_stmt : IF LPAREN expr RPAREN statement ELSE statement | IF LPAREN expr RPAREN statement ;
+rule while_stmt : WHILE LPAREN expr RPAREN statement ;
+rule for_stmt : FOR LPAREN for_init SEMI expr_opt SEMI for_iter RPAREN statement ;
+rule for_init : for_decl | expr_opt ;
+rule for_decl : type_spec declarator_list ;
+rule for_iter : expr | %empty ;
+rule foreach_stmt : FOREACH LPAREN type_spec IDENT IN expr RPAREN statement ;
+rule do_stmt : DO statement WHILE LPAREN expr RPAREN SEMI ;
+rule return_stmt : RETURN expr_opt SEMI ;
+rule break_stmt : BREAK SEMI ;
+rule continue_stmt : CONTINUE SEMI ;
+rule expr : assignment_expr | expr COMMA assignment_expr ;
+rule assignment_expr : conditional_expr | unary assign_op assignment_expr ;
+rule assign_op : ASSIGN | PLUSEQ | MINUSEQ ;
+rule conditional_expr : logical_or | logical_or QUESTION expr COLON conditional_expr ;
+rule logical_or : logical_or OROR logical_and | logical_and ;
+rule logical_and : logical_and ANDAND bit_or | bit_or ;
+rule bit_or : bit_or PIPE bit_xor | bit_xor ;
+rule bit_xor : bit_xor CARET bit_and | bit_and ;
+rule bit_and : bit_and AMP equality | equality ;
+rule equality : equality EQ relational | equality NEQ relational | relational ;
+rule relational : relational LT shift | relational GT shift | relational LE shift | relational GE shift | shift ;
+rule shift : shift SHL additive | shift SHR additive | additive ;
+rule additive : additive PLUS multiplicative | additive MINUS multiplicative | multiplicative ;
+rule multiplicative : multiplicative STAR unary | multiplicative SLASH unary | multiplicative PERCENT unary | unary ;
+rule unary : postfix | INC unary | DEC unary | unary_op unary | AWAIT unary | TYPEOF LPAREN type_spec RPAREN ;
+rule unary_op : AMP | STAR | PLUS | MINUS | BANG | TILDE ;
+rule postfix : postfix LPAREN args RPAREN | postfix LBRACKET expr RBRACKET | postfix DOT IDENT | postfix INC | postfix DEC | primary ;
+rule args : arg_list | %empty ;
+rule arg_list : arg_list COMMA assignment_expr | assignment_expr ;
+rule primary : expr_path generic_args_opt | NUMBER | STRING | TRUE | FALSE | NULL | THIS | BASE | LPAREN expr RPAREN | NEW type_path generic_args_opt LPAREN args RPAREN ;
+rule expr_path : IDENT | expr_path COLONCOLON IDENT ;
+rule enumerator_list : enumerator_list COMMA enumerator | enumerator ;
+rule enumerator : IDENT | IDENT ASSIGN const_expr ;
+rule const_expr : conditional_expr ;
+rule expr_opt : expr | %empty ;

@@ -1,9 +1,16 @@
 # code-outline
 
-A source-range-based parser for code indexing outlines. It is the single
-production parser for code extraction in `zg-engine`; the crate remains
-independent of `zg-engine` and has only `memchr` and `unicode-ident` as normal
-dependencies.
+A source-range-based parser for code indexing outlines plus the Phase 12
+lossless core engine. The legacy outline API is the single production parser for
+code extraction in `zg-engine`; the crate remains independent of `zg-engine` and
+has only `memchr` and `unicode-ident` as normal dependencies.
+
+**Living developer documentation:** start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+for module ownership, dependency rules, and the change map, then
+[`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) for frontend onboarding,
+debugging, benchmarking, and qualification workflows. Normative core contracts
+are in `docs/CORE-CONTRACTS.md`; the Phase 12 engine is described below and in
+those living documents.
 
 ## Current state
 
@@ -77,7 +84,34 @@ placeholder range without the alias in the signature (adapter skips the
 placeholder); Vue/Svelte templates are not indexed. The `zg-engine` adapter narrows multi-declarator C/C#/Java/Go
 ranges per declarator, skips C typedef aggregate placeholders shadowed by their
 alias, and keeps legacy C# namespace handling. Full lossless CST output was
-deferred in Phase 6; indexing uses outline mode only.
+deferred in Phase 6 for the legacy outline path; production indexing uses outline
+mode, while the new `engine` module provides a lossless CST separately.
+
+## Phase 12 core engine (working tree, 2026-12-17)
+
+The `code_outline::engine` module provides a backend-neutral lossless persistent
+syntax tree, language-spec schema, transactional event protocol, bounded
+recovery/resource accounting, query/cursor traversal, validated incremental
+reuse with snapshots and long-history reclamation, and built-in JavaScript/
+TypeScript/Python frontends. It is compiled even with `--no-default-features`;
+the legacy `parse_outline` API above remains gated by the default `outline`
+feature and unchanged for production indexing.
+
+- `grammar-dev` adds an opt-in grammar DSL, canonical LR(1)/LALR(1) table
+  builder, bounded GLR runtime, compact table codegen, generated model tables,
+  and an E1 procedural comparator. It is research/qualification infrastructure,
+  not the default recognition backend.
+- Architecture consolidation split oversized parsers by grammar concern, moved
+  the canonical JS scanner to `engine::js_lex`, removed the `analysis ↔
+  frontends` and legacy `outline_api ↔ component` module cycles, and added
+  `tests/architecture_rules.rs` + `tools/check.sh` enforcement.
+- Developer knowledge base: `docs/ARCHITECTURE.md`, `docs/DEVELOPER-GUIDE.md`,
+  `docs/ARCHITECTURE-DEBT-AUDIT-20261217.md`, `docs/TREE-SITTER-STUDY-20261217.md`,
+  `docs/CORE-QUALIFICATION-20261217.md`, and the independent frontend experiment
+  in `experiments/independent_frontend/`.
+- The legacy outline path remains range-only; lossless CST output is provided by
+  the new engine, not by `parse_outline`. Production migration of `zg-engine` is
+  out of scope for Phase 12.
 
 ## Frozen-corpus structural audit
 
@@ -112,9 +146,17 @@ Raw JSON/TSV summaries are in
 
 ## Verification, integration, and performance
 
-- 98 crate tests pass; strict Clippy (`-D warnings`), package formatting, and
-  `deslop-please code-outline` pass. The normal dependency tree is only `memchr`
-  and `unicode-ident`. Phase 7 fuzzing (1.5M deterministic cases across 3 seeds)
+- Current Phase 12 working-tree gate (`tools/check.sh`): default configuration
+  **178 passed, 2 env-gated Python oracle tests ignored**; `analysis`
+  **197 passed, 2 ignored**; `grammar-dev` qualification **7 passed**; strict
+  Clippy `-D warnings` passes in default/analysis/grammar-dev; formatting,
+  architecture rules (`tests/architecture_rules.rs`), and package-list hygiene
+  pass. Independent frontend experiment: **13 passed**. The historical legacy
+  baseline was 98 crate tests with `deslop-please code-outline` passing. The
+  normal dependency tree is only `memchr` and `unicode-ident` (optional `serde`
+  under `analysis`; `serde_json` dev-only). Phase 12 performance/qualification
+  evidence and open gates are in `docs/CORE-QUALIFICATION-20261217.md`. Phase 7
+  fuzzing (1.5M deterministic cases across 3 seeds)
   found and fixed Rust block-comment EOF bounds and Go malformed grouped
   type/var/const non-progress loops, with regression tests; final fuzz has
   0 panics/invariant/parse errors. Phase 7 also fixed two quadratic scans
@@ -168,8 +210,12 @@ JS/TS lexical engine under `src/frontends/js_ts/lex/`:
   canonical streaming adapter);
 - feature `analysis`: deep fact engine and unified profile facade; legacy
   tokenizers remain test-only conformance oracles;
-- outline and deep grammars live under the JS/TS language frontend and share
-  lexical semantics plus grammar predicates in `src/grammar.rs`.
+- outline grammar lives under `src/frontends/js_ts/outline/`; the deep fact
+  grammar now lives under analysis (`src/analysis/js_deep/`) and consumes the
+  neutral lexical views from `src/frontends/js_ts/lex/`. The canonical scanner
+  is `src/engine/js_lex/`, re-exported for compatibility by
+  `src/frontends/js_ts/lex/engine.rs`; this supersedes the earlier physical
+  layout while preserving the pilot's single lexical semantics.
 
 The pilot preserved exact outline output on 18,591 VSCode/Kibana files and exact
 deep facts/diagnostics on 9,631 JS/TS files (only private-identifier token
@@ -179,3 +225,20 @@ lexer. Full single-grammar parser unification was deferred because the measured
 rich-contract and streaming-token gap requires a large rewrite; see
 `docs/PILOT-UNIFY-JS-20261216.md` for receipts, measurements, and the staged
 next step.
+
+
+## Architecture stabilization (2026-12-19)
+
+The post-research S0–S4 stabilization kept the immutable lossless
+GreenNode/CoreTree, schema, request/plan, budget, projection, and snapshot
+contracts. Generated `grammar-dev` frontends now load a precomputed `DENSE`
+table manifest (no runtime grammar-text parsing or compact-to-dense rebuild),
+validate artifact bindings once, and reuse that validation context across
+document/item/session paths. Canonical `engine::grammar::runtime` exposes the
+scalar LR/GLR reference oracle; E1 procedural/closure/compact/kernel/contract
+prototypes are archived behind `engine::grammar::research` for reproducible
+qualification evidence. Built-in release frontends trust their constructor
+invariants and collect opaque regions only, while debug builds and external
+frontends retain full tree validation. See `docs/ARCHITECTURE.md` and
+`docs/STABILIZATION-20261219.md` for boundaries, verification, and residual
+debt.

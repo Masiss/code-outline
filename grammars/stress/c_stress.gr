@@ -1,0 +1,157 @@
+# C-like stress grammar: storage/type specs, declarators, structs/unions/enums,
+# arrays/functions, control flow and precedence.
+grammar c_stress version 1 start program
+token IDENT
+token NUMBER
+token STRING
+token INT
+token CHAR
+token VOID
+token LONG
+token SHORT
+token UNSIGNED
+token SIGNED
+token STRUCT
+token UNION
+token ENUM
+token TYPEDEF
+token STATIC
+token EXTERN
+token CONST
+token VOLATILE
+token IF
+token ELSE
+token WHILE
+token DO
+token FOR
+token RETURN
+token BREAK
+token CONTINUE
+token SWITCH
+token CASE
+token DEFAULT
+token GOTO
+token SIZEOF
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token SEMI
+token COMMA
+token DOT
+token ARROW
+token COLON
+token QUESTION
+token ASSIGN
+token PLUSEQ
+token MINUSEQ
+token STAREQ
+token SLASHEQ
+token EQ
+token NEQ
+token LT
+token GT
+token LE
+token GE
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token SHL
+token SHR
+token ANDAND
+token OROR
+token AMP
+token PIPE
+token CARET
+token BANG
+token TILDE
+token INC
+token DEC
+token PREC_UNARY
+precedence left OROR
+precedence left ANDAND
+precedence left PIPE
+precedence left CARET
+precedence left AMP
+precedence left EQ NEQ
+precedence left LT GT LE GE
+precedence left SHL SHR
+precedence left PLUS MINUS
+precedence left STAR SLASH PERCENT
+precedence right PREC_UNARY
+precedence right ASSIGN PLUSEQ MINUSEQ STAREQ SLASHEQ
+precedence left RPAREN
+precedence left ELSE
+rule program : items ;
+rule items : items item | %empty ;
+rule item : function_def | declaration ;
+rule declaration : decl_specs init_declarator_list SEMI | decl_specs SEMI ;
+rule decl_specs : storage_specs type_specs ;
+rule storage_specs : storage_specs STATIC | storage_specs EXTERN | storage_specs TYPEDEF | %empty ;
+rule type_specs : type_quals type_spec ;
+rule type_quals : type_quals CONST | type_quals VOLATILE | %empty ;
+rule type_spec : INT | CHAR | VOID | LONG | SHORT | UNSIGNED | SIGNED | STRUCT IDENT | STRUCT IDENT LBRACE field_list RBRACE | UNION IDENT | UNION IDENT LBRACE field_list RBRACE | ENUM IDENT | ENUM IDENT LBRACE enumerator_list RBRACE | ENUM IDENT LBRACE RBRACE ;
+rule init_declarator_list : init_declarator_list COMMA init_declarator | init_declarator ;
+rule init_declarator : declarator | declarator ASSIGN initializer ;
+rule declarator : pointer direct_declarator ;
+rule pointer : pointer STAR type_quals | %empty ;
+rule direct_declarator : IDENT | LPAREN declarator RPAREN | direct_declarator LBRACKET expr_opt RBRACKET | direct_declarator LPAREN param_list_opt RPAREN ;
+rule initializer : assignment_expr | LBRACE initializer_list RBRACE ;
+rule initializer_list : initializer_items | %empty ;
+rule initializer_items : initializer_item_list COMMA | initializer_item_list ;
+rule initializer_item_list : initializer_item_list COMMA initializer | initializer ;
+rule function_def : decl_specs declarator block ;
+rule param_list_opt : param_list | %empty ;
+rule param_list : param_list COMMA param | param ;
+rule param : decl_specs declarator | decl_specs abstract_declarator | decl_specs ;
+rule abstract_declarator : pointer direct_abstract_declarator ;
+rule direct_abstract_declarator : LPAREN abstract_declarator RPAREN | direct_abstract_declarator LBRACKET expr_opt RBRACKET | direct_abstract_declarator LPAREN param_list_opt RPAREN | LBRACKET expr_opt RBRACKET | LPAREN param_list_opt RPAREN ;
+rule field_list : field_list field | %empty ;
+rule field : decl_specs field_declarator_list SEMI ;
+rule field_declarator_list : field_declarator_list COMMA field_declarator | field_declarator ;
+rule field_declarator : declarator | declarator COLON const_expr ;
+rule enumerator_list : enumerator_list COMMA enumerator | enumerator ;
+rule enumerator : IDENT | IDENT ASSIGN const_expr ;
+rule block : LBRACE statements RBRACE ;
+rule statements : statements statement | %empty ;
+rule statement : declaration | expr_stmt | block | if_stmt | while_stmt | for_stmt | do_stmt | return_stmt | break_stmt | continue_stmt | switch_stmt | goto_stmt | SEMI ;
+rule expr_stmt : expr SEMI ;
+rule if_stmt : IF LPAREN expr RPAREN statement ELSE statement | IF LPAREN expr RPAREN statement ;
+rule while_stmt : WHILE LPAREN expr RPAREN statement ;
+rule do_stmt : DO statement WHILE LPAREN expr RPAREN SEMI ;
+rule for_stmt : FOR LPAREN for_init SEMI expr_opt SEMI expr_opt RPAREN statement ;
+rule for_init : expr | %empty ;
+rule return_stmt : RETURN expr_opt SEMI ;
+rule break_stmt : BREAK SEMI ;
+rule continue_stmt : CONTINUE SEMI ;
+rule switch_stmt : SWITCH LPAREN expr RPAREN LBRACE switch_items RBRACE ;
+rule switch_items : switch_items switch_item | %empty ;
+rule switch_item : CASE const_expr COLON statements | DEFAULT COLON statements ;
+rule goto_stmt : GOTO IDENT SEMI ;
+rule expr : assignment_expr | expr COMMA assignment_expr ;
+rule assignment_expr : conditional_expr | unary assign_op assignment_expr ;
+rule assign_op : ASSIGN | PLUSEQ | MINUSEQ | STAREQ | SLASHEQ ;
+rule conditional_expr : logical_or | logical_or QUESTION expr COLON conditional_expr ;
+rule logical_or : logical_or OROR logical_and | logical_and ;
+rule logical_and : logical_and ANDAND bit_or | bit_or ;
+rule bit_or : bit_or PIPE bit_xor | bit_xor ;
+rule bit_xor : bit_xor CARET bit_and | bit_and ;
+rule bit_and : bit_and AMP equality | equality ;
+rule equality : equality EQ relational | equality NEQ relational | relational ;
+rule relational : relational LT shift | relational GT shift | relational LE shift | relational GE shift | shift ;
+rule shift : shift SHL additive | shift SHR additive | additive ;
+rule additive : additive PLUS multiplicative | additive MINUS multiplicative | multiplicative ;
+rule multiplicative : multiplicative STAR unary | multiplicative SLASH unary | multiplicative PERCENT unary | unary ;
+rule unary : postfix | INC unary | DEC unary | unary_op unary | SIZEOF unary | SIZEOF LPAREN type_name RPAREN ;
+rule unary_op : AMP | STAR | PLUS | MINUS | BANG | TILDE ;
+rule type_name : decl_specs abstract_declarator | decl_specs ;
+rule postfix : postfix LPAREN arg_list_opt RPAREN | postfix LBRACKET expr RBRACKET | postfix DOT IDENT | postfix ARROW IDENT | postfix INC | postfix DEC | primary ;
+rule arg_list_opt : arg_list | %empty ;
+rule arg_list : arg_list COMMA assignment_expr | assignment_expr ;
+rule primary : IDENT | NUMBER | STRING | LPAREN expr RPAREN ;
+rule const_expr : conditional_expr ;
+rule expr_opt : expr | %empty ;

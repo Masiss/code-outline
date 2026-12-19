@@ -1,5 +1,5 @@
+use super::diagnostic::{DiagnosticFact, DiagnosticKind};
 use super::token::{LexOutput, Token, TokenKind};
-use crate::analysis::types::{DiagnosticFact, DiagnosticKind};
 use crate::scan;
 use crate::span::Span;
 

@@ -1,0 +1,59 @@
+# Architecture-stress grammar, not a language-coverage claim. Distinct lexical
+# goals keep REGEX_LITERAL separate from division SLASH; recursive templates,
+# line-terminator ASI, destructuring, arrows, and contextual async/await stress
+# parser state, GLR, lossless events, and recovery boundaries.
+grammar javascript_context_stress version 1 start program
+token IDENT
+token NUMBER
+token REGEX_LITERAL
+token SLASH
+token PLUS
+token LET
+token RETURN
+token ASYNC
+token AWAIT
+token ARROW
+token TEMPLATE_OPEN
+token TEMPLATE_TEXT
+token TEMPLATE_EXPR_OPEN
+token TEMPLATE_EXPR_CLOSE
+token TEMPLATE_CLOSE
+token LBRACKET
+token RBRACKET
+token LBRACE
+token RBRACE
+token LPAREN
+token RPAREN
+token COMMA
+token COLON
+token DOT
+token ASSIGN
+token SEMI
+token LINE_TERMINATOR
+precedence left PLUS
+rule program : statements ;
+rule statements : statements statement | %empty ;
+rule statement : LET binding_pattern ASSIGN expression SEMI | RETURN expression LINE_TERMINATOR | expression SEMI ;
+rule binding_pattern : IDENT | LBRACKET binding_patterns RBRACKET | LBRACE binding_properties RBRACE ;
+rule binding_patterns : binding_patterns COMMA binding_pattern | binding_pattern ;
+rule binding_properties : binding_property_list | %empty ;
+rule binding_property_list : binding_property_list COMMA binding_property | binding_property ;
+rule binding_property : IDENT | IDENT COLON binding_pattern ;
+rule expression glr : expression SLASH expression | expression PLUS expression | arrow | postfix ;
+rule arrow glr : IDENT ARROW expression | ASYNC LPAREN parameters RPAREN ARROW expression ;
+rule parameters : parameter_list | %empty ;
+rule parameter_list : parameter_list COMMA IDENT | IDENT ;
+rule postfix : postfix LPAREN arguments RPAREN | postfix DOT IDENT | primary ;
+rule arguments : argument_list | %empty ;
+rule argument_list : argument_list COMMA expression | expression ;
+rule primary : IDENT | NUMBER | REGEX_LITERAL | AWAIT | LPAREN expression RPAREN | array_literal | object_literal | template ;
+rule array_literal : LBRACKET elements RBRACKET ;
+rule elements : element_list | %empty ;
+rule element_list : element_list COMMA expression | expression ;
+rule object_literal : LBRACE object_properties RBRACE ;
+rule object_properties : object_property_list | %empty ;
+rule object_property_list : object_property_list COMMA object_property | object_property ;
+rule object_property : IDENT | IDENT COLON expression ;
+rule template : TEMPLATE_OPEN template_parts TEMPLATE_CLOSE ;
+rule template_parts : template_parts template_part | %empty ;
+rule template_part : TEMPLATE_TEXT | TEMPLATE_EXPR_OPEN expression TEMPLATE_EXPR_CLOSE | template ;

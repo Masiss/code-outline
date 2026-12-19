@@ -1,0 +1,10 @@
+# Ambiguous if/else grammar declared as bounded GLR: runtime must report
+# explicit ambiguity (or branch-cap ResourceExceeded), never silent success.
+grammar glr_dangling_else version 1 start statement
+token IF
+token ELSE
+token IDENT
+token LPAREN
+token RPAREN
+token SEMI
+rule statement glr : IF LPAREN IDENT RPAREN statement | IF LPAREN IDENT RPAREN statement ELSE statement | IDENT SEMI ;

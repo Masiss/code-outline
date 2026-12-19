@@ -1,6 +1,6 @@
 //! Token ABI shared by the canonical lexical engine adapters and grammars.
 
-use crate::analysis::types::DiagnosticFact;
+use super::diagnostic::DiagnosticFact;
 use crate::scan;
 use crate::span::Span;
 

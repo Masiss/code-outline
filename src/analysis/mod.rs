@@ -2,6 +2,7 @@ pub(crate) mod cfg;
 pub mod events;
 pub mod evidence;
 pub mod intern;
+mod js_deep;
 mod resolver;
 pub mod sink;
 pub mod types;
@@ -46,7 +47,7 @@ pub fn analyze(source: &str, options: AnalysisOptions) -> AnalysisResult {
             let mut resolver = Resolver::new(source, caps);
             let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
             let out = {
-                let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+                let parser = crate::analysis::js_deep::parser::Parser::new(
                     source,
                     lex,
                     &mut resolver,
@@ -63,7 +64,7 @@ pub fn analyze(source: &str, options: AnalysisOptions) -> AnalysisResult {
             let emit_structure = options.representation == Representation::EventStream;
             let mut buf = EventBuffer::new();
             let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
-            let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+            let parser = crate::analysis::js_deep::parser::Parser::new(
                 source,
                 lex,
                 &mut buf,
@@ -103,7 +104,7 @@ fn analyze_outline(
     let mut resolver = Resolver::new(source, caps);
     let lex = crate::frontends::js_ts::lex::tokenize_deep(source);
     let out = {
-        let parser = crate::frontends::js_ts::deep::parser::Parser::new(
+        let parser = crate::analysis::js_deep::parser::Parser::new(
             source,
             lex,
             &mut resolver,
@@ -121,7 +122,7 @@ fn build_result(
     options: AnalysisOptions,
     identity: SourceIdentity,
     facts: Facts,
-    out: crate::frontends::js_ts::deep::parser::ParseOutput,
+    out: crate::analysis::js_deep::parser::ParseOutput,
     intermediate_events: u64,
     intermediate_bytes: u64,
 ) -> AnalysisResult {

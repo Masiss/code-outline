@@ -1,6 +1,6 @@
 use super::Parser;
-use crate::SymbolKind;
 use crate::lexer::{Token, TokenKind};
+use crate::outline::SymbolKind;
 
 impl<'a> Parser<'a> {
     pub(super) fn members(&mut self, interface: bool) -> usize {

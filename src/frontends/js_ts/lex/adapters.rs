@@ -5,12 +5,16 @@
 //! that existing execution paths consume.
 
 #[cfg(feature = "analysis")]
+#[cfg(feature = "analysis")]
+use super::diagnostic::{DiagnosticFact, DiagnosticKind};
+#[cfg(feature = "analysis")]
 use super::engine::LexDiagnosticKind;
+#[cfg(any(feature = "outline", feature = "analysis"))]
 use super::engine::{LexemeKind, Scanner};
 #[cfg(feature = "analysis")]
 use super::token::{LexOutput, Token, TokenKind};
 #[cfg(feature = "analysis")]
-use crate::analysis::types::{DiagnosticFact, DiagnosticKind, Span};
+use crate::span::Span;
 
 /// Buffered token view used by the deep fact execution engine.
 #[cfg(feature = "analysis")]
@@ -89,28 +93,29 @@ pub fn tokenize_deep(source: &str) -> LexOutput {
         span: Span::new(len, len),
         line_break_before: pending_line_break || scanner.pending_line_break(),
     });
-    let diagnostics = scanner
-        .diagnostics()
-        .iter()
-        .map(|diag| DiagnosticFact {
+    let mut diagnostics = Vec::new();
+    scanner.visit_diagnostics(|diag| {
+        diagnostics.push(DiagnosticFact {
             kind: match diag.kind {
                 LexDiagnosticKind::UnclosedDelimiter => DiagnosticKind::UnclosedDelimiter,
                 LexDiagnosticKind::UnexpectedToken => DiagnosticKind::UnexpectedToken,
             },
             span: diag.span,
-        })
-        .collect();
+        });
+    });
     LexOutput {
         tokens,
         diagnostics,
     }
 }
 
+#[cfg(feature = "outline")]
 use crate::lexer::{Token as OutlineToken, TokenKind as OutlineTokenKind, TokenSource};
 
 /// Streaming outline token adapter. It walks the canonical scanner lazily and
 /// splits grouped operators into the single-character token ABI consumed by
 /// the outline streaming walker. No token vector is materialized.
+#[cfg(feature = "outline")]
 pub(crate) struct OutlineTokenSource<'a> {
     source: &'a str,
     scanner: Scanner<'a>,
@@ -120,6 +125,7 @@ pub(crate) struct OutlineTokenSource<'a> {
     eof: bool,
 }
 
+#[cfg(feature = "outline")]
 impl<'a> OutlineTokenSource<'a> {
     pub(crate) fn new(source: &'a str) -> Self {
         Self {
@@ -141,6 +147,7 @@ impl<'a> OutlineTokenSource<'a> {
     }
 }
 
+#[cfg(feature = "outline")]
 impl TokenSource for OutlineTokenSource<'_> {
     #[inline]
     fn next_token(&mut self) -> OutlineToken {
@@ -218,6 +225,7 @@ impl TokenSource for OutlineTokenSource<'_> {
     }
 }
 
+#[cfg(feature = "outline")]
 fn outline_punct_byte(byte: u8) -> bool {
     matches!(
         byte,

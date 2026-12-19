@@ -1,0 +1,396 @@
+//! Incremental parsing session: incremental lossless lexing, validated
+//! conservative regional reparse with top-level and interior statement reuse,
+//! and fresh-parse equivalence.
+
+use crate::engine::budget::{ParseLimits, WorkCounters};
+use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
+use crate::engine::frontend::{
+    CoreParseResult, EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment,
+    parse_lexed_module_with_state,
+};
+use crate::engine::lex::{LosslessToken, validate_lossless_tokens};
+use crate::engine::lex_incremental::{LexDocument, ReusedTokenSegment};
+use crate::engine::query::{Capture, SyntaxQuery, query};
+use crate::engine::reuse::ReuseCandidates;
+use crate::engine::session_state::{SessionParseState, SessionParseStats};
+use crate::engine::source::Edit;
+use crate::engine::tree::{CoreTree, GreenChild, TreeStats};
+use crate::span::Span;
+use std::sync::Arc;
+
+#[path = "session/reuse_collector.rs"]
+mod reuse_collector;
+
+use reuse_collector::ReuseCollector;
+
+#[derive(Clone, Debug)]
+pub struct DocumentSnapshot {
+    pub revision: u64,
+    pub source: Arc<str>,
+    pub tree: CoreTree,
+    pub diagnostics: Vec<CoreDiagnostic>,
+    pub opaque_regions: Vec<OpaqueRegion>,
+    pub source_map: Vec<SourceSegment>,
+    pub status: ParseStatus,
+    pub work: WorkCounters,
+}
+
+impl DocumentSnapshot {
+    #[must_use]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    #[must_use]
+    pub fn tree(&self) -> &CoreTree {
+        &self.tree
+    }
+
+    #[must_use]
+    pub fn diagnostics(&self) -> &[CoreDiagnostic] {
+        &self.diagnostics
+    }
+
+    #[must_use]
+    pub fn status(&self) -> ParseStatus {
+        self.status
+    }
+
+    #[must_use]
+    pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
+        query(&self.tree, syntax)
+    }
+}
+
+pub struct IncrementalSession {
+    frontend: &'static dyn Frontend,
+    plan: ParsePlan,
+    limits: ParseLimits,
+    source: Arc<str>,
+    revision: u64,
+    tree: CoreTree,
+    diagnostics: Vec<CoreDiagnostic>,
+    opaque_regions: Vec<OpaqueRegion>,
+    source_map: Vec<SourceSegment>,
+    status: ParseStatus,
+    work: WorkCounters,
+    lex_document: LexDocument,
+    last_fallback_reason: Option<&'static str>,
+    last_lex_converged: bool,
+    parser_state: Option<Box<dyn SessionParseState>>,
+}
+
+impl Clone for IncrementalSession {
+    fn clone(&self) -> Self {
+        Self {
+            frontend: self.frontend,
+            plan: self.plan,
+            limits: self.limits,
+            source: Arc::clone(&self.source),
+            revision: self.revision,
+            tree: self.tree.clone(),
+            diagnostics: self.diagnostics.clone(),
+            opaque_regions: self.opaque_regions.clone(),
+            source_map: self.source_map.clone(),
+            status: self.status,
+            work: self.work.clone(),
+            lex_document: self.lex_document.clone(),
+            last_fallback_reason: self.last_fallback_reason,
+            last_lex_converged: self.last_lex_converged,
+            parser_state: self.frontend.open_session_state(),
+        }
+    }
+}
+
+impl IncrementalSession {
+    pub fn open(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: impl Into<String>,
+        limits: ParseLimits,
+    ) -> Result<Self, EngineError> {
+        let source = source.into();
+        if !frontend.supports_plan(plan) {
+            return Err(EngineError::UnsupportedPlan(plan.name()));
+        }
+        if source.len() > u32::MAX as usize || source.len() as u64 > limits.max_source_bytes {
+            return Err(EngineError::SourceTooLarge);
+        }
+        let lex_document = frontend.tokenize_document(&source);
+        validate_lossless_tokens(&source, &lex_document.lexed.tokens)
+            .map_err(EngineError::InvalidTokenStream)?;
+        let mut empty = ReuseCandidates::new();
+        let mut parser_state = frontend.open_session_state();
+        let outcome = parse_lexed_module_with_state(
+            frontend,
+            &source,
+            plan,
+            limits,
+            &lex_document.lexed,
+            source.len() as u64,
+            &mut empty,
+            parser_state.as_deref_mut(),
+        )?;
+        let result = outcome.result;
+        Ok(Self {
+            frontend,
+            plan,
+            limits,
+            source: Arc::from(source.into_boxed_str()),
+            revision: 1,
+            tree: result.tree,
+            diagnostics: result.diagnostics,
+            opaque_regions: result.opaque_regions,
+            source_map: result.source_map,
+            status: result.status,
+            work: result.work,
+            lex_document,
+            last_fallback_reason: None,
+            last_lex_converged: true,
+            parser_state,
+        })
+    }
+
+    #[must_use]
+    pub fn source(&self) -> Arc<str> {
+        Arc::clone(&self.source)
+    }
+
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    #[must_use]
+    pub fn tree(&self) -> CoreTree {
+        self.tree.clone()
+    }
+
+    #[must_use]
+    pub fn diagnostics(&self) -> &[CoreDiagnostic] {
+        &self.diagnostics
+    }
+
+    #[must_use]
+    pub fn status(&self) -> ParseStatus {
+        self.status
+    }
+
+    #[must_use]
+    pub fn work(&self) -> &WorkCounters {
+        &self.work
+    }
+
+    #[must_use]
+    pub fn limits(&self) -> &ParseLimits {
+        &self.limits
+    }
+
+    #[must_use]
+    pub fn last_fallback_reason(&self) -> Option<&'static str> {
+        self.last_fallback_reason
+    }
+
+    #[must_use]
+    pub fn last_lex_converged(&self) -> bool {
+        self.last_lex_converged
+    }
+
+    /// Session-owned incremental parser checkpoint stats. Zero counters for
+    /// frontends without mutable incremental parser state.
+    #[must_use]
+    pub fn incremental_state_stats(&self) -> SessionParseStats {
+        self.parser_state
+            .as_ref()
+            .map_or_else(SessionParseStats::default, |state| state.stats())
+    }
+
+    /// Drop retained session incremental parser checkpoints.
+    pub fn reset_incremental_state(&mut self) {
+        if let Some(state) = self.parser_state.as_mut() {
+            state.reset();
+        }
+    }
+
+    #[must_use]
+    pub fn lex_checkpoint_storage_bytes(&self) -> usize {
+        self.lex_document.checkpoint_storage_bytes()
+    }
+
+    #[must_use]
+    pub fn snapshot(&self) -> DocumentSnapshot {
+        DocumentSnapshot {
+            revision: self.revision,
+            source: Arc::clone(&self.source),
+            tree: self.tree.clone(),
+            diagnostics: self.diagnostics.clone(),
+            opaque_regions: self.opaque_regions.clone(),
+            source_map: self.source_map.clone(),
+            status: self.status,
+            work: self.work.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn tree_stats(&self) -> TreeStats {
+        self.tree.stats()
+    }
+
+    /// Apply a validated edit and perform conservative incremental lexing and
+    /// reparsing. The old snapshots remain immutable and valid for their source.
+    pub fn apply_edit(&mut self, edit: Edit) -> Result<CoreParseResult, EngineError> {
+        edit.validate(&self.source)
+            .map_err(EngineError::InvalidEdit)?;
+        let new_source = edit.apply(&self.source).map_err(EngineError::InvalidEdit)?;
+        if new_source.len() > u32::MAX as usize {
+            return Err(EngineError::SourceTooLarge);
+        }
+
+        let (lex_document, bytes_scanned, segments, fallback_reason, converged) = match self
+            .frontend
+            .lex_incremental(&self.source, &self.lex_document, &edit, &new_source)
+        {
+            Ok(incremental) => {
+                let segments = incremental.reused_segments;
+                (
+                    incremental.document,
+                    incremental.bytes_scanned,
+                    segments,
+                    None,
+                    incremental.converged,
+                )
+            }
+            Err(reason) => {
+                let document = self.frontend.tokenize_document(&new_source);
+                validate_lossless_tokens(&new_source, &document.lexed.tokens)
+                    .map_err(EngineError::InvalidTokenStream)?;
+                (
+                    document,
+                    new_source.len() as u64,
+                    Vec::new(),
+                    Some(reason),
+                    false,
+                )
+            }
+        };
+
+        let mut candidates = ReuseCandidates::new();
+        self.collect_reuse_candidates(
+            &edit,
+            &new_source,
+            &lex_document.lexed.tokens,
+            &segments,
+            &mut candidates,
+        );
+
+        if let Some(state) = self.parser_state.as_mut() {
+            state.note_edit(
+                &edit,
+                &self.source,
+                &new_source,
+                &self.lex_document.lexed.tokens,
+                &lex_document.lexed.tokens,
+                &segments,
+                converged,
+            );
+        }
+        let outcome = match parse_lexed_module_with_state(
+            self.frontend,
+            &new_source,
+            self.plan,
+            self.limits,
+            &lex_document.lexed,
+            bytes_scanned,
+            &mut candidates,
+            self.parser_state.as_deref_mut(),
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                if let Some(state) = self.parser_state.as_mut() {
+                    state.reset();
+                }
+                return Err(error);
+            }
+        };
+        let mut result = outcome.result;
+        result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
+
+        self.source = Arc::from(new_source.into_boxed_str());
+        self.revision = self.revision.saturating_add(1);
+        self.tree = result.tree.clone();
+        self.diagnostics = result.diagnostics.clone();
+        self.opaque_regions = result.opaque_regions.clone();
+        self.source_map = result.source_map.clone();
+        self.status = result.status;
+        self.work = result.work.clone();
+        self.lex_document = lex_document;
+        self.last_fallback_reason = fallback_reason;
+        self.last_lex_converged = converged;
+        Ok(result)
+    }
+
+    fn collect_reuse_candidates(
+        &self,
+        edit: &Edit,
+        new_source: &str,
+        new_tokens: &[LosslessToken],
+        segments: &[ReusedTokenSegment],
+        candidates: &mut ReuseCandidates,
+    ) {
+        let old_tokens = &self.lex_document.lexed.tokens;
+        // Tree leaves include zero-width MISSING recovery tokens that are not
+        // in the lexer token stream. Only collect when the old tree consumed
+        // exactly the lexer token stream so token indices align with leaves.
+        if self.tree.root.token_count as usize != old_tokens.len() {
+            return;
+        }
+        let spec = self.frontend.spec();
+        let mut collector = ReuseCollector {
+            frontend: self.frontend,
+            plan: self.plan,
+            edit,
+            new_source,
+            old_tokens,
+            new_tokens,
+            segments,
+            candidates,
+        };
+        let mut token_cursor = 0usize;
+        let mut offset = 0u32;
+        for child in self.tree.root.children.iter() {
+            match child {
+                GreenChild::Token(token) => {
+                    token_cursor += 1;
+                    offset = offset.saturating_add(token.width);
+                }
+                GreenChild::Node { node, .. } => {
+                    let old_span = Span::new(offset, offset.saturating_add(node.width));
+                    collector.visit_node(node, old_span, token_cursor, spec.root_kind);
+                    token_cursor += node.token_count as usize;
+                    offset = offset.saturating_add(node.width);
+                }
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
+        query(&self.tree, syntax)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::source::{Edit, SourceError};
+
+    #[test]
+    fn edit_validation_errors_leave_session_unchanged() {
+        // Session tests use registered frontends; covered in integration tests
+        // once the JavaScript/Python modules are available. Here we only check
+        // edit source error construction stays stable.
+        let err = SourceError::OutOfBounds;
+        assert!(err.to_string().contains("exceeds"));
+        let edit = Edit::new(0, 1, "x");
+        assert!(edit.validate("").is_err());
+    }
+}

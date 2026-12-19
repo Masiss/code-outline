@@ -1,0 +1,165 @@
+# Representative JavaScript subset: declarations, classes, control flow
+# (if/else, while, for, do/while, switch), break/continue/throw/try-catch-
+# finally, calls/updates/compound assignments/ternary/typeof/void, simple
+# expression and block-bodied arrow functions, and precedence expressions.
+# ASI/semicolons are explicit in the corpus.
+grammar js_subset version 1 start program
+token IDENT
+token NUMBER
+token STRING
+token TEMPLATE
+token TEMPLATE_HEAD
+token TEMPLATE_MIDDLE
+token TEMPLATE_TAIL
+token REGEX
+token TRUE
+token FALSE
+token NULL
+token THIS
+token VAR
+token LET
+token CONST
+token FUNCTION
+token RETURN
+token IF
+token ELSE
+token WHILE
+token DO
+token FOR
+token BREAK
+token CONTINUE
+token SWITCH
+token CASE
+token DEFAULT
+token THROW
+token TRY
+token CATCH
+token FINALLY
+token TYPEOF
+token VOID
+token CLASS
+token EXTENDS
+token NEW
+token LPAREN
+token RPAREN
+token LBRACE
+# Parser-state-selected object-literal brace: lexer emits LBRACE and falls
+# back here only when the LBRACE state has no action.
+token LBRACE_OBJECT
+token RBRACE
+token LBRACKET
+token RBRACKET
+token SEMI
+token COMMA
+token DOT
+token COLON
+token QUESTION
+token ARROW
+token ASSIGN
+token PLUS_ASSIGN
+token MINUS_ASSIGN
+token STAR_ASSIGN
+token SLASH_ASSIGN
+token PERCENT_ASSIGN
+token INC
+token DEC
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token BANG
+token EQ
+token NEQ
+token LT
+token GT
+token LE
+token GE
+token AND_AND
+token OR_OR
+token PREC_UNARY
+token IMPORT
+token EXPORT
+token FROM
+token AS
+token OF
+token ASYNC
+token AWAIT
+token ELLIPSIS
+contextual LBRACE LBRACE_OBJECT
+contextual FROM IDENT
+contextual AS IDENT
+contextual OF IDENT
+precedence right ARROW
+precedence right QUESTION
+precedence right ASSIGN PLUS_ASSIGN MINUS_ASSIGN STAR_ASSIGN SLASH_ASSIGN PERCENT_ASSIGN
+# Dangling else resolves by shift: ELSE binds tighter than the completed if arm.
+precedence left RPAREN
+precedence left ELSE
+rule program : statements ;
+rule statements : statements statement | %empty ;
+rule statement : variable_decl | function_decl | class_decl | import_stmt | export_stmt | if_stmt | while_stmt | do_while_stmt | for_stmt | switch_stmt | break_stmt | continue_stmt | return_stmt | throw_stmt | try_stmt | block | expr_stmt | empty_stmt ;
+rule variable_decl : VAR binding_list SEMI | LET binding_list SEMI | CONST binding_list SEMI ;
+rule for_binding_decl : VAR binding_list | LET binding_list | CONST binding_list ;
+rule binding_list : binding_list COMMA binding | binding ;
+rule binding : IDENT | IDENT ASSIGN expr ;
+rule function_decl : FUNCTION IDENT LPAREN params RPAREN block | ASYNC FUNCTION IDENT LPAREN params RPAREN block ;
+rule import_stmt : IMPORT STRING SEMI | IMPORT import_clause FROM STRING SEMI ;
+rule import_clause : IDENT | LBRACE import_specs RBRACE | IDENT COMMA LBRACE import_specs RBRACE | STAR AS IDENT | IDENT COMMA STAR AS IDENT ;
+rule import_specs : %empty | import_spec_list ;
+rule import_spec_list : import_spec_list COMMA import_spec | import_spec ;
+rule import_spec : IDENT | IDENT AS IDENT ;
+rule export_stmt : EXPORT variable_decl | EXPORT function_decl | EXPORT class_decl | EXPORT DEFAULT expr SEMI | EXPORT LBRACE export_specs RBRACE SEMI | EXPORT STAR FROM STRING SEMI ;
+rule export_specs : %empty | export_spec_list ;
+rule export_spec_list : export_spec_list COMMA export_spec | export_spec ;
+rule export_spec : IDENT | IDENT AS IDENT ;
+rule params : param_list | %empty ;
+rule param_list : param_list COMMA IDENT | IDENT ;
+rule class_decl : CLASS IDENT class_heritage LBRACE class_body RBRACE ;
+rule class_heritage : EXTENDS IDENT | %empty ;
+rule class_body : class_members | %empty ;
+rule class_members : class_members class_member | class_member ;
+rule class_member : IDENT LPAREN params RPAREN block | IDENT SEMI ;
+rule if_stmt : IF LPAREN expr RPAREN statement | IF LPAREN expr RPAREN statement ELSE statement ;
+rule while_stmt : WHILE LPAREN expr RPAREN statement ;
+rule do_while_stmt : DO statement WHILE LPAREN expr RPAREN SEMI ;
+rule for_stmt : FOR LPAREN for_init SEMI for_cond SEMI for_update RPAREN statement | FOR LPAREN for_binding_decl OF expr RPAREN statement ;
+rule for_init : for_binding_decl | expr | %empty ;
+rule for_cond : expr | %empty ;
+rule for_update : expr | %empty ;
+rule switch_stmt : SWITCH LPAREN expr RPAREN LBRACE switch_cases RBRACE ;
+rule switch_cases : switch_cases switch_case | %empty ;
+rule switch_case : CASE expr COLON statements | DEFAULT COLON statements ;
+rule break_stmt : BREAK SEMI ;
+rule continue_stmt : CONTINUE SEMI ;
+rule return_stmt : RETURN SEMI | RETURN expr SEMI ;
+rule throw_stmt : THROW expr SEMI ;
+rule try_stmt : TRY block catch_clauses finally_clause ;
+rule catch_clauses : catch_clauses catch_clause | %empty ;
+rule catch_clause : CATCH LPAREN IDENT RPAREN block ;
+rule finally_clause : FINALLY block | %empty ;
+rule block : LBRACE statements RBRACE ;
+rule expr_stmt : expr SEMI ;
+rule empty_stmt : SEMI ;
+rule expr : assignment_expr | FUNCTION LPAREN params RPAREN block | ASYNC FUNCTION LPAREN params RPAREN block | CLASS class_heritage LBRACE class_body RBRACE | postfix ARROW expr | postfix ARROW block | ASYNC postfix ARROW expr | ASYNC postfix ARROW block ;
+rule assignment_expr : conditional_expr | postfix ASSIGN assignment_expr | postfix PLUS_ASSIGN assignment_expr | postfix MINUS_ASSIGN assignment_expr | postfix STAR_ASSIGN assignment_expr | postfix SLASH_ASSIGN assignment_expr | postfix PERCENT_ASSIGN assignment_expr ;
+rule conditional_expr : logical_or_expr | logical_or_expr QUESTION expr COLON conditional_expr ;
+rule logical_or_expr : logical_or_expr OR_OR logical_and_expr | logical_and_expr ;
+rule logical_and_expr : logical_and_expr AND_AND equality_expr | equality_expr ;
+rule equality_expr : equality_expr EQ relational_expr | equality_expr NEQ relational_expr | relational_expr ;
+rule relational_expr : relational_expr LT additive_expr | relational_expr GT additive_expr | relational_expr LE additive_expr | relational_expr GE additive_expr | additive_expr ;
+rule additive_expr : additive_expr PLUS multiplicative_expr | additive_expr MINUS multiplicative_expr | multiplicative_expr ;
+rule multiplicative_expr : multiplicative_expr STAR unary_expr | multiplicative_expr SLASH unary_expr | multiplicative_expr PERCENT unary_expr | unary_expr ;
+rule unary_expr : TYPEOF unary_expr | VOID unary_expr | AWAIT unary_expr | INC unary_expr | DEC unary_expr | MINUS unary_expr | BANG unary_expr | postfix ;
+rule postfix : postfix LPAREN args RPAREN | postfix DOT IDENT | postfix LBRACKET expr RBRACKET | postfix INC | postfix DEC | primary ;
+rule args : arg_list | %empty ;
+rule arg_list : arg_list COMMA expr | expr ;
+rule primary : IDENT | NUMBER | STRING | TEMPLATE | template | REGEX | TRUE | FALSE | NULL | THIS | LPAREN args RPAREN | NEW IDENT LPAREN args RPAREN | LBRACKET elements RBRACKET | LBRACE_OBJECT object_entries RBRACE ;
+rule template : TEMPLATE_HEAD expr template_chunks ;
+rule template_chunks : TEMPLATE_TAIL | TEMPLATE_MIDDLE expr template_chunks ;
+rule elements : %empty | element_list | element_list COMMA ;
+rule element_list : element_list COMMA element | element ;
+rule element : expr | ELLIPSIS expr ;
+rule object_entries : %empty | object_entry_list | object_entry_list COMMA ;
+rule object_entry_list : object_entry_list COMMA object_entry | object_entry ;
+rule object_entry : IDENT COLON expr | STRING COLON expr | NUMBER COLON expr | IDENT | ELLIPSIS expr ;

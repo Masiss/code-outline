@@ -1,0 +1,12 @@
+[package]
+name = "sprig-frontend"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[dependencies]
+# `engine` is unconditional. `grammar-dev` is needed only by tests/grammar.rs
+# for the declarative grammar/LR qualification checks; neither the legacy
+# `outline` nor `analysis` feature is required by this frontend.
+code-outline = { path = "../..", default-features = false, features = ["grammar-dev"] }

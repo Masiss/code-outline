@@ -9,18 +9,30 @@ publish = ["crates-io"]
 description = "A source-range-based parser for code indexing outlines."
 keywords = ["parser", "code", "indexing", "outline"]
 categories = ["development-tools", "parser-implementations"]
-include = ["src/**", "README.md", "LICENSE", "Cargo.toml"]
+include = [
+    "/src/**",
+    "/grammars/**",
+    "/examples/**",
+    "/tests/**",
+    "/docs/**",
+    "/README.md",
+    "/LICENSE",
+    "/Cargo.toml",
+]
 
 [features]
 default = ["outline"]
 outline = []
-analysis = ["dep:serde", "dep:serde_json"]
+analysis = ["outline", "dep:serde"]
+grammar-dev = []
 
 [dependencies]
 memchr = "2.8.3"
 unicode-ident = "1.0.24"
 serde = { version = "1", features = ["derive"], optional = true }
-serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
 
 [[test]]
 name = "analysis_engine"
@@ -31,3 +43,102 @@ required-features = ["analysis"]
 name = "unified_profiles"
 path = "tests/unified_profiles.rs"
 required-features = ["analysis"]
+
+[[test]]
+name = "core_grammar_qualification"
+path = "tests/core_grammar_qualification.rs"
+required-features = ["grammar-dev"]
+
+[[test]]
+name = "core_grammar_f3_spike"
+path = "tests/core_grammar_f3_spike.rs"
+required-features = ["grammar-dev"]
+
+[[test]]
+name = "core_grammar_optimization"
+path = "tests/core_grammar_optimization.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "stage6_qualification_harness"
+path = "examples/stage6_qualification_harness.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "grammar_codegen"
+path = "examples/grammar_codegen.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "real_world_observable_probe"
+path = "examples/real_world_observable_probe.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_qualification"
+path = "examples/e1_qualification.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "core_perf_probe"
+path = "examples/core_perf_probe/main.rs"
+
+[[example]]
+name = "e1_gate2_probe"
+path = "examples/e1_gate2_probe/main.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_profile_probe"
+path = "examples/e1_profile_probe.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_closure_probe"
+path = "examples/e1_closure_probe.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_stress_probe"
+path = "examples/e1_stress_probe.rs"
+required-features = ["grammar-dev"]
+
+[[test]]
+name = "core_grammar_cross_language"
+path = "tests/core_grammar_cross_language.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_hot_profile"
+path = "examples/e1_hot_profile.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_ab_matrix"
+path = "examples/e1_ab_matrix.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_f3_modes"
+path = "examples/e1_f3_modes.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_attribution"
+path = "examples/e1_attribution.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_semantic_scaling"
+path = "examples/e1_semantic_scaling.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_glr_recovery_incremental"
+path = "examples/e1_glr_recovery_incremental.rs"
+required-features = ["grammar-dev"]
+
+[[example]]
+name = "e1_coretree_feasibility"
+path = "examples/e1_coretree_feasibility.rs"
+required-features = ["grammar-dev"]
