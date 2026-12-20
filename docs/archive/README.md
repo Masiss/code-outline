@@ -2,10 +2,10 @@
 
 This directory contains frozen reports, handoffs, reviews, design checkpoints,
 qualification logs, and research results from the pre-campaign baseline through
-M3 stabilization. Files here are retained byte-for-byte from the M3 Git history
-(except that their directory moved during the post-M3 documentation
-consolidation). Do not edit them to match current source; use the canonical
-documents in [../README.md](../README.md) for current state.
+M3 stabilization plus later dated M4 and post-M4 hardening reports. Historical
+files are not rewritten to match current source; post-M3 additions are listed in
+the index below and frozen once recorded. Use the canonical documents in
+[../README.md](../README.md) for current state.
 
 Inside these reports, phrases such as "current working tree", "open gate",
 "uncommitted", commit-era file paths, and snapshot test counts describe the
@@ -81,3 +81,7 @@ to this directory by filename. The frozen report hashes recorded in
   original objectives, matched M3→M4 comparison, oracles, final tree
   verification, deferred research dispositions, F2/F3 status, and closeout
   readiness.
+- `CORE-HARDENING-20261220.md` — post-M4 core hardening and autonomous extension
+  readiness audit: technical extension surfaces, metadata/provenance/budget/
+  recovery validation, verification-infrastructure assessment, concrete fixes,
+  and remaining risks; no enforcement/sandbox/default change.

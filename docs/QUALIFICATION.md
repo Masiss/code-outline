@@ -1,12 +1,13 @@
 # Qualification — Current Matrix and M3/M4 Record
 
 Status: living qualification summary for the stabilized M3 source
-(`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
-plus the post-M3 M4 closeout-ready working tree (language packages and Go
-third language, stateful continuation/retention, and allocation attribution;
-uncommitted, no M4 tag). Dated detailed logs remain frozen in
-[archive/](archive/README.md) and evidence identities are mapped in
-[EVIDENCE.md](EVIDENCE.md).
+(`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`),
+committed/tagged M4 (`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, tag
+`m4-generalized-framework`; language packages and Go third language, stateful
+continuation/retention, allocation attribution, and closeout audit), and the
+post-M4 core-hardening audit increment on `main` (no new milestone tag). Dated detailed logs
+remain frozen in [archive/](archive/README.md) and evidence identities are
+mapped in [EVIDENCE.md](EVIDENCE.md).
 
 ## Required commands
 
@@ -25,7 +26,7 @@ intentional grammar changes with `grammar_codegen` and rerun the matrix. See
 ## Ignored probes and manual tools
 
 The suite contains 25 `#[ignore]` manual measurement/diagnostic/oracle tests in
-the M4 working tree (21 at M3 plus the Go reference oracle and three M4
+the M4/post-M4 tree (21 at M3 plus the Go reference oracle and three M4
 allocation/continuation probes). They are
 intentionally not part of the default pass count:
 
@@ -152,10 +153,40 @@ memory/latency trade-offs. The latest allocation-attribution report is
 it records unique-node retained accounting, projection exact capacity,
 incremental-lex headroom, the rejected chunked-sequence experiment, and
 single-run allocator evidence on a shared host. The final closeout audit is
-[archive/M4-CLOSEOUT-20261220.md](archive/M4-CLOSEOUT-20261220.md): M4 is
+[archive/M4-CLOSEOUT-20261220.md](archive/M4-CLOSEOUT-20261220.md): M4 was
 **READY FOR CLOSEOUT** on architecture/correctness/cross-language/final
-verification evidence, while F2/F3 formal stable-host gates remain OPEN and no
-runtime speedup or production-default change is claimed.
+verification evidence and was subsequently committed, tagged
+`m4-generalized-framework`, and pushed; F2/F3 formal stable-host gates remain
+OPEN and no runtime speedup or production-default change is claimed.
+
+## Post-M4 core-hardening audit
+
+The post-M4 audit is
+[archive/CORE-HARDENING-20261220.md](archive/CORE-HARDENING-20261220.md). It
+classifies evolvable extension surfaces, audits metadata/provenance/budget/
+recovery/verification trust boundaries, and closes concrete gaps without adding
+core locks, plugin sandboxing, or production defaults. Code changes: package
+resolver rejects reserved extra-node/extra-token ids and incoherent recovery
+policies; generated artifact assembly validates the assembled schema once;
+`tests/package_validation.rs` adds 3 adversarial package tests; and
+`tests/core_grammar_stage6_checkpoint.rs` adds a cross-frontend provenance
+rejection test.
+
+Final post-hardening matrix (raw logs in
+`.cache/code-parser-20261215/core-hardening-20261220/`):
+
+- `tools/check.sh`: PASS (389 passed / 0 failed / 4 ignored; grammar
+  qualification 7/7; fmt, architecture, Clippy default/analysis/grammar-dev,
+  package hygiene OK).
+- `cargo test --features grammar-dev -- --test-threads=1`: PASS — 301 passed /
+  0 failed / 25 ignored across 45 integration targets plus library tests
+  (46 suite groups).
+- `cargo check --no-default-features`: PASS.
+- `deslop-please --allow .deslop-allow --lang rust [--features grammar-dev] --json`:
+  PASS both configurations (`ok: true`, 0 diagnostics).
+
+No new performance measurement is claimed for this hardening pass; F2/F3 remain
+OPEN and no new milestone tag or production-default change is included.
 
 ## Post-M3 documentation consolidation check
 

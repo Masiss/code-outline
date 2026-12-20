@@ -4,23 +4,26 @@ A Rust 2024 library for lossless source parsing, syntax indexing, and framework
 experiments. Its production surface is primarily a range-based outline parser;
 the stabilized M3 core adds an independent lossless parser engine with immutable
 syntax trees, persistent incremental sessions, projections, recovery, and
-derived execution accelerations. The current post-M3 M4 closeout-ready working
-tree adds declarative language-package artifacts, shared generated-frontend
-token mapping and artifact assembly, a third opt-in generated language subset
-(Go), stateful checkpoint continuation from resumed parses, static grammar
-metadata for generated artifact initialization, and audited retained-accounting
-and allocation fixes across the three generated languages.
+derived execution accelerations. M4 (commit `6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`,
+annotated tag `m4-generalized-framework`) adds declarative language-package
+artifacts, shared generated-frontend token mapping and artifact assembly, a
+third opt-in generated language subset (Go), stateful checkpoint continuation
+from resumed parses, static grammar metadata for generated artifact
+initialization, and audited retained-accounting and allocation fixes across the
+three generated languages. The post-M4 core-hardening audit adds stricter
+package/recovery validation, generated-spec validation at artifact construction,
+and adversarial package/checkpoint tests without locking core evolution.
 
-**Current source state:** M3 remains the last annotated release baseline
+**Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
-`cd13f40d7be22c52e44bc34a3bd9be775abaef5`). The M4 language-representation, third-language,
-stateful-continuation, and artifact-initialization work is present in the
-working tree without an M4 tag, commit, or production-default change.
-The latest M4 allocation-attribution increment deduplicated shared checkpoint
-node accounting, removed projection collapse over-capacity, and removed
-incremental-lex full-prefix reallocations; the final architecture/evidence audit
-is summarized in
-[`docs/archive/M4-CLOSEOUT-20261220.md`](docs/archive/M4-CLOSEOUT-20261220.md).
+`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`); M4 is committed, tagged, and pushed
+(`m4-generalized-framework` pointing to
+`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`). The post-M4 hardening audit is the current post-M4 increment on `main` after M4
+(no new milestone tag or production-default change). M4
+closeout evidence is summarized in
+[`docs/archive/M4-CLOSEOUT-20261220.md`](docs/archive/M4-CLOSEOUT-20261220.md);
+extension-surface boundaries and verification findings are in
+[`docs/archive/CORE-HARDENING-20261220.md`](docs/archive/CORE-HARDENING-20261220.md).
 
 ## Documentation map
 
@@ -33,7 +36,7 @@ is summarized in
 | [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and M3/M4 working-tree verification records |
 | [docs/PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) | Measurement protocol, host capture, and evidence rules |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed scope, remaining backlog, and entry conditions for future work |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3 and the M4 working tree |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3, M4, and the post-M4 hardening audit |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Consolidated architecture decisions and rationale |
 | [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | Failed, rejected, superseded, inconclusive, and deferred experiment ledger |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Source checkpoint, report, receipt, and benchmark evidence register |
@@ -161,9 +164,14 @@ M3→M4 consolidated-probe evidence records identical table digests and
 parse/recovery/incremental/memory invariants with local allocation reductions;
 the closeout report records deterministic allocation/retention corrections,
 rejected experiments, deferred directions, and the inconclusive latency
-limitations. Formal F2/F3 stable-host gates remain open. The raw logs, reports,
-and final source checkpoints are recorded in
-[docs/EVIDENCE.md](docs/EVIDENCE.md). Re-run the appropriate matrix after
+limitations. Post-M4 hardening passed the same `tools/check.sh` matrix (389
+passed, 0 failed, 4 ignored; grammar qualification 7/7), full
+`cargo test --features grammar-dev -- --test-threads=1` (301 passed, 0 failed,
+25 ignored across 45 integration targets plus library tests), no-default check,
+and default/grammar-dev `deslop-please` (`ok: true`, 0 diagnostics); it added
+four validation/provenance tests and no performance claim. Formal F2/F3
+stable-host gates remain open. The raw logs, reports, and final source
+checkpoints are recorded in [docs/EVIDENCE.md](docs/EVIDENCE.md). Re-run the appropriate matrix after
 source changes; documentation-only changes do not rerun runtime suites.
 
 Known limits are deliberate and tracked in [docs/ROADMAP.md](docs/ROADMAP.md):

@@ -463,6 +463,9 @@ pub(crate) fn build_package_artifacts(
     package: &'static PackageData,
 ) -> GeneratedArtifacts {
     let spec = build_package_spec(base_spec, package);
+    crate::engine::schema::validate_spec(spec)
+        .into_result()
+        .expect("generated package schema must validate");
     let terminal_ids = terminal_ids(grammar);
     let table = table_data.to_parse_table();
     let fused = FusedSemanticTables::build(&table);

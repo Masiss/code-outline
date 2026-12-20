@@ -1,0 +1,107 @@
+#![cfg(feature = "grammar-dev")]
+
+//! Adversarial validation tests for declarative language-package metadata.
+
+use code_outline::engine::frontends::{javascript, python};
+use code_outline::engine::grammar::codegen::resolve_package;
+use code_outline::engine::grammar::research::e1_models::{
+    E1Language, JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE, model_grammar_annotated,
+};
+
+fn resolve_js(manifest: &str) -> Result<(), Vec<String>> {
+    let (grammar, annotations) = model_grammar_annotated(E1Language::JsSubset);
+    resolve_package(
+        manifest,
+        &grammar,
+        &annotations,
+        javascript::frontend().spec(),
+    )
+    .map(|_| ())
+}
+
+fn resolve_python(manifest: &str) -> Result<(), Vec<String>> {
+    let (grammar, annotations) = model_grammar_annotated(E1Language::PythonSubset);
+    resolve_package(manifest, &grammar, &annotations, python::frontend().spec()).map(|_| ())
+}
+
+#[test]
+fn package_resolver_rejects_reserved_schema_extension_ids() {
+    let reserved_node = JS_PACKAGE_SOURCE.replace("extra-node 61 ", "extra-node 0 ");
+    let errors = resolve_js(&reserved_node).expect_err("node kind id 0 must be rejected");
+    assert!(
+        errors.iter().any(|error| error.contains("extra-node id 0")),
+        "missing reserved-node error: {errors:?}"
+    );
+
+    let reserved_token = format!("{PYTHON_PACKAGE_SOURCE}\nextra-token 5 hidden syntax\n");
+    let errors = resolve_python(&reserved_token).expect_err("reserved token id must be rejected");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("reserved token id")),
+        "missing reserved-token error: {errors:?}"
+    );
+}
+
+#[test]
+fn package_resolver_rejects_incoherent_recovery_policy() {
+    let no_sync: String = JS_PACKAGE_SOURCE
+        .lines()
+        .filter(|line| !line.starts_with("recovery sync "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let errors = resolve_js(&no_sync).expect_err("insertion without sync must be rejected");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("requires at least one sync terminal")),
+        "missing missing-sync error: {errors:?}"
+    );
+
+    let no_insertion: String = JS_PACKAGE_SOURCE
+        .lines()
+        .filter(|line| !line.starts_with("recovery insertion "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let errors =
+        resolve_js(&no_insertion).expect_err("recovery options without insertion must be rejected");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("require an insertion terminal")),
+        "missing missing-insertion error: {errors:?}"
+    );
+}
+
+#[test]
+fn package_resolver_rejects_invalid_references_and_manifest_syntax() {
+    let unknown_entry = JS_PACKAGE_SOURCE.replace("entry program", "entry missing_entry");
+    let errors = resolve_js(&unknown_entry).expect_err("unknown entry kind must be rejected");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("unknown node kind")),
+        "missing unknown-entry error: {errors:?}"
+    );
+
+    let unknown_flattened = format!("{JS_PACKAGE_SOURCE}\nflattened missing_sequence\n");
+    let errors =
+        resolve_js(&unknown_flattened).expect_err("unknown flattened kind must be rejected");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("unknown node kind")),
+        "missing unknown-flattened error: {errors:?}"
+    );
+
+    let duplicate_terminal = format!("{JS_PACKAGE_SOURCE}\nterminal IDENT kind ident\n");
+    assert!(
+        resolve_js(&duplicate_terminal).is_err(),
+        "duplicate terminal declaration must be rejected"
+    );
+    let unknown_recovery = format!("{JS_PACKAGE_SOURCE}\nrecovery mystery true\n");
+    assert!(
+        resolve_js(&unknown_recovery).is_err(),
+        "unknown recovery key must be rejected"
+    );
+}

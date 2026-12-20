@@ -1,6 +1,6 @@
 # Developer Guide — code-outline
 
-Status: living guide for the post-M3 M4 closeout-ready working tree (language packages, generated JS/Python/Go subsets, stateful checkpoint continuation, audited retained accounting/allocation fixes, and static artifact metadata), with M3 still the last release baseline. Read
+Status: living guide for committed M4 (language packages, generated JS/Python/Go subsets, stateful checkpoint continuation, audited retained accounting/allocation fixes, and static artifact metadata) plus the post-M4 hardening audit increment, with M3 still the earlier release baseline. Read
 [ARCHITECTURE.md](ARCHITECTURE.md) for ownership and
 [CORE-CONTRACTS.md](CORE-CONTRACTS.md) before changing public behavior.
 Verification status and evidence are in [QUALIFICATION.md](QUALIFICATION.md)
@@ -134,6 +134,30 @@ Generated frontend-specific work also touches `grammar_codegen`, static dense
 manifest data, binding validation, and projection cuts. Generated frontends are
 opt-in under `grammar-dev`; do not add them to production defaults without an
 approved scope and evidence.
+
+Package manifest syntax (see `grammars/*.pkg` for complete examples):
+`package-id`, `package-name`, `unsupported`, `entry`, `error-node`,
+`error-node-flags`, `error-token`, `error-token-flags`, `missing-token`,
+`missing-token-flags`, `extra-node <id> <name>`, `extra-token <id> <name>
+syntax|trivia`, `terminal <name> kind <token-kind> [flags <flags>] [special]
+[text <literal>...]`, `fallback <token-kind> <terminal>`, `recovery insertion|
+sync|report-sync|general-insertion ...`, and `flattened <node-kind>...`.
+Attributes on a `terminal` line must precede `text`; `text` consumes all
+remaining arguments as literal texts (use multiple literals when one terminal
+maps several spellings). Package validation rejects unknown types/names,
+duplicate schema ids/names, reserved extra-node id 0, extra-token ids below
+`FIRST_CUSTOM_TOKEN`, incomplete/duplicate terminal bindings, invalid fallback
+maps, and recovery policies whose insertion/sync options are incoherent.
+Schema extras and terminal mappings belong in the package manifest, not
+duplicated handwritten Rust.
+
+Adding a new in-tree opt-in generated language touches the shared registration
+surface as well as language files: grammar/package sources, the model/codegen
+input list (`grammar/e1_models.rs`, `examples/grammar_codegen.rs`), generated
+tables, the frontend module/registration (`frontends/mod.rs`,
+`registry.rs`), lexer/boundary/projection/schema modules, fixtures and tests.
+That is an evolvable-core change: run the full matrix and obtain review for
+shared contracts/defaults; no separate plugin ABI exists.
 
 ## 5. Grammar tooling and generated artifacts
 

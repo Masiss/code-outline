@@ -1,10 +1,31 @@
 # Changelog and Milestone History
 
 This is the consolidated milestone history from the pre-campaign outline/Phase
-12 baseline through M3 stabilization and the post-M3 M4 working tree. Raw
+12 baseline through M3 stabilization, committed M4 (`6ea9bd3`, tag
+`m4-generalized-framework`), and the post-M4 hardening audit increment. Raw
 details and measurements remain in the frozen reports linked under
 [archive/](archive/README.md) and are not rewritten here; evidence identities
 are in [EVIDENCE.md](EVIDENCE.md).
+
+## 2026-12-20 — Post-M4 core hardening and autonomous extension readiness audit
+
+- Hardened declarative package validation at resolution/artifact boundaries:
+  reject reserved extra-node id 0 and extra-token ids below
+  `FIRST_CUSTOM_TOKEN`; reject recovery insertion without sync terminals or
+  recovery options without insertion; validate the assembled generated
+  `LanguageSpec` once in `build_package_artifacts`.
+- Added `tests/package_validation.rs` (3 tests) for reserved schema ids,
+  incoherent recovery policy, invalid references/manifest syntax, and extended
+  checkpoint tests with cross-frontend provenance rejection before parser
+  actions.
+- Added extension manifest syntax/touchpoint documentation and
+  `archive/CORE-HARDENING-20261220.md` classifying technical extension surfaces
+  (no CODEOWNERS/access control/core locks/plugin sandbox; agents may evolve
+  core under verification/review).
+- Verification PASS: `tools/check.sh` 389 passed/4 ignored + qualification 7/7;
+  full grammar-dev serial 301 passed/25 ignored; no-default PASS; deslop
+  default/grammar-dev `ok: true`, 0 diagnostics. No new milestone tag,
+  production-default change, or latency/speedup claim; F2/F3 remain OPEN.
 
 ## 2026-12-20 — M4 working tree: language packages and Go third language
 

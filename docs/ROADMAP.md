@@ -1,9 +1,10 @@
 # Roadmap and Backlog — post-M3
 
-Status: living backlog after M3 stabilization with the post-M3 M4 closeout-ready
-working tree (language-package manifests, shared generated artifact/token
-plumbing, the third opt-in Go subset, stateful checkpoint continuation/retention
-accounting, and allocation-attribution fixes). Items below are not active work authorization unless
+Status: living backlog after M3 stabilization with committed/tagged M4
+(language-package manifests, shared generated artifact/token plumbing, the third
+opt-in Go subset, stateful checkpoint continuation/retention accounting, and
+allocation-attribution fixes) plus the post-M4 core-hardening audit increment
+on `main`. Items below are not active work authorization unless
 already covered by the current approved M4 scope; each new item requires
 explicit approval/scope, preserves M3 defaults and contracts unless separately
 approved, and has an entry/reconsideration condition recorded in
@@ -19,6 +20,11 @@ approved, and has an entry/reconsideration condition recorded in
 - Whole-document clean/projected fast paths, recovered/prefix reuse and
   canonical suffix fallback; projection cut ownership and nested lexical/parser
   contexts for generated JS templates and Python f-strings.
+- Post-M4 core-hardening audit: manifest/schema/recovery validation at codegen
+  and artifact construction, adversarial package validation and checkpoint
+  provenance tests, extension-surface classification, and verification-matrix
+  assessment (`archive/CORE-HARDENING-20261220.md`); no core lock or governance
+  enforcement added.
 - Real-world bounded JS/Python generated frontend coverage on top of shared
   structural scanning, contextual terminal capability, projection, sessions,
   and explicit gap fixtures.

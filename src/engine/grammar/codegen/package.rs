@@ -8,7 +8,8 @@
 
 use crate::engine::grammar::{Grammar, ProductionAnnotation, TerminalId};
 use crate::engine::schema::{
-    FieldId, LanguageSpec, NodeKindId, NodeKindSpec, TokenFlags, TokenKindId, TokenKindSpec,
+    FIRST_CUSTOM_TOKEN, FieldId, LanguageSpec, NodeKindId, NodeKindSpec, TokenFlags, TokenKindId,
+    TokenKindSpec,
 };
 
 mod manifest;
@@ -144,6 +145,10 @@ pub fn resolve_package(
         .collect();
     let mut extra_node_kinds = Vec::new();
     for (id, name) in &manifest.extra_nodes {
+        if *id == 0 {
+            errors.push("manifest: extra-node id 0 is reserved".to_owned());
+            continue;
+        }
         if node_ids.contains_key(name)
             || base_spec.node_kinds.iter().any(|spec| spec.id == *id)
             || extra_node_kinds
@@ -173,6 +178,12 @@ pub fn resolve_package(
         .collect();
     let mut extra_token_kinds = Vec::new();
     for (id, name, trivia) in &manifest.extra_tokens {
+        if *id < FIRST_CUSTOM_TOKEN {
+            errors.push(format!(
+                "manifest: extra-token {id} uses reserved token id below {FIRST_CUSTOM_TOKEN}"
+            ));
+            continue;
+        }
         if token_ids.contains_key(name)
             || base_spec.token_kinds.iter().any(|spec| spec.id == *id)
             || extra_token_kinds
@@ -337,6 +348,16 @@ pub fn resolve_package(
         {
             synchronization_terminals.push(terminal);
         }
+    }
+    if insertion_terminal.is_some() && synchronization_terminals.is_empty() {
+        errors.push("manifest: recovery insertion requires at least one sync terminal".to_owned());
+    }
+    if insertion_terminal.is_none()
+        && (!manifest.recovery_sync.is_empty()
+            || manifest.report_sync
+            || manifest.general_insertion)
+    {
+        errors.push("manifest: recovery options require an insertion terminal".to_owned());
     }
     let flattened_sequence_kinds: Vec<NodeKindId> = manifest
         .flattened

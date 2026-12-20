@@ -437,3 +437,42 @@ into definitive conclusions. Accepted architecture choices are in
   oracle logs, final check logs, source checkpoint).
 - **Reconsider if:** Formal stable-host F2/F3 qualification is authorized; or a
   deferred direction in the closeout report meets its reopen condition.
+
+## E-16 — Post-M4 core hardening and autonomous extension readiness audit
+
+- **Status:** Audit accepted; three package-validation corrections and four
+  adversarial tests kept; no protected-core enforcement or new optimization
+  campaign added.
+- **Hypotheses/checks:** Determine whether core metadata/provenance validation
+  and verification infrastructure detect invalid extension metadata, stale
+  artifacts, bad checkpoint reuse, malformed input, and resource limits without
+  locking evolvable core APIs; classify extension surfaces by technical blast
+  radius under the trusted in-tree model.
+- **Approach:** Audited codegen/package resolver, generated artifact assembly,
+  `Frontend` trait defaults/reuse hooks, checkpoint provenance/tamper paths,
+  package freshness, architecture rules, and validation suites. Added reserved
+  schema-id checks, recovery-policy coherence checks, `validate_spec` at
+  generated artifact construction, three negative manifest/package tests, one
+  cross-frontend checkpoint-provenance test, and manifest/extension
+  documentation. Did not add CODEOWNERS/access controls, sandboxing, a plugin
+  ABI, randomized external property/mutation tooling, or a new optimization.
+- **Observed:** Existing validation/freshness/oracle/fuzz/stress/metamorphic/
+  architecture suites provide strong coverage; audit found and closed concrete
+  gaps (reserved-id mismatch between resolver and `validate_spec`, incoherent
+  recovery metadata accepted at codegen, no initialized schema validation at
+  artifact assembly, missing adversarial package and provenance negative tests).
+  Full matrix PASS: check.sh 389/4 + qualification 7/7; full grammar-dev 301/25;
+  no-default PASS; deslop default/grammar-dev ok 0 diagnostics. No latency
+  measurement or speedup claim.
+- **Decision/rationale:** Treat core as technically ready for autonomous
+  in-tree extension under the required verification matrix and review-based
+  escalation for shared-contract/core changes; keep trusted in-tree trust
+  model, no isolation/untrusted-plugin guarantees, F2/F3 open, and full
+  mutation testing deferred as non-ROI.
+- **Evidence:** `archive/CORE-HARDENING-20261220.md`,
+  `.cache/code-parser-20261215/core-hardening-20261220/`,
+  `tests/package_validation.rs`, `tests/core_grammar_stage6_checkpoint.rs`.
+- **Reconsider if:** A new validation branch is added without negative tests;
+  extension work needs an untrusted/external plugin boundary or stable public
+  ABI; formal mutation/F2/F3 qualification is authorized; a core contract change
+  is proposed without concrete language/feature evidence.

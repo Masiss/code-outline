@@ -413,3 +413,32 @@ fn checkpoint_prefix_evidence_is_translation_invariant_across_entry_shift() {
         .unwrap();
     assert!(resumed.actions_executed < fresh.actions_executed);
 }
+
+#[test]
+fn checkpoint_provenance_rejects_cross_frontend_resume() {
+    let frontend = GeneratedJsSubsetFrontend::new();
+    let source = statements(16);
+    let input = mapped_input(&frontend, &source);
+    let terminal_count = input.iter().filter(|item| item.terminal.is_some()).count();
+    let recorded = parse_fresh(&frontend, &source, &input, &[terminal_count - 4]);
+    let checkpoint = recorded.checkpoints[0].clone();
+
+    let other = code_outline::engine::frontends::javascript::generated::GeneratedJsFrontend::new();
+    let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
+    let result = parse_bound_entry_checkpointed(
+        other.table(),
+        other.binding(),
+        other.spec(),
+        &source,
+        &input,
+        &mut budget,
+        Some(&checkpoint),
+        &[],
+    );
+    assert_eq!(result.err(), Some("checkpoint_provenance_mismatch"));
+    assert_eq!(
+        budget.steps(),
+        0,
+        "provenance failure must precede parser actions"
+    );
+}

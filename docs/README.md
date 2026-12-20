@@ -1,12 +1,11 @@
-# Documentation Map — code-outline (M3 baseline + M4 closeout-ready working tree)
+# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening)
 
 Status: living documentation hierarchy established after the M3 stabilization
-commit `cd13f40d7be22c52e44bc34a3bd9be775abaef5`. M3 remains the last annotated
-release baseline, and the current working tree contains the post-M3 M4
-language-package, Go third-language, stateful-checkpoint-continuation, and
-static-artifact-metadata, retained-accounting, projection, and incremental-lex
-allocation-attribution work plus the final architecture/evidence audit report
-without an M4 tag or commit.
+commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
+annotated release baseline; M4 is committed, tagged `m4-generalized-framework`
+at `6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, and pushed. The current `main` tree also contains the post-M4
+core-hardening/autonomous-extension-readiness audit increment (no new milestone
+tag or production-default change).
 
 ## Reading order
 
@@ -34,7 +33,7 @@ without an M4 tag or commit.
 | [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3 and M4 working-tree verification summaries | Living snapshot + dated verification record |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
-| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3 and M4 working tree | Append-only history |
+| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, and post-M4 hardening | Append-only history |
 | [DECISIONS.md](DECISIONS.md) | Consolidated architecture decision records and rationale | Living ADR log; superseded decisions marked |
 | [EXPERIMENTS.md](EXPERIMENTS.md) | Failed/rejected/superseded/inconclusive/deferred experiment ledger | Append-only ledger; entries immutable except links/status clarification |
 | [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report hashes, receipts, benchmark/qualification register | Living register for historical facts; historical measurements not rewritten |

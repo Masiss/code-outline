@@ -1,11 +1,12 @@
 # code-outline Architecture
 
-Status: living architecture description for the post-M3 M4 closeout-ready
-working tree (language-package artifacts, shared generated token/artifact
-plumbing, third opt-in Go subset, stateful checkpoint continuation/retention,
-and audited allocation-attribution fixes), with M3
-(`cd13f40d7be22c52e44bc34a3bd9be775abaef5`, tag `m3-stabilized-framework`)
-still the last release baseline.
+Status: living architecture description for M4 (`6ea9bd3`, tag
+`m4-generalized-framework`: language-package artifacts, shared generated
+token/artifact plumbing, third opt-in Go subset, stateful checkpoint
+continuation/retention, and audited allocation-attribution fixes) plus the
+post-M4 hardening audit increment on `main`, with M3
+(`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
+as the earlier release baseline.
 Normative requirements are in [CORE-CONTRACTS.md](CORE-CONTRACTS.md); verified
 state and measurement caveats are in [QUALIFICATION.md](QUALIFICATION.md) and
 [EVIDENCE.md](EVIDENCE.md).
