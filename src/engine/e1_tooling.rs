@@ -101,6 +101,9 @@ pub fn map_js_tokens(grammar: &Grammar, source: &str) -> Vec<RuntimeToken> {
             "++" => lookup.id("INC"),
             "--" => lookup.id("DEC"),
             "?" => lookup.id("QUESTION"),
+            "?." => lookup.id("QUESTION_DOT"),
+            "??" => lookup.id("NULLISH"),
+            "??=" => lookup.id("NULLISH_ASSIGN"),
             "=>" => lookup.id("ARROW"),
             "..." => lookup.id("ELLIPSIS"),
             "==" => lookup.id("EQ"),
@@ -267,6 +270,8 @@ pub fn map_python_tokens(grammar: &Grammar, source: &str) -> Vec<RuntimeToken> {
             "nonlocal" => lookup.id("NONLOCAL"),
             "yield" => lookup.id("YIELD"),
             "type" => lookup.id("TYPE"),
+            "match" => lookup.id("MATCH"),
+            "case" => lookup.id("CASE"),
             "+" => lookup.id("PLUS"),
             "-" => lookup.id("MINUS"),
             "*" => lookup.id("STAR"),
@@ -310,6 +315,7 @@ pub fn map_python_tokens(grammar: &Grammar, source: &str) -> Vec<RuntimeToken> {
             "<<=" => lookup.id("SHIFT_LEFT_ASSIGN"),
             ">>=" => lookup.id("SHIFT_RIGHT_ASSIGN"),
             "@=" => lookup.id("AT_ASSIGN"),
+            ":=" => lookup.id("COLON_EQUAL"),
             "->" => lookup.id("ARROW"),
             _ => {
                 if token.kind == crate::engine::frontends::python::TOK_IDENT {

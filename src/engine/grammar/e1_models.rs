@@ -194,3 +194,66 @@ pub fn malformed_corpus(language: E1Language) -> Vec<(&'static str, String)> {
         ],
     }
 }
+
+const JS_M5_COVERAGE_EXTRA: &str = r#"
+for (const {pa} of items0) { v0 = pa; }
+for (const [pfirst] of items0) { v0 = pfirst; }
+const {aa0,} = obj0;
+const {pa, nb: nv, db = 2, outer: {inner}, list: [v], ...prest} = obj0;
+const {} = obj0;
+const [pfirst, psecond = 1, ...ptail,] = arrFull0;
+const [] = arrFull0;
+function pp(a, b = 2, {c}, {d} = obj0, [e], [f] = arrFull0) { return a; }
+const opt0 = obj0?.a?.b?.[0]?.(1);
+const nullish0 = a0 ?? b0;
+a0 ??= 2;
+"#;
+
+const PYTHON_M5_COVERAGE_EXTRA: &str = r#"
+match arr:
+    case []:
+        pass
+    case [only]:
+        pass
+    case [first, *rest,]:
+        pass
+    case {}:
+        pass
+    case {"k": kv}:
+        pass
+    case "text":
+        pass
+    case {"s": sv, 2: nv, key: kv, **extra,}:
+        pass
+    case 1 | 2:
+        pass
+    case match:
+        pass
+    case case:
+        pass
+    case type:
+        pass
+    case True | False | None:
+        pass
+    case (value):
+        pass
+    case _:
+        pass
+if (n := len(arr)) > 0:
+    print(n := 1)
+    vals = [(w := 1), w]
+    vals2 = [q := 1, q]
+"#;
+
+/// M5 grammar-coverage corpus. The baseline `valid_corpus` remains the
+/// E1 procedural-parity corpus; this extended corpus additionally exercises
+/// productions/tokens added by the M5 bounded frontend expansion.
+#[must_use]
+pub fn coverage_corpus(language: E1Language, units: usize) -> String {
+    let mut source = valid_corpus(language, units);
+    match language {
+        E1Language::JsSubset => source.push_str(JS_M5_COVERAGE_EXTRA),
+        E1Language::PythonSubset => source.push_str(PYTHON_M5_COVERAGE_EXTRA),
+    }
+    source
+}

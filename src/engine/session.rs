@@ -11,6 +11,7 @@ use crate::engine::frontend::{
 use crate::engine::lex::{LosslessToken, validate_lossless_tokens};
 use crate::engine::lex_incremental::{LexDocument, ReusedTokenSegment};
 use crate::engine::query::{Capture, SyntaxQuery, query};
+use crate::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use crate::engine::reuse::ReuseCandidates;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
@@ -59,6 +60,16 @@ impl DocumentSnapshot {
     #[must_use]
     pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
         query(&self.tree, syntax)
+    }
+
+    /// Execute a compiled textual structural query over this snapshot.
+    pub fn query_text(
+        &self,
+        query: &CompiledQuery,
+        range: Option<crate::span::Span>,
+        limits: QueryLimits,
+    ) -> Result<Vec<Capture>, QueryError> {
+        query.execute(&self.tree, &self.source, range, limits)
     }
 }
 
@@ -376,6 +387,16 @@ impl IncrementalSession {
     #[must_use]
     pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
         query(&self.tree, syntax)
+    }
+
+    /// Execute a compiled textual structural query over this snapshot.
+    pub fn query_text(
+        &self,
+        query: &CompiledQuery,
+        range: Option<crate::span::Span>,
+        limits: QueryLimits,
+    ) -> Result<Vec<Capture>, QueryError> {
+        query.execute(&self.tree, &self.source, range, limits)
     }
 }
 

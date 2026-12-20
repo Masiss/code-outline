@@ -85,3 +85,13 @@ to this directory by filename. The frozen report hashes recorded in
   readiness audit: technical extension surfaces, metadata/provenance/budget/
   recovery validation, verification-infrastructure assessment, concrete fixes,
   and remaining risks; no enforcement/sandbox/default change.
+
+## M5 capability increment (dated 2026-12-20)
+
+- `M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md` — baseline capability matrix
+  against the pinned Tree-sitter reference, confirmed gaps, frozen P0/P1/P2
+  scope, acceptance oracles, and finite research budget/stop rule.
+- `M5-QUALIFICATION-REPORT-20261220.md` — implemented shared textual query
+  capability, representative JS/Python/Go depth, boundary fix, frozen
+  conformance/real-world qualification results, rejected Go closure experiment,
+  Gate A–D status, and open Gate C stable-host qualification blocker.

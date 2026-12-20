@@ -210,3 +210,107 @@ changed). Consistency checks verified:
   `tests/architecture_rules.rs`, and Git `origin/main`/tag metadata.
 - Raw receipts remain ignored under `.cache/`; no build output, tarball, or
   receipt was added to Git.
+
+## M5 verification record (2026-12-20, working-tree increment)
+
+Scope and results are summarized in
+`docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md` and
+`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`.
+
+- `tools/check.sh`: **PASS** (exit 0) — rustfmt, architecture rules, Clippy
+  default/analysis/grammar-dev `-D warnings`, default tests 183 passed/2 ignored,
+  analysis tests 202 passed/2 ignored, grammar qualification 7/7, package-list
+  hygiene OK; combined recorded result lines 392 passed / 0 failed / 4 ignored.
+- `cargo test --features grammar-dev -- --test-threads=1`: **PASS** — 310 passed / 0 failed / 25 ignored (49 test-result groups across library, integration targets, and doc tests).
+- `cargo check --no-default-features`: **PASS** (exit 0).
+- Independent reference oracles (ignored tests, run manually):
+  - `cargo test --features grammar-dev --test python_oracle_qualification -- --ignored --nocapture`:
+    **PASS** (2 tests; Python reference oracle checked 5796 files / 147564
+    declarations; stdlib declaration oracle PASS).
+  - `cargo test --features grammar-dev --test go_oracle_qualification -- --ignored --nocapture`:
+    **PASS** (1 test; Go reference parser declaration oracle PASS).
+- Deslop: `deslop-please --allow .deslop-allow --lang rust --json` **PASS**
+  (`ok: true`, 0 diagnostics, 2 existing allowed fixed entries) and
+  `--features grammar-dev` **PASS** (`ok: true`, 0 diagnostics).
+- M5 capability suites: `tests/query_language.rs` 4/4 PASS;
+  `tests/m5_qualification.rs` 5/5 PASS (36-snippet conformance 100%, 8-file
+  real-world corpus 100%, complex/projection/incremental/recovery/query checks);
+  updated `tests/core_grammar_qualification.rs` 7/7 PASS with M5 coverage corpus;
+  existing frontend/generated suites PASS after boundary fix.
+- Documentation link check (local Markdown links in living docs + M5 reports):
+  **PASS**, 0 missing links.
+- Raw receipts: `.cache/m5-20261220/receipts/` (check.log/exit,
+  full_grammar_dev.log/exit, oracle logs, deslop JSON, source/report hashes).
+- Gate status: Gate A/B/D PASS for frozen bounded scope; Gate C competitive
+  performance **OPEN / NOT PASS** due unstable shared host and F2/F3 stable-host
+  blocker; M5 status **IMPLEMENTATION READY**, not COMPLETE, no commit/tag/push.
+
+
+## Gate C / Work Package 8 — reproducible stable-host qualification procedure (OPEN, not run)
+
+Work package 8 is reserved exclusively for formal stable-host competitive
+qualification. It must not be used for feature expansion, broader corpus
+selection, or speculative optimization. Gate C is **OPEN / NOT PASS** until all
+steps below complete on an eligible host with frozen evidence.
+
+1. **Host eligibility and environment snapshot (before any timing):** follow
+   `docs/PERFORMANCE-METHODOLOGY.md` §0–§1. Record UTC time, kernel/CPU model,
+   `rustc --version`, `/proc/loadavg`, `/proc/meminfo`, swap, `/proc/pressure/*`,
+   CPU affinity/governor, and top CPU/memory processes immediately before and
+   after the run. Use a quiet, dedicated/stable host/window (no competing
+   browsers/builds/benchmarks). If the host is shared/noisy or F2/F3 cannot be
+   formally qualified, stop and record an environmental blocker; do not treat
+   exploratory shared-host timings as Gate C evidence.
+2. **Freeze identities and correctness preflight:** pin the `code-outline`
+   commit under test; Tree-sitter core commit
+   `e1cd46a8f2b029821a8bbd049b56d436bf37ce37`; Tree-sitter grammar crate
+   baselines tree-sitter-javascript `0.25.0`
+   (`44c892e0be055ac465d5eeddae6d3e194424e7de`), tree-sitter-python `0.25.0`
+   (`293fdc02038ee2bf0e2e206711b69c90ac0d413f`), tree-sitter-go `0.25.0`
+   (`1547678a9da59885853f5f5cc8a99cc203fa2e2c`); Rust toolchain; workload and
+   corpus SHA-256s. Before timing run `tools/check.sh`,
+   `cargo test --features grammar-dev -- --test-threads=1`,
+   `cargo check --no-default-features`, plus the ignored Python/Go oracle
+   commands from the M5 verification record. Reject any workload where
+   correctness, supported syntax, recovery behavior, or measurement conditions
+   are not comparable.
+3. **Predeclare measurement plan before running:** classify workloads separately
+   (full parse, incremental edit, tail latency, throughput, allocation
+   calls/bytes, peak/retained memory, initialization, query execution,
+   projection). Pin representative inputs and measurement method; do not compare
+   selective projection against full Tree-sitter parsing as a general parse
+   speedup. Predeclare the two independent ≥20% advantage metrics (not correlated
+   metrics counted twice) and the ≤10% latency/incremental/tail/peak-memory
+   non-regression thresholds. Use release builds only and pin CPU affinity
+   (`taskset -c <isolated-cpu>`); record host snapshots before/after each run.
+4. **Existing reproducible probes (observable/correctness and host receipts):**
+   ```sh
+   # Structural/observable Tree-sitter comparison for JS/Python fixtures
+   tools/tree_sitter_observable_probe.py --out .cache/m5-gate-c/observable \
+     tests/fixtures/m5/real_world/javascript/*.js \
+     tests/fixtures/m5/real_world/python/*.py
+   # Existing qualification runner with host snapshots (not a Gate C claim)
+   python3 tools/run_phase12_qualification.py --out .cache/m5-gate-c/phase12
+   # Direct observable probe including Go line output
+   cargo run --release --features grammar-dev --example real_world_observable_probe -- \
+     tests/fixtures/m5/real_world/go/s390x.go
+   ```
+   `tools/tree_sitter_observable_probe.py` builds cached JS/Python Tree-sitter
+   libs and compares parse success/duration/observable fixture contracts; it does
+   not by itself provide full Gate C latency/memory/tail metrics or a Go
+   Tree-sitter library. Build a Go Tree-sitter library from the pinned
+   `tree-sitter-go-0.25.0` `src/parser.c`/`scanner.c` in the same declared
+   environment before extending that comparison.
+5. **Matched competitive measurement:** execute the predeclared matched harness
+   for all required categories in the same host window, with one warmup and the
+   predeclared repeats (record every raw sample, not best-only), capturing
+   per-process CPU/time/RSS/PSS/swap and host state before/after. Preserve raw
+   logs under `.cache/m5-gate-c/` and write `SHA256SUMS.txt` plus manifest.
+6. **Decision:** Gate C requires full-parse latency, incremental latency, tail
+   latency, and peak memory no worse than Tree-sitter by more than 10%, plus at
+   least two predeclared independent advantages ≥20%; all correctness/qualification
+   conditions must hold. Record accounting corrections, logical work reduction,
+   and physical resource reduction separately. If the stable host is unavailable
+   or results fail, report the exact technical/environmental blocker and stop;
+   do not expand scope or automatically start M6. Only after Gate C passes may
+   M5 COMPLETE and a milestone tag be considered under separate authorization.

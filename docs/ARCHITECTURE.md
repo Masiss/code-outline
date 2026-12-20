@@ -52,7 +52,7 @@ Serde for `analysis`; `serde_json` is dev-only).
 | `src/engine/schema.rs`, `parse_plan.rs`, `budget.rs`, `diagnostics.rs` | Language schema IDs/capabilities, request/plan contract, budgets/limits, statuses and diagnostics |
 | `src/engine/lex.rs`, `lex_incremental.rs`, `parser_cursor.rs`, `parser_support.rs`, `events.rs` | Lossless tokenization, incremental lexical convergence, cursor/event-buffer utilities |
 | `src/engine/tree/` (`mod`, `forest`, `inspect`, `leading`, `validate`, `walk`) | Immutable `GreenNode`/`CoreTree`, traversal, lossless/schema validation, wrappers |
-| `src/engine/query.rs`, `facts.rs` | Kind/field queries and extracted syntax facts |
+| `src/engine/query.rs`, `query_text/` (`mod`, `parse`, `predicates`), `facts.rs` | Typed kind/field queries, compiled textual S-expression structural queries with bounded execution/predicates, and extracted syntax facts |
 | `src/engine/frontend.rs`, `registry.rs` | Frontend trait, one-shot entry points, built-in sorted registry, legacy language mapping |
 | `src/engine/document.rs`, `document/generated.rs` | Shared whole-document/projection orchestration, speculative fallback, recovery/prefix mapping, top-item flags |
 | `src/engine/projection.rs`, `grammar/semantics/coretree_*` | Cut-driven keyed field projection; CoreTree semantic parsing/input/reduction/recovery/checkpoint dispatch |
@@ -248,16 +248,20 @@ inner context while preserving outer restartable checkpoints.
 - Generated JS/Python/Go grammars are bounded qualification frontends under
   `grammar-dev`. They share structural scanners, contextual terminals, nested
   interpolation, and execution infrastructure, but grammar/layout/binding
-  details remain backend-specific where the languages differ. The Go frontend
-  is a third-language generality proof of the shared package/document/session
-  path; its known coverage gaps are product boundaries, not hidden promotions.
-  There is no public plugin ABI or multi-agent package isolation yet.
+  details remain backend-specific where the languages differ. M5 extends the
+  bounded JS/Python/Go surfaces (JS destructuring/optional chaining/nullish,
+  Python match/case+walrus, Go result lists/variadics/type assertions) while
+  keeping generated frontends opt-in and schema-bound. The Go frontend is a
+  third-language generality proof of the shared package/document/session path;
+  its remaining function-literal/generic/channel gaps are product boundaries,
+  not hidden promotions. There is no public plugin ABI or multi-agent package
+  isolation yet.
 
 ## 7. Public surface and compatibility
 
 Public engine entry points remain split by responsibility: `engine::frontend`,
-`registry`, `session`, `document`, `projection`, `query`, `facts`, `schema`,
-`budget`, `diagnostics`, `tree`, and grammar runtime helpers reached through
+`registry`, `session`, `document`, `projection`, `query`, `query_text`, `facts`,
+`schema`, `budget`, `diagnostics`, `tree`, and grammar runtime helpers reached through
 documented modules. Internal generated entry adapters are `pub(crate)` where
 possible. The legacy `parse_outline`/`Language`/`ParseResult` and analysis
 facade remain source-compatible compatibility surfaces.

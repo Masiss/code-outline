@@ -22,6 +22,9 @@ extra-node 64 generated_switch_cases
 extra-node 65 generated_type_specs
 extra-node 66 generated_var_specs
 extra-node 67 generated_const_specs
+extra-node 68 generated_result_list
+extra-node 69 generated_result_items
+extra-node 70 generated_type_assertion
 terminal IDENT kind ident
 terminal NUMBER kind number
 terminal STRING kind string
@@ -97,4 +100,4 @@ recovery insertion IDENT
 recovery sync SEMI
 recovery report-sync true
 recovery general-insertion true
-flattened generated_statements generated_import_specs generated_field_list generated_interface_methods generated_parameter_list generated_argument_list generated_expression_list generated_composite_elements generated_switch_cases generated_type_specs generated_var_specs generated_const_specs
+flattened generated_statements generated_import_specs generated_field_list generated_interface_methods generated_parameter_list generated_result_items generated_argument_list generated_expression_list generated_composite_elements generated_switch_cases generated_type_specs generated_var_specs generated_const_specs

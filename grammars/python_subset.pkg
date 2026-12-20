@@ -29,6 +29,15 @@ extra-node 72 generated_async_stmt
 extra-node 73 generated_yield_value
 extra-node 74 generated_type_alias
 extra-node 75 generated_fstring_chunk
+extra-node 76 generated_case_clauses
+extra-node 77 generated_pattern_sequence
+extra-node 78 generated_pattern_mapping
+extra-node 79 generated_pattern_or
+extra-node 80 generated_pattern_sequence_items
+extra-node 81 generated_pattern_sequence_item_list
+extra-node 82 generated_pattern_mapping_items
+extra-node 83 generated_pattern_mapping_item_list
+extra-node 84 generated_pattern_rest
 extra-token 25 layout_newline syntax
 terminal IDENT kind ident
 terminal NUMBER kind number
@@ -119,6 +128,9 @@ terminal NONLOCAL kind keyword text nonlocal
 terminal YIELD kind keyword text yield
 terminal ARROW kind punct text ->
 terminal TYPE kind keyword text type
+terminal MATCH kind keyword text match
+terminal CASE kind keyword text case
+terminal COLON_EQUAL kind punct text :=
 fallback number NUMBER
 fallback string STRING
 fallback ident IDENT
@@ -127,4 +139,4 @@ recovery insertion IDENT
 recovery sync NEWLINE
 recovery report-sync true
 recovery general-insertion true
-flattened generated_statements generated_param_list generated_arg_list generated_element_list generated_class_bases generated_elif_clauses generated_import_items generated_import_names generated_with_items generated_except_clauses generated_comp_tail generated_dict_entries generated_decorators generated_ident_list
+flattened generated_statements generated_param_list generated_arg_list generated_element_list generated_class_bases generated_elif_clauses generated_import_items generated_import_names generated_with_items generated_except_clauses generated_comp_tail generated_dict_entries generated_decorators generated_ident_list generated_case_clauses generated_pattern_sequence_items generated_pattern_sequence_item_list generated_pattern_mapping_items generated_pattern_mapping_item_list

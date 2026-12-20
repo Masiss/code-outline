@@ -36,6 +36,10 @@ extra-node 82 generated_export_specs
 extra-node 83 generated_export_spec_list
 extra-node 84 generated_export_spec
 extra-node 85 generated_template_chunk
+extra-node 86 generated_object_pattern_entries
+extra-node 87 generated_object_pattern_entry_list
+extra-node 88 generated_array_pattern_items
+extra-node 89 generated_array_pattern_item_list
 terminal IDENT kind ident
 terminal NUMBER kind number
 terminal STRING kind string
@@ -82,6 +86,9 @@ terminal RBRACKET kind punct text ]
 terminal SEMI kind punct text ;
 terminal COMMA kind punct text ,
 terminal DOT kind punct text .
+terminal QUESTION_DOT kind punct text ?.
+terminal NULLISH kind punct text ??
+terminal NULLISH_ASSIGN kind punct text ??=
 terminal COLON kind punct text :
 terminal QUESTION kind punct text ?
 terminal ARROW kind punct text =>
@@ -127,4 +134,4 @@ recovery insertion IDENT
 recovery sync SEMI
 recovery report-sync true
 recovery general-insertion true
-flattened generated_statements generated_binding_list generated_param_list generated_class_members generated_arg_list generated_elements generated_element_list generated_switch_cases generated_catch_clauses generated_object_entries generated_object_entry_list generated_import_clause generated_import_specs generated_import_spec_list generated_import_spec generated_export_specs generated_export_spec_list generated_export_spec
+flattened generated_statements generated_binding_list generated_param_list generated_class_members generated_arg_list generated_elements generated_element_list generated_switch_cases generated_catch_clauses generated_object_entries generated_object_entry_list generated_object_pattern_entries generated_object_pattern_entry_list generated_array_pattern_items generated_array_pattern_item_list generated_import_clause generated_import_specs generated_import_spec_list generated_import_spec generated_export_specs generated_export_spec_list generated_export_spec

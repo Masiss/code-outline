@@ -288,7 +288,12 @@ impl<'a> StatementScanner<'a> {
                 "}" => {
                     braces -= 1;
                     if parens == 0 && brackets == 0 && braces == 0 {
-                        if self.peek_is(";") {
+                        let next = self.peek().map(|(_, token)| token);
+                        // Continue through an object literal/arrow body that is
+                        // followed by its semicolon. A destructuring pattern is
+                        // followed by `=` or another declarator comma, so it
+                        // must not terminate the item at the pattern `}`.
+                        if self.peek_is(";") || matches!(next, Some("=" | ",")) {
                             continue;
                         }
                         return true;

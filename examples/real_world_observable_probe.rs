@@ -17,12 +17,15 @@ fn main() {
         let language = match extension {
             "js" => "javascript",
             "py" => "python",
+            "go" => "go",
             _ => {
                 eprintln!("skip\t{argument}\tunsupported_extension");
                 continue;
             }
         };
-        let Some(frontend) = find(&format!("{language}-generated")) else {
+        let frontend_id = std::env::var("CODE_OUTLINE_PROBE_FRONTEND")
+            .unwrap_or_else(|_| format!("{language}-generated"));
+        let Some(frontend) = find(&frontend_id) else {
             eprintln!("skip\t{argument}\tmissing_frontend");
             continue;
         };
@@ -46,6 +49,14 @@ fn main() {
                                 == code_outline::engine::frontend::OpaqueRegionKind::ProjectionCut
                         })
                         .count();
+                    if std::env::var("CODE_OUTLINE_PROBE_DIAGNOSTICS").is_ok() {
+                        for diagnostic in &result.diagnostics {
+                            eprintln!(
+                                "diag\t{argument}\t{plan:?}\t{:?}\t{}..{}",
+                                diagnostic.kind, diagnostic.span.start, diagnostic.span.end
+                            );
+                        }
+                    }
                     eprintln!(
                         "obs\t{argument}\t{language}\t{plan:?}\t{:?}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                         result.status,

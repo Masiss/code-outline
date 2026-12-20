@@ -435,6 +435,23 @@ impl<'a> PyParser<'a> {
         flags: NodeFlags,
     ) {
         self.open(buffer, budget, EXPRESSION_STATEMENT, 0, flags);
+        if self.at_kind(TOK_IDENT) && self.cursor.peek_text(1) == Some(":=") {
+            self.recover_here(buffer, budget, DiagnosticKind::UnexpectedToken);
+            while !budget.is_halted()
+                && !self.cursor.at_eof()
+                && !self.line_break_before()
+                && !self.at(";")
+            {
+                if self.consume(buffer, budget).is_none() {
+                    break;
+                }
+            }
+            if self.at(";") && !self.line_break_before() {
+                self.consume(buffer, budget);
+            }
+            self.close(buffer);
+            return;
+        }
         let Some(left) = self.build_tuple_expression(budget) else {
             self.recover_here(buffer, budget, DiagnosticKind::UnexpectedToken);
             self.close(buffer);

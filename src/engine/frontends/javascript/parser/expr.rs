@@ -236,6 +236,70 @@ impl<'a> JsParser<'a> {
                 }
                 "." | "?." => {
                     let (trivia, op) = self.next_green_trivia(budget)?;
+                    if text == "?." && self.at("(") {
+                        let mut children = node.into_children(FIELD_CALLEE);
+                        trivia.append_to(&mut children);
+                        children.push(Self::token_child(op));
+                        let (t, open) = self.next_green_trivia(budget)?;
+                        t.append_to(&mut children);
+                        children.push(Self::token_child(open));
+                        let mut args_children = Vec::new();
+                        while !budget.is_halted() && !self.cursor.at_eof() && !self.at(")") {
+                            if self.at("...") {
+                                let (mut st, spread) = self.next_green_parts(budget)?;
+                                let expr = self.build_precedence(buffer, budget, 0)?;
+                                let mut spread_children = std::mem::take(&mut st);
+                                spread_children.push(Self::token_child(spread));
+                                expr.push_to(&mut spread_children, FIELD_VALUE);
+                                crate::engine::frontends::common::finish_direct_node(
+                                    SPREAD_ELEMENT,
+                                    NodeFlags::NONE,
+                                    spread_children,
+                                )
+                                .push_to(&mut args_children, 0);
+                            } else if let Some(arg) = self.build_precedence(buffer, budget, 0) {
+                                arg.push_to(&mut args_children, 0);
+                            } else {
+                                break;
+                            }
+                            if self.at(",") {
+                                let (t, comma) = self.next_green_trivia(budget)?;
+                                t.append_to(&mut args_children);
+                                args_children.push(Self::token_child(comma));
+                                continue;
+                            }
+                            break;
+                        }
+                        let args_node = {
+                            let _ = budget.node();
+                            crate::engine::frontends::common::finish_direct_node(
+                                ARGUMENTS,
+                                NodeFlags::NONE,
+                                args_children,
+                            )
+                        };
+                        args_node.push_to(&mut children, FIELD_ARGUMENTS);
+                        if self.at(")") {
+                            if let Some((t, close)) = self.next_green_trivia(budget) {
+                                t.append_to(&mut children);
+                                children.push(Self::token_child(close));
+                            }
+                        } else {
+                            self.recover_here(
+                                &mut EventBuffer::new(),
+                                budget,
+                                DiagnosticKind::UnclosedDelimiter,
+                            );
+                            let _ = budget.tokens(1);
+                            children.push(GreenChild::Token(GreenToken::new(
+                                TOK_PUNCT,
+                                0,
+                                TokenFlags::MISSING | TokenFlags::SYNTHETIC,
+                            )));
+                        }
+                        node = self.make_node(budget, CALL_EXPRESSION, NodeFlags::NONE, children);
+                        continue;
+                    }
                     let mut children = node.into_children(FIELD_OBJECT);
                     trivia.append_to(&mut children);
                     children.push(Self::token_child(op));

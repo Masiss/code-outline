@@ -476,3 +476,34 @@ into definitive conclusions. Accepted architecture choices are in
   extension work needs an untrusted/external plugin boundary or stable public
   ABI; formal mutation/F2/F3 qualification is authorized; a core contract change
   is proposed without concrete language/feature evidence.
+
+## E-17 — M5 representative depth and bounded query expansion
+
+- **Status:** Accepted for scoped capability work; one Go closure hypothesis
+  rejected; performance campaign deferred.
+- **Hypothesis/gaps:** Frozen M5 audit found missing textual structural queries,
+  JS destructuring/optional/nullish gaps in generated grammar, Python
+  match/case+walrus gaps in generated grammar (and default parser over-accepting
+  invalid standalone walrus), Go result-list/variadic/type-assertion gaps, and
+  a JS incremental boundary split for destructuring items.
+- **Implemented/verified:** See
+  `archive/M5-QUALIFICATION-REPORT-20261220.md` and
+  `tests/m5_qualification.rs`; 36-snippet conformance and 8-file licensed
+  real-world corpus pass 100%, query diagnostics/limits and cross-language
+  captures pass, existing grammar coverage corpus was extended to exercise all
+  new reachable productions/tokens, and incremental fresh parity passes on the
+  expanded fixtures.
+- **Rejected experiment (Go closures/function types):** Adding
+  `function_literal`/`function_type` rules produced a receiver-vs-parameter-list
+  GLR ambiguity (`FUNC LPAREN parameter`); enabling bounded GLR on the involved
+  productions preserved parsing but prevented session checkpoint recording for
+  method items, failing the existing Go incremental checkpoint contract. The
+  expansion was removed; method/declaration result, variadic and type-assertion
+  additions remain.
+- **Deferred:** Formal competitive Tree-sitter comparison/Gate C (unstable
+  shared host and F2/F3 OPEN; no claims made); full stdlib/full-language parity,
+  JSX/TS, Go generics/channels/select, and query regex predicates.
+- **Reconsider if:** A checkpoint-safe LR(2)/state-split or GLR design plus
+  matched action/fresh-parity evidence exists for Go closures/generics; a
+  qualified stable measurement window becomes available for F2/F3/Gate C; or a
+  concrete consumer requires additional query predicate/range semantics.

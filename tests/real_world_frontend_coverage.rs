@@ -17,6 +17,7 @@ use code_outline::engine::tree::{GreenChild, GreenNode, lossless_yield};
 const JS_SUPPORTED: &str = include_str!("fixtures/real_world/javascript_supported.js");
 const JS_MODERN: &str = include_str!("fixtures/real_world/javascript_modern.js");
 const JS_GAP: &str = include_str!("fixtures/real_world/javascript_gap.js");
+const JS_REMAINING_GAP: &str = include_str!("fixtures/real_world/javascript_remaining_gap.js");
 const JS_TEMPLATES: &str = include_str!("fixtures/real_world/javascript_templates.js");
 const PY_SUPPORTED: &str = include_str!("fixtures/real_world/python_supported.py");
 const PY_MODERN: &str = include_str!("fixtures/real_world/python_modern.py");
@@ -643,7 +644,20 @@ fn real_world_gap_fixtures_remain_lossless_and_explicit() {
     )
     .unwrap();
     assert!(js.tree.validate_lossless(JS_GAP).is_ok());
-    assert!(js.status != ParseStatus::Complete || !js.diagnostics.is_empty());
+    assert_eq!(js.status, ParseStatus::Complete);
+    assert!(js.diagnostics.is_empty());
+    let remaining = parse(
+        js_generated(),
+        JS_REMAINING_GAP,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(remaining.tree.validate_lossless(JS_REMAINING_GAP).is_ok());
+    assert!(
+        remaining.status != ParseStatus::Complete || !remaining.diagnostics.is_empty(),
+        "JSX/TypeScript remains an explicit gap"
+    );
 
     let py = parse(
         py_generated(),

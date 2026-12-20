@@ -2,10 +2,39 @@
 
 This is the consolidated milestone history from the pre-campaign outline/Phase
 12 baseline through M3 stabilization, committed M4 (`6ea9bd3`, tag
-`m4-generalized-framework`), and the post-M4 hardening audit increment. Raw
+`m4-generalized-framework`), the post-M4 hardening audit increment, and the
+bounded M5 capability increment. Raw
 details and measurements remain in the frozen reports linked under
 [archive/](archive/README.md) and are not rewritten here; evidence identities
 are in [EVIDENCE.md](EVIDENCE.md).
+
+## 2026-12-20 — M5 bounded capability increment (implementation ready; Gate C OPEN)
+
+- Added compiled textual S-expression structural queries in
+  `engine::query_text` (named node/token patterns, fields, wildcards, captures,
+  string token matches, alternation, quantifiers, dependency-free predicates,
+  range filter and deterministic step/capture limits) plus
+  `DocumentSnapshot/IncrementalSession::query_text`; typed query API unchanged.
+- Expanded representative subsets: generated JS optional chaining/call/subscript,
+  nullish coalescing/assignment and destructuring/default parameters (and
+  default procedural JS optional calls); generated Python `match`/`case`
+  structural subset + walrus plus default rejection of invalid standalone
+  walrus; generated Go result lists/variadics/type assertions/type-switch
+  marker. Regenerated all checked-in tables/package metadata and extended the
+  qualification coverage corpus.
+- Fixed generated-JS selective boundary scanning splitting destructuring
+  declarations at pattern `}`; fresh/incremental structural parity verified.
+- Added frozen 36-snippet conformance suite, 8-file licensed real-world corpus
+  with manifest/SHA-256 evidence, complex/malformed/edit/projection/query
+  qualification workloads (`tests/m5_qualification.rs`,
+  `tests/query_language.rs`). M5 audit/report:
+  `archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md`,
+  `archive/M5-QUALIFICATION-REPORT-20261220.md`.
+- Go function-literal/function-type expansion rejected after bounded-GLR
+  ambiguity disabled session checkpoints for method items; deferred with
+  evidence. No default-feature change, tag, commit/push, or competitive
+  performance claim. Gate C remains OPEN (stable host/F2-F3 blocker); M5 is
+  implementation ready, not COMPLETE.
 
 ## 2026-12-20 — Post-M4 core hardening and autonomous extension readiness audit
 

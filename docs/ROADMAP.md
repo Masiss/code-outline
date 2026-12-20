@@ -3,11 +3,13 @@
 Status: living backlog after M3 stabilization with committed/tagged M4
 (language-package manifests, shared generated artifact/token plumbing, the third
 opt-in Go subset, stateful checkpoint continuation/retention accounting, and
-allocation-attribution fixes) plus the post-M4 core-hardening audit increment
-on `main`. Items below are not active work authorization unless
-already covered by the current approved M4 scope; each new item requires
-explicit approval/scope, preserves M3 defaults and contracts unless separately
-approved, and has an entry/reconsideration condition recorded in
+allocation-attribution fixes), the post-M4 core-hardening audit, and the bounded
+M5 capability increment on `main` (no new milestone tag/default change). M5's
+implementation/scoped qualification is recorded in
+`archive/M5-QUALIFICATION-REPORT-20261220.md`; Gate C formal stable-host
+qualification remains OPEN and M5 is implementation-ready, not
+performance-qualified. Items below require explicit approval/scope, preserve M3
+defaults and contracts unless separately approved, and have an entry/reconsideration condition recorded in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Completed baseline (do not redo without new evidence)
@@ -53,6 +55,16 @@ approved, and has an entry/reconsideration condition recorded in
   independent Go/Python/Tree-sitter oracles and matched M3→M4 probe evidence,
   and recorded final dispositions in `archive/M4-CLOSEOUT-20261220.md`.
   F2/F3 stable-host gates remain OPEN; no commit/tag/default change.
+- M5 capability increment: bounded textual S-expression query language
+  (`engine::query_text`) with predicates/quantifiers/alternation/limits/ranges;
+  generated+default JS optional chaining/nullish/destructuring/default
+  parameters (including default optional-call support); generated+default
+  Python match/case structural subset and valid-context walrus (invalid
+  standalone walrus rejected); generated Go result lists/variadics/type
+  assertions/type switch marker; incremental JS destructuring boundary fix;
+  frozen 36-snippet conformance suite + 8-file real-world corpus passing 100%.
+  M5 left Go function literals/function types, generics, channels/select and
+  broader stdlib/full-language gaps explicitly deferred; Gate C remains open.
 
 The M3 scope, verification, and deliberate trade-offs are in
 [archive/STABILIZATION-20261219.md](archive/STABILIZATION-20261219.md) and
@@ -65,8 +77,9 @@ campaign. Entry conditions are required before work starts.
 
 | Area | Gap / issue | Evidence | Entry / reconsideration condition |
 |---|---|---|---|
-| Language coverage — JS | Generated subset lacks optional chaining/nullish coalescing, destructuring/default parameters, tagged templates, JSX/TypeScript syntax, and full ASI/ECMAScript grammar | `tests/fixtures/real_world/javascript_gap.js`, latest research reports in archive | Separate bounded grammar/binding/projection iteration; update contextual tables and real-world fixtures; regenerate tables; full verification |
-| Language coverage — Python | Generated subset lacks `match`/`case`, walrus expressions, triple-quoted/deep nested format parsing, and full Python grammar | `tests/fixtures/real_world/python_gap.py`, latest research reports | Same bounded grammar workflow as JS; keep unsupported constructs explicit/lossless |
+| Language coverage — JS | M5 closed optional chaining/nullish/destructuring/default parameters in generated+default frontends; remaining gaps are tagged templates, JSX/TypeScript syntax, full ASI/ECMAScript, and interpolated templates in the default procedural parser (generated supports nested templates) | `tests/fixtures/real_world/javascript_patterns.js`, `javascript_remaining_gap.js`, `tests/m5_qualification.rs` | Separate bounded grammar/binding/projection iteration; update contextual tables/fixtures; regenerate tables; preserve explicit gaps and full verification |
+| Language coverage — Python | M5 closed generated+default match/case structural subset and valid-context walrus; remaining gaps are full pattern grammar (class/as), triple-quoted/deep nested format parsing, and full Python grammar | `tests/fixtures/real_world/python_match.py`, `python_gap.py`, `tests/m5_qualification.rs` | Same bounded grammar workflow as JS; keep unsupported constructs explicit/lossless |
+| Language coverage — Go depth | M5 closed result lists/variadics/type assertions/type-switch marker; function literals/function types were rejected due GLR/checkpoint interaction; generics, channels/select, labels/goto remain gaps | `tests/fixtures/real_world/go_expanded.go`, `grammars/go_subset.gr`, `EXPERIMENTS.md` | Design LR(2)/state-split or checkpoint-safe GLR treatment with concrete evidence before adding closures/generics/channels; preserve session checkpoint parity |
 | Language generality | Third-language Go subset now exercises the shared package/document/session/projection path, narrowing the earlier two-language gap; language packages remain in-tree manifests with no public plugin ABI or multi-agent isolation, and Go/schema/layout details remain language-specific where the language requires it | `src/engine/frontends/{javascript,python,go}/generated/`, `grammars/*.pkg`, `tests/go_generated_frontend.rs`, `tests/go_oracle_qualification.rs`, architecture review AL-1/AL-4 | Next step requires a concrete external/plugin isolation requirement or a fourth real language with its own independent oracle; preserve shared orchestration and do not promote generated frontends without separate scope |
 | Execution architecture | Whole-document/stateless fast paths vs item/session/recovery remain conceptually split; shared ownership is deadlocked by sidecar language glue and multiple execution variants | Architecture review AL-2/AL-3; `engine/document.rs`, `grammar/semantics/`, `session.rs` | Only after an approved architecture milestone; define artifact/version ownership and scanner/mode protocol, migrate JS then Python, preserve CoreTree/schema and canonical reference |
 | Resumable recovery / incremental unification | Recovered prefix reuse and session/checkpoint reuse are validated separately; ambiguous/session/candidate paths intentionally stay canonical | Recovery/session suites and receipts | Design shared reusable descriptors only with differential evidence; do not weaken fallback/status accounting |

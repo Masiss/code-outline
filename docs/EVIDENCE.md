@@ -241,3 +241,32 @@ explicitly run; see
   source are valid for the checkpoint archive; current docs/README/AGENTS/MEMORY
   have changed in this documentation-only consolidation. No stale historical
   values should be "fixed" in archive.
+
+## M5 capability increment (2026-12-20, working tree)
+
+- **Baseline:** `code-outline` `981eba35ef63244b1c630e82837e1fd012793a43`;
+  Tree-sitter reference clone commit
+  `e1cd46a8f2b029821a8bbd049b56d436bf37ce37` (grammar-dev crate baseline:
+  tree-sitter-javascript/python/go 0.25.0 with git SHAs recorded in the M5
+  audit).
+- **M5 audit/frozen scope:** `docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md`
+  SHA-256 `5bded09dc33d7872732c23d8b3ceef1895a6fff0159eade686ee5caa6663f5ac`.
+- **M5 qualification report:** `docs/archive/M5-QUALIFICATION-REPORT-20261220.md`
+  SHA-256 `d1c3ff50e921928da8da04d7f05698121e4d23d273fbea919c0a6506e46e0ded`.
+- **Frozen real-world corpus hashes:** `tests/fixtures/m5/SHA256SUMS` SHA-256
+  `8e55b5730d922be3c433bc6f5fa4f78fbfcdd0b65ba636f938aace44287f86dc`
+  (3 JS, 4 Python, 1 Go licensed files; see `tests/fixtures/m5/README.md`).
+- **Source checkpoint manifest:** `.cache/m5-20261220/receipts/source-manifest.sha256`
+  SHA-256 `8c97768750d4617260249b7e7b4177fe7df6d21e464e8e5b165536920e2ab799`
+  (ignored raw receipt; covers `src/`, `grammars/`, `tests/`, `examples/`).
+- **Receipt bundle:** `.cache/m5-20261220/receipts/` (`check.log`/`check.exit`
+  exit 0, `full_grammar_dev.log`/exit 0, `no_default.log` exit 0,
+  `python_oracle.log`, `go_oracle.log`, `deslop_default.json`,
+  `deslop_grammar.json`, `report.sha256`, source manifest).
+- **Verification:** `tools/check.sh` PASS (default 183+2 ignored, analysis
+  202+2 ignored, qualification 7/7); full grammar-dev serial PASS 310 passed /
+  0 failed / 25 ignored; no-default PASS; Python/Go reference oracle ignored
+  tests PASS; deslop default/grammar-dev `ok: true`/0 diagnostics; doc link
+  check PASS. Gate C competitive performance remains OPEN / NOT PASS (unstable
+  shared host and F2/F3 stable-host blocker; no performance claim); M5 final
+  status **IMPLEMENTATION READY**, no new milestone tag/commit/push.

@@ -91,6 +91,30 @@ let result = parse(frontend, source, ParsePlan::Outline, ParseLimits::default())
 result.tree.validate_lossless(source)?;
 ```
 
+Typed structural queries use `engine::query::Pattern`/`SyntaxQuery`. The M5
+textual query layer compiles S-expression source against the language schema
+and executes with explicit range/limits, for example:
+
+```rust
+use code_outline::engine::query_text::{CompiledQuery, QueryLimits};
+use code_outline::engine::registry::find;
+
+let frontend = find("javascript").expect("built-in frontend");
+let source = "function add(a) { return a; }";
+let result = parse(frontend, source, ParsePlan::FullSyntax, ParseLimits::default())?;
+let query = CompiledQuery::compile(
+    frontend.spec(),
+    "(function_declaration) @decl",
+)?;
+let captures = query.execute(&result.tree, source, None, QueryLimits::default())?;
+```
+
+Supported textual query forms are documented in
+`docs/archive/M5-QUALIFICATION-REPORT-20261220.md` and exercised by
+`tests/query_language.rs`/`tests/m5_qualification.rs`; invalid kinds/fields,
+unsupported predicates, malformed syntax and step/capture budget exhaustion
+return explicit errors.
+
 When changing parsing behavior, test the contract rather than only one happy
 path:
 
@@ -109,6 +133,11 @@ path:
   Complete.
 - Invalid UTF-8 boundaries/out-of-order spans must be rejected at external
   boundaries, never silently clamped.
+- M5 qualification fixtures live under `tests/fixtures/m5/` (frozen licensed
+  real-world corpus) and `tests/fixtures/real_world/` (supported/malformed/known
+  gap fixtures); `tests/m5_qualification.rs` is the bounded representative
+  acceptance suite for JS/Python/Go. Do not remove known-gap fixtures or change
+  denominators to hide unsupported syntax; record new gaps explicitly.
 
 ## 4. Adding or extending a frontend
 

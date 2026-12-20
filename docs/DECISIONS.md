@@ -280,3 +280,34 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   qualification evidence. See
   `archive/M4-STATEFUL-AND-ARTIFACT-20261220.md`,
   `archive/M4-RETAINED-ALLOCATION-20261220.md`, and the final M4 closeout report.
+
+## ADR-017 — M5 uses bounded shared query/grammar capabilities without default promotion
+
+- **Status:** Accepted (M5 implementation increment; working tree, no new tag).
+- **Context:** The M4 framework had strong contracts but a missing textual
+  structural query layer and generated-frontend syntax gaps on representative
+  JS/Python/Go workloads. The frozen M5 scope prioritized shared capability
+  completeness and correctness over a new optimization campaign.
+- **Decision:**
+  - Add a bounded textual S-expression query layer in `engine::query_text`
+    compiled against `LanguageSpec`, preserving the existing typed `query`
+    API. Execution is read-only, deterministic, ranged, and bounded by explicit
+    step/capture limits; predicates are dependency-free.
+  - Expand the opt-in generated grammars and, where applicable, the default
+    procedural JS/Python frontends for concrete high-value constructs (JS
+    optional chaining/nullish/destructuring/default params; Python match/case
+    structural subset + valid-context walrus; Go result lists/variadics/type
+    assertions/type switch marker).
+  - Fix the generated-JS selective item boundary split at destructuring
+    pattern `}` rather than treating the explicit-semicolon item as finished.
+  - Reject a Go function-literal/function-type GLR expansion that caused
+    method-receiver parsing ambiguity and disabled session checkpoint reuse;
+    defer it rather than weaken checkpoint contracts.
+  - Keep generated frontends opt-in (`grammar-dev`), production defaults
+    unchanged, and Gate C performance qualification OPEN under the existing
+    stable-host protocol.
+- **Consequences:** No core representation rewrite or duplicated language
+  execution machinery is introduced. The query layer is reusable cross-language;
+  frozen conformance/real-world suites now exercise M5 syntax and coverage.
+  Remaining full-language/stdlib gaps and Go closure/generic gaps are explicit
+  backlog items, not claims of complete Tree-sitter parity.

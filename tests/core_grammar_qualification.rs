@@ -10,7 +10,7 @@ use code_outline::engine::grammar::lr::{
 };
 use code_outline::engine::grammar::research::e1_models::{
     E1Language, GO_GRAMMAR_SOURCE, GO_PACKAGE_SOURCE, JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE,
-    build_all_grammars, grammar_sources, model_grammar, model_grammar_annotated,
+    build_all_grammars, coverage_corpus, grammar_sources, model_grammar, model_grammar_annotated,
     parse_annotated_grammar, valid_corpus,
 };
 use code_outline::engine::grammar::research::e1_procedural::parse_procedural;
@@ -195,10 +195,10 @@ fn corpus_coverage_reaches_all_reachable_productions_and_scanner_terminals() {
     ] {
         let grammar = model_grammar(language);
         let table = build_table(&grammar, TableAlgorithm::Lalr1).expect("table");
-        let source = valid_corpus(language, units);
+        let source = coverage_corpus(language, units);
         let tokens = map_tokens(language, &grammar, &source);
         let outcome = parse_lr(&table, &tokens, source.len() as u32, LrLimits::default());
-        assert_eq!(outcome.status, LrStatus::Complete);
+        assert_eq!(outcome.status, LrStatus::Complete, "{:?}", language);
         let mut coverage = collect_coverage(&grammar, outcome.used_productions.iter().copied());
         coverage.seen_terminals =
             code_outline::engine::grammar::research::e1_models::terminal_coverage(&tokens);

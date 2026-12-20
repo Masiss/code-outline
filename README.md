@@ -14,16 +14,28 @@ three generated languages. The post-M4 core-hardening audit adds stricter
 package/recovery validation, generated-spec validation at artifact construction,
 and adversarial package/checkpoint tests without locking core evolution.
 
+M5 (working-tree increment; no new milestone tag or production-default change)
+adds a bounded textual structural query language, expands the representative
+JavaScript/Python/Go subsets (JS destructuring/optional chaining/nullish;
+Python match/case+walrus; Go result lists/variadics/type assertions), fixes an
+incremental JS boundary split, and freezes a 36-snippet conformance suite plus
+an 8-file licensed real-world corpus. Gate C competitive performance
+qualification remains OPEN because a qualified stable host is unavailable;
+M5 is **implementation ready**, not performance-qualified and not tagged.
+
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
 `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`); M4 is committed, tagged, and pushed
 (`m4-generalized-framework` pointing to
-`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`). The post-M4 hardening audit is the current post-M4 increment on `main` after M4
-(no new milestone tag or production-default change). M4
-closeout evidence is summarized in
+`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`). The post-M4 hardening audit and M5 implementation increment are on `main` after
+M4 (no new milestone tag or production-default change). M4 closeout evidence is summarized in
 [`docs/archive/M4-CLOSEOUT-20261220.md`](docs/archive/M4-CLOSEOUT-20261220.md);
 extension-surface boundaries and verification findings are in
 [`docs/archive/CORE-HARDENING-20261220.md`](docs/archive/CORE-HARDENING-20261220.md).
+M5 scope/audit is in
+[`docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md`](docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md)
+and its qualification results are in
+[`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 
 ## Documentation map
 
@@ -104,11 +116,13 @@ and dependency direction are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `python-generated` | `grammar-dev` only | Bounded modern Python subset: decorators, lambda, multiple returns, `async`/`await`, `try`/`except`/`else`/`finally`, `with`, `yield from`, tuple/dict unpacking, contextual `type`, nested f-string interpolation, simple format specs. Known gaps include `match`/`case`, walrus expressions, triple-quoted and deeply nested format parsing, and full Python grammar |
 | `go-generated` | `grammar-dev` only | Bounded Go subset: package/import declarations (single and grouped), const/var/type declarations, structs and interfaces, functions and pointer-receiver methods, slices/maps/struct composite literals, control flow and explicit/semicolon-inserted statement boundaries, lossless incremental lexing, sessions and projection. Known gaps include full Go expressions/type grammar, generics, variadic/multi-result signatures, labels/goto, and full `go`/`defer` body semantics; unsupported constructs remain lossless and explicit |
 
-The real-world fixtures under `tests/fixtures/real_world/` record both positive
-coverage and explicit gap behavior. Unsupported fixture constructs remain
-lossless and explicitly non-Complete/diagnostic; they are not silently reported
-as Complete. Generated frontends are opt-in validation artifacts and are not
-production defaults.
+The real-world fixtures under `tests/fixtures/real_world/` and the M5 frozen
+corpus under `tests/fixtures/m5/` record both positive coverage and explicit
+gap behavior. Unsupported fixture constructs remain lossless and explicitly
+non-Complete/diagnostic; they are not silently reported as Complete. The M5
+query language is `engine::query_text::CompiledQuery` with
+`DocumentSnapshot::query_text`. Generated frontends are opt-in validation
+artifacts and are not production defaults.
 
 ## Quick start
 

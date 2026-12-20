@@ -630,3 +630,31 @@ separation above, source-revision validation, keeping reusable evidence outside
 syntax-node layout, and full-reparse equivalence. No implementation change is
 justified by Stage 1 alone.
 
+
+## C16. Textual structural query layer (M5, working-tree extension)
+
+`engine::query_text` compiles bounded S-expression source against a
+`LanguageSpec` and executes read-only matching over an immutable `CoreTree`.
+The normative guarantees are:
+
+- **Compilation:** node/token/field names resolve through the schema; unknown
+  names, malformed syntax, unsupported predicates, and top-level quantifiers
+  return `QueryCompileError` with a byte offset. Compilation never mutates the
+  schema or tree.
+- **Supported surface:** named node/token patterns, `_` wildcard, string token
+  literals, field prefixes, captures, alternation, quantifiers on child
+  patterns, predicates (`#eq?`, `#not-eq?`, `#starts-with?`, `#ends-with?`,
+  `#contains?`, `#not-contains?`, `#any-of?`), optional span range filter, and
+  explicit `QueryLimits { max_steps, max_captures }`. Semantics are defined by
+  `tests/query_language.rs`; predicates are dependency-free (no regex).
+- **Execution:** deterministic traversal/source ordering, read-only, bounded
+  work; exceeding step/capture limits returns `QueryError::LimitExceeded`
+  rather than panicking or silently truncating. Range filtering requires the
+  matched root/capture span to lie within the requested range.
+- **Compatibility:** the existing typed `query::Pattern`/`SyntaxQuery` API and
+  match semantics remain unchanged. `DocumentSnapshot::query_text` and
+  `IncrementalSession::query_text` are additive conveniences.
+- **Validation status:** implemented and qualified under `grammar-dev` M5
+  suites; available in the default engine build. Query token-field limitations
+  follow the underlying tree representation (fields are materialized on node
+  children; token fields are matched by token kind/text/predicates).

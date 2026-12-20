@@ -23,6 +23,7 @@ pub mod parser_cursor;
 pub mod parser_support;
 pub mod projection;
 pub mod query;
+pub mod query_text;
 pub mod registry;
 pub mod reuse;
 pub mod schema;
