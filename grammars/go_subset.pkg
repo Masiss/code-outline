@@ -1,0 +1,100 @@
+package-id go-generated
+package-name Go subset (generated)
+unsupported go_subset_grammar_only
+unsupported generics_not_in_subset
+unsupported channels_select_not_in_subset
+entry program
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+extra-node 56 generated_statements
+extra-node 57 generated_import_specs
+extra-node 58 generated_field_list
+extra-node 59 generated_interface_methods
+extra-node 60 generated_parameter_list
+extra-node 61 generated_argument_list
+extra-node 62 generated_expression_list
+extra-node 63 generated_composite_elements
+extra-node 64 generated_switch_cases
+extra-node 65 generated_type_specs
+extra-node 66 generated_var_specs
+extra-node 67 generated_const_specs
+terminal IDENT kind ident
+terminal NUMBER kind number
+terminal STRING kind string
+terminal RUNE kind rune
+terminal PACKAGE kind keyword text package
+terminal IMPORT kind keyword text import
+terminal FUNC kind keyword text func
+terminal TYPE kind keyword text type
+terminal STRUCT kind keyword text struct
+terminal INTERFACE kind keyword text interface
+terminal VAR kind keyword text var
+terminal CONST kind keyword text const
+terminal RETURN kind keyword text return
+terminal IF kind keyword text if
+terminal ELSE kind keyword text else
+terminal FOR kind keyword text for
+terminal RANGE kind keyword text range
+terminal SWITCH kind keyword text switch
+terminal CASE kind keyword text case
+terminal DEFAULT kind keyword text default
+terminal BREAK kind keyword text break
+terminal CONTINUE kind keyword text continue
+terminal FALLTHROUGH kind keyword text fallthrough
+terminal GO kind keyword text go
+terminal DEFER kind keyword text defer
+terminal MAP kind keyword text map
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal LBRACKET kind punct text [
+terminal RBRACKET kind punct text ]
+terminal COMMA kind punct text ,
+terminal SEMI kind semi
+terminal DOT kind punct text .
+terminal COLON kind punct text :
+terminal ELLIPSIS kind punct text ...
+terminal ASSIGN kind punct text =
+terminal DEFINE kind punct text :=
+terminal PLUS kind punct text +
+terminal MINUS kind punct text -
+terminal STAR kind punct text *
+terminal SLASH kind punct text /
+terminal PERCENT kind punct text %
+terminal AMP kind punct text &
+terminal PIPE kind punct text |
+terminal CARET kind punct text ^
+terminal SHIFT_LEFT kind punct text <<
+terminal SHIFT_RIGHT kind punct text >>
+terminal AND_AND kind punct text &&
+terminal OR_OR kind punct text ||
+terminal BANG kind punct text !
+terminal EQ kind punct text ==
+terminal NEQ kind punct text !=
+terminal LT kind punct text <
+terminal LE kind punct text <=
+terminal GT kind punct text >
+terminal GE kind punct text >=
+terminal INC kind punct text ++
+terminal DEC kind punct text --
+terminal PLUS_ASSIGN kind punct text +=
+terminal MINUS_ASSIGN kind punct text -=
+terminal STAR_ASSIGN kind punct text *=
+terminal SLASH_ASSIGN kind punct text /=
+terminal PERCENT_ASSIGN kind punct text %=
+fallback number NUMBER
+fallback string STRING
+fallback rune RUNE
+fallback ident IDENT
+fallback keyword IDENT
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_statements generated_import_specs generated_field_list generated_interface_methods generated_parameter_list generated_argument_list generated_expression_list generated_composite_elements generated_switch_cases generated_type_specs generated_var_specs generated_const_specs

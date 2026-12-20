@@ -13,6 +13,7 @@ pub(crate) mod e1_models;
 pub(crate) mod e1_procedural;
 pub mod generated_tables;
 pub mod lr;
+pub use runtime::package;
 /// Archived research and qualification APIs kept for differential validation
 /// and reproducible evidence. Not part of the canonical CoreTree path.
 #[doc(hidden)]
@@ -84,6 +85,19 @@ pub struct Grammar {
     pub terminal_fallbacks: Vec<Vec<TerminalId>>,
     pub token_lines: Vec<usize>,
     pub grammar_digest: u64,
+}
+
+/// Allocation-free provenance and terminal-order metadata emitted alongside
+/// generated tables. Runtime artifact initialization only needs these facts,
+/// not the full heap-allocated grammar IR used for code generation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GrammarMetadata<'a> {
+    pub name: &'a str,
+    pub version: u32,
+    pub start: NonterminalId,
+    pub production_count: usize,
+    pub grammar_digest: u64,
+    pub terminals: &'a [&'a str],
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -261,7 +275,7 @@ pub struct GrammarCoverage {
 
 mod parse;
 mod validate;
-pub use parse::parse_grammar;
+pub use parse::{ProductionAnnotation, parse_grammar, parse_grammar_annotated};
 pub use validate::{
     collect_coverage, terminal_map, validate_coverage, validate_generated_table,
     validate_grammar_structure,

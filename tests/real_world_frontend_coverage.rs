@@ -1,11 +1,12 @@
 #![cfg(feature = "grammar-dev")]
 
-//! Real-world supported fixtures for the generated JavaScript and Python
+//! Real-world supported fixtures for the generated JavaScript, Python, and Go
 //! frontends: full/projection contracts plus incremental edit parity.
 
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
+use code_outline::engine::frontends::go as go_lang;
 use code_outline::engine::frontends::javascript as js;
 use code_outline::engine::frontends::python as py;
 use code_outline::engine::registry::find;
@@ -21,6 +22,8 @@ const PY_SUPPORTED: &str = include_str!("fixtures/real_world/python_supported.py
 const PY_MODERN: &str = include_str!("fixtures/real_world/python_modern.py");
 const PY_FSTRINGS: &str = include_str!("fixtures/real_world/python_fstrings.py");
 const PY_GAP: &str = include_str!("fixtures/real_world/python_gap.py");
+const GO_SUPPORTED: &str = include_str!("fixtures/real_world/go_supported.go");
+const GO_GAP: &str = include_str!("fixtures/real_world/go_gap.go");
 
 fn js_generated() -> &'static dyn Frontend {
     find("javascript-generated").expect("generated javascript")
@@ -28,6 +31,10 @@ fn js_generated() -> &'static dyn Frontend {
 
 fn py_generated() -> &'static dyn Frontend {
     find("python-generated").expect("generated python")
+}
+
+fn go_generated() -> &'static dyn Frontend {
+    find("go-generated").expect("generated go")
 }
 
 fn count_kind(node: &GreenNode, kind: u16) -> usize {
@@ -80,6 +87,7 @@ fn real_world_supported_fixtures_keep_complete_lossless_projection_contracts() {
         (py_generated(), PY_SUPPORTED),
         (py_generated(), PY_MODERN),
         (py_generated(), PY_FSTRINGS),
+        (go_generated(), GO_SUPPORTED),
     ] {
         let full = parse(
             frontend,
@@ -205,6 +213,21 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
             PY_MODERN,
             "return f\"{total}: {best}\"",
             "return f\"{best}: {total}\"",
+        ),
+        (
+            go_generated(),
+            GO_SUPPORTED,
+            "total += i",
+            "total = total + i",
+        ),
+        (go_generated(), GO_SUPPORTED, "Port: port", "Port: 8080"),
+        (go_generated(), GO_SUPPORTED, "\"zero\"", "\"one\""),
+        (go_generated(), GO_SUPPORTED, "return a + b", "return a * b"),
+        (
+            go_generated(),
+            GO_SUPPORTED,
+            "Name string",
+            "Name string\n\tOwner string",
         ),
     ] {
         let mut session = IncrementalSession::open(
@@ -631,4 +654,45 @@ fn real_world_gap_fixtures_remain_lossless_and_explicit() {
     .unwrap();
     assert!(py.tree.validate_lossless(PY_GAP).is_ok());
     assert!(py.status != ParseStatus::Complete || !py.diagnostics.is_empty());
+
+    let go_result = parse(
+        go_generated(),
+        GO_GAP,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(go_result.tree.validate_lossless(GO_GAP).is_ok());
+    assert!(go_result.status != ParseStatus::Complete || !go_result.diagnostics.is_empty());
+}
+
+#[test]
+fn real_world_go_declaration_inventory_matches_supported_fixture() {
+    let result = parse(
+        go_generated(),
+        GO_SUPPORTED,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty());
+    assert_eq!(count_kind(&result.tree.root, go_lang::PACKAGE_CLAUSE), 1);
+    assert_eq!(count_kind(&result.tree.root, go_lang::IMPORT_SPEC), 1);
+    assert_eq!(count_kind(&result.tree.root, go_lang::CONST_SPEC), 1);
+    assert_eq!(count_kind(&result.tree.root, go_lang::VAR_SPEC), 2);
+    assert_eq!(count_kind(&result.tree.root, go_lang::TYPE_SPEC), 3);
+    assert_eq!(count_kind(&result.tree.root, go_lang::STRUCT_TYPE), 1);
+    assert_eq!(count_kind(&result.tree.root, go_lang::INTERFACE_TYPE), 1);
+    assert_eq!(
+        count_kind(&result.tree.root, go_lang::FUNCTION_DECLARATION),
+        1
+    );
+    assert_eq!(
+        count_kind(&result.tree.root, go_lang::METHOD_DECLARATION),
+        1
+    );
+    assert_eq!(count_kind(&result.tree.root, go_lang::COMPOSITE_LITERAL), 2);
+    assert_eq!(count_kind(&result.tree.root, go_lang::FOR_STATEMENT), 2);
+    assert_eq!(count_kind(&result.tree.root, go_lang::SWITCH_STATEMENT), 1);
 }

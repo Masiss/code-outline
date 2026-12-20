@@ -1,0 +1,321 @@
+//! Generated Go subset frontend (grammar-dev research instrument). Uses the
+//! checked-in `go_subset_lalr` package artifact and the lossless Go lexer, with
+//! the shared generated-document, session-checkpoint, and projection paths.
+
+mod binding;
+mod boundary;
+mod projection;
+mod tokens;
+
+use self::binding::{GeneratedArtifacts, artifacts};
+use self::boundary::{raw_item_end_at, scan_item_structure};
+use super::*;
+use crate::engine::budget::ParseBudget;
+use crate::engine::document::{
+    GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
+};
+use crate::engine::frontend::{DocumentParse, Frontend, ItemParse};
+use crate::engine::frontends::go::lexer::GoLexer;
+use crate::engine::grammar::lr::ParseTable;
+use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
+use crate::engine::grammar::semantics::coretree_binding::GrammarSchemaBinding;
+use crate::engine::grammar::semantics::coretree_checkpoint_session::{
+    GeneratedEntryAdapter, GeneratedEntrySessionState,
+};
+use crate::engine::grammar::semantics::coretree_parser::{
+    BoundEntryOutcome, BoundInputToken, parse_bound_entry_fused_validated, recover_unmapped_entry,
+};
+use crate::engine::lex::{LexedSource, LosslessToken};
+use crate::engine::lex_incremental::{
+    IncrementalLex, LexDocument, build_lex_document, incremental_lex_document,
+};
+use crate::engine::parse_plan::ParsePlan;
+use crate::engine::schema::{LanguageSpec, TokenKindId};
+use crate::engine::session_state::SessionParseState;
+use crate::engine::source::Edit;
+use crate::engine::tree::{GreenChild, GreenNode};
+use crate::span::Span;
+use std::sync::Arc;
+
+struct GeneratedGoFrontend;
+
+static GENERATED_GO_FRONTEND: GeneratedGoFrontend = GeneratedGoFrontend;
+
+#[must_use]
+pub fn frontend() -> &'static dyn Frontend {
+    &GENERATED_GO_FRONTEND
+}
+
+fn finalize_item(
+    _plan: ParsePlan,
+    mut outcome: BoundEntryOutcome,
+) -> Result<BoundEntryOutcome, &'static str> {
+    outcome.node = unwrap_item_node(outcome.node);
+    Ok(outcome)
+}
+
+pub(super) fn unwrap_item_node(mut node: Arc<GreenNode>) -> Arc<GreenNode> {
+    let statements = artifacts().node_kind("generated_statements");
+    loop {
+        let wrapper = node.kind == PROGRAM || node.kind == statements;
+        if wrapper
+            && node.children.len() == 1
+            && let GreenChild::Node {
+                field: 0,
+                node: child,
+            } = &node.children[0]
+        {
+            node = Arc::clone(child);
+            continue;
+        }
+        return node;
+    }
+}
+
+pub(super) fn map_tokens_with(
+    source: &str,
+    tokens: &[LosslessToken],
+) -> Result<Vec<BoundInputToken>, ()> {
+    tokens::map_tokens_with(artifacts(), source, tokens)
+}
+
+pub(super) struct GeneratedGoEntryAdapter;
+
+impl GeneratedEntryAdapter for GeneratedGoEntryAdapter {
+    fn table(&self) -> &ParseTable {
+        &artifacts().table
+    }
+
+    fn fused_tables(&self) -> Option<&FusedSemanticTables> {
+        Some(&artifacts().fused)
+    }
+
+    fn binding(&self) -> &GrammarSchemaBinding {
+        &artifacts().binding
+    }
+
+    fn artifacts_already_validated(&self) -> bool {
+        true
+    }
+
+    fn spec(&self) -> &'static LanguageSpec {
+        artifacts().spec
+    }
+
+    fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
+        raw_item_end_at(source, tokens, start)
+    }
+
+    fn map_tokens(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+    ) -> Result<Vec<BoundInputToken>, ()> {
+        map_tokens_with(source, tokens)
+    }
+
+    fn finalize_item(
+        &self,
+        plan: ParsePlan,
+        outcome: BoundEntryOutcome,
+    ) -> Result<BoundEntryOutcome, &'static str> {
+        finalize_item(plan, outcome)
+    }
+
+    fn parse_item_plan(
+        &self,
+        plan: ParsePlan,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        budget: &mut ParseBudget,
+    ) -> Result<Option<ItemParse>, &'static str> {
+        if plan == ParsePlan::FullSyntax {
+            return Ok(None);
+        }
+        GENERATED_GO_FRONTEND
+            .parse_item(source, tokens, start, plan, budget)
+            .map(Some)
+    }
+}
+
+impl GeneratedGoFrontend {
+    fn parse_item(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        let artifacts = artifacts();
+        let structure = scan_item_structure(source, tokens, start, plan != ParsePlan::FullSyntax);
+        let end = structure.end;
+        if end <= start || end > tokens.len() {
+            return Err("go_generated_item_boundary");
+        }
+        let raw = &tokens[start..end];
+        let mut cut_tokens = Vec::new();
+        let mut outcome = if plan == ParsePlan::FullSyntax {
+            match map_tokens_with(source, raw) {
+                Ok(mapped) => parse_bound_entry_fused_validated(
+                    artifacts.validated_entry(),
+                    source,
+                    &mapped,
+                    budget,
+                    &artifacts.fused,
+                )?,
+                Err(()) => {
+                    let unmapped = raw
+                        .iter()
+                        .copied()
+                        .map(|token| BoundInputToken {
+                            terminal: None,
+                            token,
+                        })
+                        .collect::<Vec<_>>();
+                    recover_unmapped_entry(&artifacts.binding, artifacts.spec, &unmapped, budget)?
+                }
+            }
+        } else {
+            let relative_cuts: Vec<(usize, usize)> = structure
+                .cuts
+                .iter()
+                .map(|&(begin, finish)| (begin.saturating_sub(start), finish.saturating_sub(start)))
+                .collect();
+            let (projected, cuts) =
+                projection::projected_input(artifacts, source, raw, &relative_cuts)?;
+            cut_tokens = cuts;
+            parse_bound_entry_fused_validated(
+                artifacts.validated_entry(),
+                source,
+                &projected,
+                budget,
+                &artifacts.fused,
+            )?
+        };
+        outcome = finalize_item(plan, outcome)?;
+        outcome.node =
+            projection::apply_projection_with_tokens(plan, outcome.node, raw, &cut_tokens)?;
+        Ok(ItemParse {
+            node: outcome.node,
+            next_token: end,
+            diagnostics: outcome.diagnostics,
+            ambiguity_forests: outcome.ambiguity.into_iter().collect(),
+            status: outcome.status,
+        })
+    }
+}
+
+impl Frontend for GeneratedGoFrontend {
+    fn spec(&self) -> &'static LanguageSpec {
+        artifacts().spec
+    }
+
+    fn guarantees_tree_invariants(&self) -> bool {
+        true
+    }
+
+    fn tokenize(&self, source: &str) -> LexedSource {
+        GoLexer::tokenize(source)
+    }
+
+    fn supports_plan(&self, _plan: ParsePlan) -> bool {
+        true
+    }
+
+    fn item_trees_are_trivia_normalized(&self) -> bool {
+        true
+    }
+
+    fn reuse_boundary_safe(
+        &self,
+        _source: &str,
+        tokens: &[LosslessToken],
+        after_raw: usize,
+        _node: &GreenNode,
+    ) -> bool {
+        after_raw <= tokens.len()
+    }
+
+    fn parse_top_item(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        self.parse_item(source, tokens, start, plan, budget)
+    }
+
+    fn parse_document(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Option<Result<DocumentParse, &'static str>> {
+        let language = GoDocumentLanguage {
+            artifacts: artifacts(),
+        };
+        parse_generated_document_with(&language, source, tokens, plan, budget)
+    }
+
+    fn open_session_state(&self) -> Option<Box<dyn SessionParseState>> {
+        Some(Box::new(GeneratedEntrySessionState::new(Arc::new(
+            GeneratedGoEntryAdapter,
+        ))))
+    }
+
+    fn tokenize_document(&self, source: &str) -> LexDocument {
+        build_lex_document::<GoLexer<'_>>(source)
+            .unwrap_or_else(|_| LexDocument::without_checkpoints(GoLexer::tokenize(source)))
+    }
+
+    fn lex_incremental(
+        &self,
+        old_source: &str,
+        old: &LexDocument,
+        edit: &Edit,
+        new_source: &str,
+    ) -> Result<IncrementalLex, &'static str> {
+        incremental_lex_document::<GoLexer<'_>>(old_source, old, edit, new_source)
+    }
+}
+
+struct GoDocumentLanguage {
+    artifacts: &'static GeneratedArtifacts,
+}
+
+impl GeneratedDocumentLanguage for GoDocumentLanguage {
+    fn context(&self) -> GeneratedDocumentContext<'_> {
+        GeneratedDocumentContext {
+            entry: self.artifacts.validated_entry(),
+            fused: &self.artifacts.fused,
+        }
+    }
+
+    fn map_terminal(&self, source: &str, token: LosslessToken) -> Option<u16> {
+        tokens::map_terminal(self.artifacts, token, source)
+    }
+
+    fn cut_ranges(&self, source: &str, tokens: &[LosslessToken]) -> Vec<(usize, usize)> {
+        boundary::cut_ranges(source, tokens)
+    }
+
+    fn synthetic_kind(&self) -> TokenKindId {
+        TOK_WHITESPACE
+    }
+
+    fn apply_projection(
+        &self,
+        plan: ParsePlan,
+        node: Arc<GreenNode>,
+        tokens: &[LosslessToken],
+        cut_spans: &[Span],
+        cuts: &[(usize, usize)],
+    ) -> Result<Arc<GreenNode>, &'static str> {
+        projection::apply_projection_with_tokens_pruned(plan, node, tokens, cut_spans, cuts)
+    }
+}

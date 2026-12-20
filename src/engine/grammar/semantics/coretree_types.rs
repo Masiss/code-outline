@@ -149,51 +149,69 @@ pub(super) struct Branch {
 }
 
 impl Branch {
-    /// Approximate uniquely retained bytes of `Arc<GreenNode>` values held on
-    /// this branch's semantic stack (including descendants).
-    pub(super) fn checkpoint_retained_node_bytes(&self) -> usize {
-        let mut total = 0usize;
-        let mut seen: std::collections::HashSet<*const GreenNode> =
-            std::collections::HashSet::new();
-        let mut stack: Vec<&GreenNode> = Vec::new();
+    fn enqueue_retained_roots(
+        &self,
+        seen: &mut std::collections::HashSet<usize>,
+        stack: &mut Vec<Arc<GreenNode>>,
+    ) {
         for value in &self.values {
             match &value.child {
                 BoundChild::Tree(GreenChild::Node { node, .. }) => {
-                    if seen.insert(Arc::as_ptr(node)) {
-                        stack.push(node);
+                    if seen.insert(Arc::as_ptr(node) as usize) {
+                        stack.push(Arc::clone(node));
                     }
                 }
                 BoundChild::Tree(GreenChild::Token(_)) | BoundChild::SequenceEmpty => {}
                 BoundChild::SequenceOne(GreenChild::Node { node, .. }) => {
-                    if seen.insert(Arc::as_ptr(node)) {
-                        stack.push(node);
+                    if seen.insert(Arc::as_ptr(node) as usize) {
+                        stack.push(Arc::clone(node));
                     }
                 }
                 BoundChild::SequenceOne(GreenChild::Token(_)) => {}
                 BoundChild::Sequence(sequence) => {
                     for child in &sequence.children {
                         if let GreenChild::Node { node, .. } = child
-                            && seen.insert(Arc::as_ptr(node))
+                            && seen.insert(Arc::as_ptr(node) as usize)
                         {
-                            stack.push(node);
+                            stack.push(Arc::clone(node));
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Approximate uniquely retained bytes of shared `Arc<GreenNode>` values
+    /// reachable from this branch's semantic stack. The shared `seen`/`stack`
+    /// scratch allows callers to count nodes shared across checkpoints once.
+    pub(super) fn accumulate_retained_node_bytes(
+        &self,
+        seen: &mut std::collections::HashSet<usize>,
+        stack: &mut Vec<Arc<GreenNode>>,
+    ) -> usize {
+        self.enqueue_retained_roots(seen, stack);
+        let mut total = 0usize;
         while let Some(node) = stack.pop() {
             total = total
                 .saturating_add(std::mem::size_of::<GreenNode>())
                 .saturating_add(node.children.heap_children_bytes());
             for child in node.children.iter() {
                 if let GreenChild::Node { node, .. } = child
-                    && seen.insert(Arc::as_ptr(node))
+                    && seen.insert(Arc::as_ptr(node) as usize)
                 {
-                    stack.push(node);
+                    stack.push(Arc::clone(node));
                 }
             }
         }
         total
+    }
+
+    /// Approximate uniquely retained bytes of `Arc<GreenNode>` values held on
+    /// this branch's semantic stack (including descendants).
+    pub(super) fn checkpoint_retained_node_bytes(&self) -> usize {
+        let mut seen: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut stack: Vec<Arc<GreenNode>> = Vec::new();
+        self.accumulate_retained_node_bytes(&mut seen, &mut stack)
     }
 
     pub(super) fn checkpoint_state_bytes(&self) -> usize {
@@ -202,13 +220,22 @@ impl Branch {
             + self
                 .values
                 .iter()
-                .map(|value| match &value.child {
-                    BoundChild::Sequence(sequence) => {
-                        sequence.children.capacity() * std::mem::size_of::<GreenChild>()
-                    }
-                    BoundChild::Tree(_)
-                    | BoundChild::SequenceEmpty
-                    | BoundChild::SequenceOne(_) => 0,
+                .map(|value| {
+                    let child = match &value.child {
+                        BoundChild::Sequence(sequence) => {
+                            sequence.children.capacity() * std::mem::size_of::<GreenChild>()
+                        }
+                        BoundChild::Tree(_)
+                        | BoundChild::SequenceEmpty
+                        | BoundChild::SequenceOne(_) => 0,
+                    };
+                    let leading = match &value.leading {
+                        GreenTrivia::Many(items) => {
+                            items.capacity() * std::mem::size_of::<GreenChild>()
+                        }
+                        GreenTrivia::Empty | GreenTrivia::One(_) => 0,
+                    };
+                    child.saturating_add(leading)
                 })
                 .sum::<usize>()
             + self.missing_attempts.capacity() * std::mem::size_of::<(u32, usize)>()

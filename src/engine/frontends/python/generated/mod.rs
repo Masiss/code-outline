@@ -12,7 +12,6 @@ mod tokens;
 
 use self::binding::{GeneratedArtifacts, artifacts};
 use self::structure::raw_item_end;
-use self::tokens::{fallback_terminal, map_terminal};
 use crate::engine::budget::ParseBudget;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
@@ -30,8 +29,8 @@ use crate::engine::grammar::semantics::coretree_parser::{
 use crate::engine::lex::{LexedSource, LosslessToken};
 use crate::engine::lex_incremental::{IncrementalLex, LexDocument};
 use crate::engine::parse_plan::ParsePlan;
+use crate::engine::schema::LanguageSpec;
 use crate::engine::schema::TokenKindId;
-use crate::engine::schema::{LanguageSpec, TokenFlags};
 use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -62,8 +61,9 @@ fn finalize_item(
 }
 
 pub(super) fn unwrap_item_node(mut node: Arc<GreenNode>) -> Arc<GreenNode> {
+    let statements = artifacts().node_kind("generated_statements");
     loop {
-        let wrapper = node.kind == super::MODULE || node.kind == 56;
+        let wrapper = node.kind == super::MODULE || node.kind == statements;
         if wrapper
             && node.children.len() == 1
             && let GreenChild::Node {
@@ -82,31 +82,7 @@ pub(super) fn map_tokens_with(
     source: &str,
     tokens: &[LosslessToken],
 ) -> Result<Vec<BoundInputToken>, ()> {
-    let artifacts = artifacts();
-    let mut mapped = Vec::with_capacity(tokens.len());
-    for token in tokens.iter().copied() {
-        if token.is_trivia() {
-            mapped.push(BoundInputToken {
-                terminal: None,
-                token,
-            });
-            continue;
-        }
-        let mut token = token;
-        let terminal = match map_terminal(&artifacts.terminal_ids, token, source) {
-            Some(terminal) => terminal,
-            None => {
-                let terminal = fallback_terminal(&artifacts.terminal_ids, token).ok_or(())?;
-                token.flags |= TokenFlags::ERROR;
-                terminal
-            }
-        };
-        mapped.push(BoundInputToken {
-            terminal: Some(terminal),
-            token,
-        });
-    }
-    Ok(mapped)
+    tokens::map_tokens_with(artifacts(), source, tokens)
 }
 
 pub(super) struct GeneratedPyEntryAdapter;
@@ -354,7 +330,7 @@ impl GeneratedDocumentLanguage for PyDocumentLanguage {
     }
 
     fn map_terminal(&self, source: &str, token: LosslessToken) -> Option<u16> {
-        tokens::map_terminal(&self.artifacts.terminal_ids, token, source)
+        tokens::map_terminal(self.artifacts, token, source)
     }
 
     fn cut_ranges(&self, source: &str, tokens: &[LosslessToken]) -> Vec<(usize, usize)> {

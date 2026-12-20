@@ -1,9 +1,12 @@
-# Documentation Map — code-outline M3
+# Documentation Map — code-outline (M3 baseline + M4 closeout-ready working tree)
 
 Status: living documentation hierarchy established after the M3 stabilization
-commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. The documentation
-consolidation task changed documentation only; the M3 source identity remains
-that commit and tag `m3-stabilized-framework`.
+commit `cd13f40d7be22c52e44bc34a3bd9be775abaef5`. M3 remains the last annotated
+release baseline, and the current working tree contains the post-M3 M4
+language-package, Go third-language, stateful-checkpoint-continuation, and
+static-artifact-metadata, retained-accounting, projection, and incremental-lex
+allocation-attribution work plus the final architecture/evidence audit report
+without an M4 tag or commit.
 
 ## Reading order
 
@@ -28,10 +31,10 @@ that commit and tag `m3-stabilized-framework`.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module ownership, dependency rules, dataflow, feature gates, architectural debt | Living; must match source |
 | [CORE-CONTRACTS.md](CORE-CONTRACTS.md) | Normative MUST/SHOULD contracts and explicit qualification/experimental status of extensions | Normative; contract changes require source/tests |
 | [DEVELOPER-GUIDE.md](DEVELOPER-GUIDE.md) | Build/test, frontend integration, debugging, grammar generation, recording findings | Living |
-| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3 verification summary | Living snapshot + dated verification record |
+| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3 and M4 working-tree verification summaries | Living snapshot + dated verification record |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
-| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3 | Append-only history |
+| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3 and M4 working tree | Append-only history |
 | [DECISIONS.md](DECISIONS.md) | Consolidated architecture decision records and rationale | Living ADR log; superseded decisions marked |
 | [EXPERIMENTS.md](EXPERIMENTS.md) | Failed/rejected/superseded/inconclusive/deferred experiment ledger | Append-only ledger; entries immutable except links/status clarification |
 | [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report hashes, receipts, benchmark/qualification register | Living register for historical facts; historical measurements not rewritten |

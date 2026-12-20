@@ -24,7 +24,22 @@ pub fn collapse_token_ranges(
     if cuts.is_empty() {
         return tokens.to_vec();
     }
-    let mut output = Vec::with_capacity(tokens.len());
+    let mut output_len = tokens.len();
+    let mut cursor = 0usize;
+    for &(start, end) in cuts {
+        let start = start.max(cursor).min(tokens.len());
+        let end = end.max(start).min(tokens.len());
+        if start >= end {
+            cursor = cursor.max(end);
+            continue;
+        }
+        let synthetic = usize::from(tokens[start].span.start < tokens[end - 1].span.end);
+        output_len = output_len
+            .saturating_sub(end - start)
+            .saturating_add(synthetic);
+        cursor = end;
+    }
+    let mut output = Vec::with_capacity(output_len);
     let mut cursor = 0usize;
     for &(start, end) in cuts {
         let start = start.max(cursor).min(tokens.len());
@@ -356,7 +371,8 @@ fn collect_span_tokens(
     }
     let mut zero_counts: Vec<(u32, u16)> = Vec::new();
     collect_zero_leaves(cut_node, body_start, &mut zero_counts);
-    let mut tokens = Vec::new();
+    let upper = source_tokens.partition_point(|token| token.span.start <= body_end);
+    let mut tokens = Vec::with_capacity(upper.saturating_sub(*cursor));
     let mut index = *cursor;
     while index < source_tokens.len() {
         let token = source_tokens[index];

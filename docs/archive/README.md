@@ -65,3 +65,19 @@ to this directory by filename. The frozen report hashes recorded in
   architecture review and S0–S4 stabilization proposal.
 - `STABILIZATION-20261219.md` — M3 stabilization implementation, verification,
   matched benchmarks, trade-offs, and residual backlog.
+
+## Post-M3 M4 working-tree report (dated 2026-12-20)
+
+- `M4-LANGUAGE-PACKAGE-AND-GO-20261220.md` — language-package manifests,
+  shared generated artifact/token plumbing, Go third-language subset,
+  independent `go/parser` oracle, and verification record.
+- `M4-STATEFUL-AND-ARTIFACT-20261220.md` — checkpoint continuation across
+  three languages, allocation-free generated artifact metadata, constant-GOTO
+  and projection allocation measurements, trade-offs, and final verification.
+- `M4-RETAINED-ALLOCATION-20261220.md` — retained checkpoint node accounting
+  deduplication, exact projection token capacity, incremental-lex headroom
+  attribution, rejected chunked sequence snapshots, and verification.
+- `M4-CLOSEOUT-20261220.md` — final M4 architecture/evidence audit against
+  original objectives, matched M3→M4 comparison, oracles, final tree
+  verification, deferred research dispositions, F2/F3 status, and closeout
+  readiness.

@@ -1,0 +1,130 @@
+package-id javascript-generated
+package-name JavaScript generated subset
+unsupported generated_subset_grammar_only
+unsupported asi_not_in_generated_grammar
+unsupported jsx_not_in_generated_grammar
+unsupported typescript_not_in_generated_grammar
+entry program
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+extra-node 61 generated_statements
+extra-node 62 generated_binding_list
+extra-node 63 generated_param_list
+extra-node 64 generated_class_heritage
+extra-node 65 generated_class_members
+extra-node 66 generated_arg_list
+extra-node 67 generated_elements
+extra-node 68 generated_element_list
+extra-node 69 generated_switch_cases
+extra-node 70 generated_switch_case
+extra-node 71 generated_catch_clauses
+extra-node 72 generated_catch_clause
+extra-node 73 generated_finally_clause
+extra-node 74 generated_break_statement
+extra-node 75 generated_continue_statement
+extra-node 76 generated_object_entries
+extra-node 77 generated_object_entry_list
+extra-node 78 generated_import_clause
+extra-node 79 generated_import_specs
+extra-node 80 generated_import_spec_list
+extra-node 81 generated_import_spec
+extra-node 82 generated_export_specs
+extra-node 83 generated_export_spec_list
+extra-node 84 generated_export_spec
+extra-node 85 generated_template_chunk
+terminal IDENT kind ident
+terminal NUMBER kind number
+terminal STRING kind string
+terminal TEMPLATE kind template special
+terminal TEMPLATE_HEAD kind template special
+terminal TEMPLATE_MIDDLE kind template special
+terminal TEMPLATE_TAIL kind template special
+terminal REGEX kind regex
+terminal TRUE kind ident text true
+terminal FALSE kind ident text false
+terminal NULL kind ident text null
+terminal THIS kind ident text this
+terminal VAR kind ident text var
+terminal LET kind ident text let
+terminal CONST kind ident text const
+terminal FUNCTION kind ident text function
+terminal RETURN kind ident text return
+terminal IF kind ident text if
+terminal ELSE kind ident text else
+terminal WHILE kind ident text while
+terminal DO kind ident text do
+terminal FOR kind ident text for
+terminal BREAK kind ident text break
+terminal CONTINUE kind ident text continue
+terminal SWITCH kind ident text switch
+terminal CASE kind ident text case
+terminal DEFAULT kind ident text default
+terminal THROW kind ident text throw
+terminal TRY kind ident text try
+terminal CATCH kind ident text catch
+terminal FINALLY kind ident text finally
+terminal TYPEOF kind ident text typeof
+terminal VOID kind ident text void
+terminal CLASS kind ident text class
+terminal EXTENDS kind ident text extends
+terminal NEW kind ident text new
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal LBRACE_OBJECT kind punct special
+terminal RBRACE kind punct text }
+terminal LBRACKET kind punct text [
+terminal RBRACKET kind punct text ]
+terminal SEMI kind punct text ;
+terminal COMMA kind punct text ,
+terminal DOT kind punct text .
+terminal COLON kind punct text :
+terminal QUESTION kind punct text ?
+terminal ARROW kind punct text =>
+terminal ASSIGN kind punct text =
+terminal PLUS_ASSIGN kind punct text +=
+terminal MINUS_ASSIGN kind punct text -=
+terminal STAR_ASSIGN kind punct text *=
+terminal SLASH_ASSIGN kind punct text /=
+terminal PERCENT_ASSIGN kind punct text %=
+terminal INC kind punct text ++
+terminal DEC kind punct text --
+terminal PLUS kind punct text +
+terminal MINUS kind punct text -
+terminal STAR kind punct text *
+terminal SLASH kind punct text /
+terminal PERCENT kind punct text %
+terminal BANG kind punct text !
+terminal EQ kind punct text == ===
+terminal NEQ kind punct text != !==
+terminal LT kind punct text <
+terminal GT kind punct text >
+terminal LE kind punct text <=
+terminal GE kind punct text >=
+terminal AND_AND kind punct text &&
+terminal OR_OR kind punct text ||
+terminal PREC_UNARY kind punct special
+terminal IMPORT kind ident text import
+terminal EXPORT kind ident text export
+terminal FROM kind ident text from
+terminal AS kind ident text as
+terminal OF kind ident text of
+terminal ASYNC kind ident text async
+terminal AWAIT kind ident text await
+terminal ELLIPSIS kind punct text ...
+fallback number NUMBER
+fallback string STRING
+fallback template STRING
+fallback regex STRING
+fallback jsx STRING
+fallback ident IDENT
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_statements generated_binding_list generated_param_list generated_class_members generated_arg_list generated_elements generated_element_list generated_switch_cases generated_catch_clauses generated_object_entries generated_object_entry_list generated_import_clause generated_import_specs generated_import_spec_list generated_import_spec generated_export_specs generated_export_spec_list generated_export_spec

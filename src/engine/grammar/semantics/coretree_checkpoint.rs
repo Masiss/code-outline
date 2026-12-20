@@ -27,4 +27,6 @@ pub(crate) use resume::{
 };
 
 pub use super::coretree_checkpoint_types::EntryCheckpoint;
-pub(super) use super::coretree_checkpoint_types::{CheckpointRecorder, decode_varint};
+pub(super) use super::coretree_checkpoint_types::{
+    CheckpointRecorder, TrustedEvidenceSource, decode_varint,
+};

@@ -1,0 +1,130 @@
+package-id python-generated
+package-name Python Subset (generated)
+unsupported generated_python_subset_only
+unsupported full_python_syntax_not_in_subset_grammar
+entry module
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+extra-node 56 generated_statements
+extra-node 57 generated_param_list
+extra-node 58 generated_arg_list
+extra-node 59 generated_element_list
+extra-node 60 generated_class_bases
+extra-node 61 generated_elif_clauses
+extra-node 62 generated_import_items
+extra-node 63 generated_import_names
+extra-node 64 generated_with_items
+extra-node 65 generated_with_item
+extra-node 66 generated_except_clauses
+extra-node 67 generated_comp_tail
+extra-node 68 generated_dict_entries
+extra-node 69 generated_comp_op
+extra-node 70 generated_decorators
+extra-node 71 generated_ident_list
+extra-node 72 generated_async_stmt
+extra-node 73 generated_yield_value
+extra-node 74 generated_type_alias
+extra-node 75 generated_fstring_chunk
+extra-token 25 layout_newline syntax
+terminal IDENT kind ident
+terminal NUMBER kind number
+terminal STRING kind string
+terminal FSTRING_HEAD kind string special
+terminal FSTRING_MIDDLE kind string special
+terminal FSTRING_TAIL kind string special
+terminal DEF kind keyword text def
+terminal CLASS kind keyword text class
+terminal IF kind keyword text if
+terminal ELIF kind keyword text elif
+terminal ELSE kind keyword text else
+terminal WHILE kind keyword text while
+terminal FOR kind keyword text for
+terminal IN kind keyword text in
+terminal RETURN kind keyword text return
+terminal PASS kind keyword text pass
+terminal BREAK kind keyword text break
+terminal CONTINUE kind keyword text continue
+terminal RAISE kind keyword text raise
+terminal ASSERT kind keyword text assert
+terminal WITH kind keyword text with
+terminal TRY kind keyword text try
+terminal EXCEPT kind keyword text except
+terminal FINALLY kind keyword text finally
+terminal AS kind keyword text as
+terminal IMPORT kind keyword text import
+terminal FROM kind keyword text from
+terminal TRUE kind keyword text True
+terminal FALSE kind keyword text False
+terminal NONE kind keyword text None
+terminal AND kind keyword text and
+terminal OR kind keyword text or
+terminal NOT kind keyword text not
+terminal IS kind keyword text is
+terminal PLUS kind punct text +
+terminal MINUS kind punct text -
+terminal STAR kind punct text *
+terminal SLASH kind punct text /
+terminal SLASH_SLASH kind punct text //
+terminal PERCENT kind punct text %
+terminal STAR_STAR kind punct text **
+terminal AMP kind punct text &
+terminal PIPE kind punct text |
+terminal CARET kind punct text ^
+terminal SHIFT_LEFT kind punct text <<
+terminal SHIFT_RIGHT kind punct text >>
+terminal TILDE kind punct text ~
+terminal AT kind punct text @
+terminal EQ kind punct text ==
+terminal NEQ kind punct text !=
+terminal LT kind punct text <
+terminal GT kind punct text >
+terminal LE kind punct text <=
+terminal GE kind punct text >=
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACKET kind punct text [
+terminal RBRACKET kind punct text ]
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal COMMA kind punct text ,
+terminal COLON kind punct text :
+terminal DOT kind punct text .
+terminal ASSIGN kind punct text =
+terminal PLUS_ASSIGN kind punct text +=
+terminal MINUS_ASSIGN kind punct text -=
+terminal STAR_ASSIGN kind punct text *=
+terminal SLASH_ASSIGN kind punct text /=
+terminal PERCENT_ASSIGN kind punct text %=
+terminal SLASH_SLASH_ASSIGN kind punct text //=
+terminal STAR_STAR_ASSIGN kind punct text **=
+terminal AMP_ASSIGN kind punct text &=
+terminal PIPE_ASSIGN kind punct text |=
+terminal CARET_ASSIGN kind punct text ^=
+terminal SHIFT_LEFT_ASSIGN kind punct text <<=
+terminal SHIFT_RIGHT_ASSIGN kind punct text >>=
+terminal AT_ASSIGN kind punct text @=
+terminal NEWLINE kind layout_newline
+terminal INDENT kind indent
+terminal DEDENT kind dedent
+terminal PREC_UNARY kind punct special
+terminal LAMBDA kind keyword text lambda
+terminal ASYNC kind keyword text async
+terminal AWAIT kind keyword text await
+terminal GLOBAL kind keyword text global
+terminal NONLOCAL kind keyword text nonlocal
+terminal YIELD kind keyword text yield
+terminal ARROW kind punct text ->
+terminal TYPE kind keyword text type
+fallback number NUMBER
+fallback string STRING
+fallback ident IDENT
+fallback keyword IDENT
+recovery insertion IDENT
+recovery sync NEWLINE
+recovery report-sync true
+recovery general-insertion true
+flattened generated_statements generated_param_list generated_arg_list generated_element_list generated_class_bases generated_elif_clauses generated_import_items generated_import_names generated_with_items generated_except_clauses generated_comp_tail generated_dict_entries generated_decorators generated_ident_list

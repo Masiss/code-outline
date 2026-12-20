@@ -3,7 +3,10 @@
 
 use super::lr::{ParseTable, TableAlgorithm, build_table};
 use super::runtime_token::RuntimeToken;
-use super::{Grammar, GrammarDiagnostic, TerminalId, parse_grammar};
+use super::{
+    Grammar, GrammarDiagnostic, ProductionAnnotation, TerminalId, parse_grammar,
+    parse_grammar_annotated,
+};
 use std::collections::BTreeSet;
 
 pub const JS_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/js_subset.gr");
@@ -12,6 +15,10 @@ pub const LR1_NOT_LALR1_SOURCE: &str = include_str!("../../../grammars/lr1_not_l
 pub const GLR_DANGLING_ELSE_SOURCE: &str = include_str!("../../../grammars/glr_dangling_else.gr");
 pub const GLR_AMBIGUOUS_EXPR_SOURCE: &str = include_str!("../../../grammars/glr_ambiguous_expr.gr");
 pub const NULLABLE_DELAYED_SOURCE: &str = include_str!("../../../grammars/nullable_delayed.gr");
+pub const JS_PACKAGE_SOURCE: &str = include_str!("../../../grammars/js_subset.pkg");
+pub const PYTHON_PACKAGE_SOURCE: &str = include_str!("../../../grammars/python_subset.pkg");
+pub const GO_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/go_subset.gr");
+pub const GO_PACKAGE_SOURCE: &str = include_str!("../../../grammars/go_subset.pkg");
 
 pub const INVALID_TERMINAL: TerminalId = u16::MAX;
 
@@ -94,6 +101,18 @@ pub fn grammar_sources() -> Vec<(&'static str, &'static str)> {
 #[must_use]
 pub fn model_grammar(language: E1Language) -> Grammar {
     parse_grammar(language.grammar_source()).expect("model grammar must be valid")
+}
+
+/// Parse a model grammar together with its inline production annotations.
+pub fn model_grammar_annotated(
+    language: E1Language,
+) -> (Grammar, Vec<Option<ProductionAnnotation>>) {
+    parse_grammar_annotated(language.grammar_source()).expect("model grammar must be valid")
+}
+
+/// Parse any annotated grammar source that must be valid.
+pub fn parse_annotated_grammar(source: &str) -> (Grammar, Vec<Option<ProductionAnnotation>>) {
+    parse_grammar_annotated(source).expect("annotated grammar must be valid")
 }
 
 #[must_use]

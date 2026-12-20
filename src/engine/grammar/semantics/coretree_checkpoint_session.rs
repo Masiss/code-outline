@@ -31,6 +31,7 @@ use crate::engine::reuse::ReuseCandidates;
 use crate::engine::schema::LanguageSpec;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
+use crate::engine::tree::GreenNode;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -99,8 +100,29 @@ struct StoredCheckpoint {
     token_start: usize,
     token_end: usize,
     prefix_start_byte: u32,
-    node_bytes: usize,
     last_touch: u64,
+}
+
+struct NodeMemoryScratch {
+    seen: HashSet<usize>,
+    stack: Vec<Arc<GreenNode>>,
+    evidence_seen: Vec<usize>,
+}
+
+impl NodeMemoryScratch {
+    fn new() -> Self {
+        Self {
+            seen: HashSet::new(),
+            stack: Vec::new(),
+            evidence_seen: Vec::new(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.seen.clear();
+        self.stack.clear();
+        self.evidence_seen.clear();
+    }
 }
 
 /// Bounded collection of validated prefix checkpoints owned by a session.
@@ -110,6 +132,7 @@ pub struct GeneratedEntrySessionState {
     stats: SessionParseStats,
     max_retained_bytes: usize,
     next_touch: u64,
+    node_scratch: NodeMemoryScratch,
 }
 
 impl GeneratedEntrySessionState {
@@ -129,6 +152,7 @@ impl GeneratedEntrySessionState {
             stats: SessionParseStats::default(),
             max_retained_bytes,
             next_touch: 1,
+            node_scratch: NodeMemoryScratch::new(),
         }
     }
 
@@ -137,15 +161,20 @@ impl GeneratedEntrySessionState {
         self.max_retained_bytes
     }
 
-    fn retained_bytes(&self) -> usize {
-        let mut seen_evidence: HashSet<usize> = HashSet::new();
+    fn retained_bytes(&mut self) -> usize {
         let mut total = 0usize;
+        self.node_scratch.reset();
         for stored in &self.checkpoints {
             total = total
                 .saturating_add(stored.cp.checkpoint_struct_bytes())
-                .saturating_add(stored.cp.branch_state_heap_bytes())
-                .saturating_add(stored.node_bytes);
-            if seen_evidence.insert(stored.cp.shared_evidence_key()) {
+                .saturating_add(stored.cp.branch_state_heap_bytes());
+            total = total.saturating_add(stored.cp.branch.accumulate_retained_node_bytes(
+                &mut self.node_scratch.seen,
+                &mut self.node_scratch.stack,
+            ));
+            let evidence_key = stored.cp.shared_evidence_key();
+            if !self.node_scratch.evidence_seen.contains(&evidence_key) {
+                self.node_scratch.evidence_seen.push(evidence_key);
                 total = total.saturating_add(stored.cp.shared_evidence_storage_bytes());
             }
         }
@@ -248,38 +277,36 @@ impl GeneratedEntrySessionState {
         targets
     }
 
-    fn store_fresh_checkpoints(
+    fn store_checkpoints(
         &mut self,
         checkpoints: Vec<EntryCheckpoint>,
         start: usize,
-        input: &[BoundInputToken],
+        first_span_start: u32,
     ) {
-        let Some(first) = input.first() else {
-            return;
-        };
-        let touch = self.next_touch;
-        self.next_touch = self.next_touch.saturating_add(1);
-        let recorded = checkpoints.len() as u64;
-        for cp in checkpoints {
-            let token_end = start.saturating_add(cp.raw_token_count());
-            let prefix_len = cp.prefix_length();
-            let Some(prefix_start_byte) = cp.prefix_byte_end().checked_sub(prefix_len) else {
-                continue;
-            };
-            if prefix_start_byte != first.token.span.start || token_end == start {
-                continue;
+        if !checkpoints.is_empty() {
+            let touch = self.next_touch;
+            self.next_touch = self.next_touch.saturating_add(1);
+            let recorded = checkpoints.len() as u64;
+            for cp in checkpoints {
+                let token_end = start.saturating_add(cp.raw_token_count());
+                let prefix_len = cp.prefix_length();
+                let Some(prefix_start_byte) = cp.prefix_byte_end().checked_sub(prefix_len) else {
+                    continue;
+                };
+                if prefix_start_byte != first_span_start || token_end == start {
+                    continue;
+                }
+                self.checkpoints.push(StoredCheckpoint {
+                    cp,
+                    token_start: start,
+                    token_end,
+                    prefix_start_byte,
+                    last_touch: touch,
+                });
             }
-            let node_bytes = cp.branch_retained_node_bytes();
-            self.checkpoints.push(StoredCheckpoint {
-                cp,
-                token_start: start,
-                token_end,
-                prefix_start_byte,
-                node_bytes,
-                last_touch: touch,
-            });
+            self.stats.checkpoints_recorded =
+                self.stats.checkpoints_recorded.saturating_add(recorded);
         }
-        self.stats.checkpoints_recorded = self.stats.checkpoints_recorded.saturating_add(recorded);
         self.enforce_retention();
     }
 
@@ -362,13 +389,19 @@ impl SessionParseState for GeneratedEntrySessionState {
             if let Ok(suffix) = adapter.map_tokens(source, &raw[split..])
                 && suffix.len() == raw.len() - split
             {
+                let suffix_terminals = suffix.iter().filter(|item| item.terminal.is_some()).count();
+                let total_terminals = stored.cp.token_index().saturating_add(suffix_terminals);
+                let targets: Vec<usize> = Self::checkpoint_targets(total_terminals)
+                    .into_iter()
+                    .filter(|&target| target > stored.cp.token_index())
+                    .collect();
                 let resumed = if let Some(fused) = adapter.fused_tables() {
                     parse_bound_entry_checkpointed_trusted_suffix_fused(
-                        validated, source, raw, &suffix, budget, &stored.cp, fused,
+                        validated, source, raw, &suffix, budget, &stored.cp, &targets, fused,
                     )
                 } else {
                     parse_bound_entry_checkpointed_trusted_suffix(
-                        validated, source, raw, &suffix, budget, &stored.cp,
+                        validated, source, raw, &suffix, budget, &stored.cp, &targets,
                     )
                 };
                 match resumed {
@@ -394,9 +427,13 @@ impl SessionParseState for GeneratedEntrySessionState {
                             .stats
                             .resumed_actions
                             .saturating_add(result.actions_executed);
+                        let new_checkpoints = result.checkpoints;
                         let outcome = adapter.finalize_item(plan, result.outcome)?;
                         let item = Self::item_parse(outcome, raw_end);
-                        self.enforce_retention();
+                        let first_span_start = raw
+                            .first()
+                            .map_or(raw[split].span.start, |token| token.span.start);
+                        self.store_checkpoints(new_checkpoints, start, first_span_start);
                         return Ok(item);
                     }
                     Err(_) => {
@@ -437,8 +474,8 @@ impl SessionParseState for GeneratedEntrySessionState {
             .saturating_add(result.actions_executed);
         let outcome = adapter.finalize_item(plan, result.outcome)?;
         let item = Self::item_parse(outcome, raw_end);
-        self.store_fresh_checkpoints(result.checkpoints, start, &input);
-        self.refresh_stats();
+        let first_span_start = raw.first().map_or(0, |token| token.span.start);
+        self.store_checkpoints(result.checkpoints, start, first_span_start);
         Ok(item)
     }
 
@@ -516,6 +553,7 @@ impl SessionParseState for GeneratedEntrySessionState {
         self.checkpoints.clear();
         self.stats = SessionParseStats::default();
         self.next_touch = 1;
+        self.node_scratch = NodeMemoryScratch::new();
     }
 
     fn stats(&self) -> SessionParseStats {

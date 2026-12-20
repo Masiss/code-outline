@@ -339,7 +339,8 @@ fn checkpointed_generated_entry_handles_appends_edits_and_rejects_tampering() {
         Ok(_) => panic!("changed raw token must reject the checkpoint"),
     }
 
-    // Recording and resuming in one call is explicitly unsupported.
+    // Recording new checkpoints after a resumed prefix is supported and
+    // preserves fresh-parse parity.
     let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
     let combined = parse_bound_entry_checkpointed(
         frontend.table(),
@@ -349,12 +350,19 @@ fn checkpointed_generated_entry_handles_appends_edits_and_rejects_tampering() {
         &input,
         &mut budget,
         Some(&checkpoint),
-        &[checkpoint_at],
+        &[terminal_count - 2, terminal_count - 1],
+    )
+    .expect("combined resume/record");
+    assert!(combined.resumed);
+    assert_eq!(combined.checkpoints.len(), 2);
+    let fresh_combined = parse_fresh(&frontend, &source, &input, &[]);
+    assert_eq!(
+        CoreTree::new(combined.outcome.node.clone()).structural_dump(),
+        CoreTree::new(fresh_combined.outcome.node).structural_dump()
     );
-    match combined {
-        Err(error) => assert_eq!(error, "checkpoint_resume_record_combined_unsupported"),
-        Ok(_) => panic!("combined resume/record must be rejected"),
-    }
+    CoreTree::new(combined.outcome.node)
+        .validate_lossless(&source)
+        .unwrap();
 }
 
 #[test]

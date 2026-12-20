@@ -4,14 +4,23 @@ A Rust 2024 library for lossless source parsing, syntax indexing, and framework
 experiments. Its production surface is primarily a range-based outline parser;
 the stabilized M3 core adds an independent lossless parser engine with immutable
 syntax trees, persistent incremental sessions, projections, recovery, and
-derived execution accelerations.
+derived execution accelerations. The current post-M3 M4 closeout-ready working
+tree adds declarative language-package artifacts, shared generated-frontend
+token mapping and artifact assembly, a third opt-in generated language subset
+(Go), stateful checkpoint continuation from resumed parses, static grammar
+metadata for generated artifact initialization, and audited retained-accounting
+and allocation fixes across the three generated languages.
 
-**Current milestone:** M3 stabilized framework, annotated tag
-`m3-stabilized-framework` (tag object
-`0b0cc2a907fe18f228cd4d8955bc6edf6ac1e844`) pointing to commit
-`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. The post-M3 documentation
-consolidation changed documentation only; runtime source, tests, grammars, and
-feature defaults are unchanged from that commit.
+**Current source state:** M3 remains the last annotated release baseline
+(`m3-stabilized-framework` pointing to
+`cd13f40d7be22c52e44bc34a3bd9be775abaef5`). The M4 language-representation, third-language,
+stateful-continuation, and artifact-initialization work is present in the
+working tree without an M4 tag, commit, or production-default change.
+The latest M4 allocation-attribution increment deduplicated shared checkpoint
+node accounting, removed projection collapse over-capacity, and removed
+incremental-lex full-prefix reallocations; the final architecture/evidence audit
+is summarized in
+[`docs/archive/M4-CLOSEOUT-20261220.md`](docs/archive/M4-CLOSEOUT-20261220.md).
 
 ## Documentation map
 
@@ -21,10 +30,10 @@ feature defaults are unchanged from that commit.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Current module ownership, dependency rules, dataflow, feature gates, and known architectural debt |
 | [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md) | Normative engine contracts and explicit qualification status of extensions |
 | [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) | Build/test workflows, frontend integration, debugging, and where to record findings |
-| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and M3 verification record |
+| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and M3/M4 working-tree verification records |
 | [docs/PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) | Measurement protocol, host capture, and evidence rules |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed scope, remaining backlog, and entry conditions for future work |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3 |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3 and the M4 working tree |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Consolidated architecture decisions and rationale |
 | [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | Failed, rejected, superseded, inconclusive, and deferred experiment ledger |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Source checkpoint, report, receipt, and benchmark evidence register |
@@ -37,16 +46,16 @@ feature defaults are unchanged from that commit.
 | default (`outline`) | Legacy range-only outline API (`parse_outline`, `Language`, `ParseResult`) and the always-compiled core engine modules | No Serde dependency; no generated grammar frontends |
 | `--no-default-features` | Engine/frontend leaves and shared scan/span code required for a featureless library build (`cargo check --no-default-features`) | No legacy outline facade and no analysis facade |
 | `analysis` (implies `outline`) | Optional Serde-backed fact engine, deep JS/TS fact grammar, and unified analysis profiles | Generated grammar frontends remain opt-in under `grammar-dev` |
-| `grammar-dev` | Declarative grammar tooling, generated tables, generated JS/Python frontends (`javascript-generated`, `python-generated`), differential/qualification harnesses, and archived research APIs | Does not promote generated frontends to production defaults; ordinary default build stays unchanged |
+| `grammar-dev` | Declarative grammar tooling, language-package manifests, generated tables, generated JS/Python/Go frontends (`javascript-generated`, `python-generated`, `go-generated`), differential/qualification harnesses, and archived research APIs | Does not promote generated frontends to production defaults; ordinary default build stays unchanged |
 
 With the default feature enabled, `--features grammar-dev` compiles the default
 frontends plus the generated frontends. `grammar-dev` does not itself imply
 `outline` when default features are disabled.
 
 Default registry entries are `javascript`, `python`, and `typescript`.
-`grammar-dev` adds `javascript-generated` and `python-generated`. The generated
-frontends are qualification-grade, bounded subset frontends; the procedural
-built-ins remain the shipping registry implementations.
+`grammar-dev` adds `javascript-generated`, `python-generated`, and
+`go-generated`. The generated frontends are qualification-grade, bounded subset
+frontends; the procedural built-ins remain the shipping registry implementations.
 
 ## Core capabilities and boundaries
 
@@ -90,6 +99,7 @@ and dependency direction are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Procedural JavaScript/TypeScript and Python engine frontends | Default build | Shipping CoreTree outline/full-syntax/recovery/session behavior used by core tests and registry |
 | `javascript-generated` | `grammar-dev` only | Bounded modern JavaScript subset: imports/exports (named, aliases, namespace, default), object/array spread, classes/function expressions, `async`/`await`, arrow functions, `for...of`, regex literals, contextual `from`/`as`/`of`, nested template interpolation. Known gaps include optional chaining/nullish coalescing, destructuring/default parameters, tagged templates, JSX/TypeScript syntax, and full ECMAScript/ASI |
 | `python-generated` | `grammar-dev` only | Bounded modern Python subset: decorators, lambda, multiple returns, `async`/`await`, `try`/`except`/`else`/`finally`, `with`, `yield from`, tuple/dict unpacking, contextual `type`, nested f-string interpolation, simple format specs. Known gaps include `match`/`case`, walrus expressions, triple-quoted and deeply nested format parsing, and full Python grammar |
+| `go-generated` | `grammar-dev` only | Bounded Go subset: package/import declarations (single and grouped), const/var/type declarations, structs and interfaces, functions and pointer-receiver methods, slices/maps/struct composite literals, control flow and explicit/semicolon-inserted statement boundaries, lossless incremental lexing, sessions and projection. Known gaps include full Go expressions/type grammar, generics, variadic/multi-result signatures, labels/goto, and full `go`/`defer` body semantics; unsupported constructs remain lossless and explicit |
 
 The real-world fixtures under `tests/fixtures/real_world/` record both positive
 coverage and explicit gap behavior. Unsupported fixture constructs remain
@@ -122,14 +132,14 @@ the ignored workspace cache, not in Git; see [docs/EVIDENCE.md](docs/EVIDENCE.md
 src/engine/                 Core engine: schema, lexing, events, tree, sessions,
                             recovery, projection, frontend/grammar runtime
 src/engine/frontends/       Built-in procedural JS/TS/Python frontends and
-                            opt-in generated JS/Python frontends
+                            opt-in generated JS/Python/Go frontends
 src/engine/grammar/         Grammar tooling, LR/GLR tables, generated tables,
                             semantics, and archived research APIs
 src/analysis/, src/unified.rs
                             Analysis feature stack
 src/frontends/, src/component/, src/lexer/, src/outline.rs
                             Legacy range-only outline stack (default `outline`)
-grammars/                   Declarative subset/stress grammars
+grammars/                   Declarative subset/stress grammars and package manifests
 tests/, examples/, tools/   Contract, qualification, probe, and generator tools
 experiments/                Frozen standalone experiments kept for reproduction
 docs/archive/               Immutable historical reports and handoffs
@@ -141,11 +151,23 @@ The M3 source passed `tools/check.sh` (389 passed, 0 failed, 4 ignored across
 76 suite invocations; grammar qualification 7/7; package hygiene OK), full
 `cargo test --features grammar-dev -- --test-threads=1` (288 passed, 0 failed,
 21 ignored), `cargo check --no-default-features`, and default/grammar-dev
-`deslop-please` checks. The raw logs and final source checkpoint are recorded
-in [docs/EVIDENCE.md](docs/EVIDENCE.md). Re-run the appropriate matrix after
+`deslop-please` checks. The M4 working tree passed `tools/check.sh` (389 passed,
+0 failed, 4 ignored; grammar qualification 7/7; package hygiene OK), full
+`cargo test --features grammar-dev -- --test-threads=1` (297 passed, 0 failed,
+25 ignored across 45 suite groups), `cargo check --no-default-features`,
+default/grammar-dev `deslop-please`, and the manual ignored Go `go/parser`,
+Python AST/stdlib, and Tree-sitter JS/Python observable oracle probes. Matched
+M3→M4 consolidated-probe evidence records identical table digests and
+parse/recovery/incremental/memory invariants with local allocation reductions;
+the closeout report records deterministic allocation/retention corrections,
+rejected experiments, deferred directions, and the inconclusive latency
+limitations. Formal F2/F3 stable-host gates remain open. The raw logs, reports,
+and final source checkpoints are recorded in
+[docs/EVIDENCE.md](docs/EVIDENCE.md). Re-run the appropriate matrix after
 source changes; documentation-only changes do not rerun runtime suites.
 
 Known limits are deliberate and tracked in [docs/ROADMAP.md](docs/ROADMAP.md):
-bounded generated-language coverage, sidecar grammar/language glue, no unified
-stateful engine across every product stack, and performance evidence that is
-host-conditioned rather than a hardware release gate.
+bounded generated-language coverage, no public plugin ABI or multi-agent package
+isolation, no unified stateful engine across every product stack, and
+performance evidence that is host-conditioned rather than a hardware release
+gate.

@@ -1,7 +1,7 @@
 //! Resume, verification and checkpointed entry-driver paths for
 //! `coretree_checkpoint` (split by responsibility to keep modules bounded).
 
-use super::{CheckpointRecorder, EntryCheckpoint, decode_varint};
+use super::{CheckpointRecorder, EntryCheckpoint, TrustedEvidenceSource, decode_varint};
 use crate::engine::budget::ParseBudget;
 use crate::engine::grammar::lr::ParseTable;
 use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
@@ -102,6 +102,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix(
     suffix_input: &[BoundInputToken],
     budget: &mut ParseBudget,
     checkpoint: &EntryCheckpoint,
+    record_at: &[usize],
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     parse_bound_entry_checkpointed_internal(
         entry,
@@ -113,7 +114,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix(
             raw_tokens,
             suffix_input,
         },
-        &[],
+        record_at,
         None,
     )
 }
@@ -126,6 +127,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix_fused(
     suffix_input: &[BoundInputToken],
     budget: &mut ParseBudget,
     checkpoint: &EntryCheckpoint,
+    record_at: &[usize],
     fused: &FusedSemanticTables,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     parse_bound_entry_checkpointed_internal(
@@ -138,7 +140,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix_fused(
             raw_tokens,
             suffix_input,
         },
-        &[],
+        record_at,
         Some(fused),
     )
 }
@@ -163,12 +165,9 @@ fn parse_bound_entry_checkpointed_internal(
         }
     };
     let suffix_only = matches!(resume, ResumeRequest::TrustedSuffix { .. });
-    if resume_checkpoint.is_some() && !record_at.is_empty() {
-        return Err("checkpoint_resume_record_combined_unsupported");
-    }
-    let fresh_baseline =
-        (resume_checkpoint.is_none() && !record_at.is_empty()).then(|| budget.counters());
-    let prepared = match resume {
+    let entry_baseline = budget.counters();
+    let mut trusted_context: Option<TrustedEvidenceSource<'_>> = None;
+    let prepared = match &resume {
         ResumeRequest::None => {
             if !budget.tokens(input.len() as u64) {
                 return Err("resource_limit");
@@ -176,6 +175,7 @@ fn parse_bound_entry_checkpointed_internal(
             prepare_input(binding, spec, source, input)?
         }
         ResumeRequest::Verified(checkpoint) => {
+            let checkpoint = *checkpoint;
             let split = verify_checkpoint(checkpoint, table, binding, spec, source, input)?;
             let prepared = prepare_input_suffix(
                 binding,
@@ -192,6 +192,7 @@ fn parse_bound_entry_checkpointed_internal(
             ) {
                 return Err("resource_limit");
             }
+            trusted_context = Some(TrustedEvidenceSource::FullInput(input));
             prepared
         }
         ResumeRequest::TrustedSuffix {
@@ -199,6 +200,9 @@ fn parse_bound_entry_checkpointed_internal(
             raw_tokens,
             suffix_input,
         } => {
+            let checkpoint = *checkpoint;
+            let raw_tokens = *raw_tokens;
+            let suffix_input = *suffix_input;
             verify_trusted_suffix_boundary(
                 checkpoint,
                 table,
@@ -218,6 +222,17 @@ fn parse_bound_entry_checkpointed_internal(
             ) {
                 return Err("resource_limit");
             }
+            if let Some(prefix_terminals) =
+                checkpoint.evidence.terminals.get(..checkpoint.token_index)
+            {
+                trusted_context = Some(TrustedEvidenceSource::Suffix {
+                    raw_tokens,
+                    suffix_input,
+                    prefix_token_index: checkpoint.token_index,
+                    prefix_terminals,
+                    split: checkpoint.raw_token_count(),
+                });
+            }
             prepared
         }
     };
@@ -229,12 +244,11 @@ fn parse_bound_entry_checkpointed_internal(
     let record = if record_at.is_empty() {
         None
     } else {
-        let recorder = CheckpointRecorder::new(
-            record_at,
-            total_terminals,
-            fresh_baseline.unwrap_or_default(),
-            &mut checkpoints,
-        );
+        let mut recorder =
+            CheckpointRecorder::new(record_at, total_terminals, entry_baseline, &mut checkpoints);
+        if let Some(context) = trusted_context {
+            recorder = recorder.with_trusted(context);
+        }
         (!recorder.is_empty()).then_some(recorder)
     };
     let initial_branch = resume_checkpoint.map(|checkpoint| {

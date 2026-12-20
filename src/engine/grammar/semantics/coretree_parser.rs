@@ -170,7 +170,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
     mut profile: Option<&mut CoreTreeConstructionProfile>,
     fused: Option<&FusedSemanticTables>,
     initial_branch: Option<Branch>,
-    mut record: Option<CheckpointRecorder<'_>>,
+    mut record: Option<CheckpointRecorder<'_, '_>>,
     mut salvage: Option<&mut Option<super::coretree_types::SalvagedPrefix>>,
 ) -> Result<BoundEntryOutcome, &'static str> {
     let transparent_tail_enabled =
@@ -234,9 +234,9 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                 && branch.recovery_diagnostics.is_empty()
                 && !budget.is_halted()
             {
-                let Some(full_input) = input else {
+                if input.is_none() && recorder.trusted.is_none() {
                     return Err("trusted_suffix_requires_full_input");
-                };
+                }
                 let terminals = prepared
                     .bound_terminals()
                     .ok_or("checkpoint_requires_owned_terminals")?;
@@ -244,7 +244,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                     table,
                     spec,
                     source,
-                    full_input,
+                    input,
                     terminals,
                     budget,
                     &branch,

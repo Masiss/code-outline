@@ -1,10 +1,12 @@
-# Qualification — Current Matrix and M3 Record
+# Qualification — Current Matrix and M3/M4 Record
 
 Status: living qualification summary for the stabilized M3 source
-(`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`).
-The post-M3 documentation consolidation changed documentation only. Dated
-detailed logs remain frozen in [archive/](archive/README.md) and evidence
-identities are mapped in [EVIDENCE.md](EVIDENCE.md).
+(`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
+plus the post-M3 M4 closeout-ready working tree (language packages and Go
+third language, stateful continuation/retention, and allocation attribution;
+uncommitted, no M4 tag). Dated detailed logs remain frozen in
+[archive/](archive/README.md) and evidence identities are mapped in
+[EVIDENCE.md](EVIDENCE.md).
 
 ## Required commands
 
@@ -22,8 +24,10 @@ intentional grammar changes with `grammar_codegen` and rerun the matrix. See
 
 ## Ignored probes and manual tools
 
-The suite contains 21 `#[ignore]` manual measurement/diagnostic/oracle tests at
-M3. They are intentionally not part of the default pass count:
+The suite contains 25 `#[ignore]` manual measurement/diagnostic/oracle tests in
+the M4 working tree (21 at M3 plus the Go reference oracle and three M4
+allocation/continuation probes). They are
+intentionally not part of the default pass count:
 
 - Consolidated benchmark/concurrency/contract/baseline probes:
   `consolidated_baseline_probe.rs`, `consolidated_milestones_probe.rs`,
@@ -42,6 +46,10 @@ M3. They are intentionally not part of the default pass count:
 - Python reference AST checks (`python_oracle_qualification.rs`): require a
   Python 3 reference oracle (optional `PY_ORACLE_LIMIT`); they are differential
   evidence tools, not part of the default Rust test gate.
+- Go reference declaration oracle (`go_oracle_qualification.rs`): requires the
+  `go` toolchain and compares top-level declarations/byte offsets against the
+  standard `go/parser`; it is manual differential evidence, not part of the
+  default Rust test gate.
 - Manual tools: `tools/run_phase12_qualification.py` and
   `tools/tree_sitter_observable_probe.py` (requires Tree-sitter CLI/cached
   grammar crates). Neither runs inside `tools/check.sh`.
@@ -64,7 +72,7 @@ receipt metadata were finalized afterward.
 |---|---|---|
 | `tools/check.sh` | PASS, exit 0 — **389 passed, 0 failed, 4 ignored** across 76 suite invocations; grammar qualification **7/7**; package hygiene OK | `final_check_sh.log` |
 | `cargo test --features grammar-dev -- --test-threads=1` | PASS, exit 0 — **288 passed, 0 failed, 21 ignored** across 40 suite groups | `final_full_grammar_dev_tests.log` |
-| `cargo check --no-default-features` | PASS, exit 0 | `final_no_default_check.log` |
+| `cargo check --no-default-features` | PASS, exit 0 | `no_default.log` |
 | `deslop-please` default and `grammar-dev` | PASS (`ok: true`); `.deslop-allow` unchanged | `verify_deslop_default.log`, `verify_deslop_grammar.log` |
 | Cold generated-artifact initialization | Matched first-parse medians: JS 3.609 ms → 2.064 ms (0.572×); Python 2.715 ms → 1.869 ms (0.688×) | `baseline_init.log`, `current_init.log` |
 | Matched parser/terminal lifecycle equality | All 43 consolidated structural/work/retained-memory lines equal baseline; allocator/memory lifecycle identical; no contract/default change | `baseline_main*.log`, `current_main*.log`, `baseline_footprint.log`, `current_footprint.log` |
@@ -84,10 +92,11 @@ receipt metadata were finalized afterward.
   that historical bounded qualification is not re-certified here as a
   stable-host/hardware release gate. Early Phase 12 P1–P5 results retain their
   original date/scope/caveats.
-- Generated JS/Python frontends remain bounded, opt-in `grammar-dev` features.
-  Explicit gap fixtures (`javascript_gap.js`, `python_gap.py`) are lossless and
-  reported non-Complete or diagnostic; supported fixtures are Complete/lossless
-  across FullSyntax/Surface/Outline and matched incremental sessions.
+- Generated JS/Python/Go frontends remain bounded, opt-in `grammar-dev`
+  features. Explicit gap fixtures (`javascript_gap.js`, `python_gap.py`,
+  `go_gap.go`) are lossless and reported non-Complete or diagnostic; supported
+  fixtures are Complete/lossless across FullSyntax/Surface/Outline and matched
+  incremental sessions.
 - Measurements ran on a shared/unpinned host with unrelated CPU load and
   recorded order/drift. Timing medians and ranges are diagnostic; deterministic
   structural/work/memory equality is the stronger stabilization evidence. See
@@ -105,6 +114,48 @@ and the reports listed in [archive/README.md](archive/README.md). If a new
 verification run is performed, record its commands, exit status, counts, host
 conditions, source/checkpoint identity, and limitations in
 [EVIDENCE.md](EVIDENCE.md).
+
+## M4 working-tree verification record (2026-12-20)
+
+Source checkpoint SHA-256 and receipt files are recorded in
+[EVIDENCE.md](EVIDENCE.md), `.cache/code-parser-20261215/m4-20261220/`
+(language-package/Go increment), and
+`.cache/code-parser-20261215/m4-deep-20261220/` (continuation increment), and
+`.cache/code-parser-20261215/m4-final-20261220/` (retained-accounting and
+allocation-attribution increment), and
+`.cache/code-parser-20261215/m4-closeout-20261220/` (final M4 closeout audit).
+No M3 tag, commit, production default, or performance gate changed.
+
+| Check | Result | Evidence file |
+|---|---|---|
+| `tools/check.sh` | PASS, exit 0 — **389 passed, 0 failed, 4 ignored**; rustfmt, architecture rules, clippy default/analysis/grammar-dev, default/analysis tests, grammar qualification **7/7**, package hygiene OK | `m4-closeout-20261220/check_final.log` |
+| `cargo test --features grammar-dev -- --test-threads=1` | PASS, exit 0 — **297 passed, 0 failed, 25 ignored** across 45 suite groups | `m4-closeout-20261220/full_grammar_dev_final.log` |
+| `cargo check --no-default-features` | PASS, exit 0 | `m4-closeout-20261220/no_default.log` |
+| Go reference oracle (`go_oracle_qualification.rs --ignored`) | PASS, exit 0 — 1 passed against `go/parser` | `m4-closeout-20261220/go_oracle.log` |
+| Python AST/stdlib oracle (`python_oracle_qualification.rs --ignored`, `PY_ORACLE_LIMIT=64`) | PASS, exit 0 — 2 passed (reference AST + 64 stdlib files) | `m4-closeout-20261220/python_oracle.log` |
+| Tree-sitter observable probe (manual JS/Python cached grammars) | PASS, exit 0 — both fixtures `ts_ok=true`, Complete/0 diagnostics/lossless | `m4-closeout-20261220/tree_sitter_oracle.log` |
+| Matched M3→M4 consolidated probe (`consolidated_milestones_probe --ignored`, release) | PASS — both `benchmark_done assertions=ok`; identical table digests/parse/recovery/incremental/memory invariants; local allocation changes | `m4-closeout-20261220/m3_consolidated_milestones_probe.log`, `m4_consolidated_milestones_probe.log` |
+| `deslop-please` default and `grammar-dev` | PASS (`ok: true`, 0 diagnostics); `.deslop-allow` unchanged | `m4-closeout-20261220/deslop_default.log`, `deslop_grammar.log` |
+
+Go-specific coverage: `tests/go_generated_frontend.rs` (6 tests: projection
+contracts, document fast path vs canonical item path, incremental session
+fresh-parse parity, incremental lexer convergence, recovery reachability,
+explicit gap), Go fixtures in `tests/real_world_frontend_coverage.rs`, and
+JS/Python/Go package freshness in `tests/core_grammar_qualification.rs`.
+The language-package/Go report is
+[archive/M4-LANGUAGE-PACKAGE-AND-GO-20261220.md](archive/M4-LANGUAGE-PACKAGE-AND-GO-20261220.md).
+The continuation report is
+[archive/M4-STATEFUL-AND-ARTIFACT-20261220.md](archive/M4-STATEFUL-AND-ARTIFACT-20261220.md);
+it records deterministic work/allocation reductions and the checkpoint
+memory/latency trade-offs. The latest allocation-attribution report is
+[archive/M4-RETAINED-ALLOCATION-20261220.md](archive/M4-RETAINED-ALLOCATION-20261220.md);
+it records unique-node retained accounting, projection exact capacity,
+incremental-lex headroom, the rejected chunked-sequence experiment, and
+single-run allocator evidence on a shared host. The final closeout audit is
+[archive/M4-CLOSEOUT-20261220.md](archive/M4-CLOSEOUT-20261220.md): M4 is
+**READY FOR CLOSEOUT** on architecture/correctness/cross-language/final
+verification evidence, while F2/F3 formal stable-host gates remain OPEN and no
+runtime speedup or production-default change is claimed.
 
 ## Post-M3 documentation consolidation check
 

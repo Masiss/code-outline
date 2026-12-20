@@ -1,0 +1,130 @@
+# Representative Go subset: package/imports, functions/methods with receivers,
+# type declarations (structs/interfaces), var/const declarations, blocks,
+# if/for/range/switch, return/break/continue/fallthrough/go/defer, and
+# precedence expressions with calls, selectors, indices and composite literals.
+grammar go_subset version 1 start program
+token IDENT
+token NUMBER
+token STRING
+token RUNE
+token PACKAGE
+token IMPORT
+token FUNC
+token TYPE
+token STRUCT
+token INTERFACE
+token VAR
+token CONST
+token RETURN
+token IF
+token ELSE
+token FOR
+token RANGE
+token SWITCH
+token CASE
+token DEFAULT
+token BREAK
+token CONTINUE
+token FALLTHROUGH
+token GO
+token DEFER
+token MAP
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token COMMA
+token SEMI
+token DOT
+token COLON
+token ELLIPSIS
+token ASSIGN
+token DEFINE
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token AMP
+token PIPE
+token CARET
+token SHIFT_LEFT
+token SHIFT_RIGHT
+token AND_AND
+token OR_OR
+token BANG
+token EQ
+token NEQ
+token LT
+token LE
+token GT
+token GE
+token INC
+token DEC
+token PLUS_ASSIGN
+token MINUS_ASSIGN
+token STAR_ASSIGN
+token SLASH_ASSIGN
+token PERCENT_ASSIGN
+precedence left ELSE
+precedence left OR_OR
+precedence left AND_AND
+precedence left EQ NEQ LT LE GT GE
+precedence left PLUS MINUS PIPE CARET
+precedence left STAR SLASH PERCENT SHIFT_LEFT SHIFT_RIGHT AMP
+rule program : statements %node(program) ;
+rule statements : statements statement %node(generated_statements) | %empty %node(generated_statements) ;
+rule statement : package_clause %transparent | import_decl %transparent | func_decl %transparent | method_decl %transparent | type_decl %transparent | var_decl %transparent | const_decl %transparent | simple_stmt %transparent | if_stmt %transparent | for_stmt %transparent | switch_stmt %transparent | return_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | fallthrough_stmt %transparent | go_stmt %transparent | defer_stmt %transparent ;
+rule package_clause : PACKAGE IDENT SEMI %node(package_clause;0,name,0) ;
+rule import_decl : IMPORT STRING SEMI %node(import_declaration;0,path,0) | IMPORT IDENT STRING SEMI %node(import_declaration;0,alias,path,0) | IMPORT DOT STRING SEMI %node(import_declaration;0,0,path,0) | IMPORT LPAREN import_spec_lines RPAREN SEMI %node(import_declaration;0,0,0,0,0) ;
+rule import_spec_lines : %empty %node(generated_import_specs) | import_spec_lines import_spec SEMI %node(generated_import_specs;0,0,0) ;
+rule import_spec : STRING %node(import_spec;path) | IDENT STRING %node(import_spec;alias,path) | DOT STRING %node(import_spec;0,path) ;
+rule func_decl : FUNC IDENT LPAREN parameter_list RPAREN block SEMI %node(function_declaration;0,name,0,parameters,0,body,0) | FUNC IDENT LPAREN parameter_list RPAREN type_expr block SEMI %node(function_declaration;0,name,0,parameters,0,result,body,0) ;
+rule method_decl : FUNC LPAREN parameter RPAREN IDENT LPAREN parameter_list RPAREN block SEMI %node(method_declaration;0,0,receiver,0,name,0,parameters,0,body,0) | FUNC LPAREN parameter RPAREN IDENT LPAREN parameter_list RPAREN type_expr block SEMI %node(method_declaration;0,0,receiver,0,name,0,parameters,0,result,body,0) ;
+rule parameter : IDENT type_expr %node(parameter;name,type) ;
+rule parameter_list : %empty %node(generated_parameter_list) | parameter %node(generated_parameter_list;0) | parameter COMMA parameter_list %node(generated_parameter_list;0,0,0) ;
+rule type_decl : TYPE type_spec SEMI %node(type_declaration;0,type,0) | TYPE LPAREN type_spec_lines RPAREN SEMI %node(type_declaration;0,0,0,0,0) ;
+rule type_spec_lines : %empty %node(generated_type_specs) | type_spec_lines type_spec SEMI %node(generated_type_specs;0,0,0) ;
+rule type_spec : IDENT type_expr %node(type_spec;name,type) | IDENT ASSIGN type_expr %node(type_spec;name,0,type) ;
+rule field_list : %empty %node(generated_field_list) | field_list field_decl SEMI %node(generated_field_list;0,0,0) ;
+rule field_decl : IDENT type_expr %node(field_declaration;name,type) | IDENT %node(field_declaration;name) ;
+rule interface_methods : %empty %node(generated_interface_methods) | interface_methods method_elem SEMI %node(generated_interface_methods;0,0,0) ;
+rule method_elem : IDENT LPAREN parameter_list RPAREN %node(method_elem;name,0,parameters,0) | IDENT LPAREN parameter_list RPAREN type_expr %node(method_elem;name,0,parameters,0,result) ;
+rule var_decl : VAR var_spec SEMI %node(var_declaration;0,0,0) | VAR LPAREN var_spec_lines RPAREN SEMI %node(var_declaration;0,0,0,0,0) ;
+rule var_spec_lines : %empty %node(generated_var_specs) | var_spec_lines var_spec SEMI %node(generated_var_specs;0,0,0) ;
+rule var_spec : IDENT type_expr %node(var_spec;name,type) | IDENT type_expr ASSIGN expr %node(var_spec;name,type,0,value) | IDENT ASSIGN expr %node(var_spec;name,0,value) ;
+rule const_decl : CONST const_spec SEMI %node(const_declaration;0,0,0) | CONST LPAREN const_spec_lines RPAREN SEMI %node(const_declaration;0,0,0,0,0) ;
+rule const_spec_lines : %empty %node(generated_const_specs) | const_spec_lines const_spec SEMI %node(generated_const_specs;0,0,0) ;
+rule const_spec : IDENT ASSIGN expr %node(const_spec;name,0,value) | IDENT type_expr ASSIGN expr %node(const_spec;name,type,0,value) ;
+rule block : LBRACE statements RBRACE %node(block;0,body,0) ;
+rule simple_stmt : expr SEMI %node(expression_statement;value,0) | expr_list DEFINE expr_list SEMI %node(short_var_declaration;left,0,right,0) | expr_list ASSIGN expr_list SEMI %node(assignment_statement;left,0,right,0) | expr PLUS_ASSIGN expr SEMI %node(assignment_statement;left,0,right,0) | expr MINUS_ASSIGN expr SEMI %node(assignment_statement;left,0,right,0) | expr STAR_ASSIGN expr SEMI %node(assignment_statement;left,0,right,0) | expr SLASH_ASSIGN expr SEMI %node(assignment_statement;left,0,right,0) | expr PERCENT_ASSIGN expr SEMI %node(assignment_statement;left,0,right,0) | expr INC SEMI %node(inc_dec_statement;value,0,0) | expr DEC SEMI %node(inc_dec_statement;value,0,0) ;
+rule short_var_init : expr_list DEFINE expr_list %node(short_var_declaration;left,0,right) ;
+rule expr_list : expr %transparent | expr_list COMMA expr %node(generated_expression_list;0,0,0) ;
+rule return_stmt : RETURN SEMI %node(return_statement) | RETURN expr_list SEMI %node(return_statement;0,value,0) ;
+rule break_stmt : BREAK SEMI %node(break_statement) ;
+rule continue_stmt : CONTINUE SEMI %node(continue_statement) ;
+rule fallthrough_stmt : FALLTHROUGH SEMI %node(fallthrough_statement) ;
+rule go_stmt : GO expr SEMI %node(go_statement;0,value,0) ;
+rule defer_stmt : DEFER expr SEMI %node(defer_statement;0,value,0) ;
+rule if_stmt : IF expr block SEMI %node(if_statement;0,condition,body,0) | IF expr block ELSE if_stmt %node(if_statement;0,condition,body,0,0) | IF expr block ELSE block SEMI %node(if_statement;0,condition,body,0,alternative,0) | IF short_var_init SEMI expr block SEMI %node(if_statement;0,init,0,condition,body,0) | IF short_var_init SEMI expr block ELSE if_stmt %node(if_statement;0,init,0,condition,body,0,0) | IF short_var_init SEMI expr block ELSE block SEMI %node(if_statement;0,init,0,condition,body,0,alternative,0) ;
+rule for_stmt : FOR block SEMI %node(for_statement;0,body,0) | FOR expr block SEMI %node(for_statement;0,condition,body,0) | FOR short_var_init SEMI expr block SEMI %node(for_statement;0,init,0,condition,body,0) | FOR short_var_init SEMI expr SEMI for_post block SEMI %node(for_statement;0,init,0,condition,0,post,body,0) | FOR short_var_init SEMI expr SEMI block SEMI %node(for_statement;0,init,0,condition,0,body,0) | FOR expr SEMI expr block SEMI %node(for_statement;0,init,0,condition,body,0) | FOR expr SEMI expr SEMI for_post block SEMI %node(for_statement;0,init,0,condition,0,post,body,0) | FOR expr SEMI expr SEMI block SEMI %node(for_statement;0,init,0,condition,0,body,0) | FOR range_clause block SEMI %node(for_statement;0,0,body,0) ;
+rule for_post : expr INC %node(inc_dec_statement;value,0) | expr DEC %node(inc_dec_statement;value,0) ;
+rule range_clause : RANGE expr %node(range_clause;0,iterable) | expr_list DEFINE RANGE expr %node(range_clause;left,0,0,iterable) | expr_list ASSIGN RANGE expr %node(range_clause;left,0,0,iterable) ;
+rule switch_stmt : SWITCH LBRACE switch_cases RBRACE SEMI %node(switch_statement;0,0,body,0,0) | SWITCH expr LBRACE switch_cases RBRACE SEMI %node(switch_statement;0,condition,0,body,0,0) | SWITCH short_var_init SEMI expr LBRACE switch_cases RBRACE SEMI %node(switch_statement;0,init,0,condition,0,body,0,0) ;
+rule switch_cases : %empty %node(generated_switch_cases) | switch_cases switch_case %node(generated_switch_cases;0,0) ;
+rule switch_case : CASE expr_list COLON statements %node(expression_case;0,value,0,body) | DEFAULT COLON statements %node(default_case;0,0,body) ;
+rule expr : or_expr %transparent ;
+rule or_expr : or_expr OR_OR and_expr %node(binary_expression;left,0,right) | and_expr %transparent ;
+rule and_expr : and_expr AND_AND comparison_expr %node(binary_expression;left,0,right) | comparison_expr %transparent ;
+rule comparison_expr : comparison_expr EQ additive_expr %node(binary_expression;left,0,right) | comparison_expr NEQ additive_expr %node(binary_expression;left,0,right) | comparison_expr LT additive_expr %node(binary_expression;left,0,right) | comparison_expr LE additive_expr %node(binary_expression;left,0,right) | comparison_expr GT additive_expr %node(binary_expression;left,0,right) | comparison_expr GE additive_expr %node(binary_expression;left,0,right) | additive_expr %transparent ;
+rule additive_expr : additive_expr PLUS multiplicative_expr %node(binary_expression;left,0,right) | additive_expr MINUS multiplicative_expr %node(binary_expression;left,0,right) | additive_expr PIPE multiplicative_expr %node(binary_expression;left,0,right) | additive_expr CARET multiplicative_expr %node(binary_expression;left,0,right) | multiplicative_expr %transparent ;
+rule multiplicative_expr : multiplicative_expr STAR unary_expr %node(binary_expression;left,0,right) | multiplicative_expr SLASH unary_expr %node(binary_expression;left,0,right) | multiplicative_expr PERCENT unary_expr %node(binary_expression;left,0,right) | multiplicative_expr SHIFT_LEFT unary_expr %node(binary_expression;left,0,right) | multiplicative_expr SHIFT_RIGHT unary_expr %node(binary_expression;left,0,right) | multiplicative_expr AMP unary_expr %node(binary_expression;left,0,right) | unary_expr %transparent ;
+rule unary_expr : PLUS unary_expr %node(unary_expression;operator,value) | MINUS unary_expr %node(unary_expression;operator,value) | BANG unary_expr %node(unary_expression;operator,value) | CARET unary_expr %node(unary_expression;operator,value) | STAR unary_expr %node(unary_expression;operator,value) | AMP unary_expr %node(unary_expression;operator,value) | postfix %transparent ;
+rule postfix : primary %transparent | postfix LPAREN argument_list RPAREN %node(call_expression;function,0,arguments,0) | postfix DOT IDENT %node(selector_expression;object,0,field) | postfix LBRACKET expr RBRACKET %node(index_expression;object,0,index,0) ;
+rule primary glr : IDENT %node(identifier;name) | NUMBER %node(number;0) | STRING %node(string;0) | RUNE %node(rune;0) | LPAREN expr RPAREN %node(parenthesized_expression;0,value,0) | IDENT LBRACE composite_elements RBRACE %node(composite_literal;type,0,elements,0) | LBRACKET RBRACKET type_expr LBRACE composite_elements RBRACE %node(composite_literal;0,0,type,0,elements,0) | MAP LBRACKET type_expr RBRACKET type_expr LBRACE composite_elements RBRACE %node(composite_literal;0,0,key,0,value,0,elements,0) ;
+rule argument_list : %empty %node(generated_argument_list) | expr %node(generated_argument_list;0) | expr COMMA argument_list %node(generated_argument_list;0,0,0) ;
+rule composite_elements : %empty %node(generated_composite_elements) | composite_element %node(generated_composite_elements;0) | composite_element COMMA composite_elements %node(generated_composite_elements;0,0,0) ;
+rule composite_element : expr %transparent | expr COLON expr %node(keyed_element;key,0,value) ;
+rule type_expr : IDENT %node(identifier;name) | STAR type_expr %node(pointer_type;0,type) | LBRACKET RBRACKET type_expr %node(slice_type;0,0,type) | LBRACKET expr RBRACKET type_expr %node(array_type;0,length,0,type) | MAP LBRACKET type_expr RBRACKET type_expr %node(map_type;0,0,key,0,value) | STRUCT LBRACE field_list RBRACE %node(struct_type;0,0,body,0) | INTERFACE LBRACE interface_methods RBRACE %node(interface_type;0,0,body,0) ;

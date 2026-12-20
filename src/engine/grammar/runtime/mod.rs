@@ -7,6 +7,7 @@ pub(crate) mod contract;
 mod glr;
 pub(crate) mod kernel;
 mod machine;
+pub mod package;
 mod stack;
 
 pub use machine::{

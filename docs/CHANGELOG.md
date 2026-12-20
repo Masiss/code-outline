@@ -1,9 +1,81 @@
 # Changelog and Milestone History
 
 This is the consolidated milestone history from the pre-campaign outline/Phase
-12 baseline through M3 stabilization. Raw details and measurements remain in the
-frozen reports linked under [archive/](archive/README.md) and are not rewritten
-here; evidence identities are in [EVIDENCE.md](EVIDENCE.md).
+12 baseline through M3 stabilization and the post-M3 M4 working tree. Raw
+details and measurements remain in the frozen reports linked under
+[archive/](archive/README.md) and are not rewritten here; evidence identities
+are in [EVIDENCE.md](EVIDENCE.md).
+
+## 2026-12-20 — M4 working tree: language packages and Go third language
+
+- Added declarative language-package manifests (`grammars/{js,python,go}_subset.pkg`)
+  and inline grammar production annotations resolved by `grammar/codegen/package/`
+  into static package metadata, schema/token bindings, recovery policy, and
+  flattened wrapper kinds emitted alongside tables.
+- Consolidated shared generated-frontend plumbing: `frontends/generated.rs` token
+  mapping, static generated package initialization/validation in
+  `grammar/semantics/build.rs`, and removal of per-language duplicated binding/
+  wrapper helper files for JS/Python.
+- Added the third opt-in generated frontend `go-generated` with a lossless
+  automatic-semicolon-insertion lexer, incremental lexing, boundary/projection
+  cuts, session checkpoints, and shared generated-document orchestration.
+- Resolved Go's composite-literal vs block ambiguity with an explicit bounded-GLR
+  conflict on `primary` rather than relying on contextual terminal fallback
+  (which is shadowed by LALR-merged block-shift lookahead in parenless control
+  headers).
+- Added Go real-world supported/gap fixtures, frontend/session/projection tests,
+  and an ignored independent `go/parser` declaration oracle. No production
+  default, M3 tag, commit, or measured performance claim changed.
+
+## 2026-12-20 — M4 working tree continuation: stateful checkpoints and artifact initialization
+
+- Extended generated-entry checkpoint resume so trusted-suffix and verified
+  full-input resumes can record new checkpoints after the prefix and share
+  prefix evidence; added three-language sequential-edit and malformed-edit
+  convergence tests. Deterministic resumed work fell ~29% over six edits, while
+  snapshot memory/allocated bytes increased (documented trade-off).
+- Emitted static `GrammarMetadata`/terminal-name tables from `grammar_codegen`,
+  removed runtime full-`Grammar` construction from artifact initialization,
+  moved terminal-id keys to static strings, and replaced constant-GOTO
+  BTreeSet/copy-heavy discovery with sorted vectors, flat range cache, and
+  scratch buffers. Generated tables shrank by 1,282 lines; artifact-init
+  allocation calls fell 68-72% and peak bytes by 20-26 KiB; latency claims were
+  not made on the shared host.
+- Preallocated opaque projection span token vectors, reducing projected Outline
+  edit allocations 17-28% without changing allocation-call counts.
+
+## 2026-12-20 — M4 working tree allocation attribution: retained accounting, projection and incremental lex
+
+- Replaced per-checkpoint duplicate tree-node accounting (`HashSet`/stack per
+  recorded checkpoint) with session-owned reusable scratch that counts shared
+  immutable `Arc<GreenNode>` nodes once across all checkpoints; removed stored
+  per-checkpoint `node_bytes`. Retained checkpoint bytes at session open fell
+  65-68% across JS/Python/Go and continuation edit2/edit7 allocations fell
+  18-26% versus the previous continuation checkpoint with unchanged parser work
+  and fresh structural parity.
+- Precomputed exact output length for `collapse_token_ranges` so projected
+  opaque-span token vectors no longer reserve full interior length; item
+  projection allocated bytes fell 25-38% with unchanged call counts.
+- Added bounded replacement-derived headroom and state-buffer capacity to
+  incremental lexing, avoiding whole-document vector growth for JS small edits
+  (`lex_incremental` allocations 120,703 → 41,609 bytes; `Outline.edit`
+  168,448 → 78,614); Python/Go paid a small fixed reserve where no realloc was
+  removed. Measured and rejected a chunked flattened-sequence snapshot
+  experiment (fewer bytes, more calls/complexity) and kept the simpler unique
+  accounting fix.
+- Added a 128 KiB retained-accounting regression bound across the three
+  generated languages. No commit, tag, default-feature, production-frontend, or
+  F2/F3 formal stable-host qualification change; latency claims remain
+  inconclusive on the shared host.
+- M4 closeout audit added leading-trivia heap accounting and reusable
+  evidence-key scratch to retained accounting, reconciled stale ignored-test
+  counts, ran independent Go/Python/Tree-sitter oracles and a matched M3→M4
+  consolidated probe, and recorded the final completion/disposition audit in
+  `archive/M4-CLOSEOUT-20261220.md`. No new optimization campaign, M5
+  implementation, commit/tag, or default-feature change was made.
+- No production default, M3 tag, commit, push, or publish changed; F2/F3
+  formal gates remain OPEN. Details and limits:
+  `archive/M4-STATEFUL-AND-ARTIFACT-20261220.md`.
 
 ## Pre-campaign baseline (through 2026-12-17)
 

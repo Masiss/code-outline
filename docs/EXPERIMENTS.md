@@ -296,3 +296,144 @@ into definitive conclusions. Accepted architecture choices are in
   date/scope. Formal F2/F3 stable-host gates and release hardware claims remain
   open; no ignored probe, single-run result, or unmatched comparison overrides
   that status.
+
+## E-12 — Go composite-literal contextual terminal vs bounded GLR
+
+- **Status:** Accepted resolution (qualified); contextual fallback rejected for
+  this construct.
+- **Hypothesis:** A Go composite literal after an identifier could use a
+  contextual `LBRACE` → `LBRACE_OBJECT` fallback like JavaScript object literals.
+- **Approach:** Implemented the Go subset with context-sensitive `{` fallback
+  and tested `Server{}`/`Server{Name: ...}` expressions.
+- **Observed:** Parse failed inside expressions because LALR state merging with
+  parenless `if expr {` puts a block-shift/reduce action on `LBRACE` after an
+  expression, so contextual fallback never selected the alternate terminal.
+  Replacing the alternate terminal with an explicit bounded-GLR conflict where
+  `primary : IDENT` and `primary : IDENT LBRACE ...` are both marked `glr`
+  exported exactly one accepted tree for clean Go fixtures and preserved
+  independent `go/parser` declaration parity.
+- **Decision/rationale:** Use the declared bounded-GLR conflict for inner
+  composite-literal ambiguity; keep contextual terminals for unambiguous
+  fallback cases. Do not rely on lexical capitalization or parser hacks.
+- **Evidence:** `grammars/go_subset.gr` (`rule primary glr`),
+  `tests/go_generated_frontend.rs`, `tests/go_oracle_qualification.rs`,
+  `archive/M4-LANGUAGE-PACKAGE-AND-GO-20261220.md`.
+- **Reconsider if:** The parser gains a general contextual restriction/policy
+  mechanism that resolves this ambiguity without GLR branching, with matched
+  structural/work evidence.
+
+
+## E-13 — Stateful checkpoint continuation and generated-artifact initialization
+
+- **Status:** Partially accepted (allocation/work changes kept); latency
+  improvements not demonstrated; checkpoint memory trade-off open.
+- **Hypotheses:** (a) recording new checkpoints after a resumed suffix parse
+  reduces repeated parser work on later edits; (b) generated artifact
+  initialization can avoid heap grammar construction, BTreeSet-heavy
+  constant-GOTO adjacency, and repeated allocations without changing table
+  semantics.
+- **Approach:** Extended trusted-suffix and verified full-input resumes to
+  record post-prefix checkpoints and share prefix evidence; added
+  `tests/m4_stateful_convergence.rs` across JS/Python/Go (sequential edits and
+  malformed fallback). Replaced constant-GOTO BTreeSet adjacency/cached vector
+  clones with sorted vectors, flat range arena cache, and scratch buffers;
+  emitted static `GRAMMAR_META`/`GRAMMAR_TERMINALS` metadata and changed
+  terminal-id keys to static strings; preallocated opaque projection span token
+  vectors.
+- **Observed:** Six sequential big-item edits reduced cumulative resumed actions
+  by 29.0-29.2% and allocation calls by 22.1-23.3% across JS/Python/Go, with
+  checkpoints retained (8 vs 1). Allocated bytes over those edits rose
+  29.4-39.0% and retained checkpoint bytes rose (under the 512 KiB cap) because
+  snapshots clone flattened sequence children; timing was noisy and no speedup
+  is claimed. Artifact init allocation calls fell 67.6-72.2% (3,089-3,607 →
+  979-1,002), allocated bytes fell 4.5-11.4%, peak bytes fell ~20-26 KiB, and
+  generated tables shrank by 1,282 lines; cold-init latency remained noisy and
+  inconclusive. Projected Outline edit allocations fell 17.1-27.8% with
+  unchanged allocation-call counts; timings were ~0.03-0.04 ms and inconclusive.
+- **Decision/rationale:** Keep the deterministic parser-work and
+  allocation-count reductions with fresh-parity/recovery tests; explicitly keep
+  checkpoint snapshot representation and latency as open questions. Do not
+  promote defaults or close F2/F3 from shared-host probes.
+- **Evidence:** `tests/m4_stateful_convergence.rs`,
+  `tests/core_grammar_stage6_checkpoint.rs`, `archive/M4-STATEFUL-AND-ARTIFACT-20261220.md`,
+  `.cache/code-parser-20261215/m4-deep-20261220/`.
+- **Reconsider if:** A persistent/chunked sequence snapshot or bounded retention
+  policy lowers retained/allocated bytes with fresh parity; or a stable-host
+  matched measurement shows initialization/latency benefit or regression.
+
+## E-14 — Retained checkpoint accounting, projection collapse, and incremental-lex allocation attribution
+
+- **Status:** Accepted for allocation/retention corrections; chunked sequence
+  snapshots rejected for this round; latency not demonstrated.
+- **Hypotheses:** (a) checkpoint retained bytes and continuation allocations are
+  dominated by per-checkpoint duplicate tree-node accounting rather than actual
+  snapshot state; (b) projection opaque-span collapse over-reserves its token
+  vector; (c) incremental lex exact old-length capacities force full-document
+  reallocation for small edits; (d) chunked flattened sequence snapshots lower
+  snapshot bytes.
+- **Approach:** Replaced per-checkpoint node traversal/HashSet with a shared
+  session-owned scratch that counts shared immutable `Arc<GreenNode>` nodes
+  once across all checkpoints; removed per-checkpoint stored `node_bytes`.
+  Added exact output-length precomputation to `collapse_token_ranges`. Added
+  bounded edit-derived token/state headroom and state-buffer capacity to
+  incremental lexing. Implemented and reverted a chunked `SequenceChildren`
+  experiment after measurement. Added a 128 KiB retained-accounting regression
+  bound across JS/Python/Go session fixtures.
+- **Observed:** On the 160-line continuation probe, node-byte accounting alone
+  consumed 111,565 bytes / 59 allocation calls of the 431,386-byte JS edit2.
+  Final continuation edit2/edit7 allocations fell 25.6/21.1% (JS), 21.7/18.2%
+  (Python), 26.1/23.5% (Go); retained bytes at open fell 67.3–68.5% and edit7
+  retained bytes fell 57.4–58.9%, with resumed actions, checkpoints, statuses,
+  and fresh structural parity unchanged. Projection `item_outline` bytes fell
+  37.6/37.3/24.7% and `Outline.edit` JS fell 53.3% (Python 8.3%, Go 10.1%) at
+  unchanged item allocation-call counts. Incremental lex JS fell 120,703 →
+  41,609 bytes (`realloc_calls` 4→0), while Python/Go rose 1.7/3.9% from fixed
+  headroom. Chunked sequence snapshots cut edit2 bytes ~3.6–4.2% but raised
+  allocation calls and retained accounting overhead, so they were reverted.
+  Host load was noisy (load average ~4–6); allocation/work counters are
+  deterministic, latency inconclusive and no speedup is claimed.
+- **Decision/rationale:** Keep the simpler unique-node accounting and
+  capacity/headroom fixes with fresh-parity/recovery tests; keep sequence
+  snapshot chunking rejected/deferred, generated artifact initialization and F2/F3
+  formal stable-host qualification open.
+- **Evidence:** `tests/m4_stateful_convergence.rs`,
+  `tests/core_grammar_stage6_checkpoint.rs`, `archive/M4-RETAINED-ALLOCATION-20261220.md`,
+  `.cache/code-parser-20261215/m4-final-20261220/`.
+- **Reconsider if:** A persistent/chunked snapshot design demonstrates matched
+  retained/allocated and latency benefit with fresh parity; or a source-aware
+  bounded preallocation reduces fresh-document growth without material
+  over-reservation on comment-heavy inputs.
+
+## E-15 — M4 closeout architecture and evidence audit
+
+- **Status:** Audit accepted; two retention-accounting corrections kept; M4
+  ready for closeout with F2/F3 OPEN.
+- **Hypotheses/checks:** Verify original M4 objectives against actual source,
+  tests, reports and receipts; check checkpoint ownership/lifetime/invalidation/
+  retention, unique shared-node accounting, projection capacity, incremental
+  lex edit-matrix coverage, artifact freshness, remaining duplication, and
+  matched M3→M4 evidence.
+- **Approach:** Audited checkpoint session flow and accounting; added missing
+  `BoundValue.leading` `GreenTrivia::Many` heap-capacity accounting; reused a
+  session-owned `evidence_seen` scratch vector instead of allocating a per-pass
+  evidence `HashSet`; corrected stale ignored-test counts; ran the unchanged
+  consolidated-milestones probe against an export of tag
+  `m3-stabilized-framework` and the current M4 tree, plus Go `go/parser`,
+  Python AST/stdlib oracle (64 files), Tree-sitter JS/Python observable probes,
+  and full canonical verification.
+- **Observed:** Matched M3/M4 JS/Python table digests and parse/recovery/
+  incremental/memory invariants are identical; matched JS generated Outline
+  allocated bytes fell 1,525,820→1,464,380 (4.0%), Python malformed recovery
+  Outline fell 28,180→26,720, expanded JS Outline moved +80 bytes, and latency
+  remains inconclusive on the shared noisy host. All Go/Python/Tree-sitter
+  oracle probes passed. Final-tree allocation-probe counters shifted only by
+  removal of temporary evidence-set allocations relative to the prior
+  attribution report; retained logical accounting remains distinct from RSS.
+- **Decision/rationale:** Keep the small accounting fixes and close out M4
+  architecture/evidence without starting another optimization campaign; do not
+  retry rejected chunked snapshots; keep F2/F3 open and M5 unimplemented.
+- **Evidence:** `archive/M4-CLOSEOUT-20261220.md`,
+  `.cache/code-parser-20261215/m4-closeout-20261220/` (`m3_*`/`m4_*` probe logs,
+  oracle logs, final check logs, source checkpoint).
+- **Reconsider if:** Formal stable-host F2/F3 qualification is authorized; or a
+  deferred direction in the closeout report meets its reopen condition.

@@ -181,7 +181,7 @@ pub fn build_lex_document<'a, L: IncrementalLexer<'a>>(
     let mut diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut checkpoints: Vec<LexCheckpoint> = Vec::new();
     let mut states: Vec<u8> = Vec::new();
-    let mut state_buf: Vec<u8> = Vec::new();
+    let mut state_buf: Vec<u8> = Vec::with_capacity(64);
     loop {
         let marker = u32::try_from(diagnostics.len()).map_err(|_| "diagnostic_overflow")?;
         state_buf.clear();
@@ -310,11 +310,21 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
     // copy the token/diagnostic/checkpoint/state prefix in bulk. The previous
     // to_vec()+reserve path could reallocate and recopy the entire prefix, and
     // per-checkpoint state appends repeated the arena copy byte slice by slice.
-    let mut tokens: Vec<LosslessToken> = Vec::with_capacity(old.lexed.tokens.len());
+    let replacement_len = edit.replacement.len();
+    let token_margin = 16usize.saturating_add(replacement_len / 2);
+    let state_margin = 256usize.saturating_add(replacement_len.saturating_mul(4));
+    let mut tokens: Vec<LosslessToken> =
+        Vec::with_capacity(old.lexed.tokens.len().saturating_add(token_margin));
     tokens.extend_from_slice(&old.lexed.tokens[..c]);
-    let mut diagnostics: Vec<CoreDiagnostic> = Vec::with_capacity(old.lexed.diagnostics.len());
+    let mut diagnostics: Vec<CoreDiagnostic> =
+        Vec::with_capacity(old.lexed.diagnostics.len().saturating_add(8));
     diagnostics.extend_from_slice(&old.lexed.diagnostics[..old_marker_c as usize]);
-    let mut checkpoints: Vec<LexCheckpoint> = Vec::with_capacity(old.checkpoints.len());
+    let mut checkpoints: Vec<LexCheckpoint> = Vec::with_capacity(
+        old.checkpoints
+            .len()
+            .saturating_add(token_margin)
+            .saturating_add(1),
+    );
     checkpoints.extend_from_slice(&old.checkpoints[..c]);
     let prefix_state_end = if c == 0 {
         0
@@ -324,7 +334,7 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
             .checked_add(last.state_len as usize)
             .ok_or("state_range_overflow")?
     };
-    let mut states: Vec<u8> = Vec::with_capacity(old.states.len());
+    let mut states: Vec<u8> = Vec::with_capacity(old.states.len().saturating_add(state_margin));
     states.extend_from_slice(
         old.states
             .get(..prefix_state_end)
@@ -332,7 +342,15 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
     );
     let mut fresh_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut tail_diagnostics: Vec<CoreDiagnostic> = Vec::new();
-    let mut state_buf: Vec<u8> = Vec::new();
+    let state_buf_capacity = old
+        .checkpoints
+        .iter()
+        .map(|checkpoint| checkpoint.state_len as usize)
+        .max()
+        .unwrap_or(0)
+        .max(16)
+        .saturating_add(16);
+    let mut state_buf: Vec<u8> = Vec::with_capacity(state_buf_capacity);
     let mut converged = false;
     let mut reused_tail_start_old = old.lexed.tokens.len();
     let mut reused_tail_start_new = tokens.len();

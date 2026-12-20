@@ -1,12 +1,17 @@
 #![cfg(feature = "grammar-dev")]
 
 use code_outline::engine::e1_tooling::map_tokens;
-use code_outline::engine::grammar::codegen::{CompactTable, emit_generated_module_with_grammars};
+use code_outline::engine::frontends::{go, javascript, python};
+use code_outline::engine::grammar::codegen::{
+    CompactTable, GeneratedModuleInput, emit_generated_module_with_packages, resolve_package,
+};
 use code_outline::engine::grammar::lr::{
     ConflictKind, ConflictResolution, TableAlgorithm, build_table, conflict_counts,
 };
 use code_outline::engine::grammar::research::e1_models::{
-    E1Language, build_all_grammars, grammar_sources, model_grammar, valid_corpus,
+    E1Language, GO_GRAMMAR_SOURCE, GO_PACKAGE_SOURCE, JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE,
+    build_all_grammars, grammar_sources, model_grammar, model_grammar_annotated,
+    parse_annotated_grammar, valid_corpus,
 };
 use code_outline::engine::grammar::research::e1_procedural::parse_procedural;
 use code_outline::engine::grammar::research::runtime::{LrLimits, LrStatus, parse_lr};
@@ -219,7 +224,7 @@ fn grammar_sources_are_deterministic_and_emit_stable_tables() {
     let compact_b = CompactTable::from_dense(&table_b);
     assert_eq!(compact_a.cell_actions, compact_b.cell_actions);
     let _ = (
-        emit_generated_module_with_grammars,
+        emit_generated_module_with_packages,
         BTreeSet::<u32>::new,
         GrammarCoverage::default(),
         parse_grammar,
@@ -231,68 +236,104 @@ fn grammar_sources_are_deterministic_and_emit_stable_tables() {
 #[test]
 fn checked_in_generated_tables_are_fresh_and_roundtrip() {
     use code_outline::engine::grammar::generated_tables;
-    let mut tables = Vec::new();
-    for (language, module_name) in [
-        (E1Language::JsSubset, "js_subset_lalr"),
-        (E1Language::PythonSubset, "python_subset_lalr"),
-    ] {
-        let grammar = model_grammar(language);
+    let specs: [(
+        Option<E1Language>,
+        &str,
+        &str,
+        &'static code_outline::engine::schema::LanguageSpec,
+    ); 3] = [
+        (
+            Some(E1Language::JsSubset),
+            "js_subset_lalr",
+            JS_PACKAGE_SOURCE,
+            javascript::frontend().spec(),
+        ),
+        (
+            Some(E1Language::PythonSubset),
+            "python_subset_lalr",
+            PYTHON_PACKAGE_SOURCE,
+            python::frontend().spec(),
+        ),
+        (None, "go_subset_lalr", GO_PACKAGE_SOURCE, go::spec()),
+    ];
+    let mut resolved = Vec::new();
+    for (language, module_name, package_source, base_spec) in specs {
+        let (grammar, annotations) = match language {
+            Some(language) => model_grammar_annotated(language),
+            None => parse_annotated_grammar(GO_GRAMMAR_SOURCE),
+        };
         let table = build_table(&grammar, TableAlgorithm::Lalr1).expect("table");
-        tables.push((module_name.to_owned(), grammar, table));
+        let package =
+            resolve_package(package_source, &grammar, &annotations, base_spec).expect("package");
+        resolved.push((module_name.to_owned(), grammar, table, package));
     }
+    let inputs: Vec<GeneratedModuleInput<'_>> = resolved
+        .iter()
+        .map(
+            |(module_name, grammar, table, package)| GeneratedModuleInput {
+                module_name: module_name.as_str(),
+                table,
+                grammar,
+                package,
+            },
+        )
+        .collect();
+    let expected = emit_generated_module_with_packages(&inputs);
     let refs: Vec<(
         &str,
         &code_outline::engine::grammar::lr::ParseTable,
         &code_outline::engine::grammar::Grammar,
-    )> = tables
+    )> = resolved
         .iter()
-        .map(|(name, grammar, table)| (name.as_str(), table, grammar))
+        .map(|(name, grammar, table, _)| (name.as_str(), table, grammar))
         .collect();
-    let expected = emit_generated_module_with_grammars(&refs);
-    let checked_in = match ["js_subset_lalr", "python_subset_lalr"] {
-        ["js_subset_lalr", "python_subset_lalr"] => {
-            // The generated file is included in the crate; read the source tree
-            // as the freshness receipt while also exercising compiled modules.
-            std::fs::read_to_string(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/src/engine/grammar/generated_tables.rs"
-            ))
-            .expect("checked-in generated tables readable")
-        }
-        _ => unreachable!(),
-    };
+    let checked_in = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/engine/grammar/generated_tables.rs"
+    ))
+    .expect("checked-in generated tables readable");
     assert_eq!(
         checked_in, expected,
         "generated tables are stale; run cargo run --features grammar-dev --example grammar_codegen"
     );
 
+    let lookup = |name: &str| {
+        refs.iter()
+            .find(|(module, _, _)| *module == name)
+            .expect("resolved module")
+    };
+    let js_ref = lookup("js_subset_lalr");
     let js_generated = generated_tables::js_subset_lalr::DENSE.to_parse_table();
-    assert_eq!(js_generated.action_codes, refs[0].1.action_codes);
-    assert_eq!(
-        js_generated.contextual_offsets,
-        refs[0].1.contextual_offsets
-    );
+    assert_eq!(js_generated.action_codes, js_ref.1.action_codes);
+    assert_eq!(js_generated.contextual_offsets, js_ref.1.contextual_offsets);
     assert_eq!(
         js_generated.contextual_terminals,
-        refs[0].1.contextual_terminals
+        js_ref.1.contextual_terminals
     );
-    assert_eq!(js_generated.conflict_cells, refs[0].1.conflict_cells);
-    assert_eq!(js_generated.conflict_actions, refs[0].1.conflict_actions);
-    assert_eq!(js_generated.gotos, refs[0].1.gotos);
+    assert_eq!(js_generated.conflict_cells, js_ref.1.conflict_cells);
+    assert_eq!(js_generated.conflict_actions, js_ref.1.conflict_actions);
+    assert_eq!(js_generated.gotos, js_ref.1.gotos);
     assert_eq!(
         generated_tables::js_subset_lalr::TABLE_DIGEST,
-        refs[0].1.table_digest
+        js_ref.1.table_digest
     );
+    let py_ref = lookup("python_subset_lalr");
     let py_generated = generated_tables::python_subset_lalr::DENSE.to_parse_table();
-    assert_eq!(py_generated.action_codes, refs[1].1.action_codes);
-    assert_eq!(
-        py_generated.contextual_offsets,
-        refs[1].1.contextual_offsets
-    );
-    assert_eq!(py_generated.conflict_actions, refs[1].1.conflict_actions);
-    assert_eq!(py_generated.gotos, refs[1].1.gotos);
+    assert_eq!(py_generated.action_codes, py_ref.1.action_codes);
+    assert_eq!(py_generated.contextual_offsets, py_ref.1.contextual_offsets);
+    assert_eq!(py_generated.conflict_actions, py_ref.1.conflict_actions);
+    assert_eq!(py_generated.gotos, py_ref.1.gotos);
     assert_eq!(
         generated_tables::python_subset_lalr::GRAMMAR_DIGEST,
-        refs[1].2.grammar_digest
+        py_ref.2.grammar_digest
+    );
+    let go_ref = lookup("go_subset_lalr");
+    let go_generated = generated_tables::go_subset_lalr::DENSE.to_parse_table();
+    assert_eq!(go_generated.action_codes, go_ref.1.action_codes);
+    assert_eq!(go_generated.conflict_actions, go_ref.1.conflict_actions);
+    assert_eq!(go_generated.gotos, go_ref.1.gotos);
+    assert_eq!(
+        generated_tables::go_subset_lalr::GRAMMAR_DIGEST,
+        go_ref.2.grammar_digest
     );
 }

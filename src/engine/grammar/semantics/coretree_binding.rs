@@ -4,7 +4,7 @@
 //! onto a validated `LanguageSpec` and CoreTree construction behavior.
 
 use crate::engine::grammar::lr::ParseTable;
-use crate::engine::grammar::{Grammar, ProductionId, TerminalId};
+use crate::engine::grammar::{Grammar, GrammarMetadata, ProductionId, TerminalId};
 use crate::engine::schema::{
     FieldId, LanguageSpec, NodeFlags, NodeKindId, TokenFlags, TokenKindId,
 };
@@ -143,6 +143,39 @@ impl GrammarSchemaBinding {
     #[allow(clippy::too_many_arguments)]
     pub fn bind_entry_with_flags(
         grammar: &Grammar,
+        table: &ParseTable,
+        spec: &LanguageSpec,
+        entry_kind: NodeKindId,
+        terminals: Vec<Option<TerminalBinding>>,
+        productions: Vec<ProductionBinding>,
+        production_flags: Vec<NodeFlags>,
+        recovery: RecoveryBinding,
+    ) -> Result<Self, String> {
+        let terminal_names: Vec<&str> = grammar.terminals.iter().map(String::as_str).collect();
+        let metadata = GrammarMetadata {
+            name: &grammar.name,
+            version: grammar.version,
+            start: grammar.start,
+            production_count: grammar.productions.len(),
+            grammar_digest: grammar.grammar_digest,
+            terminals: &terminal_names,
+        };
+        Self::bind_entry_with_metadata(
+            &metadata,
+            table,
+            spec,
+            entry_kind,
+            terminals,
+            productions,
+            production_flags,
+            recovery,
+        )
+    }
+
+    /// Bind from allocation-free generated grammar metadata.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn bind_entry_with_metadata(
+        grammar: &GrammarMetadata<'_>,
         table: &ParseTable,
         spec: &LanguageSpec,
         entry_kind: NodeKindId,
@@ -297,7 +330,7 @@ impl GrammarSchemaBinding {
             return Err("grammar has no node-producing start production binding".to_owned());
         }
         Ok(Self {
-            grammar_name: grammar.name.clone(),
+            grammar_name: grammar.name.to_owned(),
             grammar_version: grammar.version,
             grammar_digest: grammar.grammar_digest,
             language_id: spec.id,

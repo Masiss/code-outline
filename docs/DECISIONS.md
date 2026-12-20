@@ -225,3 +225,58 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   as current state while preserving reproducibility and original measurements.
   Raw receipts remain ignored under `.cache/`; archived path strings remain
   historical. This decision governs documentation only, not runtime.
+
+## ADR-015 — M4 language packages plus Go as the third-language generality proof
+
+- **Status:** Accepted for the post-M3 M4 working tree.
+- **Context:** ADR-010 recorded language knowledge (schema, token mapping,
+  recovery, field/production bindings) split across generated bindings and
+  language glue, and required third-language/generalization evidence before a
+  structural replacement.
+- **Decision:** Make `grammars/*.gr` inline production annotations plus
+  `grammars/*.pkg` manifests the authoritative in-tree language-package source.
+  Resolve manifests during code generation into static package data emitted
+  with tables and schema bindings; construct/validate immutable
+  `GeneratedArtifacts` once at initialization; share token mapping and
+  generated-document orchestration across frontends. Add a bounded Go subset as
+  the third-language proof using shared document/session/projection paths and
+  an independent `go/parser` oracle. For Go composite literals, use an explicit
+  bounded-GLR conflict on `primary` because contextual `LBRACE` fallback is
+  blocked by LALR-merged block-shift lookahead in parenless control headers.
+- **Rationale/consequences:** Removes duplicated JS/Python binding/wrapper glue
+  and validates the package abstraction on a third language without changing
+  defaults, trait surfaces, or adding a public plugin ABI. Go coverage remains a
+  bounded opt-in subset; unsupported constructs stay lossless/explicit, and no
+  runtime performance claim is made. See
+  `archive/M4-LANGUAGE-PACKAGE-AND-GO-20261220.md` and `ROADMAP.md`.
+
+## ADR-016 — M4 checkpoint continuation, bounded retention accounting, and derived allocation fixes
+
+- **Status:** Accepted for the post-M3 M4 working tree.
+- **Context:** M4 continuation records post-prefix checkpoints to reduce repeated
+  suffix parsing and retains them in a session-owned bounded cache. Reviewing
+  allocation attribution showed that per-checkpoint duplicate node accounting
+  spent temporary traversal allocations and over-counted shared immutable tree
+  nodes; projection collapse over-reserved interior tokens; incremental lex
+  exact old-length capacities forced whole-document vector growth for small
+  edits. Flattened sequence snapshots still clone child vectors, and chunking
+  them was measured and rejected for this round.
+- **Decision:** Keep the immutable `Arc<GreenNode>` structural core and cloned
+  checkpoint branch snapshots. Retain checkpoints only through trusted-suffix or
+  verified full-input continuation with fresh-parity/recovery fallback; count
+  reachable shared tree nodes once across all retained checkpoints, include
+  branch sequence/leading-trivia heap and shared evidence once, and reuse
+  session-owned traversal scratch (discarded on reset). Keep oldest evidence-group
+  eviction under explicit retention limits. Precompute exact collapse capacity;
+  reserve bounded replacement-derived incremental-lex headroom; do not add a
+  persistent/chunked sequence representation or public table ownership/ABI
+  change without new matched evidence.
+- **Rationale/consequences:** Preserves correctness, lossless/schema/budget
+  contracts, and fresh structural parity while removing avoidable accounting and
+  allocation work. Retained-byte accounting is approximate logical/live storage,
+  not physical RSS; snapshot child-vector cloning, ~1,000 artifact-init
+  allocations, descriptor reuse, and nested-adapter duplication remain explicitly
+  deferred. F2/F3 formal stable-host gates stay open; shared-host timings are not
+  qualification evidence. See
+  `archive/M4-STATEFUL-AND-ARTIFACT-20261220.md`,
+  `archive/M4-RETAINED-ALLOCATION-20261220.md`, and the final M4 closeout report.

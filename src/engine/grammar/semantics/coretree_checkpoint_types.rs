@@ -126,6 +126,189 @@ impl PrefixEvidence {
         Some((evidence, boundaries))
     }
 
+    /// Build shared prefix evidence from an already-validated full bound
+    /// input slice (used by verified resume+record, where the prepared view
+    /// owns only suffix terminals).
+    pub(super) fn build_from_input(
+        table: &ParseTable,
+        spec: &LanguageSpec,
+        source: &str,
+        input: &[BoundInputToken],
+        targets: &[usize],
+    ) -> Option<(Arc<Self>, Vec<EvidenceBoundary>)> {
+        let max_target = *targets.last()?;
+        let raw_start = input.first()?.token.span.start;
+        let mut raw_bytes = Vec::new();
+        let mut boundaries = vec![EvidenceBoundary::default(); targets.len()];
+        let mut target_cursor = 0usize;
+        while target_cursor < targets.len() && targets[target_cursor] == 0 {
+            target_cursor += 1;
+        }
+        let mut terminal_ids: Vec<TerminalId> = Vec::with_capacity(max_target);
+        let mut offset = raw_start;
+        let mut raw_count = 0usize;
+        let mut reached = false;
+        for item in input {
+            let token = item.token;
+            if token.span.start != offset {
+                return None;
+            }
+            encode_varint(u32::from(token.kind), &mut raw_bytes);
+            encode_varint(u32::from(token.flags.0), &mut raw_bytes);
+            encode_varint(token.width(), &mut raw_bytes);
+            offset = token.span.end;
+            raw_count += 1;
+            if let Some(terminal) = item.terminal {
+                terminal_ids.push(terminal);
+                let syntax_count = terminal_ids.len();
+                while target_cursor < targets.len() && targets[target_cursor] == syntax_count {
+                    boundaries[target_cursor] = EvidenceBoundary {
+                        prefix_len: offset.checked_sub(raw_start)?,
+                        raw_evidence_bytes: u32::try_from(raw_bytes.len()).ok()?,
+                        raw_token_count: u32::try_from(raw_count).ok()?,
+                    };
+                    target_cursor += 1;
+                }
+                if syntax_count == max_target {
+                    reached = true;
+                    break;
+                }
+            }
+        }
+        if !reached || target_cursor != targets.len() {
+            return None;
+        }
+        let source_prefix: Box<str> = source.get(raw_start as usize..offset as usize)?.into();
+        let evidence = Arc::new(Self {
+            grammar_name: table.grammar_name.clone(),
+            grammar_version: table.grammar_version,
+            grammar_digest: table.grammar_digest,
+            table_digest: table.table_digest,
+            language_id: spec.id,
+            grammar_schema_version: spec.grammar_schema_version,
+            node_schema_version: spec.node_schema_version,
+            frontend_contract_version: spec.frontend_contract_version,
+            raw_start,
+            input_tokens_reserved: input.len() as u64,
+            source_prefix,
+            raw_tokens: raw_bytes.into_boxed_slice(),
+            terminals: terminal_ids.into_boxed_slice(),
+        });
+        Some((evidence, boundaries))
+    }
+
+    /// Build shared prefix evidence for a trusted-suffix resume that records
+    /// new checkpoints. The prefix terminal IDs come from the validated base
+    /// checkpoint evidence; raw token metadata for the full item comes from
+    /// the session's raw token slice and the already-mapped suffix input, so
+    /// no full-item token remapping or allocation is required.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn build_trusted_suffix(
+        table: &ParseTable,
+        spec: &LanguageSpec,
+        source: &str,
+        raw_tokens: &[LosslessToken],
+        suffix_input: &[BoundInputToken],
+        prefix_token_index: usize,
+        prefix_terminals: &[TerminalId],
+        split: usize,
+        targets: &[usize],
+    ) -> Option<(Arc<Self>, Vec<EvidenceBoundary>)> {
+        if prefix_terminals.len() != prefix_token_index {
+            return None;
+        }
+        let max_target = *targets.last()?;
+        if max_target <= prefix_token_index
+            || split == 0
+            || split > raw_tokens.len()
+            || suffix_input.len() != raw_tokens.len() - split
+        {
+            return None;
+        }
+        let raw_start = raw_tokens.first()?.span.start;
+        let mut raw_bytes = Vec::new();
+        let mut boundaries = vec![EvidenceBoundary::default(); targets.len()];
+        let mut target_cursor = 0usize;
+        while target_cursor < targets.len() && targets[target_cursor] == 0 {
+            target_cursor += 1;
+        }
+        let mut terminal_ids: Vec<TerminalId> = Vec::with_capacity(max_target);
+        let mut offset = raw_start;
+        let mut raw_count = 0usize;
+        let mut syntax_count = 0usize;
+        let mut reached = false;
+        for (index, token) in raw_tokens.iter().enumerate() {
+            if index == split && syntax_count != prefix_token_index {
+                return None;
+            }
+            if token.span.start != offset {
+                return None;
+            }
+            let terminal = if index < split {
+                if token.is_trivia() {
+                    None
+                } else {
+                    let id = *prefix_terminals.get(syntax_count)?;
+                    Some(id)
+                }
+            } else {
+                let bound = suffix_input.get(index - split)?;
+                if bound.token != *token {
+                    return None;
+                }
+                if token.is_trivia() {
+                    if bound.terminal.is_some() {
+                        return None;
+                    }
+                    None
+                } else {
+                    Some(bound.terminal?)
+                }
+            };
+            encode_varint(u32::from(token.kind), &mut raw_bytes);
+            encode_varint(u32::from(token.flags.0), &mut raw_bytes);
+            encode_varint(token.width(), &mut raw_bytes);
+            offset = token.span.end;
+            raw_count += 1;
+            if let Some(id) = terminal {
+                terminal_ids.push(id);
+                syntax_count += 1;
+                while target_cursor < targets.len() && targets[target_cursor] == syntax_count {
+                    boundaries[target_cursor] = EvidenceBoundary {
+                        prefix_len: offset.checked_sub(raw_start)?,
+                        raw_evidence_bytes: u32::try_from(raw_bytes.len()).ok()?,
+                        raw_token_count: u32::try_from(raw_count).ok()?,
+                    };
+                    target_cursor += 1;
+                }
+                if syntax_count == max_target {
+                    reached = true;
+                    break;
+                }
+            }
+        }
+        if !reached || target_cursor != targets.len() {
+            return None;
+        }
+        let source_prefix: Box<str> = source.get(raw_start as usize..offset as usize)?.into();
+        let evidence = Arc::new(Self {
+            grammar_name: table.grammar_name.clone(),
+            grammar_version: table.grammar_version,
+            grammar_digest: table.grammar_digest,
+            table_digest: table.table_digest,
+            language_id: spec.id,
+            grammar_schema_version: spec.grammar_schema_version,
+            node_schema_version: spec.node_schema_version,
+            frontend_contract_version: spec.frontend_contract_version,
+            raw_start,
+            input_tokens_reserved: raw_tokens.len() as u64,
+            source_prefix,
+            raw_tokens: raw_bytes.into_boxed_slice(),
+            terminals: terminal_ids.into_boxed_slice(),
+        });
+        Some((evidence, boundaries))
+    }
+
     fn storage_bytes(&self) -> usize {
         std::mem::size_of::<Self>()
             + self.grammar_name.capacity()
@@ -237,17 +420,29 @@ impl EntryCheckpoint {
     }
 }
 
-pub(super) struct CheckpointRecorder<'a> {
+pub(super) enum TrustedEvidenceSource<'a> {
+    FullInput(&'a [BoundInputToken]),
+    Suffix {
+        raw_tokens: &'a [LosslessToken],
+        suffix_input: &'a [BoundInputToken],
+        prefix_token_index: usize,
+        prefix_terminals: &'a [TerminalId],
+        split: usize,
+    },
+}
+
+pub(super) struct CheckpointRecorder<'a, 'b> {
     pub(super) baseline: WorkCounters,
     pub(super) targets: Vec<usize>,
     pub(super) next: usize,
     pub(super) disabled: bool,
     pub(super) evidence: Option<Arc<PrefixEvidence>>,
     pub(super) boundaries: Vec<EvidenceBoundary>,
+    pub(super) trusted: Option<TrustedEvidenceSource<'b>>,
     pub(super) out: &'a mut Vec<EntryCheckpoint>,
 }
 
-impl<'a> CheckpointRecorder<'a> {
+impl<'a, 'b> CheckpointRecorder<'a, 'b> {
     pub(super) fn new(
         record_at: &[usize],
         max_terminals: usize,
@@ -268,8 +463,14 @@ impl<'a> CheckpointRecorder<'a> {
             disabled: false,
             evidence: None,
             boundaries: Vec::new(),
+            trusted: None,
             out,
         }
+    }
+
+    pub(super) fn with_trusted(mut self, trusted: TrustedEvidenceSource<'b>) -> Self {
+        self.trusted = Some(trusted);
+        self
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -286,7 +487,7 @@ impl<'a> CheckpointRecorder<'a> {
         table: &ParseTable,
         spec: &LanguageSpec,
         source: &str,
-        input: &[BoundInputToken],
+        input: Option<&[BoundInputToken]>,
         terminals: &[(TerminalId, LosslessToken)],
         budget: &ParseBudget,
         branch: &Branch,
@@ -296,9 +497,37 @@ impl<'a> CheckpointRecorder<'a> {
             return;
         };
         if self.evidence.is_none() {
-            let Some((evidence, boundaries)) =
+            let built = if let Some(trusted) = self.trusted.as_ref() {
+                match trusted {
+                    TrustedEvidenceSource::FullInput(input) => {
+                        PrefixEvidence::build_from_input(table, spec, source, input, &self.targets)
+                    }
+                    TrustedEvidenceSource::Suffix {
+                        raw_tokens,
+                        suffix_input,
+                        prefix_token_index,
+                        prefix_terminals,
+                        split,
+                    } => PrefixEvidence::build_trusted_suffix(
+                        table,
+                        spec,
+                        source,
+                        raw_tokens,
+                        suffix_input,
+                        *prefix_token_index,
+                        prefix_terminals,
+                        *split,
+                        &self.targets,
+                    ),
+                }
+            } else {
+                let Some(input) = input else {
+                    self.disabled = true;
+                    return;
+                };
                 PrefixEvidence::build(table, spec, source, input, terminals, &self.targets)
-            else {
+            };
+            let Some((evidence, boundaries)) = built else {
                 // Checkpoint recording is optional; non-contiguous or
                 // non-covering inputs fail closed by recording nothing.
                 self.disabled = true;

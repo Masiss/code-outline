@@ -1,0 +1,171 @@
+//! Language-package runtime representation for generated grammar frontends.
+//!
+//! A language package binds one declarative grammar to a language schema and
+//! execution policy: terminal token-kind/literal mappings, per-production
+//! semantic behavior, recovery policy, flattened sequence kinds, and package
+//! schema extensions. The static data is emitted by `grammar_codegen`; this
+//! module owns runtime validation and the immutable terminal lookup map.
+
+use crate::engine::grammar::{Grammar, TerminalId};
+use crate::engine::schema::{
+    FieldId, NodeFlags, NodeKindId, NodeKindSpec, TokenFlags, TokenKindId, TokenKindSpec,
+};
+use std::collections::HashMap;
+
+/// Declarative mapping and validation metadata for one grammar terminal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TerminalSpec {
+    /// Lexer token kind this terminal binds to (used for tree validation).
+    pub token_kind: TokenKindId,
+    /// Required token flags for validation (normally `NONE`).
+    pub flags: TokenFlags,
+    /// Exact lexemes mapped to this terminal for `token_kind`.
+    pub texts: &'static [&'static str],
+    /// True when a language hook supplies pattern-based mapping instead of
+    /// literal/default table lookup.
+    pub special: bool,
+}
+
+/// Recovery artifact mapping and bounded recovery policy for one package.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecoverySpec {
+    pub error_node_kind: NodeKindId,
+    pub error_node_flags: NodeFlags,
+    pub error_token_kind: TokenKindId,
+    pub error_token_flags: TokenFlags,
+    pub missing_token_kind: TokenKindId,
+    pub missing_token_flags: TokenFlags,
+    pub insertion_terminal: Option<TerminalId>,
+    pub synchronization_terminals: &'static [TerminalId],
+    pub report_sync_token_as_unexpected: bool,
+    pub general_insertion: bool,
+    pub flattened_sequence_kinds: &'static [NodeKindId],
+}
+
+/// Immutable generated package metadata for one grammar/schema binding.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PackageData {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub entry_kind: NodeKindId,
+    pub extra_node_kinds: &'static [NodeKindSpec],
+    pub extra_token_kinds: &'static [TokenKindSpec],
+    pub unsupported: &'static [&'static str],
+    pub terminal_specs: &'static [TerminalSpec],
+    pub fallbacks: &'static [(TokenKindId, TerminalId)],
+    /// `-1` marks a transparent reduction; otherwise the node kind id.
+    pub production_kinds: &'static [i32],
+    /// Offsets into [`PackageData::production_fields`], length =
+    /// `production_kinds.len() + 1`.
+    pub production_field_offsets: &'static [u32],
+    pub production_fields: &'static [FieldId],
+    pub recovery: RecoverySpec,
+}
+
+/// Immutable terminal lookup tables built once per package.
+#[derive(Clone, Debug)]
+pub struct TerminalMap {
+    exact: Vec<HashMap<&'static str, TerminalId>>,
+    by_kind: Vec<Option<TerminalId>>,
+    fallback: Vec<Option<TerminalId>>,
+}
+
+impl TerminalMap {
+    /// Build and validate the lookup tables against grammar terminal order.
+    pub fn build(
+        grammar: &Grammar,
+        specs: &'static [TerminalSpec],
+        fallbacks: &'static [(TokenKindId, TerminalId)],
+    ) -> Result<Self, String> {
+        let terminal_names: Vec<&str> = grammar.terminals.iter().map(String::as_str).collect();
+        Self::build_names(&terminal_names, specs, fallbacks)
+    }
+
+    /// Build from static terminal names without constructing the grammar IR.
+    pub(crate) fn build_names(
+        terminal_names: &[&str],
+        specs: &'static [TerminalSpec],
+        fallbacks: &'static [(TokenKindId, TerminalId)],
+    ) -> Result<Self, String> {
+        if specs.len() != terminal_names.len() {
+            return Err(format!(
+                "terminal spec count {} does not match grammar terminal count {}",
+                specs.len(),
+                terminal_names.len()
+            ));
+        }
+        let mut max_kind = 0usize;
+        for spec in specs {
+            max_kind = max_kind.max(spec.token_kind as usize);
+        }
+        for &(kind, _) in fallbacks {
+            max_kind = max_kind.max(kind as usize);
+        }
+        let mut exact: Vec<HashMap<&'static str, TerminalId>> =
+            (0..=max_kind).map(|_| HashMap::new()).collect();
+        let mut by_kind: Vec<Option<TerminalId>> = vec![None; max_kind + 1];
+        for (index, spec) in specs.iter().enumerate() {
+            let terminal = u16::try_from(index).map_err(|_| "terminal id overflow")?;
+            let kind = spec.token_kind as usize;
+            if spec.special {
+                if !spec.texts.is_empty() {
+                    return Err(format!(
+                        "terminal {} is special but also declares literal texts",
+                        terminal_names[index]
+                    ));
+                }
+                continue;
+            }
+            if spec.texts.is_empty() {
+                if by_kind[kind].replace(terminal).is_some() {
+                    return Err(format!(
+                        "token kind {} has multiple default terminals",
+                        spec.token_kind
+                    ));
+                }
+                continue;
+            }
+            for text in spec.texts {
+                if exact[kind].insert(text, terminal).is_some() {
+                    return Err(format!(
+                        "duplicate terminal literal {text:?} for token kind {}",
+                        spec.token_kind
+                    ));
+                }
+            }
+        }
+        let mut fallback: Vec<Option<TerminalId>> = vec![None; max_kind + 1];
+        for &(kind, terminal) in fallbacks {
+            if terminal as usize >= terminal_names.len() {
+                return Err(format!("fallback terminal id {terminal} out of range"));
+            }
+            if fallback[kind as usize].replace(terminal).is_some() {
+                return Err(format!("duplicate fallback mapping for token kind {kind}"));
+            }
+        }
+        Ok(Self {
+            exact,
+            by_kind,
+            fallback,
+        })
+    }
+
+    /// Map one token kind + source text through the declarative table.
+    #[must_use]
+    pub fn lookup(&self, token_kind: TokenKindId, text: &str) -> Option<TerminalId> {
+        let kind = token_kind as usize;
+        if let Some(exact) = self.exact.get(kind)
+            && let Some(&terminal) = exact.get(text)
+        {
+            return Some(terminal);
+        }
+        self.by_kind.get(kind).copied().flatten()
+    }
+
+    /// Fallback terminal used when a syntax token has an error-recovered
+    /// mapping. Callers set `TokenFlags::ERROR` on the token.
+    #[must_use]
+    pub fn fallback(&self, token_kind: TokenKindId) -> Option<TerminalId> {
+        self.fallback.get(token_kind as usize).copied().flatten()
+    }
+}

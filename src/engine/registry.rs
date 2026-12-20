@@ -89,6 +89,11 @@ fn build_registry() -> Vec<RegistryEntry> {
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
+            id: "go-generated",
+            frontend: crate::engine::frontends::go::generated::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
             id: "python-generated",
             frontend: crate::engine::frontends::python::generated::frontend(),
         },
@@ -184,6 +189,7 @@ mod tests {
         let mut registry = FrontendRegistry::builtins();
         let expected = if cfg!(feature = "grammar-dev") {
             vec![
+                "go-generated",
                 "javascript",
                 "javascript-generated",
                 "python",

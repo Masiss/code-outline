@@ -1,8 +1,11 @@
 # code-outline Architecture
 
-Status: living architecture description reconciled to stabilized M3 source
-(commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag
-`m3-stabilized-framework`) plus the documentation-only post-M3 consolidation.
+Status: living architecture description for the post-M3 M4 closeout-ready
+working tree (language-package artifacts, shared generated token/artifact
+plumbing, third opt-in Go subset, stateful checkpoint continuation/retention,
+and audited allocation-attribution fixes), with M3
+(`cd13f40d7be22c52e44bc34a3bd9be775abaef5`, tag `m3-stabilized-framework`)
+still the last release baseline.
 Normative requirements are in [CORE-CONTRACTS.md](CORE-CONTRACTS.md); verified
 state and measurement caveats are in [QUALIFICATION.md](QUALIFICATION.md) and
 [EVIDENCE.md](EVIDENCE.md).
@@ -28,9 +31,9 @@ Four build stacks must remain distinguishable:
   fact grammar, and unified profiles.
 - Featureless (`--no-default-features`): engine/frontend and shared scan/span
   leaves compile; legacy outline and analysis facades are absent.
-- `grammar-dev`: opt-in grammar tooling, generated tables, generated JS/Python
-  frontends, qualification harnesses, and archived research APIs. It is not a
-  production default promotion.
+- `grammar-dev`: opt-in grammar tooling, language-package manifests, generated
+  tables, generated JS/Python/Go frontends, qualification harnesses, and
+  archived research APIs. It is not a production default promotion.
 
 The feature defaults, package payload, and core dependencies are declared in
 `Cargo.toml` (runtime dependencies are `memchr`, `unicode-ident`, and optional
@@ -143,7 +146,8 @@ CoreTree semantic construction path. Runtime machinery includes:
   owned prepared input for recovery/checkpoint paths), in-place transparent
   reduction specialization, transparent-tail recipe cache on the parser stack
   (lazy, fixed-size, no shared heap allocation), recovery/prefix salvage, and
-  checkpoint snapshot/resume;
+  checkpoint snapshot/resume and continuation (resumed parses may record new
+  checkpoints after the prefix; prefix evidence is shared);
 - derived compact/fused tables and recognition kernels used as accelerations.
   Fused tables carry the source `ParseTable` digest; recognition and semantic
   dispatch fall back to the reference if a table comes from another grammar.
@@ -169,6 +173,13 @@ uncertain cases widen or fall back to fresh parsing. Every incremental result
 must match fresh parsing structurally; unchanged top-level items/suffixes can
 be shared. Checkpoint/resume logic is isolated in
 `grammar/semantics/coretree_checkpoint*.rs` and covered by parity tests.
+Session checkpoints may continue through resumed suffix parsing across
+JS/Python/Go; checkpoint snapshots currently retain cloned flattened sequence
+state. Retained-byte accounting counts shared immutable tree nodes once across
+all checkpoints using one session-owned reusable traversal scratch, bounded by
+retention limits and tracked in [ROADMAP.md](ROADMAP.md). Incremental lexing
+reserves bounded edit-derived headroom instead of forcing whole-document vector
+growth, and projection collapse precomputes synthetic-span output length.
 
 ### 5.4 Recovery
 
@@ -187,12 +198,15 @@ preserving lossless source coverage and schema-valid structure. Ownership is
 split cleanly:
 
 - generated frontend scanners compute item boundaries and cut ranges once
-  (`javascript/generated/boundary.rs`, `python/generated/structure.rs`);
+  (`javascript/generated/boundary.rs`, `python/generated/structure.rs`,
+  `go/generated/boundary.rs`);
 - `python/generated/layout.rs` handles indentation/layout normalization and
-  incremental lex convergence;
-- `javascript/generated/projection.rs` and `python/generated/projection.rs`
-  supply language-specific cut/rewrite decisions, including zero-width token
-  boundary ownership (`INDENT`/`DEDENT`);
+  incremental lex convergence; the Go lexer handles automatic semicolon
+  insertion and restartable lex checkpoints;
+- `javascript/generated/projection.rs`, `python/generated/projection.rs`, and
+  `go/generated/projection.rs` supply language-specific cut/rewrite decisions,
+  including zero-width token boundary ownership (`INDENT`/`DEDENT`) and Go
+  semicolon boundaries;
 - `projection.rs` performs shared cut-span collapse and pruned keyed rewrite;
 - clean projected whole-document parsing uses the borrowed prepared-view path
   with precomputed cuts (`parse_bound_entry_projected_clean`), while fallback
@@ -207,21 +221,36 @@ inner context while preserving outer restartable checkpoints.
 
 - `grammar::validate` and `grammar::lr::build` construct canonical LR(1)/LALR(1)
   tables and validate coverage/conflicts. Contextual terminal declarations
-  resolve declared state-specific fallbacks against a primary bitmask.
-- `grammar_codegen` emits declarative tables and a static dense manifest
-  (`GeneratedDenseTableData`) plus generated schemas/bindings. Artifact
-  initialization builds `ParseTable` directly from the manifest instead of
-  reconstructing dense actions from compact tables or reparsing grammar source
+  resolve declared state-specific fallbacks against a primary bitmask; explicit
+  bounded-GLR conflicts are permitted where a grammar declares them (for
+  example Go's composite-literal/block ambiguity).
+- Language packages are declared by `grammars/*.gr` grammars with inline
+  production annotations (`%node`, `%transparent`, `%transparent_or`) plus
+  `grammars/*.pkg` manifests. The manifest owns language schema extensions,
+  terminal token-kind/literal bindings and fallbacks, recovery policy,
+  flattened wrapper kinds, and package identity. `grammar/codegen/package/`
+  parses/resolves the manifest (`grammar::package` owns runtime package data).
+- `grammar_codegen` emits declarative tables, a static dense manifest
+  (`GeneratedDenseTableData`), static grammar metadata (`GrammarMetadata` and
+  terminal names), and static language-package data alongside generated schema
+  bindings/token maps. Artifact initialization builds `ParseTable` directly
+  from the manifest and metadata without constructing the heap `Grammar` IR,
+  reconstructing dense actions from compact tables, or reparsing grammar source
   at runtime.
-- `GeneratedArtifacts` owns the immutable table/binding/spec/recovery bundle
-  and validates binding/schema/recovery invariants once. Generated frontends
-  reuse `ValidatedEntry` through document/item/session/checkpoint paths; debug
-  and external traversal still validate tree invariants.
-- Generated JS/Python grammars are bounded qualification frontends under
+- `GeneratedArtifacts` (assembled once by `grammar::semantics::build`) owns the
+  immutable table/binding/spec/recovery bundle and validates
+  binding/schema/recovery invariants once. Generated frontends reuse
+  `ValidatedEntry` through document/item/session/checkpoint paths; debug and
+  external traversal still validate tree invariants. Shared token mapping lives
+  in `frontends/generated.rs`; document orchestration is shared through
+  `parse_generated_document_with` rather than copied per language.
+- Generated JS/Python/Go grammars are bounded qualification frontends under
   `grammar-dev`. They share structural scanners, contextual terminals, nested
   interpolation, and execution infrastructure, but grammar/layout/binding
-  details remain backend-specific where the languages differ. Their known
-  coverage gaps are product boundaries, not hidden promotions.
+  details remain backend-specific where the languages differ. The Go frontend
+  is a third-language generality proof of the shared package/document/session
+  path; its known coverage gaps are product boundaries, not hidden promotions.
+  There is no public plugin ABI or multi-agent package isolation yet.
 
 ## 7. Public surface and compatibility
 
@@ -253,6 +282,6 @@ in [EXPERIMENTS.md](EXPERIMENTS.md), accepted trade-offs in
 | Incremental session and reuse | `src/engine/session.rs`, `reuse.rs`, `session/` | session/checkpoint parity and randomized edit tests |
 | CoreTree semantics/checkpoints/recovery | `src/engine/grammar/semantics/coretree_*`, `coretree_dispatch.rs` | `core_grammar_coretree_*`, depth, recovery, checkpoint suites |
 | Grammar/LR/table generation/freshness | `src/engine/grammar/`, `codegen.rs`, `examples/grammar_codegen.rs` | grammar qualification, compression/fused/contextual tests |
-| Generated JS/Python frontends | `src/engine/frontends/javascript/generated/` and `src/engine/frontends/python/generated/`, `grammars/` | generated/real-world coverage, table freshness, projection/session suites |
+| Generated JS/Python/Go frontends | `src/engine/frontends/{javascript,python,go}/generated/`, `grammars/*.{gr,pkg}` | generated/real-world coverage, table freshness, projection/session suites, Go oracle |
 | Legacy outline/facts compatibility | `src/frontends/`, language modules, `src/analysis/` | `outline_compat`, `analysis_engine`, unified profile tests |
 | Architecture/package/format constraints | `tests/architecture_rules.rs`, `tools/check.sh`, `Cargo.toml` | `tools/check.sh`, package-list hygiene |

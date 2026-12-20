@@ -1,4 +1,10 @@
 use super::*;
+
+mod support;
+pub use support::ProductionAnnotation;
+use support::{
+    RawAlternative, find_rule_end, is_nonterminal, is_terminal, parse_alternatives, symbol_to_id,
+};
 /// Parse declarative grammar text and validate its static structure.
 ///
 /// Supported source syntax:
@@ -8,9 +14,25 @@ use super::*;
 ///   low to high)
 /// - `contextual PRIMARY FALLBACK [FALLBACK...]` declares ordered parser-state
 ///   fallbacks when PRIMARY has no action in the current LR state
-/// - `rule lhs [glr] : rhs | rhs ;` where `%empty` marks an empty alternative
-///   and trailing `%prec TERM` overrides the production precedence.
+/// - `rule lhs [glr] : rhs | rhs ;` where `%empty` marks an empty alternative,
+///   trailing `%prec TERM` overrides the production precedence, and an optional
+///   production annotation (`%transparent`, `%transparent_or(Node)`, or
+///   `%node(Node)` / `%node(Node;field,...)`) records the semantic binding.
 pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
+    parse_grammar_impl(source).map(|(grammar, _)| grammar)
+}
+
+/// Parse an annotated grammar source and return the grammar plus one optional
+/// production annotation per production id.
+pub fn parse_grammar_annotated(
+    source: &str,
+) -> Result<(Grammar, Vec<Option<ProductionAnnotation>>), Vec<GrammarDiagnostic>> {
+    parse_grammar_impl(source)
+}
+
+fn parse_grammar_impl(
+    source: &str,
+) -> Result<(Grammar, Vec<Option<ProductionAnnotation>>), Vec<GrammarDiagnostic>> {
     let mut diagnostics: Vec<GrammarDiagnostic> = Vec::new();
     let mut name: Option<String> = None;
     let mut version: Option<u32> = None;
@@ -31,7 +53,7 @@ pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
         if let Some((rule_line, lhs, glr, mut body)) = pending_rule.take() {
             body.push(' ');
             body.push_str(line);
-            if let Some(end) = body.find(';') {
+            if let Some(end) = find_rule_end(&body) {
                 let before = body[..end].trim().to_owned();
                 let rest = body[end + 1..].trim();
                 if !rest.is_empty() {
@@ -204,7 +226,7 @@ pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
                     ));
                     continue;
                 }
-                if let Some(end) = body.find(';') {
+                if let Some(end) = find_rule_end(&body) {
                     let before = body[..end].trim().to_owned();
                     let rest = body[end + 1..].trim();
                     if !rest.is_empty() {
@@ -332,6 +354,7 @@ pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
     }
 
     let mut productions: Vec<Production> = Vec::new();
+    let mut annotations: Vec<Option<ProductionAnnotation>> = Vec::new();
     for (line_no, lhs, glr, alternatives) in raw_rules {
         let Some(&lhs_id) = nonterminal_index.get(&lhs) else {
             diagnostics.push(GrammarDiagnostic::new(
@@ -387,6 +410,7 @@ pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
                 glr,
                 source_line: line_no,
             });
+            annotations.push(alternative.annotation);
         }
     }
 
@@ -440,83 +464,5 @@ pub fn parse_grammar(source: &str) -> Result<Grammar, Vec<GrammarDiagnostic>> {
     };
     let digest = provenance_digest(grammar.canonical_text().as_bytes());
     grammar.grammar_digest = digest;
-    Ok(grammar)
-}
-
-struct RawAlternative {
-    symbols: Vec<String>,
-}
-
-fn parse_alternatives(
-    body: &str,
-    line_no: usize,
-    diagnostics: &mut Vec<GrammarDiagnostic>,
-) -> Option<Vec<RawAlternative>> {
-    let mut alternatives = Vec::new();
-    for raw_alt in body.split('|') {
-        let tokens: Vec<String> = raw_alt
-            .split_whitespace()
-            .map(|token| token.to_owned())
-            .collect();
-        if tokens.is_empty() {
-            diagnostics.push(GrammarDiagnostic::new(
-                line_no,
-                "empty alternative: use %empty explicitly",
-            ));
-            return None;
-        }
-        if tokens.iter().any(|token| token == "%empty") && tokens.len() != 1 {
-            diagnostics.push(GrammarDiagnostic::new(
-                line_no,
-                "%empty must be the only symbol in an alternative",
-            ));
-            return None;
-        }
-        let symbols = if tokens.len() == 1 && tokens[0] == "%empty" {
-            Vec::new()
-        } else {
-            for token in &tokens {
-                if token != "%prec" && token != "%empty" && !is_symbol(token) {
-                    diagnostics.push(GrammarDiagnostic::new(
-                        line_no,
-                        format!("invalid grammar symbol '{token}'"),
-                    ));
-                    return None;
-                }
-            }
-            tokens
-        };
-        alternatives.push(RawAlternative { symbols });
-    }
-    Some(alternatives)
-}
-
-fn symbol_to_id(
-    symbol: &str,
-    terminals: &HashMap<String, TerminalId>,
-    nonterminals: &HashMap<String, NonterminalId>,
-) -> Option<SymbolId> {
-    if is_terminal(symbol) {
-        terminals.get(symbol).copied().map(SymbolId::Terminal)
-    } else if is_nonterminal(symbol) {
-        nonterminals.get(symbol).copied().map(SymbolId::Nonterminal)
-    } else {
-        None
-    }
-}
-
-fn is_symbol(text: &str) -> bool {
-    is_terminal(text) || is_nonterminal(text)
-}
-
-fn is_terminal(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars.next().is_some_and(|c| c.is_ascii_uppercase())
-        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-}
-
-fn is_nonterminal(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    Ok((grammar, annotations))
 }

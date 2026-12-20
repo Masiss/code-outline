@@ -35,15 +35,12 @@ use crate::span::Span;
 mod binding;
 mod boundary;
 mod nested;
-mod production_binding;
 mod projection;
 mod tokens;
-mod wrapper_kinds;
 
 use self::boundary::{raw_item_end_at, scan_item_structure};
 
 use self::binding::*;
-use self::wrapper_kinds::*;
 
 use std::sync::Arc;
 
@@ -68,7 +65,9 @@ pub(super) fn finalize_outcome(
 
 fn unwrap_single_entry(mut node: Arc<GreenNode>) -> Arc<GreenNode> {
     loop {
-        if matches!(node.kind, PROGRAM | GENERATED_STATEMENTS) && node.children.len() == 1 {
+        if matches!(node.kind, PROGRAM)
+            || node.kind == artifacts().node_kind("generated_statements")
+        {
             match &node.children[0] {
                 GreenChild::Node {
                     field: 0,
@@ -399,7 +398,7 @@ impl GeneratedDocumentLanguage for JsDocumentLanguage {
     }
 
     fn map_terminal(&self, source: &str, token: LosslessToken) -> Option<u16> {
-        tokens::map_terminal(&self.artifacts.terminal_ids, token, source)
+        tokens::map_terminal(self.artifacts, token, source)
     }
 
     fn cut_ranges(&self, source: &str, tokens: &[LosslessToken]) -> Vec<(usize, usize)> {

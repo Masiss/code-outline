@@ -1,6 +1,6 @@
 # Developer Guide — code-outline
 
-Status: living guide for the M3 stabilized source. Read
+Status: living guide for the post-M3 M4 closeout-ready working tree (language packages, generated JS/Python/Go subsets, stateful checkpoint continuation, audited retained accounting/allocation fixes, and static artifact metadata), with M3 still the last release baseline. Read
 [ARCHITECTURE.md](ARCHITECTURE.md) for ownership and
 [CORE-CONTRACTS.md](CORE-CONTRACTS.md) before changing public behavior.
 Verification status and evidence are in [QUALIFICATION.md](QUALIFICATION.md)
@@ -25,7 +25,7 @@ Feature combinations:
 |---|---|
 | `cargo test` | Legacy outline facade + default core engine tests (procedural `javascript`, `python`, `typescript` registry) |
 | `cargo test --features analysis` | Adds analysis fact engine, deep JS/TS grammar, and unified profiles |
-| `cargo test --features grammar-dev -- --test-threads=1` | Full grammar-dev suite, including generated JS/Python frontends, contextual terminals, fused tables, recovery/checkpoint parity, qualification smoke, and architecture rules |
+| `cargo test --features grammar-dev -- --test-threads=1` | Full grammar-dev suite, including generated JS/Python/Go frontends, language-package freshness, contextual terminals/GLR, fused tables, recovery/checkpoint parity, qualification smoke, and architecture rules |
 | `cargo check --no-default-features` | Featureless leaf build |
 | `tools/check.sh` | rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev, default/analysis tests, grammar qualification, and package-list hygiene |
 
@@ -52,15 +52,18 @@ default.
   checkpoints: `src/engine/grammar/semantics/coretree_*.rs` and
   `semantics/mod.rs`.
 - Grammar parsing/validation/table build/codegen/fused runtime:
-  `src/engine/grammar/parse.rs`, `src/engine/grammar/validate.rs`,
-  `src/engine/grammar/codegen.rs`, `src/engine/grammar/generated_tables.rs`,
-  `src/engine/grammar/lr/`, and `src/engine/grammar/runtime/`.
+  `src/engine/grammar/parse/`, `src/engine/grammar/validate.rs`,
+  `src/engine/grammar/codegen.rs`, `src/engine/grammar/codegen/`,
+  `src/engine/grammar/generated_tables.rs`, `src/engine/grammar/runtime/package.rs`
+  (re-exported as `grammar::package`), `src/engine/grammar/lr/`,
+  `src/engine/grammar/runtime/`, and language-package manifests
+  `grammars/*.pkg`.
 - Procedural shipping frontends: `src/engine/frontends/javascript/` and
   `src/engine/frontends/python/`.
 - Generated qualification frontends:
-  `src/engine/frontends/javascript/generated/` and
-  `src/engine/frontends/python/generated/`, plus `grammars/js_subset.gr` and
-  `grammars/python_subset.gr`.
+  `src/engine/frontends/{javascript,python,go}/generated/`, shared token mapping
+  in `src/engine/frontends/generated.rs`, plus `grammars/{js,python,go}_subset.gr`
+  and their `.pkg` manifests.
 - Legacy outline compatibility and analysis: keep changes inside the respective
   feature stacks; engine code must not depend on them.
 - Frozen experiments: `experiments/e1_direct_codegen/` (rejected direct-codegen
@@ -134,11 +137,17 @@ approved scope and evidence.
 
 ## 5. Grammar tooling and generated artifacts
 
-Declarative grammars are in `grammars/` for the JS/Python subsets, GLR
-fixtures, and stress grammars. Grammar changes require:
+Declarative grammars are in `grammars/` for the JS/Python/Go subsets
+(`*.gr` with inline `%node`/`%transparent` production annotations plus
+`*.pkg` language-package manifests), GLR fixtures, and stress grammars.
+Grammar changes require:
 
-1. Update the grammar and any schema/token/binding/projection metadata that
-   depends on it.
+1. Update the grammar (and inline production annotations) plus any
+   schema/token/binding/projection metadata in the corresponding `.pkg`
+   manifest that depends on it. Package manifests own schema extensions,
+   terminal token-kind/literal bindings and fallbacks, recovery policy,
+   flattened wrapper kinds, and package identity; do not duplicate that
+   metadata in generated Rust files.
 2. Update model language descriptions in `src/engine/grammar/e1_models.rs`
    and any procedural reference/qualification fixtures when applicable.
 3. Regenerate checked-in tables; never hand-edit the generated file:
@@ -152,9 +161,16 @@ The generator writes `src/engine/grammar/generated_tables.rs` with an
 generated artifacts at runtime. Preserve the header and run grammar
 freshness/round-trip tests.
 
-4. Update generated frontend token/binding/layout/boundary/production files
+4. Update generated frontend token/binding/layout/boundary/projection files
    under `src/engine/frontends/*/generated/` and add real-world fixtures under
-   `tests/fixtures/real_world/`.
+   `tests/fixtures/real_world/`. Prefer the shared `frontends/generated.rs`
+   mapping helper and `parse_generated_document_with` orchestration; do not
+   copy JS/Python document adapters for a new language.
+   For Go, the independent reference oracle is manual and ignored by default:
+
+```sh
+cargo test --features grammar-dev --test go_oracle_qualification -- --ignored --test-threads=1
+```
 5. Run the full `grammar-dev` verification matrix and record new receipts per
    [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md). Do not commit
    `.cache/` receipts, tarballs, or build outputs.
