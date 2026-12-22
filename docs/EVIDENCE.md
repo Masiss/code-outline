@@ -357,3 +357,36 @@ patches are archival evidence; failed M5 optimizations are not current code.
 - M5 performance candidate patch and pre-owner-closeout patch are retained only
   as evidence; see `QUALIFICATION.md` E-19 disposition. No formal benchmark was
   rerun. M5 Gate C and F2/F3 remain open.
+
+
+## M6-WP3 fixed-corpus baseline and failure audit (2026-12-22)
+
+- Corpus: `tests/fixtures/m6/corpus/` (60 files; exact source/license
+  provenance and SHA-256 in `SOURCES.md` / `SHA256SUMS`). Manifest hash:
+  `582e4b705e14a6900838b91bd99a1658ac701b974155c3c31c28a6b7c7c48d0b`.
+- Freeze and analysis: `.cache/m6-wp3/FREEZE.md`, `selection.tsv`,
+  `summary.md`, and `RUNLOG.md`. The log documents a first wrong-working-dir
+  invocation; it was excluded. The retained corrected baseline and candidate
+  each ran once in their respective detached worktrees, with separate Cargo
+  targets.
+- Probe receipts: `.cache/m6-wp3/receipts/{baseline,candidate}_probe.tsv`
+  (120 records each, two parse plans/file); corresponding build logs are
+  adjacent. Independent oracle receipts are `python_oracle.tsv`,
+  `go_oracle.tsv`, and `js_oracle.tsv` (20 accepted files each).
+  SHA-256: baseline probe `04a324ae68cfc6b159f980641aae1732312f3f379257472c5f9084435c07d22d`,
+  candidate probe `440538598ffd64e8327390f5ab3df2f591bf03491806e6d8e8ce9cc192c6db28`;
+  Python oracle `be96e505120c8028d92572596ac72e42697b655693043ba54018b7ebe2fb85a8`,
+  Go oracle `ac1ce47edc56afce39fdcfe44ac33436f118459dd2ca3234c8cb3a4ba694b307`,
+  JS oracle `1c4aee0fdf272e40e2d700dadbd293b8b986f6b6a41dd3d75663ca9b93839a81`.
+- Baseline `7175095`: FullSyntax Complete/0diag 1/60; FullSyntax diagnostic
+  totals JS 49, Python 420, Go 688; Outline totals JS 45, Python 207, Go 424.
+- Candidate `9a82f91`: FullSyntax Complete/0diag 1/60 (no new Complete files);
+  diagnostic totals JS 49, Python 420, Go 666; Outline totals JS 45, Python
+  207, Go 386. All 240 observations have exact lossless yield, valid schema,
+  and zero invalid source ranges. The candidate combines WP1/WP2 with the
+  accepted M5 FullSyntax walk skip; no isolated causal attribution is claimed.
+- Coverage outcome: the global gate's requirement of six new Complete files,
+  at least one per language, is **NOT PASS**. No performance, memory, or M5
+  qualification measurement was run.
+- Root-cause clusters and WP4 predeclaration: see `EXPERIMENTS.md` and
+  `.cache/m6-wp4/FREEZE.md`.

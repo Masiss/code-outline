@@ -254,26 +254,60 @@ The global gate is now explicit and separate from M5 Gate C/F2/F3.
 - **Scope and claims:** no full-language or comprehensive Tree-sitter parity
   claim. Gate C/F2/F3 remain separate and open; M6 cannot waive or modify them.
 
-WP1/WP2 finite budgets are consumed and closed. No additional M6 implementation
-budget is active yet; each future work package must freeze its own bounded
-experiment/verification budget after the corpus baseline and root-cause audit.
+WP1/WP2 finite budgets are consumed and closed. WP3 is complete. One separate
+WP4 experiment is now frozen below; no further implementation budget is active.
 Do not reset or transfer consumed budgets, and do not automatically open M7.
 
 ### M6-WP3 — Corpus freeze and failure-root-cause baseline (audit only)
 
-**Status:** scoped/ready, not started. No production code changes in WP3.
+**Status:** COMPLETE (2026-12-22); global coverage gate remains OPEN / NOT PASS.
+The predeclared corpus contains 60 pinned files (20 each for JavaScript,
+Python, and Go; four categories/language) with upstream provenance, licenses,
+and SHA-256 hashes under `tests/fixtures/m6/corpus/`. One baseline sweep
+(`7175095`) and one candidate sweep (`9a82f91`) were run with the same
+range-aware probe. Candidate combines WP1/WP2 and the accepted M5 Go
+FullSyntax traversal skip; do not interpret their delta as an isolated WP1/2
+causal measurement.
 
-- Select and freeze the global-gate 60-file corpus, four practical categories
-  per language, upstream revisions, file licenses/provenance, and SHA-256
-  manifest before parsing any selected file.
-- Run one baseline and one current-candidate correctness/coverage sweep with the
-  same harness and record per-file status, diagnostics, lossless/schema checks,
-  declaration/range observations and available independent-oracle results.
-- Group every non-Complete result by root cause and rank by affected file count,
-  cross-language reuse, implementation risk and expected Complete-file gain.
-  Propose at most one next bounded implementation WP based on this evidence.
-- **Budget:** one corpus-freeze pass and one baseline/candidate sweep; no
-  implementation, performance benchmark, post-result corpus substitution, or
-  automatic rerun. Only recover from a documented tool/environment failure.
-  Further implementation budget is not allocated until WP3's report identifies
-  a qualifying root cause and a new finite WP is frozen.
+- FullSyntax Complete/zero-diagnostic count is **1/60 in both** revisions; no
+  file transitions to Complete, so the frozen global coverage gate is not met.
+  Candidate FullSyntax diagnostics: JS 49 (unchanged), Python 420 (unchanged),
+  Go 666 (baseline 688). All 120 observations per revision have exact
+  lossless yield, valid schema, and zero invalid node ranges. The lone Complete
+  file is Go `errors/errors.go`; 20/20 JS and Python, and 19/20 Go, remain
+  Recovered.
+- Dominant clusters are frontend-specific: generated Python lacks same-line
+  suites (a concrete early `dataclasses.py` error covers the remaining file);
+  generated JS lacks several real class-member forms (notably async methods,
+  initialized/private fields) and the corpus shows async/arrow expressions in
+  assignment contexts; generated Go lacks embedded interface/type forms,
+  channel types, and bracketed generic type applications. The current grammars
+  do support some related syntax (e.g. JS arrows and Go switch statements), so the
+  cluster labels are narrow and do not claim these keywords are universally
+  unsupported. No shared-core fix is justified by the observed root causes.
+- Independent language tools accepted all 20 files/language: Node `--check`,
+  Python `ast.parse`, and Go `go/parser`. These verify source syntax validity,
+  not code-outline tree parity or full-language support. This is one
+  stratified sample from npm, CPython stdlib, and Go stdlib, not a random or
+  comprehensive ecosystem corpus.
+- **WP4 frozen:** one generated-Python grammar experiment adds a one-line suite
+  containing exactly one `simple_stmt NEWLINE`, matching procedural behavior.
+  It has a focused correctness regression, one candidate sweep on this same
+  frozen corpus, and no performance work. Its predeclaration is recorded in
+  `docs/EXPERIMENTS.md` and `.cache/m6-wp4/FREEZE.md`; WP3's corpus and
+  comparison remain unchanged.
+
+### M6-WP4 — Generated Python same-line suite (one experiment)
+
+**Status:** FROZEN / implementation in progress. Baseline is `9a82f91`; the
+corpus and baseline receipt remain the WP3 freeze. Add only the generated
+Python production `simple_stmt NEWLINE` as a one-line suite. The focused test
+must cover one-line `if`/`else`, `class`, and `def` with Complete/zero
+diagnostics, schema validity, and exact lossless yield. One candidate sweep must
+show that the `dataclasses.py` error beginning at byte 5537 no longer swallows the rest of
+the file and that `FrozenInstanceError` is reachable; inspect any newly
+surfaced diagnostics. JS/Go and baseline-Complete status/structural invariants
+must not regress. No performance work, no second experiment, no M5
+requalification, and no corpus changes. The exact predeclaration is retained in
+`.cache/m6-wp4/FREEZE.md`; after this single bounded experiment no new WP opens
+automatically.

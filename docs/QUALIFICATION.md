@@ -420,3 +420,17 @@ regenerating M6 tables with the baseline generator) passed: `tools/check.sh`
 / 25 ignored; no-default, Go parser oracle, generated-table freshness, targeted
 real-world/incremental suites, and default/grammar-dev deslop checks all passed.
 No performance benchmark was run.
+
+
+## M6 global coverage gate — WP3 result (2026-12-22)
+
+The M6-WP3 60-file corpus is frozen and hash-verified. The one baseline versus
+one candidate correctness sweep found 1/60 FullSyntax Complete/zero-diagnostic
+files on each revision, with **zero** non-Complete-to-Complete transitions;
+therefore the global gate remains OPEN / NOT PASS (required: six new files,
+including one per language). Candidate FullSyntax diagnostic counts are JS
+49, Python 420, Go 666 (baseline 49/420/688). All observations remained exact
+lossless, schema-valid, and range-valid. Independent language tools accepted
+all corpus files but do not prove code-outline structural parity. Root-cause
+clusters and bounded WP4 are recorded in `ROADMAP.md`, `EXPERIMENTS.md`, and
+`EVIDENCE.md`. M5 Gate C and F2/F3 remain OPEN / NOT PASS / OPEN respectively.

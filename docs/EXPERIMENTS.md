@@ -547,3 +547,60 @@ the default remains conservative and projection plans still collect regions.
 This local saving does not close Gate C or F2/F3. No benchmark was run during
 this final-diff audit. Raw candidate and receipts remain in
 `.cache/m5-remediation-20261222/`.
+
+
+## M6-WP3 — Frozen real-world corpus and failure clusters (2026-12-22)
+
+The pre-parse freeze is `tests/fixtures/m6/corpus/SOURCES.md` plus its
+`SHA256SUMS`: 20 JavaScript files from npm 12.2.3, 20 Python files from
+CPython 3.14.10, and 20 Go files from Go 1.27.5, with four stratified practical
+categories per language. This is a bounded sample from one upstream source per
+language, not a random or comprehensive ecosystem sample. Independent
+`node --check`, `ast.parse`, and `go/parser` accepted all 20 files in their
+respective cohorts; these checks establish source validity, not structural
+parity with code-outline.
+
+The single range-aware baseline/candidate sweep compares `7175095` against
+`9a82f91` (the latter includes WP1/WP2 and the accepted M5 Go FullSyntax walk
+skip). FullSyntax Complete/0-diagnostic is 1/60 on both revisions: 20/20 JS,
+20/20 Python and 19/20 Go remain Recovered. Candidate FullSyntax diagnostics
+are JS 49/49, Python 420/420, and Go 666 versus 688 at baseline. Outline
+Go diagnostics are 386 versus 424; JS and Python are unchanged at 45 and 207.
+Because the candidate revision bundles the scoped changes, the Go delta is
+reported as a combined revision delta, not an isolated feature attribution.
+Across the 240 parser observations (60 files x two plans x two revisions), all
+have exact lossless yield, valid schema, and zero invalid node ranges. There
+were no status regressions among baseline-Complete files. The 6-file global
+gate threshold (including one new Complete file per language) is not met.
+
+Root-cause evidence and priority:
+
+1. **Python same-line suites — selected for WP4.** The generated grammar's
+   `suite` accepts only `NEWLINE INDENT statements DEDENT`, while the
+   procedural parser handles same-line suites. An AST source-location scan found eight
+   same-line compound suites across 4/20 files. A `dataclasses.py` error
+   begins at `class FrozenInstanceError(AttributeError): pass` and spans the
+   remaining 66 KB, making this an early recovery barrier; class-pattern
+   occurrences later in affected sources may be hidden by that earlier error.
+2. **JavaScript class-member / expression contexts — next priority, not part
+   of WP4.** Every selected JS file is Recovered (49 diagnostics total). The
+   generated `class_member` production covers plain named methods and
+   semicolon-only identifier fields, but not the observed async methods and
+   initialized/private fields. There are 52 `async` occurrences in 15 files
+   and 23 private-field declarations in four files. Arrow functions are
+   already present in the grammar; their 129 occurrences in 17 files must not
+   be misreported as a wholly unsupported construct. Some async arrow
+   assignment contexts still fail and need a separate, bounded analysis.
+3. **Go embedded/channel/generic forms — high breadth, higher grammar risk.**
+   19/20 files remain Recovered. The grammar's `field_decl` requires a named
+   field, `interface_methods` permits named methods only, and `type_expr` has
+   no channel or generic-instantiation form. The corpus contains channel forms in two files and concrete generic type applications such as `reflect.TypeAssert[Unmarshaler]` and `reflect.TypeFor[Number]`; `switch` is already represented, so its presence alone is not a root-cause label. WP1
+   and the accepted Go traversal change are bundled in the candidate, so only
+   the combined diagnostic reduction is claimed.
+
+The observed failures arise at separate language grammar productions; no
+cross-language core abstraction is justified. WP4 is limited to the concrete
+Python same-line suite gap, with one implementation experiment and one
+candidate sweep. Its predeclaration and stop conditions were recorded before
+implementation in `.cache/m6-wp4/FREEZE.md`. It is not M5 Gate C work and does
+not change M5 thresholds or F2/F3 state.
