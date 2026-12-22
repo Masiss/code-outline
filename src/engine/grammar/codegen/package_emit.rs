@@ -176,5 +176,30 @@ pub fn emit_package_data(package: &ResolvedPackage) -> String {
     ));
     out.push_str("        },\n");
     out.push_str("    };\n");
+    out.push_str("    #[rustfmt::skip]\n");
+    out.push_str("    pub const AUTOMATIC_SEMICOLON: Option<crate::engine::grammar::package::AutomaticSemicolonSpec> = ");
+    if let Some(policy) = &package.automatic_semicolon {
+        out.push_str("Some(crate::engine::grammar::package::AutomaticSemicolonSpec {\n");
+        out.push_str(&format!("        terminal: {},\n", policy.terminal));
+        for (name, terminals) in [
+            ("restricted_after", &policy.restricted_after),
+            ("forbidden_after", &policy.forbidden_after),
+            ("non_terminating_after", &policy.non_terminating_after),
+            ("restricted_before", &policy.restricted_before),
+            ("forbidden_before", &policy.forbidden_before),
+        ] {
+            out.push_str(&format!(
+                "        {name}: &[{}],\n",
+                terminals
+                    .iter()
+                    .map(u16::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        out.push_str("    });\n");
+    } else {
+        out.push_str("None;\n");
+    }
     out
 }

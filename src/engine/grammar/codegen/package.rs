@@ -16,12 +16,24 @@ mod manifest;
 use manifest::{ManifestTerminal, parse_manifest};
 pub(crate) use manifest::{NODE_FLAGS, TOKEN_FLAGS};
 
+/// Resolved parser-state ASI policy ready for static Rust emission.
+#[derive(Clone, Debug)]
+pub struct ResolvedAutomaticSemicolonSpec {
+    pub terminal: TerminalId,
+    pub restricted_after: Vec<TerminalId>,
+    pub forbidden_after: Vec<TerminalId>,
+    pub non_terminating_after: Vec<TerminalId>,
+    pub restricted_before: Vec<TerminalId>,
+    pub forbidden_before: Vec<TerminalId>,
+}
+
 /// Resolved package metadata ready for static Rust emission.
 #[derive(Clone, Debug)]
 pub struct ResolvedPackage {
     pub id: String,
     pub name: String,
     pub unsupported: Vec<String>,
+    pub automatic_semicolon: Option<ResolvedAutomaticSemicolonSpec>,
     pub entry_kind: NodeKindId,
     pub extra_node_kinds: Vec<NodeKindSpec>,
     pub extra_token_kinds: Vec<TokenKindSpec>,
@@ -341,6 +353,96 @@ pub fn resolve_package(
         .recovery_insertion
         .as_deref()
         .and_then(|name| resolve_terminal(name, &mut errors));
+    let resolve_asi_terminal = |name: &str, errors: &mut Vec<String>| -> Option<TerminalId> {
+        match terminal_index.get(name) {
+            Some(&index) => Some(index as TerminalId),
+            None => {
+                errors.push(format!(
+                    "manifest: automatic-semicolon terminal '{name}' is not declared by grammar"
+                ));
+                None
+            }
+        }
+    };
+    let automatic_semicolon = manifest
+        .automatic_semicolon
+        .as_deref()
+        .and_then(|name| resolve_asi_terminal(name, &mut errors))
+        .map(|terminal| {
+            let resolve_list = |names: &[String], errors: &mut Vec<String>| {
+                let mut resolved = Vec::new();
+                for name in names {
+                    if let Some(id) = resolve_asi_terminal(name, errors) {
+                        if resolved.contains(&id) {
+                            errors.push(format!(
+                                "manifest: duplicate automatic-semicolon terminal '{name}'"
+                            ));
+                        } else {
+                            resolved.push(id);
+                        }
+                    }
+                }
+                resolved
+            };
+            ResolvedAutomaticSemicolonSpec {
+                terminal,
+                restricted_after: resolve_list(&manifest.asi_restricted_after, &mut errors),
+                forbidden_after: resolve_list(&manifest.asi_forbidden_after, &mut errors),
+                non_terminating_after: resolve_list(
+                    &manifest.asi_non_terminating_after,
+                    &mut errors,
+                ),
+                restricted_before: resolve_list(&manifest.asi_restricted_before, &mut errors),
+                forbidden_before: resolve_list(&manifest.asi_forbidden_before, &mut errors),
+            }
+        });
+    if let Some(policy) = &automatic_semicolon {
+        if [
+            &policy.restricted_after,
+            &policy.forbidden_after,
+            &policy.non_terminating_after,
+            &policy.restricted_before,
+            &policy.forbidden_before,
+        ]
+        .into_iter()
+        .any(|terminals| terminals.contains(&policy.terminal))
+        {
+            errors.push(
+                "manifest: automatic-semicolon terminator cannot be classified as a boundary"
+                    .to_owned(),
+            );
+        }
+        for (left_name, left, right_name, right) in [
+            (
+                "restricted-after",
+                &policy.restricted_after,
+                "forbidden-after",
+                &policy.forbidden_after,
+            ),
+            (
+                "restricted-before",
+                &policy.restricted_before,
+                "forbidden-before",
+                &policy.forbidden_before,
+            ),
+        ] {
+            if left.iter().any(|terminal| right.contains(terminal)) {
+                errors.push(format!(
+                    "manifest: automatic-semicolon terminal is both {left_name} and {right_name}"
+                ));
+            }
+        }
+        if policy
+            .non_terminating_after
+            .iter()
+            .any(|terminal| policy.restricted_after.contains(terminal))
+        {
+            errors.push(
+                "manifest: automatic-semicolon terminal cannot be restricted-after and non-terminating"
+                    .to_owned(),
+            );
+        }
+    }
     let mut synchronization_terminals = Vec::new();
     for name in &manifest.recovery_sync {
         if let Some(terminal) = resolve_terminal(name, &mut errors)
@@ -395,6 +497,7 @@ pub fn resolve_package(
         id: manifest.id,
         name: manifest.name,
         unsupported: manifest.unsupported,
+        automatic_semicolon,
         entry_kind,
         extra_node_kinds,
         extra_token_kinds,

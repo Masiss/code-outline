@@ -2,6 +2,7 @@
 
 use super::CoreTreeConstructionProfile;
 use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind, ParseStatus};
+use crate::engine::grammar::TerminalId;
 use crate::engine::grammar::lr::Action;
 use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
 use crate::engine::parser_support::GreenTrivia;
@@ -143,6 +144,9 @@ pub(super) struct Branch {
     pub(super) missing_attempts: Vec<(u32, usize)>,
     pub(super) missing_positions: Vec<u32>,
     pub(super) recovery_diagnostics: Vec<CoreDiagnostic>,
+    pub(super) pending_automatic_semicolon: bool,
+    pub(super) automatic_semicolon_attempted: bool,
+    pub(super) last_terminal: Option<TerminalId>,
     /// True only at a lookahead-free token boundary (initial state or directly
     /// after a shift, before any reduction uses the next lookahead token).
     pub(super) shift_boundary: bool,

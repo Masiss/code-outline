@@ -169,8 +169,23 @@ Package manifest syntax (see `grammars/*.pkg` for complete examples):
 `error-node-flags`, `error-token`, `error-token-flags`, `missing-token`,
 `missing-token-flags`, `extra-node <id> <name>`, `extra-token <id> <name>
 syntax|trivia`, `terminal <name> kind <token-kind> [flags <flags>] [special]
-[text <literal>...]`, `fallback <token-kind> <terminal>`, `recovery insertion|
-sync|report-sync|general-insertion ...`, and `flattened <node-kind>...`.
+[text <literal>...]`, `fallback <token-kind> <terminal>`, `recovery
+insertion|sync|report-sync|general-insertion ...`, and `flattened
+<node-kind>...`. Optional parser-state automatic-semicolon directives are
+`automatic-semicolon <terminal>`, plus any of
+`automatic-semicolon-restricted-after <terminal>...`,
+`automatic-semicolon-forbidden-after <terminal>...`,
+`automatic-semicolon-non-terminating-after <terminal>...`,
+`automatic-semicolon-restricted-before <terminal>...`, and
+`automatic-semicolon-forbidden-before <terminal>...`. The configured terminator
+and every listed terminal must be declared by the grammar. Restricted boundaries
+insert the terminator only when the current LR state accepts it; forbidden line
+breaks force the recovery path. Default ASI insertion is attempted only at a
+line break, before `}`, or at EOF when the current token has no LR action and
+the terminator does. `non-terminating-after` suppresses that fallback when the
+previous token requires a continuation, without blocking an accepted raw
+lookahead. These package-level rules are opt-in and do not imply complete
+ECMAScript ASI coverage.
 Attributes on a `terminal` line must precede `text`; `text` consumes all
 remaining arguments as literal texts (use multiple literals when one terminal
 maps several spellings). Package validation rejects unknown types/names,

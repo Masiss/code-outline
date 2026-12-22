@@ -48,6 +48,11 @@ const REVIEWED_OVER_600: &[&str] = &[
     // Shared grammar-dev execution kernel v0 under active profiling; split
     // after the F3 direct-CoreTree representation decision.
     "src/engine/grammar/runtime/kernel.rs",
+    // CoreTree's LR action/recovery loop owns mutable GLR branch state. The
+    // ASI hooks are intentionally co-located at pre-dispatch and shift points
+    // so pending/rejected synthetic tokens cannot bypass fused or recovery
+    // transitions; the semantic policy itself lives in coretree_asi.rs.
+    "src/engine/grammar/semantics/coretree_parser.rs",
 ];
 
 fn rust_files(root: &Path) -> Vec<PathBuf> {

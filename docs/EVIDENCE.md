@@ -427,3 +427,43 @@ patches are archival evidence; failed M5 optimizations are not current code.
   `4edd3d153e0efcc1dde72b1ca65b2a0e474568a3dde2e5092bb82f82b486650c`.
   `cargo check --no-default-features` also passed; receipt SHA-256
   `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`.
+
+## M6-WP5 generated JavaScript ASI (2026-12-22)
+
+- Frozen scope/predeclaration: `.cache/m6-wp5/FREEZE.md`; final run log and
+  reproducible analysis: `.cache/m6-wp5/RUNLOG.md`, `.cache/m6-wp5/summary.md`,
+  `.cache/m6-wp5/analyze_final.py`. The committed WP3 corpus hashes verify
+  unchanged (`.cache/m6-wp5/receipts/corpus_hash_check.log`, exit 0).
+- The final 120-observation probe compares the WP4 candidate (SHA-256
+  `4bf4b04744999b53a62e2998e0424b51ab402a71d988e13360a19001d9a3626c`) with
+  WP5 (`.cache/m6-wp5/receipts/candidate_probe.tsv`, SHA-256
+  `03475979240958b2dc069f60ad1c2d00d4f77f172538a76595df81c194287dc3`).
+  FullSyntax Complete moves 1/60→3/60; both new Complete files are JS
+  (`cmd-list.js`, `validate-lockfile.js`). JS FullSyntax diagnostics fall
+  49→23; Outline diagnostics fall 45→22. There are 141 additional non-error
+  top-level nodes across 19 JS files, 17/20 JS files improve, and zero regressions.
+  Python/Go are unchanged. All 120 observations are exact-lossless,
+  schema-valid, and range-valid.
+- Node v26.8.2 `--check` accepts valid multiline assignment/prefix-update
+  examples and rejects malformed throw, arrow, incomplete assignment, and
+  same-line missing-separator examples. Node acceptance is syntax-oracle
+  evidence only, not generated-tree parity. The same-line `do ... while`
+  nested-body case remains a documented deferred limit.
+- Exact final-code serial grammar-dev suite: **318 passed / 0 failed / 25
+  ignored**, receipt SHA-256
+  `ce2c8d2a0cc8c7f4398bd39f6f2d162748da21e9b875282e7466a59a749ada50`.
+  `tools/check.sh`: **PASS**, 397 passed / 0 failed / 4 ignored, receipt SHA-256
+  `9dd9c891b96b0170263c6c35f1480767fefb20ad5eb733c143276fefd55cf532`.
+  Focused ASI/package/canonical-parity tests pass (receipt SHA-256
+  `8655915bdf0a36b66a833e2ab304ecc7206136bef04972d6d607fb2b37b2d8fc`), as
+  does `cargo check --no-default-features` (receipt SHA-256
+  `6d77f64dfc8c5325b90fdbe05d8be367bdd578bcccec24f275c5ffee7d03dd6e`).
+  Generated-table codegen/freshness is verified (codegen log SHA-256
+  `57780b6a0cf412d5af00f411c36d8163c1188e369d4e2f477a38c9e964efcd3f`).
+- Complete WP5 artifact manifest: `.cache/m6-wp5/receipts/MANIFEST.sha256`
+  (62 entries, SHA-256
+  `f159ba6f2452e319ee632077de5d5228c6eb9bec4a7aa04ae7ac1c1e43440229`); all
+  entries verified. No benchmark, M5 Gate C requalification, threshold change,
+  corpus expansion, or production-default change was made. M6 global coverage
+  remains OPEN / NOT PASS; M5 remains IMPLEMENTATION READY, Gate C NOT PASS,
+  and F2/F3 OPEN.

@@ -658,3 +658,37 @@ The normative guarantees are:
   suites; available in the default engine build. Query token-field limitations
   follow the underlying tree representation (fields are materialized on node
   children; token fields are matched by token kind/text/predicates).
+
+
+## C17. Package-declared automatic-semicolon policy (M6 WP5)
+
+Generated grammar packages may opt into parser-state-aware automatic
+semicolon insertion by binding a terminator terminal plus restricted,
+forbidden, and non-terminating line-terminator boundaries. The policy is
+immutable metadata in the validated
+grammar/schema binding; packages without it retain the prior parser behavior.
+
+- A restricted-after or restricted-before boundary inserts a zero-width
+  synthetic terminator only when the current LR state has a non-error action
+  for that terminator. A forbidden boundary rejects the raw action and enters
+  ordinary bounded recovery; it must not be bypassed by fused dispatch.
+- Otherwise, the parser may insert only when the raw lookahead has no LR action
+  and the terminator does, and only at a line break, before `}`, or at EOF. A
+  `non_terminating_after` terminal suppresses this fallback when the raw token
+  cannot otherwise continue the expression; if the raw token is accepted, it
+  remains a continuation. Explicit terminators never trigger a redundant one.
+- Synthetic terminators consume no source bytes. Source trivia remains owned
+  by the next raw token, so exact lossless yield and byte-range invariants
+  are unchanged. Checkpoint state includes the previous shifted terminal and
+  the pending/attempted insertion state; resumed parsing must remain
+  structurally equivalent to a fresh parse.
+- Manifest validation rejects undeclared terminal references, boundary metadata
+  without a terminator, self-restrictions, duplicate terminal entries,
+  restricted-after overlap with forbidden-after/non-terminating-after, and
+  restricted-before overlap with forbidden-before.
+
+The JavaScript package uses this facility for its bounded generated subset. It
+is not a claim of complete ECMAScript ASI: special grammar cases such as the
+same-line `do ... while (...)` insertion rule and unsupported syntax remain
+outside this WP5 contract. See `docs/DEVELOPER-GUIDE.md` for manifest syntax
+and `docs/EXPERIMENTS.md` for corpus evidence.

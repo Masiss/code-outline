@@ -458,3 +458,49 @@ clusters and bounded WP4 are recorded in `ROADMAP.md`, `EXPERIMENTS.md`, and
   architecture, default, analysis, and grammar qualification; all three Clippy
   configurations and package hygiene passed).
 - `cargo check --no-default-features`: **PASS**. No feature defaults changed.
+
+
+## M6-WP5 — generated JavaScript automatic semicolon insertion (2026-12-22)
+
+The bounded package-level policy adds zero-width synthetic terminators only
+when the LR state accepts them. The default trigger requires a line break,
+`}`, or EOF plus no raw-token action; explicit terminators suppress redundant
+insertion, and package-declared non-terminating-after terminals protect
+incomplete expressions. Restricted boundaries and forbidden line terminators
+are handled before fused/reference dispatch. Top-level semicolonless item
+boundaries align generated-session Outline and fresh parse trees. Policy
+metadata is validated and checkpointed.
+
+- Focused generated-JS tests cover continuations, line-broken prefix updates,
+  `return`/`break`/`continue`, invalid line-broken/bare `throw`, arrow and
+  incomplete-assignment boundaries, same-line missing separators, imports,
+  declaration/expression boundaries, exact lossless/schema/range invariants,
+  and Outline incremental-vs-fresh parity. A structural assertion confirms a
+  line-broken prefix update after a completed expression becomes its own
+  expression statement; malformed complete-document cases match the canonical
+  item driver.
+- Independent Node v26.8.2 `--check` accepts valid multiline assignment and
+  prefix-update continuations and rejects line-broken/bare throw, arrow,
+  incomplete assignment-RHS, and same-line missing-separator samples. WP3's
+  independent Node checks still accepted all 20 unchanged corpus JavaScript
+  files. These oracles validate syntax acceptance, not generated-tree parity.
+- On the unchanged 60-file corpus, FullSyntax Complete moves **1/60 → 3/60**
+  (both gains in JavaScript; final per-language counts: JS 2/20, Python 0/20,
+  Go 1/20). JS FullSyntax diagnostics move **49 → 23**; JS Outline diagnostics
+  move **45 → 22**. There are 141 additional non-error top-level nodes across
+  19 JS files; 17/20 improve in status or diagnostic count, with zero JS
+  regressions. Python and Go are unchanged. All 120 final plan/file observations
+  have exact yield, valid schema, and zero invalid ranges.
+- Final verification: serial `cargo test --features grammar-dev --
+  --test-threads=1` passed **318 / 0 failed / 25 ignored**; `tools/check.sh`
+  passed (**397 / 0 failed / 4 ignored**), and
+  `cargo check --no-default-features` passed. The final focused ASI/package/parity
+  receipt also passed; no ignored test or measurement probe was manually run.
+- A known deferred ECMAScript special case remains: same-line ASI after
+  `do ... while (...)` inside a function body (Node accepts it; generated JS
+  FullSyntax returns Recovered). This is outside WP5's frozen assertions; no
+  full ECMAScript-support claim is made.
+- M6 global Complete gate remains OPEN / NOT PASS (six new files required,
+  including one per language). M5 remains IMPLEMENTATION READY; Gate C remains
+  OPEN / NOT PASS and F2/F3 remain OPEN. No performance benchmark or
+  default-feature change was made.

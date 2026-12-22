@@ -26,6 +26,24 @@ pub struct TerminalSpec {
     pub special: bool,
 }
 
+/// Declarative automatic-semicolon policy for a generated grammar.
+///
+/// `restricted_after` terminals force a terminator before the next line-broken
+/// token; `forbidden_after`/`forbidden_before` terminals reject that line break.
+/// `non_terminating_after` terminals suppress default insertion when no raw
+/// action exists, because the preceding token requires a continuation.
+/// `restricted_before` terminals force a terminator when the grammar state can
+/// end the preceding expression (for example postfix `++`/`--`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AutomaticSemicolonSpec {
+    pub terminal: TerminalId,
+    pub restricted_after: &'static [TerminalId],
+    pub forbidden_after: &'static [TerminalId],
+    pub non_terminating_after: &'static [TerminalId],
+    pub restricted_before: &'static [TerminalId],
+    pub forbidden_before: &'static [TerminalId],
+}
+
 /// Recovery artifact mapping and bounded recovery policy for one package.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RecoverySpec {

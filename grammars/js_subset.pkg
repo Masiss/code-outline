@@ -1,9 +1,14 @@
 package-id javascript-generated
 package-name JavaScript generated subset
 unsupported generated_subset_grammar_only
-unsupported asi_not_in_generated_grammar
 unsupported jsx_not_in_generated_grammar
 unsupported typescript_not_in_generated_grammar
+automatic-semicolon SEMI
+automatic-semicolon-restricted-after RETURN BREAK CONTINUE ASYNC
+automatic-semicolon-forbidden-after THROW
+automatic-semicolon-non-terminating-after ASSIGN PLUS_ASSIGN MINUS_ASSIGN STAR_ASSIGN SLASH_ASSIGN PERCENT_ASSIGN NULLISH_ASSIGN COMMA DOT QUESTION_DOT QUESTION COLON PLUS MINUS STAR SLASH PERCENT AND_AND OR_OR NULLISH EQ NEQ LT GT LE GE BANG TYPEOF VOID NEW AWAIT ARROW ELLIPSIS LPAREN LBRACKET
+automatic-semicolon-restricted-before INC DEC
+automatic-semicolon-forbidden-before ARROW
 entry program
 error-node error
 error-node-flags ERROR

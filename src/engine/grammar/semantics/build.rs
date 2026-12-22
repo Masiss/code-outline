@@ -461,6 +461,7 @@ pub(crate) fn build_package_artifacts(
     grammar: &'static GrammarMetadata<'static>,
     table_data: GeneratedDenseTableData<'static>,
     package: &'static PackageData,
+    automatic_semicolon: Option<crate::engine::grammar::package::AutomaticSemicolonSpec>,
 ) -> GeneratedArtifacts {
     let spec = build_package_spec(base_spec, package);
     crate::engine::schema::validate_spec(spec)
@@ -538,6 +539,9 @@ pub(crate) fn build_package_artifacts(
             .expect("generated package recovery policy binds grammar terminals");
     }
     binding = binding.with_flattened_sequence_kinds(package.recovery.flattened_sequence_kinds);
+    binding = binding
+        .with_automatic_semicolon(automatic_semicolon)
+        .expect("generated package ASI policy binds declared grammar terminals");
     validate_entry_binding(&table, &binding, spec)
         .expect("generated artifact binding must validate against its table/schema");
     GeneratedArtifacts {

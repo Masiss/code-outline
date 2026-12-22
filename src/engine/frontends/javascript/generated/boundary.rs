@@ -1,16 +1,18 @@
 //! Grammar-aware top-level item boundary scanning for generated JavaScript.
 //!
-//! The generated JS grammar requires explicit semicolons for simple
-//! statements, but compound statements can end at a closing brace (including
-//! `do ... while (...) ;`, `try ... catch ... finally`, and `if ... else`
-//! chains) or contain nested blocks (for example arrow-function bodies in
-//! variable declarations). A flat brace/semicolon heuristic splits those
-//! items incorrectly, so this scanner follows the statement grammar and stops
+//! The generated LR grammar keeps statement terminators explicit; parser-state
+//! ASI supplies zero-width semicolons, while this scanner uses line breaks only
+//! to find safe top-level item boundaries. Compound statements can end at a
+//! closing brace (including `do ... while (...) ;`, `try ... catch ... finally`,
+//! and `if ... else` chains) or contain nested blocks (for example arrow bodies
+//! in variable declarations). A flat brace/semicolon heuristic splits those
+//! items incorrectly, so this scanner follows statement structure and stops
 //! right after the statement's final syntax token without consuming following
 //! trivia.
 
-use super::super::TOK_TEMPLATE;
+use super::super::{TOK_IDENT, TOK_NUMBER, TOK_REGEX, TOK_STRING, TOK_TEMPLATE};
 use crate::engine::lex::LosslessToken;
+use crate::engine::schema::TokenFlags;
 
 struct CutDetector<'a> {
     brace_contexts: Vec<bool>,
@@ -89,6 +91,85 @@ impl<'a> CutDetector<'a> {
         self.prev2 = self.prev;
         self.prev = Some(text);
     }
+}
+
+fn can_end_simple_statement(text: &str) -> bool {
+    !matches!(
+        text,
+        "=" | "+="
+            | "-="
+            | "*="
+            | "/="
+            | "%="
+            | "??="
+            | "=>"
+            | ","
+            | "."
+            | "?."
+            | ":"
+            | "?"
+            | "+"
+            | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "&&"
+            | "||"
+            | "??"
+            | "&"
+            | "|"
+            | "^"
+            | "=="
+            | "!="
+            | "==="
+            | "!=="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+            | "in"
+            | "instanceof"
+            | "of"
+            | "new"
+            | "typeof"
+            | "void"
+            | "await"
+            | "throw"
+    )
+}
+
+fn starts_simple_statement(token: &LosslessToken, text: &str) -> bool {
+    matches!(token.kind, TOK_IDENT | TOK_NUMBER | TOK_STRING | TOK_REGEX)
+        || matches!(
+            text,
+            "var"
+                | "let"
+                | "const"
+                | "function"
+                | "class"
+                | "import"
+                | "export"
+                | "if"
+                | "while"
+                | "for"
+                | "do"
+                | "switch"
+                | "try"
+                | "throw"
+                | "return"
+                | "break"
+                | "continue"
+                | "async"
+                | "await"
+                | "new"
+                | "typeof"
+                | "void"
+                | "!"
+                | "~"
+                | "++"
+                | "--"
+                | "{"
+        )
 }
 
 struct StatementScanner<'a> {
@@ -261,12 +342,23 @@ impl<'a> StatementScanner<'a> {
             }
             "import" => {
                 // Import clauses can contain named-specifier braces followed
-                // by `from "..."`; the item ends only at its explicit semicolon,
-                // not at the first balanced brace group.
-                while let Some((_, text)) = self.take() {
+                // by `from "..."`; the item ends at its explicit semicolon or
+                // before a line-broken top-level declaration.
+                let mut previous_can_end = false;
+                while let Some((index, text)) = self.peek() {
+                    if previous_can_end
+                        && self.tokens[index]
+                            .flags
+                            .contains(TokenFlags::LINE_BREAK_BEFORE)
+                        && starts_simple_statement(&self.tokens[index], text)
+                    {
+                        return true;
+                    }
+                    let _ = self.take();
                     if text == ";" {
                         return true;
                     }
+                    previous_can_end = can_end_simple_statement(text);
                 }
                 false
             }
@@ -278,7 +370,23 @@ impl<'a> StatementScanner<'a> {
         let mut parens = 0i32;
         let mut brackets = 0i32;
         let mut braces = 0i32;
-        while let Some((_, text)) = self.take_structural() {
+        let mut previous_can_end = false;
+        while let Some((index, text)) = self.peek() {
+            if parens == 0
+                && brackets == 0
+                && braces == 0
+                && previous_can_end
+                && self.tokens[index]
+                    .flags
+                    .contains(TokenFlags::LINE_BREAK_BEFORE)
+                && starts_simple_statement(&self.tokens[index], text)
+            {
+                return true;
+            }
+            let Some((_, text)) = self.take_structural() else {
+                return true;
+            };
+            previous_can_end = can_end_simple_statement(text);
             match text {
                 "(" => parens += 1,
                 ")" => parens -= 1,
@@ -296,7 +404,9 @@ impl<'a> StatementScanner<'a> {
                         if self.peek_is(";") || matches!(next, Some("=" | ",")) {
                             continue;
                         }
-                        return true;
+                        // Let the next loop iteration split only at a safe
+                        // line-broken statement start; same-line tokens must
+                        // stay in this item and be validated by the parser.
                     }
                 }
                 ";" if parens == 0 && brackets == 0 && braces == 0 => return true,

@@ -12,6 +12,7 @@ pub(super) fn artifacts() -> &'static GeneratedArtifacts {
             &generated_tables::go_subset_lalr::GRAMMAR_META,
             generated_tables::go_subset_lalr::DENSE,
             &generated_tables::go_subset_lalr::PACKAGE,
+            generated_tables::go_subset_lalr::AUTOMATIC_SEMICOLON,
         )
     })
 }

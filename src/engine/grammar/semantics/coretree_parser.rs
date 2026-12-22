@@ -3,6 +3,7 @@
 //! item-level recovery via the shared Frontend driver.
 
 use super::CoreTreeConstructionProfile;
+use super::coretree_asi::{self, PreDispatch};
 use super::coretree_binding::{GrammarSchemaBinding, ValidatedEntry};
 use super::coretree_checkpoint_types::CheckpointRecorder;
 use super::coretree_dispatch::*;
@@ -189,6 +190,9 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
         missing_attempts: Vec::new(),
         missing_positions: Vec::new(),
         recovery_diagnostics: Vec::new(),
+        pending_automatic_semicolon: false,
+        automatic_semicolon_attempted: false,
+        last_terminal: None,
         shift_boundary: true,
     })];
     let mut accepted: Vec<AcceptedBranch> = Vec::new();
@@ -269,31 +273,66 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                 profile.logical_actions = profile.logical_actions.saturating_add(1);
             }
             let state = *branch.states.last().ok_or("invalid_lr_stack")?;
-            let lookahead = if raw_has_contextual {
+            let pre_dispatch = if branch.pending_automatic_semicolon {
+                PreDispatch::None
+            } else {
+                coretree_asi::before_dispatch(
+                    binding.automatic_semicolon,
+                    table,
+                    state,
+                    branch.last_terminal,
+                    prepared.terminal_at(local_index),
+                )
+            };
+            if pre_dispatch == PreDispatch::Insert && !branch.automatic_semicolon_attempted {
+                branch.pending_automatic_semicolon = true;
+                branch.automatic_semicolon_attempted = true;
+                after_transparent = false;
+                continue 'branch;
+            }
+            let force_reject = pre_dispatch == PreDispatch::Reject;
+            let lookahead = if branch.pending_automatic_semicolon {
+                binding
+                    .automatic_semicolon
+                    .ok_or("automatic_semicolon_policy_missing")?
+                    .terminal
+            } else if raw_has_contextual {
                 table.contextual_terminal(state, raw_lookahead)
             } else {
                 raw_lookahead
             };
-            let active_fused = if lookahead == raw_lookahead {
+            let active_fused = if !force_reject
+                && !branch.pending_automatic_semicolon
+                && lookahead == raw_lookahead
+            {
                 fused
             } else {
                 None
             };
-            let selection = if let Some((action, constant_goto)) = take_fused_action(
-                &mut pending_fused,
-                &mut branch,
-                table,
-                state,
-                lookahead,
-                active_fused,
-                profile.as_deref_mut(),
-            )? {
+            let fused_action = if force_reject || branch.pending_automatic_semicolon {
+                None
+            } else {
+                take_fused_action(
+                    &mut pending_fused,
+                    &mut branch,
+                    table,
+                    state,
+                    lookahead,
+                    active_fused,
+                    profile.as_deref_mut(),
+                )?
+            };
+            let selection = if let Some((action, constant_goto)) = fused_action {
                 ActionSelection::Action(action, constant_goto)
             } else {
                 if let Some(profile) = profile.as_deref_mut() {
                     profile.physical_dispatches = profile.physical_dispatches.saturating_add(1);
                 }
-                let code = table.action_code(state, lookahead);
+                let code = if force_reject {
+                    0
+                } else {
+                    table.action_code(state, lookahead)
+                };
                 if code == CONFLICT_ACTION_CODE {
                     let cell = state as usize * table.terminal_count as usize + lookahead as usize;
                     let actions = table.conflict_actions_for_cell(cell);
@@ -343,7 +382,26 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                 } else if let Some(action) = Action::decode(code) {
                     ActionSelection::Action(action, None)
                 } else {
-                    if let Some((synchronized, target)) = recovery_insertion_shift(
+                    if !force_reject
+                        && !branch.pending_automatic_semicolon
+                        && !branch.automatic_semicolon_attempted
+                        && coretree_asi::should_insert_after_no_action(
+                            binding.automatic_semicolon,
+                            table,
+                            state,
+                            branch.last_terminal,
+                            coretree_asi::Lookahead {
+                                raw_terminal: raw_lookahead,
+                                eof_terminal: eof,
+                                source,
+                                current: prepared.terminal_at(local_index),
+                            },
+                        )
+                    {
+                        branch.pending_automatic_semicolon = true;
+                        branch.automatic_semicolon_attempted = true;
+                        ActionSelection::Retry
+                    } else if let Some((synchronized, target)) = recovery_insertion_shift(
                         table,
                         binding,
                         state,
@@ -419,6 +477,35 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
             };
             match action {
                 Action::Shift(target) => {
+                    if branch.pending_automatic_semicolon {
+                        let Some(token) =
+                            coretree_asi::synthetic_semicolon(binding.automatic_semicolon, binding)
+                        else {
+                            return Err("automatic_semicolon_terminal_missing");
+                        };
+                        if !budget.token(0) {
+                            return Err("resource_limit");
+                        }
+                        let shift_depth = branch.states.len() as u32;
+                        entry_peak_depth = entry_peak_depth.max(shift_depth);
+                        if !budget.check_logical_depth(shift_depth) {
+                            return Err("resource_limit");
+                        }
+                        branch.states.push(target);
+                        branch.values.push(BoundValue {
+                            child: BoundChild::Tree(GreenChild::Token(token)),
+                            leading: GreenTrivia::Empty,
+                        });
+                        branch.last_terminal =
+                            binding.automatic_semicolon.map(|policy| policy.terminal);
+                        branch.pending_automatic_semicolon = false;
+                        branch.shift_boundary = true;
+                        if let Some(profile) = profile.as_deref_mut() {
+                            profile.observe_stack(branch.states.len(), branch.values.len());
+                        }
+                        after_transparent = false;
+                        continue 'branch;
+                    }
                     let Some((terminal, token)) = prepared.terminal_at(local_index) else {
                         break 'branch;
                     };
@@ -450,6 +537,8 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                         ));
                         budget.mark_recovered();
                     }
+                    branch.last_terminal = Some(terminal);
+                    branch.automatic_semicolon_attempted = false;
                     branch.token_index += 1;
                     local_index += 1;
                     raw_lookahead = prepared

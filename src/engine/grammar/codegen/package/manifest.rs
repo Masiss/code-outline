@@ -38,6 +38,12 @@ pub(super) struct Manifest {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) unsupported: Vec<String>,
+    pub(super) automatic_semicolon: Option<String>,
+    pub(super) asi_restricted_after: Vec<String>,
+    pub(super) asi_forbidden_after: Vec<String>,
+    pub(super) asi_non_terminating_after: Vec<String>,
+    pub(super) asi_restricted_before: Vec<String>,
+    pub(super) asi_forbidden_before: Vec<String>,
     pub(super) entry_kind: String,
     pub(super) error_node_kind: String,
     pub(super) error_node_flags: u16,
@@ -76,6 +82,12 @@ pub(super) fn parse_manifest(source: &str) -> Result<Manifest, Vec<String>> {
     let mut id = None;
     let mut name = None;
     let mut unsupported = Vec::new();
+    let mut automatic_semicolon = None;
+    let mut asi_restricted_after = Vec::new();
+    let mut asi_forbidden_after = Vec::new();
+    let mut asi_non_terminating_after = Vec::new();
+    let mut asi_restricted_before = Vec::new();
+    let mut asi_forbidden_before = Vec::new();
     let mut entry_kind = None;
     let mut error_node_kind = None;
     let mut error_node_flags = 0u16;
@@ -135,6 +147,35 @@ pub(super) fn parse_manifest(source: &str) -> Result<Manifest, Vec<String>> {
                 if let Some(args) = require_rest(&mut errors, 1) {
                     let value = args.join(" ");
                     unsupported.push(value.trim_matches('"').to_owned());
+                }
+            }
+            "automatic-semicolon" => {
+                if rest.len() != 1 {
+                    errors.push(format!(
+                        "manifest line {line_no}: 'automatic-semicolon' expects exactly one terminal"
+                    ));
+                } else if automatic_semicolon.replace(rest[0].to_owned()).is_some() {
+                    errors.push(format!(
+                        "manifest line {line_no}: duplicate automatic-semicolon declaration"
+                    ));
+                }
+            }
+            "automatic-semicolon-restricted-after"
+            | "automatic-semicolon-forbidden-after"
+            | "automatic-semicolon-non-terminating-after"
+            | "automatic-semicolon-restricted-before"
+            | "automatic-semicolon-forbidden-before" => {
+                if let Some(args) = require_rest(&mut errors, 1) {
+                    let destination = match keyword {
+                        "automatic-semicolon-restricted-after" => &mut asi_restricted_after,
+                        "automatic-semicolon-forbidden-after" => &mut asi_forbidden_after,
+                        "automatic-semicolon-non-terminating-after" => {
+                            &mut asi_non_terminating_after
+                        }
+                        "automatic-semicolon-restricted-before" => &mut asi_restricted_before,
+                        _ => &mut asi_forbidden_before,
+                    };
+                    destination.extend(args.iter().map(|name| (*name).to_owned()));
                 }
             }
             "entry" => {
@@ -343,10 +384,28 @@ pub(super) fn parse_manifest(source: &str) -> Result<Manifest, Vec<String>> {
         }
     }
 
+    if automatic_semicolon.is_none()
+        && (!asi_restricted_after.is_empty()
+            || !asi_forbidden_after.is_empty()
+            || !asi_non_terminating_after.is_empty()
+            || !asi_restricted_before.is_empty()
+            || !asi_forbidden_before.is_empty())
+    {
+        errors.push(
+            "manifest: automatic-semicolon boundary metadata requires automatic-semicolon"
+                .to_owned(),
+        );
+    }
     let manifest = Manifest {
         id: id.unwrap_or_default(),
         name: name.unwrap_or_default(),
         unsupported,
+        automatic_semicolon,
+        asi_restricted_after,
+        asi_forbidden_after,
+        asi_non_terminating_after,
+        asi_restricted_before,
+        asi_forbidden_before,
         entry_kind: entry_kind.unwrap_or_default(),
         error_node_kind: error_node_kind.unwrap_or_default(),
         error_node_flags,

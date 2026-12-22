@@ -4,6 +4,7 @@
 //! onto a validated `LanguageSpec` and CoreTree construction behavior.
 
 use crate::engine::grammar::lr::ParseTable;
+use crate::engine::grammar::package::AutomaticSemicolonSpec;
 use crate::engine::grammar::{Grammar, GrammarMetadata, ProductionId, TerminalId};
 use crate::engine::schema::{
     FieldId, LanguageSpec, NodeFlags, NodeKindId, TokenFlags, TokenKindId,
@@ -88,6 +89,7 @@ pub struct GrammarSchemaBinding {
     flattened_sequence_kinds: Vec<NodeKindId>,
     pub recovery: RecoveryBinding,
     pub recovery_policy: Option<GeneratedRecoveryPolicy>,
+    pub automatic_semicolon: Option<AutomaticSemicolonSpec>,
 }
 
 impl GrammarSchemaBinding {
@@ -349,6 +351,7 @@ impl GrammarSchemaBinding {
             productions,
             recovery,
             recovery_policy: None,
+            automatic_semicolon: None,
         })
     }
 
@@ -431,6 +434,61 @@ impl GrammarSchemaBinding {
         } else {
             None
         }
+    }
+
+    pub fn with_automatic_semicolon(
+        mut self,
+        policy: Option<AutomaticSemicolonSpec>,
+    ) -> Result<Self, String> {
+        if let Some(policy) = policy {
+            let declared = |terminal: TerminalId| self.terminal(terminal).is_some();
+            if !declared(policy.terminal)
+                || policy
+                    .restricted_after
+                    .iter()
+                    .chain(policy.forbidden_after)
+                    .chain(policy.non_terminating_after)
+                    .chain(policy.restricted_before)
+                    .chain(policy.forbidden_before)
+                    .any(|terminal| !declared(*terminal))
+            {
+                return Err("automatic-semicolon policy references an unbound terminal".to_owned());
+            }
+            if [
+                policy.restricted_after,
+                policy.forbidden_after,
+                policy.non_terminating_after,
+                policy.restricted_before,
+                policy.forbidden_before,
+            ]
+            .into_iter()
+            .any(|terminals| terminals.contains(&policy.terminal))
+            {
+                return Err(
+                    "automatic-semicolon terminator cannot be classified as a boundary".to_owned(),
+                );
+            }
+            if policy
+                .restricted_after
+                .iter()
+                .any(|terminal| policy.forbidden_after.contains(terminal))
+                || policy
+                    .non_terminating_after
+                    .iter()
+                    .any(|terminal| policy.restricted_after.contains(terminal))
+                || policy
+                    .restricted_before
+                    .iter()
+                    .any(|terminal| policy.forbidden_before.contains(terminal))
+            {
+                return Err(
+                    "automatic-semicolon terminal cannot be both restricted and forbidden"
+                        .to_owned(),
+                );
+            }
+        }
+        self.automatic_semicolon = policy;
+        Ok(self)
     }
 
     pub fn with_recovery_policy(mut self, policy: GeneratedRecoveryPolicy) -> Result<Self, String> {

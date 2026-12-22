@@ -256,9 +256,10 @@ The global gate is now explicit and separate from M5 Gate C/F2/F3.
 - **Scope and claims:** no full-language or comprehensive Tree-sitter parity
   claim. Gate C/F2/F3 remain separate and open; M6 cannot waive or modify them.
 
-WP1/WP2 finite budgets are consumed and closed. WP3 is complete. One separate
-WP4 experiment is now frozen below; no further implementation budget is active.
-Do not reset or transfer consumed budgets, and do not automatically open M7.
+WP1/WP2 finite budgets are consumed and closed. WP3 is complete, and the
+bounded WP4/WP5 experiments are closed below. Any later M6 work package must
+be independently scoped from corpus evidence; do not reset or transfer consumed
+budgets, and do not automatically open M7.
 
 ### M6-WP3 — Corpus freeze and failure-root-cause baseline (audit only)
 
@@ -325,3 +326,43 @@ those new errors were inspected and all tree/range/lossless/schema invariants
 hold. No other file's status or diagnostic count changed, JS/Go were unchanged,
 and no baseline-Complete file regressed. The global Complete count remains 1/60,
 so this is not an M6 global-gate pass. No benchmark was run.
+
+
+### M6-WP5 — Generated JavaScript automatic semicolon insertion
+
+**Status:** ACCEPTED within the frozen WP5 scope; the M6 global coverage gate
+remains OPEN / NOT PASS. The unchanged WP3 60-file corpus and existing WP4
+candidate receipt are the comparison baseline. This package adds optional
+package-manifest ASI metadata and a parser-state-aware zero-width semicolon
+path in the shared generated-entry runtime, applies it only to the opt-in
+generated JavaScript subset, and updates safe semicolonless top-level item
+boundaries for session/fresh structural parity. No grammar-default or
+production-default change is made.
+
+The focused tests cover line-break insertion, `}`/EOF, continuation tokens,
+restricted `return`/`break`/`continue`, invalid line-broken/bare `throw`, arrow
+and assignment-RHS syntax, same-line missing separators after object literals,
+imports, and semicolonless top-level declarations/expressions. Valid multiline
+assignment/prefix-update RHS forms remain continuations; a prefix update on the
+next line after a completed expression starts a new statement.
+Incremental Outline edit parity is checked against a fresh parse; the tested
+trees remain Complete, schema-valid, range-valid, and exactly lossless. Package
+validation also rejects missing terminator declarations, self/duplicate entries,
+and conflicting restricted boundary classifications.
+
+On the frozen 60-file corpus, FullSyntax Complete rises from **1/60 to 3/60**;
+the two new Complete files are JavaScript (`utilities/cmd-list.js` and
+`utilities/validate-lockfile.js`). JS FullSyntax diagnostics fall from **49 to
+23**, and 141 additional non-error top-level nodes are visible across 19 JS
+files; 17/20 JS files improve in status or diagnostic count. Python and Go
+results are unchanged. All 120 current file/plan observations remain exact-lossless,
+schema-valid, and range-valid. The global gate still requires six new Complete
+files including one per language, so WP5 does not pass it.
+
+This is a bounded subset, not complete ECMAScript ASI. A known deferred case is
+the special same-line semicolon insertion after `do ... while (...)` inside a
+function body; Node accepts that syntax while generated JavaScript currently
+recovers. The frozen WP5 tests do not cover this case. No performance benchmark
+or M5 Gate C/F2/F3 requalification was run. Frozen scope:
+`.cache/m6-wp5/FREEZE.md`; raw probe/oracle/check receipts are under
+`.cache/m6-wp5/receipts/`.

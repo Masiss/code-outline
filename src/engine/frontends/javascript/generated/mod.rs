@@ -65,8 +65,9 @@ pub(super) fn finalize_outcome(
 
 fn unwrap_single_entry(mut node: Arc<GreenNode>) -> Arc<GreenNode> {
     loop {
-        if matches!(node.kind, PROGRAM)
-            || node.kind == artifacts().node_kind("generated_statements")
+        if node.children.len() == 1
+            && (matches!(node.kind, PROGRAM)
+                || node.kind == artifacts().node_kind("generated_statements"))
         {
             match &node.children[0] {
                 GreenChild::Node {

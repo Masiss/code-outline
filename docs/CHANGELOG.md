@@ -303,3 +303,19 @@ are in [EVIDENCE.md](EVIDENCE.md).
   schema-valid and lossless.
 - No performance benchmark, M5 requalification, threshold change, or default
   parser change was made. M5 Gate C and F2/F3 remain open; M6 is not COMPLETE.
+
+
+## 2026-12-22 — M6-WP5 generated JavaScript ASI
+
+- Added opt-in package-declared, parser-state-aware automatic-semicolon
+  handling to the generated grammar runtime, including restricted/forbidden and
+  non-terminating boundaries, and safe semicolonless top-level item boundaries
+  for session/fresh Outline parity. Differential malformed-input regressions
+  cover redundant explicit terminators and incomplete assignment RHS cases.
+- On the fixed 60-file corpus, FullSyntax Complete improved from 1/60 to 3/60,
+  JS diagnostics fell 49 → 23, and 141 additional non-error top-level nodes
+  became reachable across 19 JavaScript files. Python and Go were unchanged.
+- Preserved exact lossless/schema/range invariants for all 120 observations.
+  M6 global gate remains OPEN / NOT PASS; M5 Gate C/F2/F3 remain open.
+- No benchmark, threshold change, or production-default change. Full ECMA-262
+  ASI is not claimed; same-line nested do-while ASI remains deferred.

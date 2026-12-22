@@ -624,3 +624,47 @@ accepted local capability gain under WP4, not an M6 global gate pass (Complete
 remains 1/60). WP4's finite implementation/sweep budget is consumed; no next
 work package opens automatically. No performance measurement or M5
 requalification was run.
+
+
+## M6-WP5 — Generated JavaScript ASI (2026-12-22)
+
+**Predeclaration:** `.cache/m6-wp5/FREEZE.md`, frozen against the WP4 state and
+unchanged WP3 60-file corpus. The one selected family was state-aware ASI in
+the opt-in generated JavaScript frontend, including session item-boundary
+parity. No corpus expansion, performance work, M5 requalification, or
+production-default change was permitted. Semantic reference: ECMA-262 2026
+§12.10, [Automatic Semicolon Insertion](https://tc39.es/ecma262/2026/#sec-automatic-semicolon-insertion).
+The implemented subset covers default linebreak/`}`/EOF insertion, selected
+restricted/forbidden line-terminator boundaries, and parser continuations; it
+does not claim full ECMA-262 coverage.
+
+The package manifest declares the semicolon terminal and restricted, forbidden,
+and non-terminating boundary classes. The shared CoreTree runtime checks LR
+actions before inserting a zero-width token, prevents fused dispatch from
+bypassing forbidden boundaries, and records the last shifted terminal plus
+pending/attempted insertion state in checkpoints. The generated JS item scanner
+splits safe top-level line-broken statement starts (including declaration and
+expression starts) while retaining member, call, index, and operator
+continuations. Manifest validation rejects missing terminator declarations,
+self/duplicate references, and conflicting restricted boundary classifications.
+A generated-table freshness test caught rustfmt wrapping the emitted ASI constant;
+the emitter now marks that generated constant `#[rustfmt::skip]`, and regenerated
+tables pass the exact freshness/round-trip test.
+
+The fixed corpus sweep compares `.cache/m6-wp4/receipts/candidate_probe.tsv`
+with `.cache/m6-wp5/receipts/candidate_probe.tsv`. FullSyntax Complete is 1/60
+→ 3/60, both new Complete files in JavaScript; JS diagnostics 49 → 23, with
+141 additional non-error top-level nodes across 19 JS files and status/
+diagnostic improvement in 17/20. Python/Go are unchanged; all 120 current
+observations preserve exact lossless yield, schema, and ranges. Focused valid/
+invalid examples were checked independently by Node v26.8.2 (`--check`).
+
+**Known limit:** ECMA-262's special same-line insertion after `do ... while
+(...)` remains outside this WP5 policy. Node accepts `function f() { do {}
+while (false) next() }`; generated-JS FullSyntax currently returns Recovered
+for that nested example, while Outline can elide the body and remains Complete.
+This is explicitly deferred rather than hidden by the corpus aggregate. Final
+serial grammar-dev verification passed 318 tests (0 failed, 25 ignored);
+`tools/check.sh` passed 397 (0 failed, 4 ignored), and the featureless leaf
+check passed. M6's global gate remains OPEN / NOT PASS; M5 Gate C/F2/F3 remain
+unchanged and open.

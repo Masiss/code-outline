@@ -105,3 +105,48 @@ fn package_resolver_rejects_invalid_references_and_manifest_syntax() {
         "unknown recovery key must be rejected"
     );
 }
+
+#[test]
+fn package_resolver_requires_coherent_automatic_semicolon_metadata() {
+    let no_base = JS_PACKAGE_SOURCE
+        .lines()
+        .filter(|line| !line.starts_with("automatic-semicolon"))
+        .chain(std::iter::once(
+            "automatic-semicolon-restricted-after RETURN",
+        ))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let errors = resolve_js(&no_base).expect_err("ASI boundary metadata requires a terminator");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("boundary metadata requires automatic-semicolon")),
+        "missing missing-terminator error: {errors:?}"
+    );
+
+    let self_restricted = JS_PACKAGE_SOURCE.replace(
+        "automatic-semicolon-restricted-after RETURN BREAK CONTINUE ASYNC",
+        "automatic-semicolon-restricted-after RETURN BREAK CONTINUE ASYNC SEMI",
+    );
+    let errors =
+        resolve_js(&self_restricted).expect_err("terminator cannot be classified as a boundary");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("cannot be classified as a boundary")),
+        "missing self-restriction error: {errors:?}"
+    );
+
+    let conflicting_non_terminating = JS_PACKAGE_SOURCE.replace(
+        "automatic-semicolon-restricted-after RETURN BREAK CONTINUE ASYNC",
+        "automatic-semicolon-restricted-after RETURN BREAK CONTINUE ASYNC ASSIGN",
+    ) + "\nautomatic-semicolon-non-terminating-after ASSIGN\n";
+    let errors = resolve_js(&conflicting_non_terminating)
+        .expect_err("a token cannot be both restricted-after and non-terminating");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("restricted-after and non-terminating")),
+        "missing ASI classification conflict error: {errors:?}"
+    );
+}

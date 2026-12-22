@@ -229,8 +229,9 @@ inner context while preserving outer restartable checkpoints.
   production annotations (`%node`, `%transparent`, `%transparent_or`) plus
   `grammars/*.pkg` manifests. The manifest owns language schema extensions,
   terminal token-kind/literal bindings and fallbacks, recovery policy,
-  flattened wrapper kinds, and package identity. `grammar/codegen/package/`
-  parses/resolves the manifest (`grammar::package` owns runtime package data).
+  flattened wrapper kinds, package identity, and optional parser-state
+  automatic-semicolon policies. `grammar/codegen/package/` parses/resolves the
+  manifest (`grammar::package` owns runtime package data).
 - `grammar_codegen` emits declarative tables, a static dense manifest
   (`GeneratedDenseTableData`), static grammar metadata (`GrammarMetadata` and
   terminal names), and static language-package data alongside generated schema
