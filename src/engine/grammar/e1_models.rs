@@ -258,11 +258,14 @@ if (n := len(arr)) > 0:
     print(n := 1)
     vals = [(w := 1), w]
     vals2 = [q := 1, q]
+if enabled: pass
+class Inline: pass
+def inline(): return 1
 "#;
 
-/// M5 grammar-coverage corpus. The baseline `valid_corpus` remains the
-/// E1 procedural-parity corpus; this extended corpus additionally exercises
-/// productions/tokens added by the M5 bounded frontend expansion.
+/// Extended generated-grammar coverage corpus for M5 and bounded follow-on
+/// frontend additions. The baseline `valid_corpus` remains the E1
+/// procedural-parity corpus.
 #[must_use]
 pub fn coverage_corpus(language: E1Language, units: usize) -> String {
     let mut source = valid_corpus(language, units);

@@ -10,7 +10,7 @@ use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
 use code_outline::engine::frontends::{javascript, python};
 use code_outline::engine::query::{Pattern, SyntaxQuery, query};
 use code_outline::engine::registry::find;
-use code_outline::engine::tree::lossless_yield;
+use code_outline::engine::tree::{WalkItem, lossless_yield};
 
 #[allow(dead_code)]
 #[path = "../examples/core_perf_probe/alloc.rs"]
@@ -76,6 +76,48 @@ fn generated_js_and_python_expanded_corpora_parse_completely_and_losslessly() {
 }
 
 #[test]
+fn generated_python_parses_single_line_compound_suites() {
+    let source =
+        "if enabled: pass\nelse: result = 1\nclass Empty: pass\ndef value(): return 1\nlater = 2\n";
+    let result = parse(
+        py_generated(),
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        result.status,
+        ParseStatus::Complete,
+        "{:?}",
+        result.diagnostics
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    result.tree.validate_lossless(source).unwrap();
+    result.tree.validate_schema(py_generated().spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&result.tree, source).as_deref(),
+        Some(source)
+    );
+    assert_eq!(
+        query(
+            &result.tree,
+            &SyntaxQuery::single(Pattern::node(python::CLASS_DEFINITION).with_capture("class")),
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        query(
+            &result.tree,
+            &SyntaxQuery::single(Pattern::node(python::FUNCTION_DEFINITION).with_capture("fn")),
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
 fn expanded_grammars_still_recover_malformed_input_and_reach_later_declarations() {
     let js_bad = "function broken(x) { let a = x + ;\nlet later = 2;\n";
     let js_result = parse(
@@ -130,6 +172,38 @@ fn generated_js_projection_collapses_function_and_method_bodies_losslessly() {
         );
         assert!(opaque.len() >= 2, "{plan:?} opaque={}", opaque.len());
     }
+}
+
+#[test]
+fn generated_python_reaches_dataclasses_declarations_after_inline_suite() {
+    let source = include_str!("fixtures/m6/corpus/python/containers-api/dataclasses.py");
+    let result = parse(
+        py_generated(),
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(result.status.is_success(), "{:?}", result.status);
+    result.tree.validate_lossless(source).unwrap();
+    result.tree.validate_schema(py_generated().spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&result.tree, source).as_deref(),
+        Some(source)
+    );
+
+    let frozen_start = u32::try_from(source.find("class FrozenInstanceError").unwrap()).unwrap();
+    let later_function_start = u32::try_from(source.find("def _tuple_str").unwrap()).unwrap();
+    assert!(result.tree.walk().any(|item| matches!(
+        item,
+        WalkItem::Node { kind, span, .. }
+            if kind == python::CLASS_DEFINITION && span.start == frozen_start
+    )));
+    assert!(result.tree.walk().any(|item| matches!(
+        item,
+        WalkItem::Node { kind, span, .. }
+            if kind == python::FUNCTION_DEFINITION && span.start == later_function_start
+    )));
 }
 
 #[test]

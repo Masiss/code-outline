@@ -166,7 +166,7 @@ rule try_stmt : TRY COLON suite except_clauses else_clause finally_clause %node(
 rule except_clauses : except_clauses except_clause %node(generated_except_clauses) | %empty %node(generated_except_clauses) ;
 rule except_clause : EXCEPT COLON suite %node(except_clause;0,0,body) | EXCEPT expr COLON suite %node(except_clause;0,value,0,body) | EXCEPT expr AS IDENT COLON suite %node(except_clause;0,value,0,alias,0,body) ;
 rule finally_clause : FINALLY COLON suite %node(finally_clause;0,0,body) | %empty %node(finally_clause) ;
-rule suite : NEWLINE INDENT statements DEDENT %node(block) ;
+rule suite : NEWLINE INDENT statements DEDENT %node(block) | simple_stmt NEWLINE %node(block) ;
 rule expr : or_test %transparent | LAMBDA lambda_params COLON expr %node(lambda;0,parameters,0,value) ;
 rule named_expr : IDENT COLON_EQUAL expr %node(assignment_expression;target,0,value) ;
 rule lambda_params : lambda_param_list %transparent | %empty %node(generated_param_list) ;
