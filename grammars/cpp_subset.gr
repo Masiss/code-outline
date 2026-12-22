@@ -1,0 +1,52 @@
+# Representative C++ declaration subset for M9 qualification. Namespaces,
+# classes/structs/unions/enums, templates, using declarations and balanced
+# function/method bodies are modeled; preprocessor lines, modifiers and access
+# labels are explicit lossless trivia. Template angle groups use single-character
+# < > tokens so nested template argument lists remain unambiguous.
+grammar cpp_subset version 1 start translation_unit
+token IDENT
+token OTHER
+token NUMBER
+token STRING
+token CHAR
+token STRUCT
+token UNION
+token ENUM
+token CLASS
+token NAMESPACE
+token TEMPLATE
+token USING
+token SEMI
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LT
+token GT
+token EQ
+
+rule translation_unit : items %node(translation_unit) ;
+rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
+rule item : function_definition %transparent | function_declaration %transparent | struct_lead %transparent | union_lead %transparent | class_lead %transparent | enum_lead %transparent | namespace_definition %transparent | template_declaration %transparent | using_declaration %transparent | declaration %transparent ;
+rule function_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) ;
+rule function_definition : function_header block %node(function_definition;0,body) ;
+rule function_declaration : function_header SEMI %node(function_declaration;0,0) ;
+rule block : LBRACE group_tokens RBRACE %node(block;0,body,0) ;
+rule struct_lead : STRUCT head_tokens LBRACE items RBRACE semi_tokens SEMI %node(struct_specifier;0,type,0,body,0,0,0) | STRUCT function_header block %node(function_definition;0,0,body) | STRUCT function_header SEMI %node(function_declaration;0,0,0) | STRUCT head_tokens SEMI %node(declaration;0,type,0) | STRUCT head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule union_lead : UNION head_tokens LBRACE items RBRACE semi_tokens SEMI %node(union_specifier;0,type,0,body,0,0,0) | UNION function_header block %node(function_definition;0,0,body) | UNION function_header SEMI %node(function_declaration;0,0,0) | UNION head_tokens SEMI %node(declaration;0,type,0) | UNION head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule class_lead : CLASS head_tokens LBRACE items RBRACE semi_tokens SEMI %node(class_specifier;0,type,0,body,0,0,0) | CLASS function_header block %node(function_definition;0,0,body) | CLASS function_header SEMI %node(function_declaration;0,0,0) | CLASS head_tokens SEMI %node(declaration;0,type,0) | CLASS head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule enum_lead : ENUM head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(enum_specifier;0,type,0,body,0,0,0) | ENUM CLASS head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(enum_specifier;0,0,type,0,body,0,0,0) | ENUM function_header block %node(function_definition;0,0,body) | ENUM function_header SEMI %node(function_declaration;0,0,0) | ENUM head_tokens SEMI %node(declaration;0,type,0) | ENUM head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule namespace_definition : NAMESPACE LBRACE items RBRACE %node(namespace_definition;0,0,body,0) | NAMESPACE head_tokens LBRACE items RBRACE %node(namespace_definition;0,type,0,body,0) | NAMESPACE head_tokens SEMI %node(namespace_definition;0,type,0) ;
+rule template_declaration : TEMPLATE LT angle_tokens GT item %node(template_declaration;0,0,0,0,0) ;
+rule using_declaration : USING semi_tokens SEMI %node(using_declaration;0,path,0) ;
+rule declaration : head_tokens SEMI %node(declaration;type,0) | head_tokens EQ semi_tokens SEMI %node(declaration;type,0,value,0) ;
+rule head_tokens : head_atom %node(generated_list;0) | head_tokens head_atom %node(generated_list;0,0) ;
+rule head_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | LT angle_tokens GT %node(generated_list;0,0,0) ;
+rule tail_tokens : %empty %node(generated_list) | tail_tokens tail_atom %node(generated_list;0,0) ;
+rule tail_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
+rule semi_tokens : %empty %node(generated_list) | semi_tokens semi_atom %node(generated_list;0,0) ;
+rule semi_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
+rule angle_tokens : %empty %node(generated_list) | angle_tokens angle_atom %node(generated_list;0,0) ;
+rule angle_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN angle_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
+rule group_tokens : %empty %node(generated_list) | group_tokens group_atom %node(generated_list;0,0) ;
+rule group_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | SEMI %transparent | EQ %transparent | LT %transparent | GT %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;

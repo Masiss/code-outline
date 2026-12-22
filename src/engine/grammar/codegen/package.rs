@@ -318,6 +318,38 @@ pub fn resolve_package(
             errors.push(error);
         }
     }
+    // Every syntax (non-trivia) token kind visible to the runtime must have a
+    // package binding: either an explicit terminal literal/token binding or a
+    // fallback. Without this, a lexer change can silently leave a token kind
+    // unmappable until a real parse fails with a partial tree.
+    {
+        let mut bound: Vec<TokenKindId> =
+            terminal_specs.iter().map(|(kind, _, _, _)| *kind).collect();
+        for (token_name, _) in &manifest.fallbacks {
+            if let Some(&kind) = token_ids.get(token_name.as_str()) {
+                bound.push(kind);
+            }
+        }
+        let schema_tokens = base_spec
+            .token_kinds
+            .iter()
+            .map(|spec| (spec.id, spec.name, spec.is_trivia))
+            .chain(
+                extra_token_kinds
+                    .iter()
+                    .map(|spec| (spec.id, spec.name, spec.is_trivia)),
+            );
+        for (kind, name, is_trivia) in schema_tokens {
+            if is_trivia || kind < FIRST_CUSTOM_TOKEN {
+                continue;
+            }
+            if !bound.contains(&kind) {
+                errors.push(format!(
+                    "manifest: syntax token kind '{name}' has no terminal binding or fallback"
+                ));
+            }
+        }
+    }
     let mut fallbacks = Vec::new();
     for (token_name, terminal_name) in &manifest.fallbacks {
         let kind = resolve_token(token_name, &mut errors);

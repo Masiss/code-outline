@@ -162,6 +162,13 @@ pub trait Frontend: Send + Sync {
         Err("frontend_lexer_not_incremental")
     }
 
+    /// Document-level mixed-language regions (templates, embedded scripts,
+    /// styles) in source order. Document frontends override this to expose
+    /// embedded payload ranges for routing through the shared source-map path.
+    fn document_regions(&self, _source: &str) -> Vec<crate::engine::regions::DocumentRegion> {
+        Vec::new()
+    }
+
     /// Optional session-owned incremental parser state. Returning `None`
     /// keeps the stateless top-item path. Layout is deliberately opaque.
     fn open_session_state(

@@ -1,0 +1,109 @@
+//! C subset language schema: node/field/token ids and projection
+//! contracts shared with the generated declaration-subset runtime.
+
+use crate::engine::frontends::decl_common::TOKEN_KINDS;
+use crate::engine::schema::{
+    Capabilities, FieldId, FieldSpec, LanguageSpec, NodeKindId, NodeKindSpec, ProjectionCutKind,
+    ProjectionCutSpec,
+};
+
+pub const C_TRANSLATION_UNIT: NodeKindId = 1;
+pub const C_ERROR: NodeKindId = 2;
+pub const C_GENERATED_STATEMENTS: NodeKindId = 3;
+pub const C_GENERATED_LIST: NodeKindId = 4;
+pub const C_BLOCK: NodeKindId = 5;
+pub const C_PARENTHESIZED_EXPRESSION: NodeKindId = 6;
+pub const C_ARRAY_EXPRESSION: NodeKindId = 7;
+pub const C_STRUCT_SPECIFIER: NodeKindId = 8;
+pub const C_UNION_SPECIFIER: NodeKindId = 9;
+pub const C_ENUM_SPECIFIER: NodeKindId = 10;
+pub const C_FUNCTION_DEFINITION: NodeKindId = 11;
+pub const C_FUNCTION_DECLARATION: NodeKindId = 12;
+pub const C_DECLARATION: NodeKindId = 13;
+pub const C_OPAQUE_REGION: NodeKindId = 14;
+
+pub const FIELD_NAME: FieldId = 1;
+pub const FIELD_TYPE: FieldId = 2;
+pub const FIELD_BODY: FieldId = 3;
+pub const FIELD_VALUE: FieldId = 4;
+pub const FIELD_PARAMETERS: FieldId = 5;
+pub const FIELD_PATH: FieldId = 6;
+
+pub use crate::engine::frontends::decl_common::{
+    TOK_CHAR, TOK_COMMENT, TOK_DIRECTIVE, TOK_IDENT, TOK_KEYWORD, TOK_MODIFIER, TOK_NUMBER,
+    TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
+};
+
+static NODE_KINDS: [NodeKindSpec; 14] = [
+    n(C_TRANSLATION_UNIT, "translation_unit"),
+    n(C_ERROR, "error"),
+    n(C_GENERATED_STATEMENTS, "generated_statements"),
+    n(C_GENERATED_LIST, "generated_list"),
+    n(C_BLOCK, "block"),
+    n(C_PARENTHESIZED_EXPRESSION, "parenthesized_expression"),
+    n(C_ARRAY_EXPRESSION, "array_expression"),
+    n(C_STRUCT_SPECIFIER, "struct_specifier"),
+    n(C_UNION_SPECIFIER, "union_specifier"),
+    n(C_ENUM_SPECIFIER, "enum_specifier"),
+    n(C_FUNCTION_DEFINITION, "function_definition"),
+    n(C_FUNCTION_DECLARATION, "function_declaration"),
+    n(C_DECLARATION, "declaration"),
+    n(C_OPAQUE_REGION, "opaque_region"),
+];
+
+static FIELDS: [FieldSpec; 6] = [
+    f(FIELD_NAME, "name"),
+    f(FIELD_TYPE, "type"),
+    f(FIELD_BODY, "body"),
+    f(FIELD_VALUE, "value"),
+    f(FIELD_PARAMETERS, "parameters"),
+    f(FIELD_PATH, "path"),
+];
+
+static PROJECTION_CUTS: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
+    id: "c.function_body",
+    kind: ProjectionCutKind::Defer,
+    observable_summary: "",
+    entry_context: "after function/method signature at opening brace",
+    exit_context: "matching closing brace token consumed as opaque region",
+    failure_behavior: "widen to full syntax when brace recovery is uncertain",
+}];
+
+pub static SPEC: LanguageSpec = LanguageSpec {
+    id: "c",
+    name: "c subset",
+    schema_version: 1,
+    grammar_schema_version: 1,
+    node_schema_version: 1,
+    outline_projection_version: 1,
+    facts_schema_version: 0,
+    frontend_contract_version: 1,
+    root_kind: C_TRANSLATION_UNIT,
+    error_kind: C_ERROR,
+    node_kinds: &NODE_KINDS,
+    fields: &FIELDS,
+    token_kinds: &TOKEN_KINDS,
+    projection_cuts: &PROJECTION_CUTS,
+    capabilities: Capabilities {
+        full_syntax: true,
+        surface_syntax: true,
+        incremental: true,
+        queries: true,
+        recovery: true,
+        outline_projection: true,
+        facts_projection: false,
+    },
+    unsupported: &[
+        "c_subset_grammar_only",
+        "full_expression_semantics_not_in_subset",
+        "preprocessor_conditionals_not_in_subset",
+        "typedef_names_modeled_as_declarations_not_type_nodes",
+    ],
+};
+
+const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {
+    NodeKindSpec { id, name }
+}
+const fn f(id: FieldId, name: &'static str) -> FieldSpec {
+    FieldSpec { id, name }
+}

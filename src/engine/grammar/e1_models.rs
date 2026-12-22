@@ -23,6 +23,12 @@ pub const RUST_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/rust_subse
 pub const RUST_PACKAGE_SOURCE: &str = include_str!("../../../grammars/rust_subset.pkg");
 pub const CSHARP_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/csharp_subset.gr");
 pub const CSHARP_PACKAGE_SOURCE: &str = include_str!("../../../grammars/csharp_subset.pkg");
+pub const C_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/c_subset.gr");
+pub const C_PACKAGE_SOURCE: &str = include_str!("../../../grammars/c_subset.pkg");
+pub const CPP_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/cpp_subset.gr");
+pub const CPP_PACKAGE_SOURCE: &str = include_str!("../../../grammars/cpp_subset.pkg");
+pub const JAVA_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/java_subset.gr");
+pub const JAVA_PACKAGE_SOURCE: &str = include_str!("../../../grammars/java_subset.pkg");
 
 pub const INVALID_TERMINAL: TerminalId = u16::MAX;
 

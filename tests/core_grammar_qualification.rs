@@ -1,7 +1,7 @@
 #![cfg(feature = "grammar-dev")]
 
 use code_outline::engine::e1_tooling::map_tokens;
-use code_outline::engine::frontends::{csharp, go, javascript, python, rust};
+use code_outline::engine::frontends::{c, cpp, csharp, go, java, javascript, python, rust};
 use code_outline::engine::grammar::codegen::{
     CompactTable, GeneratedModuleInput, emit_generated_module_with_packages, resolve_package,
 };
@@ -9,10 +9,11 @@ use code_outline::engine::grammar::lr::{
     ConflictKind, ConflictResolution, TableAlgorithm, build_table, conflict_counts,
 };
 use code_outline::engine::grammar::research::e1_models::{
+    C_GRAMMAR_SOURCE, C_PACKAGE_SOURCE, CPP_GRAMMAR_SOURCE, CPP_PACKAGE_SOURCE,
     CSHARP_GRAMMAR_SOURCE, CSHARP_PACKAGE_SOURCE, E1Language, GO_GRAMMAR_SOURCE, GO_PACKAGE_SOURCE,
-    JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE, RUST_GRAMMAR_SOURCE, RUST_PACKAGE_SOURCE,
-    build_all_grammars, coverage_corpus, grammar_sources, model_grammar, model_grammar_annotated,
-    parse_annotated_grammar, valid_corpus,
+    JAVA_GRAMMAR_SOURCE, JAVA_PACKAGE_SOURCE, JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE,
+    RUST_GRAMMAR_SOURCE, RUST_PACKAGE_SOURCE, build_all_grammars, coverage_corpus, grammar_sources,
+    model_grammar, model_grammar_annotated, parse_annotated_grammar, valid_corpus,
 };
 use code_outline::engine::grammar::research::e1_procedural::parse_procedural;
 use code_outline::engine::grammar::research::runtime::{LrLimits, LrStatus, parse_lr};
@@ -242,7 +243,7 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
         &str,
         &str,
         &'static code_outline::engine::schema::LanguageSpec,
-    ); 5] = [
+    ); 8] = [
         (
             Some(E1Language::JsSubset),
             "js_subset_lalr",
@@ -263,6 +264,9 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
             CSHARP_PACKAGE_SOURCE,
             csharp::spec(),
         ),
+        (None, "c_subset_lalr", C_PACKAGE_SOURCE, c::spec()),
+        (None, "cpp_subset_lalr", CPP_PACKAGE_SOURCE, cpp::spec()),
+        (None, "java_subset_lalr", JAVA_PACKAGE_SOURCE, java::spec()),
     ];
     let mut resolved = Vec::new();
     for (language, module_name, package_source, base_spec) in specs {
@@ -272,7 +276,12 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
             None if module_name.starts_with("rust_") => {
                 parse_annotated_grammar(RUST_GRAMMAR_SOURCE)
             }
-            None => parse_annotated_grammar(CSHARP_GRAMMAR_SOURCE),
+            None if module_name.starts_with("csharp_") => {
+                parse_annotated_grammar(CSHARP_GRAMMAR_SOURCE)
+            }
+            None if module_name.starts_with("cpp_") => parse_annotated_grammar(CPP_GRAMMAR_SOURCE),
+            None if module_name.starts_with("c_") => parse_annotated_grammar(C_GRAMMAR_SOURCE),
+            None => parse_annotated_grammar(JAVA_GRAMMAR_SOURCE),
         };
         let table = build_table(&grammar, TableAlgorithm::Lalr1).expect("table");
         let package =

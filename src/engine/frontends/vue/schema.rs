@@ -1,0 +1,63 @@
+//! Vue component document-level schema over shared mixed-language token kinds.
+
+use crate::engine::frontends::component::tokens::TOKEN_KINDS;
+use crate::engine::schema::{
+    Capabilities, FieldSpec, LanguageSpec, NodeKindId, NodeKindSpec, ProjectionCutKind,
+    ProjectionCutSpec,
+};
+
+pub const VUE_DOCUMENT: NodeKindId = 1;
+
+static NODE_KINDS: [NodeKindSpec; 5] = [
+    n(1, "vue_document"),
+    n(2, "error"),
+    n(3, "template_element"),
+    n(4, "script_element"),
+    n(5, "style_element"),
+];
+
+static FIELDS: [FieldSpec; 0] = [];
+
+static PROJECTION_CUTS: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
+    id: "vue.embedded_body",
+    kind: ProjectionCutKind::Defer,
+    observable_summary: "",
+    entry_context: "after a script/style open tag at embedded payload start",
+    exit_context: "before the matching close tag token",
+    failure_behavior: "mark embedded payload opaque in Surface/Outline with explicit region descriptor",
+}];
+
+pub static SPEC: LanguageSpec = LanguageSpec {
+    id: "vue",
+    name: "Vue component",
+    schema_version: 1,
+    grammar_schema_version: 1,
+    node_schema_version: 1,
+    outline_projection_version: 1,
+    facts_schema_version: 0,
+    frontend_contract_version: 1,
+    root_kind: VUE_DOCUMENT,
+    error_kind: 2,
+    node_kinds: &NODE_KINDS,
+    fields: &FIELDS,
+    token_kinds: &TOKEN_KINDS,
+    projection_cuts: &PROJECTION_CUTS,
+    capabilities: Capabilities {
+        full_syntax: true,
+        surface_syntax: true,
+        incremental: true,
+        queries: true,
+        recovery: true,
+        outline_projection: true,
+        facts_projection: false,
+    },
+    unsupported: &[
+        "template_markup_syntax_not_parsed",
+        "embedded_style_language_not_qualified",
+        "embedded_script_languages_limited_to_javascript_and_typescript",
+    ],
+};
+
+const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {
+    NodeKindSpec { id, name }
+}

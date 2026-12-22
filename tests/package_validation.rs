@@ -150,3 +150,23 @@ fn package_resolver_requires_coherent_automatic_semicolon_metadata() {
         "missing ASI classification conflict error: {errors:?}"
     );
 }
+
+#[test]
+fn package_resolver_requires_every_syntax_token_kind_binding_or_fallback() {
+    // A schema syntax token kind with neither a terminal binding nor a
+    // fallback would be unmappable at parse time. Reject it while resolving
+    // the package so lexer/schema additions cannot silently reach runtime.
+    let unbound = format!("{JS_PACKAGE_SOURCE}\nextra-token 120 hidden syntax\n");
+    let errors = resolve_js(&unbound).expect_err("unbound syntax token kind must fail");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.contains("syntax token kind 'hidden'")),
+        "missing syntax token coverage error: {errors:?}"
+    );
+
+    // The same kind is accepted when a fallback binds it.
+    let bound =
+        format!("{JS_PACKAGE_SOURCE}\nextra-token 120 hidden syntax\nfallback hidden IDENT\n");
+    resolve_js(&bound).expect("fallback binding satisfies token coverage");
+}

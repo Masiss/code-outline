@@ -1,0 +1,148 @@
+//! Mixed-language document regions: embedded region descriptors, parse routing
+//! to registered frontends through included-range/source-map contracts, and
+//! precise mapping of embedded query captures back to original coordinates.
+
+use crate::engine::api::{Engine, ParseRequest};
+use crate::engine::budget::ParseLimits;
+use crate::engine::frontend::{CoreParseResult, EngineError, Frontend, ParsePlan, SourceSegment};
+use crate::engine::query::{Capture, SyntaxQuery, query};
+pub use crate::engine::regions::{DocumentRegion, EmbeddedRegionKind};
+use crate::engine::source::{IncludedRange, YieldContract};
+use crate::span::Span;
+
+/// Result of routing one region to its embedded frontend.
+#[derive(Clone, Debug)]
+pub struct EmbeddedParse {
+    pub region: DocumentRegion,
+    pub result: Option<CoreParseResult>,
+    pub unsupported: Option<&'static str>,
+}
+
+/// Document-level parse plus independently parsed embedded regions.
+#[derive(Clone, Debug)]
+pub struct MixedDocument {
+    pub document: CoreParseResult,
+    pub regions: Vec<EmbeddedParse>,
+}
+
+/// A query capture routed from an embedded parse result into original source
+/// coordinates using its source map.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoutedCapture {
+    pub region_index: usize,
+    pub language_id: &'static str,
+    pub name: String,
+    pub span: Span,
+    pub original_span: Option<Span>,
+}
+
+/// Map a span in concatenated selected/virtual coordinates back to original
+/// source coordinates. A span crossing a segment boundary returns `None`
+/// because no single original interval represents it.
+#[must_use]
+pub fn map_selected_span(source_map: &[SourceSegment], span: Span) -> Option<Span> {
+    if span.start > span.end {
+        return None;
+    }
+    for segment in source_map {
+        let doc = segment.document_span;
+        let inside = if span.start == span.end {
+            span.start >= doc.start && span.start <= doc.end
+        } else {
+            span.start >= doc.start && span.end <= doc.end
+        };
+        if inside {
+            let start = segment
+                .original_span
+                .start
+                .saturating_add(span.start.saturating_sub(doc.start));
+            let end = segment
+                .original_span
+                .start
+                .saturating_add(span.end.saturating_sub(doc.start));
+            return Some(Span::new(start, end));
+        }
+    }
+    None
+}
+
+/// Route the document and each embedded region through registered frontends.
+/// Region payloads are parsed with the existing included-range/SelectedRanges
+/// contract so their source maps remain the single precise mapping authority.
+pub fn parse_mixed(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    plan: ParsePlan,
+    limits: ParseLimits,
+) -> Result<MixedDocument, EngineError> {
+    let document = crate::engine::frontend::parse(frontend, source, plan, limits)?;
+    let mut regions = Vec::new();
+    for region in frontend.document_regions(source) {
+        let mut unsupported = region.unsupported;
+        let mut result = None;
+        if let Some(language_id) = region.language_id
+            && region.content_span.start < region.content_span.end
+        {
+            let included = [IncludedRange {
+                span: region.content_span,
+            }];
+            let request = ParseRequest {
+                language_id,
+                source,
+                plan,
+                limits,
+                included_ranges: &included,
+                yield_contract: YieldContract::SelectedRanges,
+            };
+            match Engine::new().parse(&request) {
+                Ok(parsed) => result = Some(parsed),
+                Err(_) => unsupported = Some("embedded_frontend_parse_error"),
+            }
+        } else if region.language_id.is_none() && unsupported.is_none() {
+            unsupported = Some("embedded_language_not_qualified");
+        }
+        regions.push(EmbeddedParse {
+            region,
+            result,
+            unsupported,
+        });
+    }
+    Ok(MixedDocument { document, regions })
+}
+
+impl MixedDocument {
+    /// Execute a structural query against regions routed to `language_id`,
+    /// mapping every capture back to original source coordinates.
+    #[must_use]
+    pub fn query_embedded(&self, syntax: &SyntaxQuery, language_id: &str) -> Vec<RoutedCapture> {
+        let mut routed = Vec::new();
+        for (region_index, embedded) in self.regions.iter().enumerate() {
+            let Some(result) = &embedded.result else {
+                continue;
+            };
+            let Some(region_language) = embedded.region.language_id else {
+                continue;
+            };
+            if region_language != language_id {
+                continue;
+            }
+            for capture in query(&result.tree, syntax) {
+                let original_span = map_selected_span(&result.source_map, capture.span);
+                routed.push(RoutedCapture {
+                    region_index,
+                    language_id: region_language,
+                    name: capture.name,
+                    span: capture.span,
+                    original_span,
+                });
+            }
+        }
+        routed
+    }
+
+    /// Execute a query against the document-level tree.
+    #[must_use]
+    pub fn query_document(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
+        query(&self.document.tree, syntax)
+    }
+}

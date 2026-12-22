@@ -1,0 +1,35 @@
+//! Shared document-region descriptors for mixed-language frontends.
+
+use crate::span::Span;
+
+/// Kind of document-level region in a mixed-language source file.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum EmbeddedRegionKind {
+    Template,
+    Script,
+    Style,
+}
+
+impl EmbeddedRegionKind {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Template => "template",
+            Self::Script => "script",
+            Self::Style => "style",
+        }
+    }
+}
+
+/// A source-ordered mixed-language region discovered by a document frontend.
+/// `span` includes region delimiters; `content_span` is the embedded payload
+/// (without delimiters) and is the exact range routed to `language_id`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DocumentRegion {
+    pub kind: EmbeddedRegionKind,
+    pub span: Span,
+    pub content_span: Span,
+    pub language_id: Option<&'static str>,
+    /// Explicit reason when this region's embedded syntax is not qualified.
+    pub unsupported: Option<&'static str>,
+}

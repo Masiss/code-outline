@@ -1,0 +1,57 @@
+//! Generated cpp subset frontend (grammar-dev): shared declaration lexer,
+//! schema, checked-in package artifact and simple-generated adapter.
+
+pub mod generated;
+pub mod lexer;
+pub mod schema;
+
+use crate::engine::frontends::simple_generated::SimpleGeneratedLanguage;
+use crate::engine::grammar::semantics::GeneratedArtifacts;
+use crate::engine::lex::LexedSource;
+use crate::engine::lex_incremental::{IncrementalLex, LexDocument};
+use crate::engine::schema::TokenKindId;
+use crate::engine::source::Edit;
+pub use lexer::{CppLexer, tokenize};
+pub use schema::*;
+
+#[must_use]
+pub fn spec() -> &'static crate::engine::schema::LanguageSpec {
+    &schema::SPEC
+}
+
+pub struct CppGenerated;
+
+impl SimpleGeneratedLanguage for CppGenerated {
+    fn artifacts() -> &'static GeneratedArtifacts {
+        generated::artifacts()
+    }
+
+    fn function_cut_markers() -> &'static [&'static str] {
+        &[")"]
+    }
+
+    fn cut_parent_kinds() -> &'static [&'static str] {
+        &["function_definition"]
+    }
+
+    fn tokenize(source: &str) -> LexedSource {
+        generated::tokenize(source)
+    }
+
+    fn tokenize_document(source: &str) -> LexDocument {
+        generated::tokenize_document(source)
+    }
+
+    fn lex_incremental(
+        old_source: &str,
+        old: &LexDocument,
+        edit: &Edit,
+        new_source: &str,
+    ) -> Result<IncrementalLex, &'static str> {
+        generated::lex_incremental(old_source, old, edit, new_source)
+    }
+
+    fn synthetic_kind() -> TokenKindId {
+        TOK_WHITESPACE
+    }
+}

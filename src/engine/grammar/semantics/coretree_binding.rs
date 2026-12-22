@@ -89,10 +89,16 @@ pub struct GrammarSchemaBinding {
     flattened_sequence_kinds: Vec<NodeKindId>,
     pub recovery: RecoveryBinding,
     pub recovery_policy: Option<GeneratedRecoveryPolicy>,
-    pub automatic_semicolon: Option<AutomaticSemicolonSpec>,
+    automatic_semicolon: Option<AutomaticSemicolonSpec>,
 }
 
 impl GrammarSchemaBinding {
+    /// Automatic-semicolon policy attached to this binding, if any.
+    #[must_use]
+    pub const fn automatic_semicolon(&self) -> Option<AutomaticSemicolonSpec> {
+        self.automatic_semicolon
+    }
+
     /// Construct and validate a binding. Returns an error string for version,
     /// kind, field, RHS-length, root, or recovery incompatibilities.
     #[allow(clippy::too_many_arguments)]

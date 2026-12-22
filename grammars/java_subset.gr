@@ -1,0 +1,50 @@
+# Representative Java declaration subset for M9 qualification. Packages,
+# imports, classes/interfaces/enums/records, methods, constructors and fields
+# are modeled with balanced lossless bodies; annotations and modifiers are
+# explicit lossless trivia.
+grammar java_subset version 1 start compilation_unit
+token IDENT
+token OTHER
+token NUMBER
+token STRING
+token CHAR
+token PACKAGE
+token IMPORT
+token CLASS
+token INTERFACE
+token ENUM
+token RECORD
+token SEMI
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LT
+token GT
+token EQ
+
+rule compilation_unit : items %node(compilation_unit) ;
+rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
+rule item : package_declaration %transparent | import_declaration %transparent | class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent ;
+rule package_declaration : PACKAGE semi_tokens SEMI %node(package_declaration;0,path,0) ;
+rule import_declaration : IMPORT semi_tokens SEMI %node(import_declaration;0,path,0) ;
+rule class_declaration : CLASS IDENT tail_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) ;
+rule interface_declaration : INTERFACE IDENT tail_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) ;
+rule enum_declaration : ENUM IDENT tail_tokens LBRACE group_tokens RBRACE %node(enum_declaration;0,name,type,0,body,0) ;
+rule record_declaration : RECORD IDENT tail_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) ;
+rule members : %empty %node(generated_statements) | members member %node(generated_statements;0,0) ;
+rule member : class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent | method_declaration %transparent | field_declaration %transparent | block %transparent ;
+rule method_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) ;
+rule method_declaration : method_header block %node(method_declaration;0,body) | method_header SEMI %node(method_declaration;0,0) ;
+rule field_declaration : head_tokens SEMI %node(field_declaration;type,0) | head_tokens EQ semi_tokens SEMI %node(field_declaration;type,0,value,0) ;
+rule block : LBRACE group_tokens RBRACE %node(block;0,body,0) ;
+rule head_tokens : head_atom %node(generated_list;0) | head_tokens head_atom %node(generated_list;0,0) ;
+rule head_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | LT angle_tokens GT %node(generated_list;0,0,0) ;
+rule tail_tokens : %empty %node(generated_list) | tail_tokens tail_atom %node(generated_list;0,0) ;
+rule tail_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | PACKAGE %transparent | IMPORT %transparent | CLASS %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
+rule semi_tokens : %empty %node(generated_list) | semi_tokens semi_atom %node(generated_list;0,0) ;
+rule semi_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | PACKAGE %transparent | IMPORT %transparent | CLASS %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
+rule angle_tokens : %empty %node(generated_list) | angle_tokens angle_atom %node(generated_list;0,0) ;
+rule angle_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | PACKAGE %transparent | IMPORT %transparent | CLASS %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN angle_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
+rule group_tokens : %empty %node(generated_list) | group_tokens group_atom %node(generated_list;0,0) ;
+rule group_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | PACKAGE %transparent | IMPORT %transparent | CLASS %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | SEMI %transparent | EQ %transparent | LT %transparent | GT %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;

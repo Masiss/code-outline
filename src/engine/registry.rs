@@ -104,6 +104,31 @@ fn build_registry() -> Vec<RegistryEntry> {
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
+            id: "vue",
+            frontend: crate::engine::frontends::vue::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "svelte",
+            frontend: crate::engine::frontends::svelte::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "c-generated",
+            frontend: crate::engine::frontends::c::generated::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "cpp-generated",
+            frontend: crate::engine::frontends::cpp::generated::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
+            id: "java-generated",
+            frontend: crate::engine::frontends::java::generated::frontend(),
+        },
+        #[cfg(feature = "grammar-dev")]
+        RegistryEntry {
             id: "csharp-generated",
             frontend: crate::engine::frontends::csharp::generated::frontend(),
         },
@@ -135,7 +160,31 @@ pub fn frontend_for_language(language: Language) -> Option<&'static dyn Frontend
         Language::JavaScript => find("javascript"),
         Language::TypeScript => find("typescript"),
         Language::Python => find("python"),
-        _ => None,
+        #[cfg(feature = "grammar-dev")]
+        Language::C => find("c-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Cpp => find("cpp-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::CSharp => find("csharp-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Go => find("go-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Java => find("java-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Rust => find("rust-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Vue => find("vue"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Svelte => find("svelte"),
+        #[cfg(not(feature = "grammar-dev"))]
+        Language::C
+        | Language::Cpp
+        | Language::CSharp
+        | Language::Go
+        | Language::Java
+        | Language::Rust
+        | Language::Vue
+        | Language::Svelte => None,
     }
 }
 
@@ -195,18 +244,59 @@ mod tests {
         assert!(spec_for("javascript").is_some());
     }
     #[test]
+    #[cfg(feature = "outline")]
+    fn language_enum_maps_to_registered_frontends_for_qualified_portfolio() {
+        use crate::language::Language;
+        let languages = [
+            Language::C,
+            Language::Cpp,
+            Language::CSharp,
+            Language::Go,
+            Language::Java,
+            Language::JavaScript,
+            Language::Python,
+            Language::Rust,
+            Language::TypeScript,
+            Language::Vue,
+            Language::Svelte,
+        ];
+        for language in languages {
+            let frontend = frontend_for_language(language);
+            if cfg!(feature = "grammar-dev") {
+                assert!(
+                    frontend.is_some(),
+                    "{language:?} missing qualified frontend"
+                );
+                let spec = frontend.unwrap().spec();
+                assert!(spec.capabilities.full_syntax);
+            } else {
+                let expected = matches!(
+                    language,
+                    Language::JavaScript | Language::Python | Language::TypeScript
+                );
+                assert_eq!(frontend.is_some(), expected, "{language:?}");
+            }
+        }
+    }
+
+    #[test]
     fn owned_registry_validates_unique_sorted_frontends() {
         let mut registry = FrontendRegistry::builtins();
         let expected = if cfg!(feature = "grammar-dev") {
             vec![
+                "c-generated",
+                "cpp-generated",
                 "csharp-generated",
                 "go-generated",
+                "java-generated",
                 "javascript",
                 "javascript-generated",
                 "python",
                 "python-generated",
                 "rust-generated",
+                "svelte",
                 "typescript",
+                "vue",
             ]
         } else {
             vec!["javascript", "python", "typescript"]

@@ -1,0 +1,10 @@
+//! Shared frontend infrastructure: declaration lexing, generated token
+//! mapping/artifacts, simple generated item framing, and common node helpers.
+
+pub mod common;
+#[cfg(feature = "grammar-dev")]
+pub mod decl_common;
+#[cfg(feature = "grammar-dev")]
+pub(crate) mod generated;
+#[cfg(feature = "grammar-dev")]
+pub mod simple_generated;

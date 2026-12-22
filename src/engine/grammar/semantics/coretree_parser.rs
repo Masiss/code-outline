@@ -277,7 +277,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                 PreDispatch::None
             } else {
                 coretree_asi::before_dispatch(
-                    binding.automatic_semicolon,
+                    binding.automatic_semicolon(),
                     table,
                     state,
                     branch.last_terminal,
@@ -293,7 +293,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
             let force_reject = pre_dispatch == PreDispatch::Reject;
             let lookahead = if branch.pending_automatic_semicolon {
                 binding
-                    .automatic_semicolon
+                    .automatic_semicolon()
                     .ok_or("automatic_semicolon_policy_missing")?
                     .terminal
             } else if raw_has_contextual {
@@ -386,7 +386,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                         && !branch.pending_automatic_semicolon
                         && !branch.automatic_semicolon_attempted
                         && coretree_asi::should_insert_after_no_action(
-                            binding.automatic_semicolon,
+                            binding.automatic_semicolon(),
                             table,
                             state,
                             branch.last_terminal,
@@ -478,9 +478,10 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
             match action {
                 Action::Shift(target) => {
                     if branch.pending_automatic_semicolon {
-                        let Some(token) =
-                            coretree_asi::synthetic_semicolon(binding.automatic_semicolon, binding)
-                        else {
+                        let Some(token) = coretree_asi::synthetic_semicolon(
+                            binding.automatic_semicolon(),
+                            binding,
+                        ) else {
                             return Err("automatic_semicolon_terminal_missing");
                         };
                         if !budget.token(0) {
@@ -497,7 +498,7 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                             leading: GreenTrivia::Empty,
                         });
                         branch.last_terminal =
-                            binding.automatic_semicolon.map(|policy| policy.terminal);
+                            binding.automatic_semicolon().map(|policy| policy.terminal);
                         branch.pending_automatic_semicolon = false;
                         branch.shift_boundary = true;
                         if let Some(profile) = profile.as_deref_mut() {

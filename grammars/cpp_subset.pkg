@@ -1,0 +1,44 @@
+package-id cpp-generated
+package-name C++ subset (generated)
+unsupported cpp_subset_grammar_only
+unsupported full_template_semantics_not_in_subset
+unsupported preprocessor_conditionals_not_in_subset
+unsupported operator_overload_and_macro_semantics_out_of_scope
+entry translation_unit
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+terminal IDENT kind ident
+terminal OTHER kind punct text ! % & * + , - . / : ? @ [ ] ^ ` | ~ $
+terminal NUMBER kind number
+terminal STRING kind string
+terminal CHAR kind char
+terminal STRUCT kind keyword text struct
+terminal UNION kind keyword text union
+terminal ENUM kind keyword text enum
+terminal CLASS kind keyword text class
+terminal NAMESPACE kind keyword text namespace
+terminal TEMPLATE kind keyword text template
+terminal USING kind keyword text using
+terminal SEMI kind punct text ;
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal LT kind punct text <
+terminal GT kind punct text >
+terminal EQ kind punct text =
+fallback ident IDENT
+fallback keyword IDENT
+fallback number NUMBER
+fallback string STRING
+fallback char CHAR
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_statements generated_list

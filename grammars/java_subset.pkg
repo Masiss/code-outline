@@ -1,0 +1,43 @@
+package-id java-generated
+package-name Java subset (generated)
+unsupported java_subset_grammar_only
+unsupported full_expression_semantics_not_in_subset
+unsupported annotations_modifiers_are_explicit_trivia
+unsupported annotation_type_declarations_not_in_subset
+entry compilation_unit
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+terminal IDENT kind ident
+terminal OTHER kind punct text ! % & * + , - . / : ? @ [ ] ^ ` | ~ $
+terminal NUMBER kind number
+terminal STRING kind string
+terminal CHAR kind char
+terminal PACKAGE kind keyword text package
+terminal IMPORT kind keyword text import
+terminal CLASS kind keyword text class
+terminal INTERFACE kind keyword text interface
+terminal ENUM kind keyword text enum
+terminal RECORD kind keyword text record
+terminal SEMI kind punct text ;
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal LT kind punct text <
+terminal GT kind punct text >
+terminal EQ kind punct text =
+fallback ident IDENT
+fallback keyword IDENT
+fallback number NUMBER
+fallback string STRING
+fallback char CHAR
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_statements generated_list
