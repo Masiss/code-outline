@@ -100,3 +100,7 @@ to this directory by filename. The frozen report hashes recorded in
   full-parse/outline/query/advantage results, failed per-frontend Go incremental
   and generated-JS peak-memory thresholds, raw receipt hashes, and OPEN/NOT PASS
   disposition.
+
+- `M5-GATE-C-REMEDIATION-20261222.md` — final bounded post-remediation Gate C
+  batch, remaining Go incremental and JS/Go memory failures, complete gate table,
+  finite-budget disposition and verification evidence.
