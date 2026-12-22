@@ -1,0 +1,88 @@
+package-id csharp-generated
+package-name C# subset (generated)
+unsupported csharp_subset_grammar_only
+unsupported full_expression_semantics_not_in_subset
+unsupported preprocessor_conditionals_not_in_subset
+entry program
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+terminal IDENT kind ident
+terminal NUMBER kind number
+terminal STRING kind string
+terminal CHAR kind char
+terminal USING kind keyword text using
+terminal NAMESPACE kind keyword text namespace
+terminal CLASS kind keyword text class
+terminal STRUCT kind keyword text struct
+terminal INTERFACE kind keyword text interface
+terminal ENUM kind keyword text enum
+terminal RECORD kind keyword text record
+terminal DELEGATE kind keyword text delegate
+terminal GGG kind punct text >>>
+terminal QQEQ kind punct text ??=
+terminal LLTEQ kind punct text <<=
+terminal RRTEQ kind punct text >>=
+terminal COLONCOLON kind punct text ::
+terminal FAT_ARROW kind punct text =>
+terminal ARROW kind punct text ->
+terminal EQEQ kind punct text ==
+terminal NEQ kind punct text !=
+terminal LE kind punct text <=
+terminal GE kind punct text >=
+terminal AMPAMP kind punct text &&
+terminal PIPEPIPE kind punct text ||
+terminal QQ kind punct text ??
+terminal PLUSPLUS kind punct text ++
+terminal MINUSMINUS kind punct text --
+terminal PLUSEQ kind punct text +=
+terminal MINUSEQ kind punct text -=
+terminal STAREQ kind punct text *=
+terminal SLASHEQ kind punct text /=
+terminal PERCENTEQ kind punct text %=
+terminal AMPEQ kind punct text &=
+terminal PIPEEQ kind punct text |=
+terminal CARETEQ kind punct text ^=
+terminal SHL kind punct text <<
+terminal SHR kind punct text >>
+terminal DOTDOT kind punct text ..
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal LBRACKET kind punct text [
+terminal RBRACKET kind punct text ]
+terminal COMMA kind punct text ,
+terminal SEMI kind punct text ;
+terminal DOT kind punct text .
+terminal COLON kind punct text :
+terminal PLUS kind punct text +
+terminal MINUS kind punct text -
+terminal STAR kind punct text *
+terminal SLASH kind punct text /
+terminal PERCENT kind punct text %
+terminal AMP kind punct text &
+terminal PIPE kind punct text |
+terminal CARET kind punct text ^
+terminal BANG kind punct text !
+terminal QUESTION kind punct text ?
+terminal EQ kind punct text =
+terminal LT kind punct text <
+terminal GT kind punct text >
+terminal TILDE kind punct text ~
+terminal AT kind punct text @
+terminal DOLLAR kind punct text $
+fallback ident IDENT
+fallback keyword IDENT
+fallback number NUMBER
+fallback string STRING
+fallback char CHAR
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_list generated_statements

@@ -86,6 +86,8 @@ token EXPORT
 token FROM
 token AS
 token OF
+token IN
+token INSTANCEOF
 token STATIC
 token GET
 token SET
@@ -110,6 +112,7 @@ rule statements : statements statement %node(generated_statements) | %empty %nod
 rule statement : variable_decl %transparent | function_decl %transparent | class_decl %transparent | import_stmt %transparent | export_stmt %transparent | if_stmt %transparent | while_stmt %transparent | do_while_stmt %transparent | for_stmt %transparent | switch_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | return_stmt %transparent | throw_stmt %transparent | try_stmt %transparent | block %transparent | expr_stmt %transparent | empty_stmt %transparent ;
 rule variable_decl : VAR binding_list SEMI %node(variable_declaration) | LET binding_list SEMI %node(variable_declaration) | CONST binding_list SEMI %node(variable_declaration) ;
 rule for_binding_decl : VAR binding_list %node(variable_declaration) | LET binding_list %node(variable_declaration) | CONST binding_list %node(variable_declaration) ;
+rule for_in_decl : VAR binding_pattern %node(variable_declaration) | LET binding_pattern %node(variable_declaration) | CONST binding_pattern %node(variable_declaration) ;
 rule binding_list : binding_list COMMA binding %node(generated_binding_list) | binding %node(generated_binding_list) ;
 rule binding : IDENT %node(variable_declarator;name) | IDENT ASSIGN expr %node(variable_declarator;name,0,value) | object_pattern %node(variable_declarator;name) | object_pattern ASSIGN expr %node(variable_declarator;name,0,value) | array_pattern %node(variable_declarator;name) | array_pattern ASSIGN expr %node(variable_declarator;name,0,value) ;
 rule binding_pattern : IDENT %node(identifier) | object_pattern %transparent | array_pattern %transparent ;
@@ -142,7 +145,7 @@ rule class_member : IDENT LPAREN params RPAREN block %node(method_definition;nam
 rule if_stmt : IF LPAREN expr RPAREN statement %node(if_statement;0,0,condition,0,consequent) | IF LPAREN expr RPAREN statement ELSE statement %node(if_statement;0,0,condition,0,consequent,0,alternative) ;
 rule while_stmt : WHILE LPAREN expr RPAREN statement %node(while_statement;0,0,condition,0,body) ;
 rule do_while_stmt : DO statement WHILE LPAREN expr RPAREN SEMI %node(do_statement;0,body,0,0,condition,0,0) ;
-rule for_stmt : FOR LPAREN for_init SEMI for_cond SEMI for_update RPAREN statement %node(for_statement) | FOR LPAREN for_binding_decl OF expr RPAREN statement %node(for_statement;0,0,left,0,right,0,body) ;
+rule for_stmt : FOR LPAREN for_init SEMI for_cond SEMI for_update RPAREN statement %node(for_statement) | FOR LPAREN for_binding_decl OF expr RPAREN statement %node(for_statement;0,0,left,0,right,0,body) | FOR LPAREN for_in_decl IN expr RPAREN statement %node(for_statement;0,0,left,0,right,0,body) ;
 rule for_init : for_binding_decl %transparent | expr %transparent | %empty %node(for_header) ;
 rule for_cond : expr %transparent | %empty %node(for_header) ;
 rule for_update : expr %transparent | %empty %node(for_header) ;
@@ -168,7 +171,7 @@ rule nullish_expr : nullish_expr NULLISH logical_or_expr %node(binary_expression
 rule logical_or_expr : logical_or_expr OR_OR logical_and_expr %node(binary_expression;left,0,right) | logical_and_expr %transparent ;
 rule logical_and_expr : logical_and_expr AND_AND equality_expr %node(binary_expression;left,0,right) | equality_expr %transparent ;
 rule equality_expr : equality_expr EQ relational_expr %node(binary_expression;left,0,right) | equality_expr NEQ relational_expr %node(binary_expression;left,0,right) | relational_expr %transparent ;
-rule relational_expr : relational_expr LT additive_expr %node(binary_expression;left,0,right) | relational_expr GT additive_expr %node(binary_expression;left,0,right) | relational_expr LE additive_expr %node(binary_expression;left,0,right) | relational_expr GE additive_expr %node(binary_expression;left,0,right) | additive_expr %transparent ;
+rule relational_expr : relational_expr IN additive_expr %node(binary_expression;left,0,right) | relational_expr INSTANCEOF additive_expr %node(binary_expression;left,0,right) | relational_expr LT additive_expr %node(binary_expression;left,0,right) | relational_expr GT additive_expr %node(binary_expression;left,0,right) | relational_expr LE additive_expr %node(binary_expression;left,0,right) | relational_expr GE additive_expr %node(binary_expression;left,0,right) | additive_expr %transparent ;
 rule additive_expr : additive_expr PLUS multiplicative_expr %node(binary_expression;left,0,right) | additive_expr MINUS multiplicative_expr %node(binary_expression;left,0,right) | multiplicative_expr %transparent ;
 rule multiplicative_expr : multiplicative_expr STAR unary_expr %node(binary_expression;left,0,right) | multiplicative_expr SLASH unary_expr %node(binary_expression;left,0,right) | multiplicative_expr PERCENT unary_expr %node(binary_expression;left,0,right) | unary_expr %transparent ;
 rule unary_expr : TYPEOF unary_expr %node(unary_expression;0,value) | VOID unary_expr %node(unary_expression;0,value) | AWAIT unary_expr %node(unary_expression;0,value) | INC unary_expr %node(update_expression;0,value) | DEC unary_expr %node(update_expression;0,value) | MINUS unary_expr %node(unary_expression;0,value) | BANG unary_expr %node(unary_expression;0,value) | postfix %transparent ;
@@ -183,4 +186,4 @@ rule element_list : element_list COMMA element %node(generated_element_list) | e
 rule element : expr %transparent | ELLIPSIS expr %node(spread_element;0,value) ;
 rule object_entries : %empty %node(generated_object_entries) | object_entry_list %node(generated_object_entries) | object_entry_list COMMA %node(generated_object_entries) ;
 rule object_entry_list : object_entry_list COMMA object_entry %node(generated_object_entry_list) | object_entry %node(generated_object_entry_list) ;
-rule object_entry : IDENT COLON expr %node(property;key,0,value) | STRING COLON expr %node(property;key,0,value) | NUMBER COLON expr %node(property;key,0,value) | LBRACKET expr RBRACKET COLON expr %node(property;0,key,0,0,value) | IDENT %node(property;value) | ELLIPSIS expr %node(spread_element;0,value) ;
+rule object_entry : IDENT COLON expr %node(property;key,0,value) | IN COLON expr %node(property;key,0,value) | STRING COLON expr %node(property;key,0,value) | NUMBER COLON expr %node(property;key,0,value) | LBRACKET expr RBRACKET COLON expr %node(property;0,key,0,0,value) | IDENT %node(property;value) | ELLIPSIS expr %node(spread_element;0,value) ;

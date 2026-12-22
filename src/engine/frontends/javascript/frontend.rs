@@ -32,8 +32,13 @@ impl Frontend for JsFrontend {
     }
 
     fn tokenize_document(&self, source: &str) -> LexDocument {
-        build_lex_document::<super::lexer::JsLexer<'_>>(source)
-            .unwrap_or_else(|_| LexDocument::without_checkpoints(self.tokenize_impl(source)))
+        if self._typescript {
+            build_lex_document::<super::lexer::TsLexer<'_>>(source)
+                .unwrap_or_else(|_| LexDocument::without_checkpoints(self.tokenize_impl(source)))
+        } else {
+            build_lex_document::<super::lexer::JsLexer<'_>>(source)
+                .unwrap_or_else(|_| LexDocument::without_checkpoints(self.tokenize_impl(source)))
+        }
     }
 
     fn lex_incremental(
@@ -43,7 +48,11 @@ impl Frontend for JsFrontend {
         edit: &Edit,
         new_source: &str,
     ) -> Result<IncrementalLex, &'static str> {
-        incremental_lex_document::<super::lexer::JsLexer<'_>>(old_source, old, edit, new_source)
+        if self._typescript {
+            incremental_lex_document::<super::lexer::TsLexer<'_>>(old_source, old, edit, new_source)
+        } else {
+            incremental_lex_document::<super::lexer::JsLexer<'_>>(old_source, old, edit, new_source)
+        }
     }
 
     fn parse_top_item(

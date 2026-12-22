@@ -166,6 +166,16 @@ impl<'a> JsParser<'a> {
                 break;
             };
             match text {
+                "<" if self.type_arguments_before_call() => {
+                    let mut children = node.into_children(0);
+                    if let Some(params) =
+                        self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)
+                    {
+                        params.push_to(&mut children, 0);
+                    }
+                    node = self.make_node(budget, TYPE_ANNOTATION, NodeFlags::NONE, children);
+                    continue;
+                }
                 _ if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_TEMPLATE) => {
                     let (trivia, template) = self.next_green_trivia(budget)?;
                     let mut children = node.into_children(FIELD_CALLEE);

@@ -51,6 +51,13 @@ impl JsFrontend {
             lexer.drain_diagnostics(&mut diagnostics);
         }
         lexer.drain_diagnostics(&mut diagnostics);
+        if self._typescript {
+            for token in &mut tokens {
+                if token.kind == TOK_TEMPLATE {
+                    token.flags = TokenFlags(token.flags.0 & !TokenFlags::OPAQUE.0);
+                }
+            }
+        }
         LexedSource {
             tokens,
             diagnostics,
@@ -496,6 +503,57 @@ impl<'a> JsLexer<'a> {
                 }
             }
         }
+    }
+}
+
+/// TypeScript scanner adapter: shares the JS scanner while treating a
+/// template literal as a single lossless surface token rather than an
+/// unsupported opaque token.
+pub(super) struct TsLexer<'a> {
+    inner: JsLexer<'a>,
+}
+
+impl<'a> TsLexer<'a> {
+    fn new(source: &'a str) -> Self {
+        Self {
+            inner: JsLexer::new(source),
+        }
+    }
+
+    fn without_template_opaque(mut step: LexStep) -> LexStep {
+        if step.token.kind == TOK_TEMPLATE {
+            step.token.flags = TokenFlags(step.token.flags.0 & !TokenFlags::OPAQUE.0);
+        }
+        step
+    }
+}
+
+impl<'a> IncrementalLexer<'a> for TsLexer<'a> {
+    type State = JsLexState;
+    fn new(source: &'a str) -> Self {
+        Self::new(source)
+    }
+    fn resume(source: &'a str, boundary: u32, state: &[u8]) -> Option<Self> {
+        let decoded = JsLexState::decode(state, boundary)?;
+        Some(Self {
+            inner: JsLexer::resume(source, decoded),
+        })
+    }
+    fn next_token_into(&mut self, state_out: &mut Vec<u8>) -> Option<LexStep> {
+        let step = self.inner.next_token_into(state_out)?;
+        Some(Self::without_template_opaque(step))
+    }
+    fn final_state_into(&mut self, state_out: &mut Vec<u8>, boundary: u32) -> u32 {
+        self.inner.final_state_into(state_out, boundary)
+    }
+    fn drain_diagnostics(&mut self, out: &mut Vec<CoreDiagnostic>) {
+        self.inner.drain_diagnostics(out);
+    }
+    fn examined(&self) -> u32 {
+        self.inner.examined()
+    }
+    fn encode_state(state: &Self::State, boundary: u32, out: &mut Vec<u8>) {
+        state.encode(out, boundary);
     }
 }
 

@@ -1,7 +1,7 @@
 #![cfg(feature = "grammar-dev")]
 
 use code_outline::engine::e1_tooling::map_tokens;
-use code_outline::engine::frontends::{go, javascript, python};
+use code_outline::engine::frontends::{csharp, go, javascript, python, rust};
 use code_outline::engine::grammar::codegen::{
     CompactTable, GeneratedModuleInput, emit_generated_module_with_packages, resolve_package,
 };
@@ -9,7 +9,8 @@ use code_outline::engine::grammar::lr::{
     ConflictKind, ConflictResolution, TableAlgorithm, build_table, conflict_counts,
 };
 use code_outline::engine::grammar::research::e1_models::{
-    E1Language, GO_GRAMMAR_SOURCE, GO_PACKAGE_SOURCE, JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE,
+    CSHARP_GRAMMAR_SOURCE, CSHARP_PACKAGE_SOURCE, E1Language, GO_GRAMMAR_SOURCE, GO_PACKAGE_SOURCE,
+    JS_PACKAGE_SOURCE, PYTHON_PACKAGE_SOURCE, RUST_GRAMMAR_SOURCE, RUST_PACKAGE_SOURCE,
     build_all_grammars, coverage_corpus, grammar_sources, model_grammar, model_grammar_annotated,
     parse_annotated_grammar, valid_corpus,
 };
@@ -241,7 +242,7 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
         &str,
         &str,
         &'static code_outline::engine::schema::LanguageSpec,
-    ); 3] = [
+    ); 5] = [
         (
             Some(E1Language::JsSubset),
             "js_subset_lalr",
@@ -255,12 +256,23 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
             python::frontend().spec(),
         ),
         (None, "go_subset_lalr", GO_PACKAGE_SOURCE, go::spec()),
+        (None, "rust_subset_lalr", RUST_PACKAGE_SOURCE, rust::spec()),
+        (
+            None,
+            "csharp_subset_lalr",
+            CSHARP_PACKAGE_SOURCE,
+            csharp::spec(),
+        ),
     ];
     let mut resolved = Vec::new();
     for (language, module_name, package_source, base_spec) in specs {
         let (grammar, annotations) = match language {
             Some(language) => model_grammar_annotated(language),
-            None => parse_annotated_grammar(GO_GRAMMAR_SOURCE),
+            None if module_name.starts_with("go_") => parse_annotated_grammar(GO_GRAMMAR_SOURCE),
+            None if module_name.starts_with("rust_") => {
+                parse_annotated_grammar(RUST_GRAMMAR_SOURCE)
+            }
+            None => parse_annotated_grammar(CSHARP_GRAMMAR_SOURCE),
         };
         let table = build_table(&grammar, TableAlgorithm::Lalr1).expect("table");
         let package =

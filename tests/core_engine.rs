@@ -23,11 +23,13 @@ fn expected_language_ids() -> Vec<&'static str> {
     #[cfg(feature = "grammar-dev")]
     {
         vec![
+            "csharp-generated",
             "go-generated",
             "javascript",
             "javascript-generated",
             "python",
             "python-generated",
+            "rust-generated",
             "typescript",
         ]
     }

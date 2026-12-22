@@ -19,6 +19,10 @@ pub const JS_PACKAGE_SOURCE: &str = include_str!("../../../grammars/js_subset.pk
 pub const PYTHON_PACKAGE_SOURCE: &str = include_str!("../../../grammars/python_subset.pkg");
 pub const GO_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/go_subset.gr");
 pub const GO_PACKAGE_SOURCE: &str = include_str!("../../../grammars/go_subset.pkg");
+pub const RUST_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/rust_subset.gr");
+pub const RUST_PACKAGE_SOURCE: &str = include_str!("../../../grammars/rust_subset.pkg");
+pub const CSHARP_GRAMMAR_SOURCE: &str = include_str!("../../../grammars/csharp_subset.gr");
+pub const CSHARP_PACKAGE_SOURCE: &str = include_str!("../../../grammars/csharp_subset.pkg");
 
 pub const INVALID_TERMINAL: TerminalId = u16::MAX;
 
@@ -314,12 +318,39 @@ while spin0 := False: pass
 /// Extended generated-grammar coverage corpus for M5 and bounded follow-on
 /// frontend additions. The baseline `valid_corpus` remains the E1
 /// procedural-parity corpus.
+const PYTHON_M7_COVERAGE_EXTRA: &str = r#"
+del del_target0
+chain_a0 = chain_b0 = chain_c0
+for ft0 in iter0: pass
+for obj0.attr0 in iter0: pass
+for obj0[idx0] in iter0: pass
+for (ta0, tb0) in iter0: pass
+for [la0, lb0] in iter0: pass
+for tc0, td0, te0 in iter0: pass
+slice0 = arr0[:]
+slice1 = arr0[a0:]
+slice2 = arr0[:b0]
+slice3 = arr0[a0:b0]
+slice4 = arr0[:a0:b0]
+slice5 = arr0[a0:b0:c0]
+concat_str0 = "a" "b"
+concat_fstr0 = f"a{chain_a0}" f"b{chain_b0}"
+"#;
+
+const JS_M7_COVERAGE_EXTRA: &str = "\nfor (var forVar0 in obj0) { v0 = forVar0; }\nfor (let forLet0 in obj0) { v0 = forLet0; }\nfor (const forConst0 in obj0) { v0 = forConst0; }\nconst inOp0 = \"a\" in obj0;\nconst instOp0 = obj0 instanceof Object;\nconst inKey0 = { in: 1 };\n";
+
 #[must_use]
 pub fn coverage_corpus(language: E1Language, units: usize) -> String {
     let mut source = valid_corpus(language, units);
     match language {
-        E1Language::JsSubset => source.push_str(JS_M5_COVERAGE_EXTRA),
-        E1Language::PythonSubset => source.push_str(PYTHON_M5_COVERAGE_EXTRA),
+        E1Language::JsSubset => {
+            source.push_str(JS_M5_COVERAGE_EXTRA);
+            source.push_str(JS_M7_COVERAGE_EXTRA);
+        }
+        E1Language::PythonSubset => {
+            source.push_str(PYTHON_M5_COVERAGE_EXTRA);
+            source.push_str(PYTHON_M7_COVERAGE_EXTRA);
+        }
     }
     source
 }

@@ -33,6 +33,8 @@ const KEYWORDS: &[&str] = &[
     "go",
     "defer",
     "map",
+    "make",
+    "new",
     "chan",
 ];
 

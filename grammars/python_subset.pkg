@@ -58,6 +58,7 @@ terminal FOR kind keyword text for
 terminal IN kind keyword text in
 terminal RETURN kind keyword text return
 terminal PASS kind keyword text pass
+terminal DEL kind keyword text del
 terminal BREAK kind keyword text break
 terminal CONTINUE kind keyword text continue
 terminal RAISE kind keyword text raise

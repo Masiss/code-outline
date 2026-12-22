@@ -578,6 +578,12 @@ impl<'a> JsParser<'a> {
             self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
         }
         while !budget.is_halted() && !self.cursor.at_eof() && !self.at(")") {
+            while matches!(
+                self.cursor.peek_text(0),
+                Some("public" | "private" | "protected" | "readonly" | "override")
+            ) {
+                self.consume(buffer, budget);
+            }
             if self.at("...") {
                 self.open(buffer, budget, SPREAD_ELEMENT, 0, NodeFlags::NONE);
                 self.consume(buffer, budget);

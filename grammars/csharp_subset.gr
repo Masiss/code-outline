@@ -1,0 +1,94 @@
+# Representative C# declaration-focused subset for M7 qualification.
+# Namespaces, using directives, classes/structs/interfaces/records/enums,
+# constructors/methods/properties/fields and balanced lossless member bodies.
+# Bodies are retained as lossless balanced token trees, not a full C#
+# expression/statement AST; attributes/directives are explicit trivia.
+grammar csharp_subset version 1 start file
+token IDENT
+token NUMBER
+token STRING
+token CHAR
+token USING
+token NAMESPACE
+token CLASS
+token STRUCT
+token INTERFACE
+token ENUM
+token RECORD
+token DELEGATE
+token GGG
+token QQEQ
+token LLTEQ
+token RRTEQ
+token COLONCOLON
+token FAT_ARROW
+token ARROW
+token EQEQ
+token NEQ
+token LE
+token GE
+token AMPAMP
+token PIPEPIPE
+token QQ
+token PLUSPLUS
+token MINUSMINUS
+token PLUSEQ
+token MINUSEQ
+token STAREQ
+token SLASHEQ
+token PERCENTEQ
+token AMPEQ
+token PIPEEQ
+token CARETEQ
+token SHL
+token SHR
+token DOTDOT
+token LPAREN
+token RPAREN
+token LBRACE
+token RBRACE
+token LBRACKET
+token RBRACKET
+token COMMA
+token SEMI
+token DOT
+token COLON
+token PLUS
+token MINUS
+token STAR
+token SLASH
+token PERCENT
+token AMP
+token PIPE
+token CARET
+token BANG
+token QUESTION
+token EQ
+token LT
+token GT
+token TILDE
+token AT
+token DOLLAR
+rule file : items %node(program) ;
+rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
+rule item : using_directive %transparent | namespace_declaration %transparent | type_declaration %transparent ;
+rule using_directive : USING semi_tokens SEMI %node(using_directive;0,path,0) ;
+rule namespace_declaration : NAMESPACE sig_tokens LBRACE items RBRACE %node(namespace_declaration;0,path,0,body,0) | NAMESPACE sig_tokens SEMI %node(namespace_declaration;0,path,0) ;
+rule type_declaration : CLASS IDENT sig_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) | STRUCT IDENT sig_tokens LBRACE members RBRACE %node(struct_declaration;0,name,type,0,body,0) | INTERFACE IDENT sig_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) | ENUM IDENT sig_tokens LBRACE group_tokens RBRACE %node(enum_declaration;0,name,type,0,body,0) | RECORD IDENT sig_tokens SEMI %node(record_declaration;0,name,type,0) | RECORD IDENT sig_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) | DELEGATE sig_tokens SEMI %node(delegate_declaration;0,type,0) ;
+rule members : %empty %node(generated_statements) | members member %node(generated_statements;0,0) ;
+rule member : type_declaration %transparent | method_declaration %transparent | property_declaration %transparent | field_declaration %transparent ;
+rule method_declaration : member_header LPAREN group_tokens RPAREN tail_tokens block %node(method_declaration;0,0,parameters,0,type,body) | member_header LPAREN group_tokens RPAREN tail_tokens SEMI %node(method_declaration;0,0,parameters,0,type,0) | member_header LPAREN group_tokens RPAREN tail_tokens FAT_ARROW semi_tokens SEMI %node(method_declaration;0,0,parameters,0,type,0,body,0) ;
+rule property_declaration : member_header LBRACE group_tokens RBRACE %node(property_declaration;0,0,body,0) | member_header FAT_ARROW semi_tokens SEMI %node(property_declaration;0,0,body,0) ;
+rule field_declaration : member_header EQ semi_tokens SEMI %node(field_declaration;0,0,value,0) | member_header SEMI %node(field_declaration;0,0) ;
+rule block : LBRACE group_tokens RBRACE %node(block;0,body,0) ;
+rule member_header : member_head_atom head_tokens %node(generated_list;0,0) ;
+rule head_tokens : %empty %node(generated_list) | member_head_atom head_tokens %node(generated_list;0,0) ;
+rule member_head_atom : IDENT %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | GGG %transparent | QQEQ %transparent | LLTEQ %transparent | RRTEQ %transparent | COLONCOLON %transparent | ARROW %transparent | EQEQ %transparent | NEQ %transparent | LE %transparent | GE %transparent | AMPAMP %transparent | PIPEPIPE %transparent | QQ %transparent | PLUSPLUS %transparent | MINUSMINUS %transparent | PLUSEQ %transparent | MINUSEQ %transparent | STAREQ %transparent | SLASHEQ %transparent | PERCENTEQ %transparent | AMPEQ %transparent | PIPEEQ %transparent | CARETEQ %transparent | SHL %transparent | SHR %transparent | DOTDOT %transparent | COMMA %transparent | DOT %transparent | COLON %transparent | PLUS %transparent | MINUS %transparent | STAR %transparent | SLASH %transparent | PERCENT %transparent | AMP %transparent | PIPE %transparent | CARET %transparent | BANG %transparent | QUESTION %transparent | LT %transparent | GT %transparent | TILDE %transparent | AT %transparent | DOLLAR %transparent | LBRACKET group_tokens RBRACKET %node(array_expression;0,value,0) ;
+rule group_tokens : %empty %node(generated_list) | group_atom group_tokens %node(generated_list;0,0) ;
+rule group_atom : IDENT %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | USING %transparent | NAMESPACE %transparent | CLASS %transparent | STRUCT %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | DELEGATE %transparent | GGG %transparent | QQEQ %transparent | LLTEQ %transparent | RRTEQ %transparent | COLONCOLON %transparent | FAT_ARROW %transparent | ARROW %transparent | EQEQ %transparent | NEQ %transparent | LE %transparent | GE %transparent | AMPAMP %transparent | PIPEPIPE %transparent | QQ %transparent | PLUSPLUS %transparent | MINUSMINUS %transparent | PLUSEQ %transparent | MINUSEQ %transparent | STAREQ %transparent | SLASHEQ %transparent | PERCENTEQ %transparent | AMPEQ %transparent | PIPEEQ %transparent | CARETEQ %transparent | SHL %transparent | SHR %transparent | DOTDOT %transparent | COMMA %transparent | SEMI %transparent | DOT %transparent | COLON %transparent | PLUS %transparent | MINUS %transparent | STAR %transparent | SLASH %transparent | PERCENT %transparent | AMP %transparent | PIPE %transparent | CARET %transparent | BANG %transparent | QUESTION %transparent | EQ %transparent | LT %transparent | GT %transparent | TILDE %transparent | AT %transparent | DOLLAR %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) | LBRACKET group_tokens RBRACKET %node(array_expression;0,value,0) ;
+rule semi_tokens : %empty %node(generated_list) | semi_atom semi_tokens %node(generated_list;0,0) ;
+rule semi_atom : IDENT %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | USING %transparent | NAMESPACE %transparent | CLASS %transparent | STRUCT %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | DELEGATE %transparent | GGG %transparent | QQEQ %transparent | LLTEQ %transparent | RRTEQ %transparent | COLONCOLON %transparent | FAT_ARROW %transparent | ARROW %transparent | EQEQ %transparent | NEQ %transparent | LE %transparent | GE %transparent | AMPAMP %transparent | PIPEPIPE %transparent | QQ %transparent | PLUSPLUS %transparent | MINUSMINUS %transparent | PLUSEQ %transparent | MINUSEQ %transparent | STAREQ %transparent | SLASHEQ %transparent | PERCENTEQ %transparent | AMPEQ %transparent | PIPEEQ %transparent | CARETEQ %transparent | SHL %transparent | SHR %transparent | DOTDOT %transparent | COMMA %transparent | DOT %transparent | COLON %transparent | PLUS %transparent | MINUS %transparent | STAR %transparent | SLASH %transparent | PERCENT %transparent | AMP %transparent | PIPE %transparent | CARET %transparent | BANG %transparent | QUESTION %transparent | EQ %transparent | LT %transparent | GT %transparent | TILDE %transparent | AT %transparent | DOLLAR %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) | LBRACKET group_tokens RBRACKET %node(array_expression;0,value,0) ;
+rule sig_tokens : %empty %node(generated_list) | sig_atom sig_tokens %node(generated_list;0,0) ;
+rule sig_atom : IDENT %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | USING %transparent | NAMESPACE %transparent | CLASS %transparent | STRUCT %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | DELEGATE %transparent | GGG %transparent | QQEQ %transparent | LLTEQ %transparent | RRTEQ %transparent | COLONCOLON %transparent | FAT_ARROW %transparent | ARROW %transparent | EQEQ %transparent | NEQ %transparent | LE %transparent | GE %transparent | AMPAMP %transparent | PIPEPIPE %transparent | QQ %transparent | PLUSPLUS %transparent | MINUSMINUS %transparent | PLUSEQ %transparent | MINUSEQ %transparent | STAREQ %transparent | SLASHEQ %transparent | PERCENTEQ %transparent | AMPEQ %transparent | PIPEEQ %transparent | CARETEQ %transparent | SHL %transparent | SHR %transparent | DOTDOT %transparent | COMMA %transparent | DOT %transparent | COLON %transparent | PLUS %transparent | MINUS %transparent | STAR %transparent | SLASH %transparent | PERCENT %transparent | AMP %transparent | PIPE %transparent | CARET %transparent | BANG %transparent | QUESTION %transparent | EQ %transparent | LT %transparent | GT %transparent | TILDE %transparent | AT %transparent | DOLLAR %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACKET group_tokens RBRACKET %node(array_expression;0,value,0) ;
+rule tail_tokens : %empty %node(generated_list) | tail_atom tail_tokens %node(generated_list;0,0) ;
+rule tail_atom : IDENT %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | USING %transparent | NAMESPACE %transparent | CLASS %transparent | STRUCT %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | DELEGATE %transparent | GGG %transparent | QQEQ %transparent | LLTEQ %transparent | RRTEQ %transparent | COLONCOLON %transparent | ARROW %transparent | EQEQ %transparent | NEQ %transparent | LE %transparent | GE %transparent | AMPAMP %transparent | PIPEPIPE %transparent | QQ %transparent | PLUSPLUS %transparent | MINUSMINUS %transparent | PLUSEQ %transparent | MINUSEQ %transparent | STAREQ %transparent | SLASHEQ %transparent | PERCENTEQ %transparent | AMPEQ %transparent | PIPEEQ %transparent | CARETEQ %transparent | SHL %transparent | SHR %transparent | DOTDOT %transparent | COMMA %transparent | DOT %transparent | COLON %transparent | PLUS %transparent | MINUS %transparent | STAR %transparent | SLASH %transparent | PERCENT %transparent | AMP %transparent | PIPE %transparent | CARET %transparent | BANG %transparent | QUESTION %transparent | EQ %transparent | LT %transparent | GT %transparent | TILDE %transparent | AT %transparent | DOLLAR %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACKET group_tokens RBRACKET %node(array_expression;0,value,0) ;

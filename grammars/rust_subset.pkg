@@ -1,0 +1,103 @@
+package-id rust-generated
+package-name Rust subset (generated)
+unsupported rust_subset_grammar_only
+unsupported full_macro_expansion_not_in_subset
+unsupported trait_associated_items_partial_not_in_subset
+entry program
+error-node error
+error-node-flags ERROR
+error-token punct
+error-token-flags ERROR
+missing-token punct
+missing-token-flags MISSING
+terminal IDENT kind ident
+terminal NUMBER kind number
+terminal STRING kind string
+terminal CHAR kind char
+terminal LIFETIME kind lifetime
+terminal MACRO kind macro
+terminal USE kind keyword text use
+terminal MOD kind keyword text mod
+terminal FN kind keyword text fn
+terminal STRUCT kind keyword text struct
+terminal ENUM kind keyword text enum
+terminal TRAIT kind keyword text trait
+terminal IMPL kind keyword text impl
+terminal TYPE kind keyword text type
+terminal CONST kind keyword text const
+terminal STATIC kind keyword text static
+terminal LET kind keyword text let
+terminal AS kind keyword text as
+terminal WHERE kind keyword text where
+terminal DYN kind keyword text dyn
+terminal ASYNC kind keyword text async
+terminal AWAIT kind keyword text await
+terminal UNSAFE kind keyword text unsafe
+terminal EXTERN kind keyword text extern
+terminal IF kind keyword text if
+terminal ELSE kind keyword text else
+terminal MATCH kind keyword text match
+terminal LOOP kind keyword text loop
+terminal WHILE kind keyword text while
+terminal FOR kind keyword text for
+terminal IN kind keyword text in
+terminal RETURN kind keyword text return
+terminal BREAK kind keyword text break
+terminal CONTINUE kind keyword text continue
+terminal TRUE kind keyword text true
+terminal FALSE kind keyword text false
+terminal SELF kind keyword text self
+terminal COMMA kind punct text ,
+terminal COLON kind punct text :
+terminal COLONCOLON kind punct text ::
+terminal DOT kind punct text .
+terminal DOTDOT kind punct text ..
+terminal DOTDOT_EQ kind punct text ..=
+terminal ARROW kind punct text ->
+terminal FAT_ARROW kind punct text =>
+terminal QUESTION kind punct text ?
+terminal AMP kind punct text &
+terminal AMPAMP kind punct text &&
+terminal AMP_ASSIGN kind punct text &=
+terminal PIPE kind punct text |
+terminal PIPEPIPE kind punct text ||
+terminal PIPE_ASSIGN kind punct text |=
+terminal CARET kind punct text ^
+terminal PLUS kind punct text +
+terminal MINUS kind punct text -
+terminal STAR kind punct text *
+terminal SLASH kind punct text /
+terminal PERCENT kind punct text %
+terminal BANG kind punct text !
+terminal EQ kind punct text =
+terminal EQEQ kind punct text ==
+terminal NEQ kind punct text !=
+terminal LT kind punct text <
+terminal LE kind punct text <=
+terminal GT kind punct text >
+terminal GE kind punct text >=
+terminal SHL kind punct text <<
+terminal PLUS_ASSIGN kind punct text +=
+terminal MINUS_ASSIGN kind punct text -=
+terminal STAR_ASSIGN kind punct text *=
+terminal SLASH_ASSIGN kind punct text /=
+terminal SEMI kind punct text ;
+terminal LPAREN kind punct text (
+terminal RPAREN kind punct text )
+terminal LBRACE kind punct text {
+terminal RBRACE kind punct text }
+terminal LBRACKET kind punct text [
+terminal RBRACKET kind punct text ]
+fallback ident IDENT
+fallback keyword IDENT
+fallback number NUMBER
+fallback string STRING
+fallback char CHAR
+fallback lifetime LIFETIME
+fallback macro MACRO
+fallback punct IDENT
+recovery insertion IDENT
+recovery sync SEMI
+recovery report-sync true
+recovery general-insertion true
+flattened generated_list generated_statements

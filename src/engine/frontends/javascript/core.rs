@@ -371,6 +371,31 @@ impl<'a> JsParser<'a> {
         }
         self.close(buffer);
     }
+    pub(super) fn type_arguments_before_call(&self) -> bool {
+        if !self.at("<") {
+            return false;
+        }
+        let mut depth = 0i32;
+        let mut index = 0usize;
+        while let Some(text) = self.cursor.peek_text(index) {
+            match text {
+                "<" => depth += 1,
+                ">" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return self.cursor.peek_text(index + 1) == Some("(");
+                    }
+                }
+                ";" | "{" | "}" | "=>" => return false,
+                _ => {}
+            }
+            index += 1;
+            if index > 64 {
+                return false;
+            }
+        }
+        false
+    }
     pub(super) fn consume_type_angle_group(
         &mut self,
         buffer: &mut EventBuffer,
@@ -410,9 +435,20 @@ impl<'a> JsParser<'a> {
             {
                 break;
             }
+            if consumed > 1
+                && angle == 0
+                && paren == 0
+                && bracket == 0
+                && brace == 0
+                && self.at("{")
+            {
+                break;
+            }
             match self.cursor.peek_text(0).unwrap_or("") {
                 "<" => angle += 1,
                 ">" => angle = (angle - 1).max(0),
+                ">>" => angle = (angle - 2).max(0),
+                ">>>" => angle = (angle - 3).max(0),
                 "(" => paren += 1,
                 ")" => {
                     if paren == 0 {

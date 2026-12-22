@@ -53,6 +53,8 @@ terminal FALLTHROUGH kind keyword text fallthrough
 terminal GO kind keyword text go
 terminal DEFER kind keyword text defer
 terminal MAP kind keyword text map
+terminal MAKE kind keyword text make
+terminal NEW kind keyword text new
 terminal CHAN kind keyword text chan
 terminal LPAREN kind punct text (
 terminal RPAREN kind punct text )
