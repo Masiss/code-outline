@@ -384,9 +384,13 @@ capability claim.
 
 ## C11. Selective parsing, requests, projections, and facts
 
-**M3 status.** `ParsePlan` implements `FullSyntax`, `Surface`, and `Outline`;
-included-range requests and validation are implemented with explicit unsupported
-handling. The full request taxonomy, certified selective recognition,
+**M3–M12 status.** `ParsePlan` implements `FullSyntax`, `Surface`, and
+`Outline`; included-range requests and validation are implemented with explicit
+unsupported handling. For mixed-language component documents, `engine::mixed`
+provides region extraction, embedded parse results with source maps, mapped
+span translation and routed queries; template markup/style syntax is reported
+as explicit opaque/unsupported region content rather than silently claimed as
+fully parsed. The full request taxonomy, certified selective recognition,
 materialization dimensions, and future facts-research routes remain roadmap or
 research surfaces. Query selection is not evidence of selective parsing.
 

@@ -724,3 +724,33 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
   no M8 implementation was started.
 - Raw experiment receipts and probes: `.cache/m7/`; canonical results:
   `ROADMAP.md`, `QUALIFICATION.md`, `EVIDENCE.md`.
+
+## E-M8-M12 — Overnight 11-language scale increment (accepted bounded implementation)
+
+- **Status:** Accepted implementation increment, qualified within
+  `M8-M12-SCOPE.md`; not a performance/optimization experiment and not a
+  full-language/parity claim.
+- **Hypothesis:** Package token-coverage validation + shared declaration lexer,
+  three additional generated subset frontends (C/C++/Java), a mixed-region
+  routing layer, and shared component lexer/parser (Vue/Svelte) can scale the
+  framework to the existing 11-language portfolio without changing production
+  defaults or weakening contracts.
+- **Workload:** Frozen licensed 12-file real-world corpora per new language
+  (C/C++/Java/Vue/Svelte), conformance fixtures, malformed recovery and
+  incremental boundary/attribute/content edits, independent compiler/Vue/
+  TypeScript syntax oracles.
+- **Observed:** M9 corpora 12/12 FullSyntax Complete each; M11 document
+  structure 12/12 Complete each with Vue embedded scripts 10/12 and Svelte
+  12/12 Complete; all lossless/schema/range/source-map/recovery/incremental
+  gates pass; `tools/check.sh` and full grammar-dev/no-default verification
+  pass (receipts in `EVIDENCE.md`). M11 template markup/style remain explicit
+  opaque/unsupported regions.
+- **Decision/rationale:** Keep the increment opt-in under `grammar-dev`, keep
+  the existing 11-language boundary, and defer performance optimization and
+  M5 Gate C/F2/F3 requalification until matched measurement conditions exist.
+- **Evidence:** `M8-M12-SCOPE.md`, `QUALIFICATION.md`, `EVIDENCE.md`,
+  `tests/m9_frontend_qualification.rs`, `tests/m11_frontend_qualification.rs`,
+  `.cache/overnight-20261222/`.
+- **Reconsider if:** Matched stable-host measurements justify optimization,
+  template/style syntax or additional frontend syntax is needed, or a future
+  mandate changes the 11-language boundary.

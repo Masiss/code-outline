@@ -340,3 +340,32 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   language-specific syntax isolated. Rust/C# remain bounded subset frontends;
   remaining TypeScript recovered files, practical JS/Python/Go incompleteness,
   M5 Gate C/F2/F3 debt, and M8 performance work remain explicit open items.
+
+
+## ADR-019 — M8–M12 scale the 11-language portfolio through shared packaging and mixed-region routing
+
+- **Status:** Accepted and **M8–M12 COMPLETE** within the frozen bounded scale
+  scope (2026-12-22; `docs/M8-M12-SCOPE.md`); production defaults unchanged and
+  M5 Gate C/F2/F3 remain OPEN/NOT PASS.
+- **Context:** The overnight scale mandate required scaling framework frontends
+  without adding languages beyond the existing 11 and without weakening
+  production contracts. M8 handoff identified package token-coverage gaps,
+  duplicated declaration lexing and missing mixed-language region APIs.
+- **Decision:**
+  - Add generated C, C++ and Java subset frontends over existing package/
+    generated-document machinery; share declaration lexing through
+    `frontends/shared/decl_common.rs` and reject unbound syntax token kinds in package
+    validation.
+  - Add `engine::mixed` as the single layer for document regions, embedded
+    parse results, source maps and routed queries; keep template markup/style
+    syntax explicitly unsupported rather than claiming full parsing.
+  - Add Vue/Svelte document frontends over a shared component lexer/parser and
+    route embedded scripts through the existing JS/TS frontends.
+  - Keep all new frontends behind `grammar-dev`, leave default feature surfaces
+    unchanged, and map all 11 `Language` variants to registered frontends only
+    when qualified.
+- **Consequences:** The framework now exercises 11 languages through shared
+  schema/package/document/session/recovery/projection infrastructure, with
+  bounded subset completeness and explicit unsupported-region reporting.
+  Full-language parity, performance promotion, M5 requalification and M13
+  expansion remain deferred.

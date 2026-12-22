@@ -600,3 +600,47 @@ patches are archival evidence; failed M5 optimizations are not current code.
   closeout commit. M5 remains IMPLEMENTATION READY / Gate C OPEN-NOT PASS /
   F2/F3 OPEN; M8 is not opened. Existing M8 bottleneck evidence is consolidated
   in `ROADMAP.md` without new M8 implementation.
+
+## M8–M12 bounded scale corpus and verification register (2026-12-22)
+
+- **Frozen corpora (committed):** `tests/fixtures/m9/corpus/` (12 C, 12 C++,
+  12 Java; provenance `SOURCES.md`, license copies `LICENSES/`, manifest
+  `SHA256SUMS` SHA-256 `e280364174c965f409b0fed1cf1a98ada7a3836e95dc44ea9a1be41a72647dc6`);
+  `tests/fixtures/m11/corpus/` (12 Vue, 12 Svelte; provenance `SOURCES.md`,
+  license copies `LICENSES/`, manifest `SHA256SUMS` SHA-256
+  `7f553f3056a75ea55a9e749d9a4bd778d5a3e55e61577b066b8f47387105a80c`).
+- **Independent syntax oracles (committed tools):**
+  `tools/java_parse_oracle.java` SHA-256
+  `946128af57536dc65180391278ca9f3bfba89fcbd7fb2b913d8b177b485c3e18`;
+  `tools/vue_parse_oracle.mjs` (`@vue/compiler-sfc`) SHA-256
+  `57e1911d4b47bb2bbcaef4dcf0ea9e6dd0b2a76eb0e9559d2a359243405efb99`;
+  `tools/svelte_parse_oracle.mjs` (TypeScript compiler API + independent
+  region state machine) SHA-256
+  `5f0f58026480950c1c0a1a2b1afa5d58ff5a371a3c9813842f2abdd5651b0892`.
+  Oracles establish input syntax validity, not parser-tree equivalence.
+- **Oracle result logs (ignored):** `.cache/overnight-20261222/m9-oracle/`
+  (`c_oracle.txt` SHA-256 `fd1274ebf9b4e6dad51c5a96a19ea5b3329d6622f584080b88af1a096e31d74c`,
+  `cpp_oracle.txt` `08b77c196665e686e1856021abaab45d66bbd255c1eb070f73285c624edbed17`,
+  `java_oracle.txt` `ba964d53a007bf3e6792df35606a4f59760bef7e7efca662166e99bd0a8a24ac`);
+  `.cache/overnight-20261222/m11-oracle/`
+  (`vue_oracle.txt` `45e8760c76fc69779ae895006956c6ee3c7e9233b85dd607882ac6c67d612a34`,
+  `svelte_oracle.txt` `d105cd299cc1a423ab807c367293c857d8c54cc4c32651ab876ab6516a515216`).
+- **Qualification results:** M9 conformance Complete/0 diagnostics under all
+  plans; frozen M9 corpora 12/12 FullSyntax Complete each; M11 conformance
+  components Complete/0 diagnostics under all plans; frozen M11 corpora
+  document FullSyntax Complete 12/12 each, embedded scripts Vue 10/12 and
+  Svelte 12/12 Complete with explicit diagnostics on incomplete results; all
+  document/embedded lossless, schema, range and source-map invariants pass.
+- **Verification receipts (ignored):**
+  `.cache/overnight-20261222/receipts/check-m8-m12.log` SHA-256
+  `46cdb58efbee0743fc166538971a59d9a5c4b02a4ae96572d33fd445fa230c34`
+  (`tools/check.sh` PASS: default 184/2 ignored, analysis 203/2 ignored,
+  architecture 5, grammar qualification 7);
+  `.cache/overnight-20261222/receipts/full-grammar-dev.log` `333228d2b8572e0fed61e685f9775c8f5e0eb82b9a11297bf6848bb7cfdeb6a7`
+  (335 passed / 0 failed / 25 ignored);
+  `.cache/overnight-20261222/receipts/no-default.log` `7b4da7f4a5cc41c9c07c09272c104f957379efa3652be516f0b4e27389d75cdc`
+  (`cargo check --no-default-features` PASS).
+- **Deslop:** `deslop-please --allow .deslop-allow --lang rust --features grammar-dev --json` PASS with zero diagnostics (receipt `.cache/overnight-20261222/receipts/deslop.json` SHA-256 `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`).
+- **Non-claims / open debt:** No performance measurement or optimization
+  claim was made; M5 Gate C/F2/F3 remain OPEN/NOT PASS; incomplete embedded
+  scripts and template/style opaque regions remain explicit limitations.

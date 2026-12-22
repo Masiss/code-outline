@@ -19,8 +19,13 @@ regressions), and **M6 is COMPLETE** within that frozen bounded scope
 `m6-coverage-reuse-qualified`). No further M6 work package is active. The M7
 first checkpoint is **COMPLETE** within its frozen six-language acceptance scope
 (`docs/M7-SCOPE.md`; frozen gates PASS and closeout audit PASS; project-owner
-accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`). No further M7
-work package is active and M8 is not opened. Items
+accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`). M8–M12 are
+**COMPLETE within the frozen bounded scale scope** (`docs/M8-M12-SCOPE.md`):
+11-language portfolio (C/C++/Java/Vue/Svelte added), shared package validation
+and declaration lexer, `engine::mixed` embedded routing/source mapping, and
+reconciled docs/verification; no full-language/parity or performance claim.
+No further M8–M12 work package is active; M5 Gate C/F2/F3 remain OPEN/NOT PASS.
+Items
 outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
@@ -495,6 +500,35 @@ production-default, M5, or M8 claim.
   `typescript` on `javascript::typescript_frontend()` over the JS/TS core; it
   is not a sixth generated frontend. Framework qualification does not imply
   Pi/application readiness or production-default promotion.
+
+## M8–M12 bounded scale closeout (2026-12-22)
+
+Frozen scope, acceptance gates, corpus/oracle provenance, closeout results and
+explicit non-claims: [M8-M12-SCOPE.md](M8-M12-SCOPE.md). Summary:
+
+- **M8 package/shared lexing:** token-kind coverage validation in package
+  resolution rejects unbound syntax tokens unless bound by fallback; shared
+  declaration lexer `frontends/shared/decl_common.rs` is used by C/C++/Java.
+- **M9 three new generated subset frontends:** `c-generated`,
+  `cpp-generated`, `java-generated` under `grammar-dev`; conformance all plans
+  Complete/0 diagnostics; frozen 12-file corpora per language all document
+  invariants, FullSyntax Complete 12/12 each; recovery/incremental/schema and
+  structural query gates pass (`tests/m9_frontend_qualification.rs`).
+- **M10 mixed-language infrastructure:** `engine::mixed` (`parse_mixed`,
+  `MixedDocument`, `map_selected_span`, `query_document`, `query_embedded`)
+  exposes embedded regions, source maps, query routing and propagated limits.
+- **M11 Vue/Svelte component frontends:** shared component lexer/parser with
+  document structure nodes and explicit template/style opaque descriptors;
+  frozen 12-file Vue and 12-file Svelte corpora all documents invariant-valid
+  and FullSyntax Complete 12/12 each (embedded scripts: Vue 10/12 Complete,
+  Svelte 12/12, incomplete ones carry explicit diagnostics); boundary/attribute/
+  content edits converge and reroute (`tests/m11_frontend_qualification.rs`).
+- **M12 consolidation:** `frontend_for_language` maps all 11 languages under
+  `grammar-dev`; docs/evidence reconciled; verification matrix in
+  `QUALIFICATION.md`.
+- **Unchanged debt:** M5 Gate C/F2/F3 remain OPEN/NOT PASS; no performance
+  benchmark, optimization or M13 expansion was performed. No full-language or
+  Tree-sitter-parity claim is made.
 
 ### M8 bottleneck evidence handed off (existing findings only; no M8 implementation)
 

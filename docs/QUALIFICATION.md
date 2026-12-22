@@ -621,3 +621,48 @@ for M7 productions; generated tables pass freshness and round-trip checks.
   boundaries, incremental latency and memory evidence are summarized in
   [ROADMAP.md](ROADMAP.md) (`M8 bottleneck evidence handed off`). No M8 work was
   started and no qualification/performance claim is widened.
+
+## M8–M12 bounded scale closeout (2026-12-22)
+
+Frozen scope, gates, corpus provenance, closeout results and non-claims:
+[M8-M12-SCOPE.md](M8-M12-SCOPE.md). Verification receipt:
+`.cache/overnight-20261222/receipts/check-m8-m12.log` (ignored workspace
+cache). Results within frozen scope only; no full-language/Tree-sitter-parity
+or performance claim.
+
+- **M9 C/C++/Java qualification (`tests/m9_frontend_qualification.rs`, 6 tests):**
+  conformance fixtures (`tests/fixtures/m9/conformance/{c,cpp,java}`) are
+  Complete with zero diagnostics under FullSyntax, Surface and Outline;
+  frozen 12-file corpora (`tests/fixtures/m9/corpus/{c,cpp,java}/`, provenance
+  in `SOURCES.md`, hashes in `SHA256SUMS`) have 12/12 FullSyntax Complete per
+  language and satisfy lossless/schema/range invariants; malformed recovery
+  remains lossless with explicit diagnostics and reachable later
+  declarations; incremental edits converge with fresh structural parity across
+  plans; structural queries capture expected nodes/spans.
+- **M11 Vue/Svelte qualification (`tests/m11_frontend_qualification.rs`, 5 tests):**
+  conformance components are Complete with zero diagnostics under all plans;
+  document structure nodes (`<template>`, `<script>`, `<style>`) are
+  queryable, embedded scripts are Complete and query-routed with original
+  source spans; template/style are explicit opaque/unsupported regions.
+  Frozen 12-file Vue and 12-file Svelte corpora all satisfy document and
+  embedded lossless/schema/range invariants and document FullSyntax Complete
+  12/12 each; embedded scripts are Complete 10/12 (Vue) and 12/12 (Svelte),
+  with explicit diagnostics on incomplete embedded results. Malformed embedded
+  script leaves independent regions reachable; unclosed regions recover with
+  explicit diagnostics; region-boundary, language-attribute and content edits
+  converge incrementally and reroute embedded language; unknown script
+  language and source limits are explicit.
+- **Verification matrix:**
+  - `tools/check.sh` **PASS** (receipt SHA-256
+    `46cdb58efbee0743fc166538971a59d9a5c4b02a4ae96572d33fd445fa230c34`):
+    rustfmt, architecture rules (5/5), Clippy default/analysis/grammar-dev
+    `-D warnings`, default tests 184 passed/2 ignored, analysis tests 203
+    passed/2 ignored, grammar qualification 7/7, package-list hygiene.
+  - Deslop (`deslop-please --allow .deslop-allow --lang rust --features
+    grammar-dev --json`): PASS with 0 diagnostics (receipt SHA-256
+    `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`).
+  - Full `cargo test --features grammar-dev -- --test-threads=1`: 335 passed / 0 failed / 25 ignored.
+  - `cargo check --no-default-features`: PASS.
+- **Unchanged debt:** M5 remains IMPLEMENTATION READY, Gate C OPEN/NOT PASS,
+  F2/F3 OPEN; no performance benchmark or optimization was evaluated; M6
+  practical corpus coverage and M7 subset limitations remain as recorded.

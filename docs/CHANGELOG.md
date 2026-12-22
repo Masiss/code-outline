@@ -8,6 +8,27 @@ details and measurements remain in the frozen reports linked under
 [archive/](archive/README.md) and are not rewritten here; evidence identities
 are in [EVIDENCE.md](EVIDENCE.md).
 
+## 2026-12-22 — M8–M12 overnight scale closeout (11-language bounded portfolio)
+
+- M8: language-package token-mapping validation rejects unbound syntax token
+  kinds unless a fallback binds them; shared `frontends/shared/decl_common.rs`
+  declaration lexer backs C/C++/Java; existing generated packages remain fresh.
+- M9: added opt-in generated C, C++ and Java subset frontends with frozen
+  12-file real-world corpora, independent compiler oracles, conformance,
+  recovery, incremental parity and structural-query qualification
+  (`tests/m9_frontend_qualification.rs`).
+- M10/M11: added `engine::mixed` embedded-region routing/source mapping/query
+  routing and shared Vue/Svelte component document frontends; frozen 12-file
+  Vue and 12-file Svelte corpora with independent Vue/TypeScript oracles;
+  template markup/style remain explicit opaque/unsupported regions while
+  embedded scripts route through JS/TS (`tests/m11_frontend_qualification.rs`).
+- M12: `frontend_for_language` maps all 11 languages under `grammar-dev`
+  (JS/Python/TypeScript in default); docs/evidence reconciled; application
+  integration note added. M5 Gate C/F2/F3 remain OPEN/NOT PASS; no
+  performance benchmark or production-default change was made.
+- Verification: see `QUALIFICATION.md` and `EVIDENCE.md`; scope/gates in
+  `M8-M12-SCOPE.md`.
+
 ## 2026-12-20 — M5 bounded capability increment (implementation ready; Gate C OPEN)
 
 - Added compiled textual S-expression structural queries in

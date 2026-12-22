@@ -1,10 +1,12 @@
 # code-outline Architecture
 
-Status: living architecture description for M4 (`6ea9bd3`, tag
-`m4-generalized-framework`: language-package artifacts, shared generated
-token/artifact plumbing, third opt-in Go subset, stateful checkpoint
-continuation/retention, and audited allocation-attribution fixes) plus the
-post-M4 hardening audit increment on `main`, with M3
+Status: living architecture description through the M8–M12 bounded 11-language
+scale closeout (`docs/M8-M12-SCOPE.md`; C/C++/Java/Vue/Svelte added, mixed-region
+routing, shared declaration lexing/package validation) on top of M4
+(`6ea9bd3`, tag `m4-generalized-framework`: language-package artifacts, shared
+generated token/artifact plumbing, third opt-in Go subset, stateful checkpoint
+continuation/retention, and audited allocation-attribution fixes), the
+post-M4 hardening audit increment, and M7, with M3
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
 as the earlier release baseline.
 Normative requirements are in [CORE-CONTRACTS.md](CORE-CONTRACTS.md); verified
@@ -61,6 +63,9 @@ Serde for `analysis`; `serde_json` is dev-only).
 | `src/engine/grammar/semantics/` | Canonical CoreTree semantic helpers plus F3 qualification semantic-arena spike (`SemanticTree`/`parse_semantic`; not a production frontend path) |
 | `src/engine/js_lex/` | Dependency-free shared JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export |
 | `src/engine/frontends/javascript/`, `python/` | Procedural shipping frontends and, under `grammar-dev`, generated subset frontends (`generated/{binding,boundary,structure,layout,projection,nested,tokens}`) |
+| `src/engine/frontends/{c,cpp,java}/`, `{rust,csharp,go}/`, `decl_common.rs` | Opt-in generated C/C++/Java/Rust/C#/Go frontends and shared declaration lexical helpers (`decl_common` for C-family declaration framing) |
+| `src/engine/frontends/{vue,svelte,component}/` | Shared component-document lexer/parser and Vue/Svelte frontends; explicit template/style opaque regions with component structure nodes |
+| `src/engine/regions.rs`, `mixed.rs` | Shared document-region descriptors (`DocumentRegion`, `EmbeddedRegionKind`), mixed-language embedded parse routing, source-map translation and routed queries |
 | `src/engine/e1_tooling.rs`, `grammar/runtime/compact*.rs`, `kernel.rs`, `closure.rs`, `e1_*` | Qualification/research support; non-canonical execution variants are reachable through `grammar::research` |
 | `tests/`, `examples/`, `tools/`, `grammars/`, `experiments/` | Contract/qualification suites, reproducible probes, declarative grammars, and frozen experiments |
 
@@ -244,7 +249,7 @@ inner context while preserving outer restartable checkpoints.
   binding/schema/recovery invariants once. Generated frontends reuse
   `ValidatedEntry` through document/item/session/checkpoint paths; debug and
   external traversal still validate tree invariants. Shared token mapping lives
-  in `frontends/generated.rs`; document orchestration is shared through
+  in `frontends/shared/generated.rs`; document orchestration is shared through
   `parse_generated_document_with` rather than copied per language.
 - Generated JS/Python/Go grammars are bounded qualification frontends under
   `grammar-dev`. They share structural scanners, contextual terminals, nested
@@ -258,7 +263,7 @@ inner context while preserving outer restartable checkpoints.
   not hidden promotions.
 - The M7 six-language checkpoint is COMPLETE in its frozen scope and adds
   generated Rust and C# qualification frontends under `grammar-dev` through
-  `frontends/simple_generated.rs`, which owns shared brace/semicolon item
+  `frontends/shared/simple_generated.rs`, which owns shared brace/semicolon item
   framing, generated-document/recovery/session wiring, projection cuts and
   opaque-region projection only for non-FullSyntax plans. Five generated
   frontends now sit behind `grammar-dev` (JS/Python/Go/Rust/C#). Rust and C#
@@ -268,6 +273,16 @@ inner context while preserving outer restartable checkpoints.
   scanner/parser/spec core under `javascript`/`js_ts`, and M7 did not fork a
   duplicate TypeScript grammar. There is no public plugin ABI or multi-agent
   package isolation yet.
+- M8–M12 extend the bounded opt-in portfolio to 11 languages: C, C++ and Java
+  generated subset frontends (`frontends/{c,cpp,java}`) share package/
+  generated-document infrastructure and `frontends/shared/decl_common.rs`; Vue and
+  Svelte (`frontends/{vue,svelte}`) share the component lexer/parser
+  (`frontends/component`) and expose template markup/style as explicit opaque/
+  unsupported regions; `engine::mixed` owns region extraction, embedded JS/TS
+  parse routing, source maps and query mapping. Generated package validation
+  rejects unbound syntax token kinds unless a fallback binds them. No template/
+  style full syntax, full-language parity, performance promotion or public
+  plugin ABI is claimed.
 
 ## 7. Public surface and compatibility
 
@@ -299,6 +314,7 @@ in [EXPERIMENTS.md](EXPERIMENTS.md), accepted trade-offs in
 | Incremental session and reuse | `src/engine/session.rs`, `reuse.rs`, `session/` | session/checkpoint parity and randomized edit tests |
 | CoreTree semantics/checkpoints/recovery | `src/engine/grammar/semantics/coretree_*`, `coretree_dispatch.rs` | `core_grammar_coretree_*`, depth, recovery, checkpoint suites |
 | Grammar/LR/table generation/freshness | `src/engine/grammar/`, `codegen.rs`, `examples/grammar_codegen.rs` | grammar qualification, compression/fused/contextual tests |
-| Generated JS/Python/Go frontends | `src/engine/frontends/{javascript,python,go}/generated/`, `grammars/*.{gr,pkg}` | generated/real-world coverage, table freshness, projection/session suites, Go oracle |
+| Generated JS/Python/Go/Rust/C#/C/C++/Java frontends | `src/engine/frontends/*`, `grammars/*.{gr,pkg}` | generated/real-world coverage, table freshness, projection/session suites, language oracles |
+| Mixed-language components and embedded routing | `src/engine/mixed.rs`, `src/engine/frontends/{vue,svelte,component}/` | `m11_frontend_qualification` |
 | Legacy outline/facts compatibility | `src/frontends/`, language modules, `src/analysis/` | `outline_compat`, `analysis_engine`, unified profile tests |
 | Architecture/package/format constraints | `tests/architecture_rules.rs`, `tools/check.sh`, `Cargo.toml` | `tools/check.sh`, package-list hygiene |

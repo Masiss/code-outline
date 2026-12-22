@@ -25,7 +25,7 @@ Feature combinations:
 |---|---|
 | `cargo test` | Legacy outline facade + default core engine tests (procedural `javascript`, `python`, `typescript` registry) |
 | `cargo test --features analysis` | Adds analysis fact engine, deep JS/TS grammar, and unified profiles |
-| `cargo test --features grammar-dev -- --test-threads=1` | Full grammar-dev suite, including generated JS/Python/Go frontends, language-package freshness, contextual terminals/GLR, fused tables, recovery/checkpoint parity, qualification smoke, and architecture rules |
+| `cargo test --features grammar-dev -- --test-threads=1` | Full grammar-dev suite, including generated JS/Python/Go/Rust/C#/C/C++/Java frontends, Vue/Svelte component/mixed-region tests, language-package freshness, contextual terminals/GLR, fused tables, recovery/checkpoint parity, qualification smoke, and architecture rules |
 | `cargo check --no-default-features` | Featureless leaf build |
 | `tools/check.sh` | rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev, default/analysis tests, grammar qualification, and package-list hygiene |
 
@@ -61,9 +61,15 @@ default.
 - Procedural shipping frontends: `src/engine/frontends/javascript/` and
   `src/engine/frontends/python/`.
 - Generated qualification frontends:
-  `src/engine/frontends/{javascript,python,go}/generated/`, shared token mapping
-  in `src/engine/frontends/generated.rs`, plus `grammars/{js,python,go}_subset.gr`
-  and their `.pkg` manifests.
+  `src/engine/frontends/{javascript,python,go,c,cpp,java}/` with shared token
+  mapping in `src/engine/frontends/shared/generated.rs`, shared C-family declaration
+  lexing in `decl_common.rs`, and `grammars/*_subset.{gr,pkg}` manifests
+  (including Rust/C# via `simple_generated`).
+- Mixed-language components and embedded routing:
+  `src/engine/frontends/{component,vue,svelte}/` and `src/engine/mixed.rs`;
+  run `tests/m9_frontend_qualification.rs` and
+  `tests/m11_frontend_qualification.rs` when changing these frontends or shared
+  package validation/projection paths.
 - Legacy outline compatibility and analysis: keep changes inside the respective
   feature stacks; engine code must not depend on them.
 - Frozen experiments: `experiments/e1_direct_codegen/` (rejected direct-codegen
@@ -231,7 +237,7 @@ freshness/round-trip tests.
 
 4. Update generated frontend token/binding/layout/boundary/projection files
    under `src/engine/frontends/*/generated/` and add real-world fixtures under
-   `tests/fixtures/real_world/`. Prefer the shared `frontends/generated.rs`
+   `tests/fixtures/real_world/`. Prefer the shared `frontends/shared/generated.rs`
    mapping helper and `parse_generated_document_with` orchestration; do not
    copy JS/Python document adapters for a new language.
    For Go, the independent reference oracle is manual and ignored by default:

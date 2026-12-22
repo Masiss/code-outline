@@ -34,8 +34,13 @@ frontends, TypeScript is qualified through the shared JS/TS procedural engine
 path, and the M6 practical corpus moves to 15/60 FullSyntax Complete (JS 9,
 Python 2, Go 4) with no regressions. Five generated frontends (JavaScript,
 Python, Go, Rust, C#) are distinct from the shared procedural TypeScript
-frontend. M8 is not opened. M5 remains **IMPLEMENTATION READY**, Gate C **OPEN /
-NOT PASS**, and F2/F3 **OPEN**; production defaults are unchanged.
+frontend. M8–M12 are **COMPLETE within the frozen bounded scale scope**
+(`docs/M8-M12-SCOPE.md`): the portfolio remains 11 languages (adding C, C++,
+Java, Vue, Svelte), mixed-language component routing/source mapping is in
+`engine::mixed`, and generated package validation/shared declaration lexing are
+hardened. No full-language/Tree-sitter-parity or performance claim is made.
+M5 remains **IMPLEMENTATION READY**, Gate C **OPEN / NOT PASS**, and F2/F3
+**OPEN**; production defaults are unchanged.
 
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
@@ -52,7 +57,7 @@ and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 The final Gate C remediation result is in
 [`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
-M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`.
+M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md` and the application adapter direction is in `docs/APPLICATION-INTEGRATION.md`.
 
 ## Documentation map
 

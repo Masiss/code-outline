@@ -19,8 +19,12 @@ annotated tag `m6-coverage-reuse-qualified`). The M7 first checkpoint
 `m7-six-language-checkpoint`): five generated frontends (JS/Python/Go/Rust/C#)
 and the shared procedural TypeScript frontend qualify the six checkpoint
 languages (practical M6 corpus 15/60 Complete; Rust 12/12, C# 4/4, TypeScript
-9/12 real-world Complete). M8 is not opened. No full-language or comprehensive
-Tree-sitter parity claim is made. See qualification and roadmap.
+9/12 real-world Complete). M8–M12 are **COMPLETE within the frozen bounded
+scale scope** (`M8-M12-SCOPE.md`): the 11-language portfolio adds C, C++, Java,
+Vue and Svelte, with shared package validation/declaration lexing and
+`engine::mixed` embedded-region routing/source mapping. No full-language or
+comprehensive Tree-sitter parity claim is made, and M5 Gate C/F2/F3 remain
+OPEN/NOT PASS. See qualification and roadmap.
 
 ## Reading order
 
@@ -45,7 +49,9 @@ Tree-sitter parity claim is made. See qualification and roadmap.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module ownership, dependency rules, dataflow, feature gates, architectural debt | Living; must match source |
 | [CORE-CONTRACTS.md](CORE-CONTRACTS.md) | Normative MUST/SHOULD contracts and explicit qualification/experimental status of extensions | Normative; contract changes require source/tests |
 | [DEVELOPER-GUIDE.md](DEVELOPER-GUIDE.md) | Build/test, frontend integration, debugging, grammar generation, recording findings | Living |
-| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3/M4 and M5 verification summaries | Living snapshot + dated verification record |
+| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3/M4 and M5–M12 verification summaries | Living snapshot + dated verification record |
+| [M8-M12-SCOPE.md](M8-M12-SCOPE.md) | Frozen bounded M8–M12 scale gates, corpora/oracles, closeout results and non-claims | Dated scope/closeout report |
+| [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | Bounded application adapter direction using engine/mixed APIs | Living API design note |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
 | [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, and M5 implementation increment | Append-only history |
