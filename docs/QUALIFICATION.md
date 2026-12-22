@@ -332,3 +332,91 @@ delta 1.431x. Gate C is therefore **OPEN / NOT PASS**. Report and hashes:
 `archive/M5-GATE-C-QUALIFICATION-20261222.md`; raw receipts under
 `.cache/m5-gate-c/` (ignored). No implementation, threshold, workload, tag, or
 production-default change followed; F2/F3 remain OPEN.
+
+## M5 bounded Gate C remediation — final result (2026-12-22)
+
+The one authorized final stable-host batch is recorded in
+`archive/M5-GATE-C-REMEDIATION-20261222.md`; full samples, process/host
+receipts and hashes are under `.cache/m5-remediation-20261222/`. Gate C remains
+**OPEN / NOT PASS**. Go-generated incremental median/p95 are 1.956x/1.602x;
+JavaScript-generated peak-memory delta is 1.562x; Go-generated peak-memory
+delta is 1.1105x. All other per-frontend mandatory ratios and both predeclared
+advantages pass. Thresholds and workloads are unchanged. The bounded Gate C
+remediation budget is exhausted; M5 remains **IMPLEMENTATION READY**, not
+COMPLETE. M6 may proceed on independent capabilities under the separately
+authorized non-blocking steering; this does not close or waive Gate C.
+
+Final candidate verification: `tools/check.sh` PASS (397 passed, 0 failed,
+4 ignored; grammar qualification 7/7); full serial grammar-dev suite PASS (310
+passed, 0 failed, 25 ignored); no-default check PASS; Go oracle 1/1; Python
+oracle 2/2 (5796 files / 147564 declarations); default and grammar-dev deslop
+both report zero diagnostics. Exact receipts are identified in the archived
+remediation report.
+
+
+## M6 bounded work packages 1–2 (2026-12-22)
+
+**M6-WP1 Go function types: PASS.** The generated Go grammar now parses named
+function-type declarations, including named/unnamed parameter and result forms,
+variadic and nested signatures. FullSyntax/Surface/Outline contracts, type
+inventory/range assertions, incremental-vs-fresh edits, and the independent
+`go/parser` declaration oracle passed on the new fixture. The installed Go
+1.27.5 GOROOT scan found 189 `type Name func(` lines in 156/8099 Go files; this
+simple scan motivates the bounded scope but is not an ecosystem prevalence
+estimate.
+
+**M6-WP2 Python class patterns: PASS.** Generated Python accepts simple/dotted
+class names, positional/keyword subpatterns, nested class/sequence/mapping and
+OR subpatterns. FullSyntax, Surface and Outline are Complete, zero-diagnostic,
+schema-valid and exact-lossless; eight class-pattern ranges/counts are asserted
+and Python 3.14.10 `ast.parse` confirms eight `MatchClass` nodes. Added Go and
+Python fixture edits match fresh parses. The default Python parser was not
+expanded to provide structural class-pattern nodes; full Python grammar and
+pattern semantic validation remain out of scope.
+
+Final verification after these work packages: `tools/check.sh` PASS (397
+passed, 0 failed, 4 ignored; grammar qualification 7/7); serial full
+grammar-dev PASS (312 passed, 0 failed, 25 ignored); no-default check PASS;
+Go oracle PASS; Python AST oracle PASS; both deslop configurations report zero
+diagnostics. Receipts and hashes are listed in `EVIDENCE.md`.
+
+M6 remains **IN PROGRESS / OPEN**; these two scoped work packages do not claim
+M6 COMPLETE. M5 remains **IMPLEMENTATION READY / Gate C OPEN-NOT PASS**.
+
+## M5 remediation final-diff disposition (owner closeout, 2026-12-22)
+
+**Retained:** the conservative `Frontend::may_produce_opaque_regions` contract
+and generated-Go FullSyntax override. Root-cause profiling found an unnecessary
+whole-tree opaque-region walk (~52 us in the representative Go diagnostic); the
+trait defaults to `true`, and Go projection plans still collect regions. A
+regression test checks valid, new M6 and malformed Go FullSyntax fixtures for
+empty opaque-region output, schema validity and exact losslessness. This is a
+narrow, evidence-backed work avoidance change, not a Gate C pass; full checks
+were rerun after the disposition.
+
+**Rejected and reverted:**
+
+- Go incremental lexer tail/state-copy shortcut and related offset/validation
+  adjustments: the matched Gate C Go median/p95 remain 1.956x/1.602x, with no
+  sufficiently clear end-to-end benefit to justify keeping the extra path.
+- Generated dense/fused table compaction and borrowed/packed runtime paths:
+  final JS peak-memory delta was 2068 KB (1.562x Tree-sitter), worse than the
+  earlier candidate's 1940 KB; Go memory was also 1.1105x. The higher-complexity
+  representation experiment is not retained.
+- `shrink_to_fit` token/diagnostic vectors and associated lexer validator
+  micro-adjustments: no isolated qualification benefit was established; reverted.
+- Oversize-file allowlist entries introduced solely for those experiments were
+  removed with the code.
+
+The frozen batch, diagnostics and original M5 candidate patch remain under
+`.cache/m5-remediation-20261222/`; the rejected implementation is preserved as
+evidence only, not as current code. No new benchmark was run during this audit.
+M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, and F2/F3 OPEN.
+
+
+Post-disposition verification (after removing the rejected M5 experiments and
+regenerating M6 tables with the baseline generator) passed: `tools/check.sh`
+397 passed / 0 failed / 4 ignored; serial full grammar-dev 313 passed / 0 failed
+/ 25 ignored; no-default, Go parser oracle, generated-table freshness, targeted
+real-world/incremental suites, and default/grammar-dev deslop checks all passed.
+No performance benchmark was run.

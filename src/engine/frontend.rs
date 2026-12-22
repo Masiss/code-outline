@@ -116,6 +116,13 @@ pub trait Frontend: Send + Sync {
         false
     }
 
+    /// Whether a parse plan can materialize opaque token/node regions.
+    /// Frontends whose grammar/lexer cannot emit opaque nodes for a plan may
+    /// skip the post-parse opaque-region walk; the default remains true.
+    fn may_produce_opaque_regions(&self, _plan: ParsePlan) -> bool {
+        true
+    }
+
     /// Optional richer plan entry point. Defaults to full syntax.
     fn supports_queries(&self) -> bool {
         self.spec().capabilities.queries
@@ -677,7 +684,7 @@ pub(crate) fn parse_lexed_module_with_state(
             }
             Ok(()) => {}
         }
-    } else {
+    } else if frontend.may_produce_opaque_regions(plan) {
         tree.collect_opaque_regions_only(&mut opaque_raw);
     }
     let opaque_regions = opaque_raw

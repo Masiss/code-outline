@@ -143,7 +143,12 @@ rule case_clauses : case_clauses case_clause %node(generated_case_clauses) | cas
 rule case_clause : CASE pattern COLON suite %node(case_clause;0,value,0,body) ;
 rule pattern : pattern_or %transparent ;
 rule pattern_or : pattern_or PIPE pattern_atom %node(generated_pattern_or;left,0,right) | pattern_atom %transparent ;
-rule pattern_atom : IDENT %node(identifier) | TYPE %node(identifier) | MATCH %node(identifier) | CASE %node(identifier) | NUMBER %node(number) | STRING %node(string) | TRUE %node(literal) | FALSE %node(literal) | NONE %node(literal) | LBRACKET pattern_sequence_items RBRACKET %node(generated_pattern_sequence) | LBRACE pattern_mapping_items RBRACE %node(generated_pattern_mapping) | LPAREN pattern RPAREN %node(parenthesized_expression;0,value,0) ;
+rule pattern_atom : class_pattern %transparent | IDENT %node(identifier) | TYPE %node(identifier) | MATCH %node(identifier) | CASE %node(identifier) | NUMBER %node(number) | STRING %node(string) | TRUE %node(literal) | FALSE %node(literal) | NONE %node(literal) | LBRACKET pattern_sequence_items RBRACKET %node(generated_pattern_sequence) | LBRACE pattern_mapping_items RBRACE %node(generated_pattern_mapping) | LPAREN pattern RPAREN %node(parenthesized_expression;0,value,0) ;
+rule class_pattern : class_pattern_name LPAREN class_pattern_arguments RPAREN %node(generated_pattern_class;value,0,arguments,0) ;
+rule class_pattern_name : IDENT %node(identifier;name) | class_pattern_name DOT IDENT %node(attribute;object,0,attribute) ;
+rule class_pattern_arguments : %empty %node(generated_pattern_class_arguments) | class_pattern_argument_list %node(generated_pattern_class_arguments) ;
+rule class_pattern_argument_list : class_pattern_argument %node(generated_pattern_class_arguments;0) | class_pattern_argument_list COMMA class_pattern_argument %node(generated_pattern_class_arguments;0,0,0) | class_pattern_argument_list COMMA %node(generated_pattern_class_arguments;0,0) ;
+rule class_pattern_argument : pattern %transparent | IDENT ASSIGN pattern %node(pair;key,0,value) ;
 rule pattern_sequence_items : %empty %node(generated_pattern_sequence_items) | pattern_sequence_item_list %node(generated_pattern_sequence_items) | pattern_sequence_item_list COMMA %node(generated_pattern_sequence_items) ;
 rule pattern_sequence_item_list : pattern_sequence_item_list COMMA pattern_sequence_item %node(generated_pattern_sequence_item_list) | pattern_sequence_item %node(generated_pattern_sequence_item_list) ;
 rule pattern_sequence_item : pattern %transparent | STAR IDENT %node(generated_pattern_rest;0,name) ;

@@ -5,8 +5,10 @@ commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
 annotated release baseline; M4 is committed, tagged `m4-generalized-framework`
 at `6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, and pushed. The current `main` tree also contains the post-M4
 core-hardening/autonomous-extension-readiness audit and the bounded M5 capability
-increment (no new milestone tag or production-default change). M5 Gate C
-performance qualification remains OPEN; see the M5 audit/report links below.
+increment (no new milestone tag or production-default change). The final M5
+Gate C remediation remains OPEN / NOT PASS. M6-WP1 and M6-WP2 pass their scoped
+acceptance gates, while M6 as a whole remains open. See qualification and
+roadmap docs.
 
 ## Reading order
 
@@ -69,6 +71,8 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
 
 - [M5 capability audit and frozen scope](archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md)
 - [M5 qualification report](archive/M5-QUALIFICATION-REPORT-20261220.md)
+- [Final M5 Gate C remediation result](archive/M5-GATE-C-REMEDIATION-20261222.md)
+- Current M6-WP1/WP2 scopes and acceptance gates: [ROADMAP](ROADMAP.md)
 - Frozen real-world corpus manifest/licenses:
   `tests/fixtures/m5/README.md` and `tests/fixtures/m5/licenses/`.
 - M5 shared query module: `src/engine/query_text/`; qualification suite:

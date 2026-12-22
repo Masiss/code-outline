@@ -216,6 +216,12 @@ impl Frontend for GeneratedGoFrontend {
         true
     }
 
+    fn may_produce_opaque_regions(&self, plan: ParsePlan) -> bool {
+        // FullSyntax never projects bodies and the Go lexer/grammar emit no
+        // opaque tokens/nodes; non-full plans insert projection cuts.
+        plan != ParsePlan::FullSyntax
+    }
+
     fn tokenize(&self, source: &str) -> LexedSource {
         GoLexer::tokenize(source)
     }

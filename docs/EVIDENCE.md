@@ -284,3 +284,76 @@ explicitly run; see
   `10b9a6330e0ece3b858f368a84c62f38337c5cb06165819440b0249342e245ad`.
   Gate C remains **OPEN / NOT PASS**; F2/F3 remain OPEN; no threshold/workload/
   implementation/default change and no M6/tag.
+
+## M5 final Gate C remediation (2026-12-22)
+
+- Final bounded qualification report:
+  `archive/M5-GATE-C-REMEDIATION-20261222.md`, SHA-256
+  `ff74e5bb32a0fd87160570a4ca31453cf43f5998c799d009e0b1efa45d464eee`.
+- Frozen predeclaration SHA-256:
+  `6986bfd4c872f808e2038a8b6de13cc8464d1de07d39231e1515acfa2d33e328`;
+  frozen workload manifest SHA-256:
+  `4a3449671addc3ae6b79cdfdacfbaac617012195a884ae0b580abad3f5cf0755`.
+- Final raw batch: `.cache/m5-remediation-20261222/final_receipts/` (77
+  conditions; no nonzero exits); analyzed summary:
+  `.cache/m5-remediation-20261222/final_summary.json`; artifact manifest:
+  `.cache/m5-remediation-20261222/final_manifest.txt`, SHA-256
+  `2dc888be7f25dc7c549585c9e5bfadb6eeb2706875421518825c6d2197f2238b`.
+- Final Gate C is NOT PASS: Go generated incremental median/p95 1.956x/1.602x;
+  JS generated peak-memory delta 1.562x; Go generated peak-memory delta
+  1.1105x. Independent advantages pass; see the report for complete results,
+  host guard, verification and interpretation. M5 is not COMPLETE.
+
+
+## M6-WP1/WP2 generated frontend qualification (2026-12-22)
+
+- Scope and gate definitions: `ROADMAP.md` (M6-WP1 Go function types and
+  M6-WP2 Python class patterns). Both scoped work packages pass; M6 as a whole
+  remains open.
+- Source fixtures: `tests/fixtures/real_world/go_function_types.go` and
+  `tests/fixtures/real_world/python_class_patterns.py`; grammar/model/test
+  sources: `grammars/go_subset.gr`, `grammars/python_subset.gr`,
+  `grammars/python_subset.pkg`, `src/engine/grammar/e1_models.rs`, and
+  `tests/real_world_frontend_coverage.rs`.
+- M6-WP1 full verification: `.cache/m6-wp1/receipts/`; Go parser oracle output:
+  `.cache/m5-remediation-20261222/go_oracle.log` (covers both Go fixtures).
+  Reproducible prevalence script/output: `.cache/m6-wp1/goroot_type_scan.py` and
+  `goroot_type_scan.log` (Go 1.27.5; 189 simple named function-type lines in
+  156/8099 `.go` files).
+- Final M6-WP2 verification receipts:
+  `.cache/m6-wp2/receipts/`; Python AST oracle script/output:
+  `.cache/m6-wp2/ast_oracle.py` and `ast_oracle.log` (Python 3.14.10, 8
+  `MatchClass` nodes). The reproducible bounded stdlib audit script/output is
+  `.cache/m6-wp2/stdlib_pattern_audit.py` and
+  `stdlib_pattern_audit.log` (6,601 files parsed; 121 class nodes in 13 files,
+  5 explicit `as` nodes in 5 files).
+- Earlier pre-pruning M6 manifest is retained at `.cache/m6-wp2/manifest.txt`;
+  current accepted source and post-pruning receipts are described by the
+  closeout manifest below.
+- Final post-disposition verification: `tools/check.sh` 397 passed / 0 failed /
+  4 ignored; serial full grammar-dev 312 passed / 0 failed / 25 ignored;
+  no-default, Go oracle, generated-table freshness, real-world/incremental tests
+  and both deslop checks pass. New Go/Python fixture edits are in the
+  incremental-vs-fresh suite.
+
+## Post-remediation source disposition
+
+The Gate C candidate was not adopted wholesale. The owner-reviewed disposition
+and rationale are recorded in `QUALIFICATION.md` / E-19 in `EXPERIMENTS.md`.
+The pre-closeout working patch (including then-current M6 changes) is retained
+at `.cache/m5-remediation-20261222/pre-owner-closeout-working-tree.patch`,
+SHA-256 `b1bbd954cada32d457deacc5552f9c078cdcdba550dbc139fa13c06eccaec7e7`.
+The original M5 candidate patch is preserved at
+`.cache/m5-remediation-20261222/candidate-working-tree.patch` (SHA-256
+`28af01bef9ee4911b8148ffcaca23585e1daaadf157648198cc89ecadfbdb82f`). These
+patches are archival evidence; failed M5 optimizations are not current code.
+
+
+## Final source audit after M5 experiment rejection
+
+- Final accepted working-tree manifest (sources, docs, evidence and post-pruning
+  verification receipts): `.cache/m6-closeout/manifest.txt`, SHA-256
+  `bcb2aa259b5688f141ea42b9f1d7122f192f62e3f367e291826a49e9e8f8243a`.
+- M5 performance candidate patch and pre-owner-closeout patch are retained only
+  as evidence; see `QUALIFICATION.md` E-19 disposition. No formal benchmark was
+  rerun. M5 Gate C and F2/F3 remain open.

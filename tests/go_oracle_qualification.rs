@@ -180,69 +180,84 @@ fn collect_go_declarations(source: &str, root: &Arc<GreenNode>) -> Vec<(String, 
 #[test]
 #[ignore = "requires go toolchain reference parser"]
 fn go_reference_parser_declaration_oracle() {
-    let fixture = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/real_world/go_supported.go"
-    );
-    let source = std::fs::read_to_string(fixture).expect("Go fixture");
-    let temp_script =
-        std::env::temp_dir().join(format!("code_outline_go_oracle_{}.go", std::process::id()));
-    std::fs::write(&temp_script, GO_ORACLE).expect("write Go oracle script");
-    let child = Command::new("go")
-        .args(["run", temp_script.to_str().unwrap()])
-        .env("CODE_OUTLINE_GO_FIXTURE", fixture)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let output = match child {
-        Ok(mut child) => {
-            child.stdin.take().expect("stdin").write_all(&[]).unwrap();
-            let output = child.wait_with_output().expect("go oracle output");
-            let _ = std::fs::remove_file(&temp_script);
-            output
-        }
-        Err(error) => {
-            let _ = std::fs::remove_file(&temp_script);
-            panic!("failed to launch go oracle: {error}");
-        }
-    };
-    assert!(
-        output.status.success(),
-        "go oracle failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let expected: Vec<(String, String, usize)> = String::from_utf8(output.stdout)
-        .unwrap()
-        .lines()
-        .map(|line| {
-            let mut parts = line.split('\t');
-            (
-                parts.next().unwrap().to_owned(),
-                parts.next().unwrap().to_owned(),
-                parts.next().unwrap().parse().unwrap(),
-            )
-        })
-        .collect();
-    let mut expected = expected;
-    expected.sort_by(|left, right| (left.2, &left.0, &left.1).cmp(&(right.2, &right.0, &right.1)));
+    for fixture in [
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/real_world/go_supported.go"
+        ),
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/real_world/go_function_types.go"
+        ),
+    ] {
+        let source = std::fs::read_to_string(fixture).expect("Go fixture");
+        let temp_script = std::env::temp_dir().join(format!(
+            "code_outline_go_oracle_{}_{}.go",
+            std::process::id(),
+            std::path::Path::new(fixture)
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+        ));
+        std::fs::write(&temp_script, GO_ORACLE).expect("write Go oracle script");
+        let output = match Command::new("go")
+            .args(["run", temp_script.to_str().unwrap()])
+            .env("CODE_OUTLINE_GO_FIXTURE", fixture)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(mut child) => {
+                child.stdin.take().expect("stdin").write_all(&[]).unwrap();
+                let output = child.wait_with_output().expect("go oracle output");
+                let _ = std::fs::remove_file(&temp_script);
+                output
+            }
+            Err(error) => {
+                let _ = std::fs::remove_file(&temp_script);
+                panic!("failed to launch go oracle: {error}");
+            }
+        };
+        assert!(
+            output.status.success(),
+            "go oracle failed for {fixture}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let expected: Vec<(String, String, usize)> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let mut parts = line.split('\t');
+                (
+                    parts.next().unwrap().to_owned(),
+                    parts.next().unwrap().to_owned(),
+                    parts.next().unwrap().parse().unwrap(),
+                )
+            })
+            .collect();
+        let mut expected = expected;
+        expected
+            .sort_by(|left, right| (left.2, &left.0, &left.1).cmp(&(right.2, &right.0, &right.1)));
 
-    let result = parse(
-        go::frontend(),
-        &source,
-        ParsePlan::FullSyntax,
-        ParseLimits::default(),
-    )
-    .unwrap();
-    assert_eq!(
-        result.status,
-        code_outline::engine::diagnostics::ParseStatus::Complete
-    );
-    result.tree.validate_lossless(&source).unwrap();
-    result.tree.validate_schema(go::spec()).unwrap();
-    let actual = collect_go_declarations(&source, &result.tree.root);
-    assert_eq!(
-        actual, expected,
-        "Go declarations differ from go/parser oracle"
-    );
+        let result = parse(
+            go::frontend(),
+            &source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            result.status,
+            code_outline::engine::diagnostics::ParseStatus::Complete,
+            "{fixture}"
+        );
+        result.tree.validate_lossless(&source).unwrap();
+        result.tree.validate_schema(go::frontend().spec()).unwrap();
+        let actual = collect_go_declarations(&source, &result.tree.root);
+        assert_eq!(
+            actual, expected,
+            "Go declarations differ from go/parser oracle for {fixture}"
+        );
+    }
 }

@@ -239,6 +239,21 @@ match arr:
         pass
     case _:
         pass
+match point:
+    case Point(x, y):
+        pass
+    case Point(x=x, y=[first, *rest]):
+        pass
+    case model.Event(name=label, payload={"id": event_id}):
+        pass
+    case Box(inner=Point(x, y)):
+        pass
+    case Pair(first, second,):
+        pass
+    case Result(value=1 | 2):
+        pass
+    case Point():
+        pass
 if (n := len(arr)) > 0:
     print(n := 1)
     vals = [(w := 1), w]

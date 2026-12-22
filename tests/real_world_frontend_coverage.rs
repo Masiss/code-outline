@@ -23,7 +23,9 @@ const PY_SUPPORTED: &str = include_str!("fixtures/real_world/python_supported.py
 const PY_MODERN: &str = include_str!("fixtures/real_world/python_modern.py");
 const PY_FSTRINGS: &str = include_str!("fixtures/real_world/python_fstrings.py");
 const PY_GAP: &str = include_str!("fixtures/real_world/python_gap.py");
+const PY_CLASS_PATTERNS: &str = include_str!("fixtures/real_world/python_class_patterns.py");
 const GO_SUPPORTED: &str = include_str!("fixtures/real_world/go_supported.go");
+const GO_FUNCTION_TYPES: &str = include_str!("fixtures/real_world/go_function_types.go");
 const GO_GAP: &str = include_str!("fixtures/real_world/go_gap.go");
 
 fn js_generated() -> &'static dyn Frontend {
@@ -230,6 +232,18 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
             "Name string",
             "Name string\n\tOwner string",
         ),
+        (
+            go_generated(),
+            GO_FUNCTION_TYPES,
+            "atEOF bool",
+            "atEOF rune",
+        ),
+        (
+            py_generated(),
+            PY_CLASS_PATTERNS,
+            "Result(value=1 | 2)",
+            "Result(value=1 | 3)",
+        ),
     ] {
         let mut session = IncrementalSession::open(
             frontend,
@@ -258,7 +272,7 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         updated.tree.validate_schema(frontend.spec()).unwrap();
         assert_eq!(session.last_fallback_reason(), None);
-        assert!(updated.work.reused_nodes > 0);
+        assert!(updated.work.reused_nodes > 0, "edit anchor: {find_text}");
     }
 }
 
@@ -339,7 +353,7 @@ fn real_world_modern_js_outline_incremental_edits_match_fresh_parse() {
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         updated.tree.validate_schema(frontend.spec()).unwrap();
         assert_eq!(session.last_fallback_reason(), None);
-        assert!(updated.work.reused_nodes > 0);
+        assert!(updated.work.reused_nodes > 0, "edit anchor: {find_text}");
     }
 }
 
@@ -445,7 +459,7 @@ fn real_world_modern_python_outline_incremental_edits_match_fresh_parse() {
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         updated.tree.validate_schema(frontend.spec()).unwrap();
         assert_eq!(session.last_fallback_reason(), None);
-        assert!(updated.work.reused_nodes > 0);
+        assert!(updated.work.reused_nodes > 0, "edit anchor: {find_text}");
     }
 }
 
@@ -540,7 +554,7 @@ fn real_world_js_templates_parse_nested_interpolation_and_project_losslessly() {
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         updated.tree.validate_schema(frontend.spec()).unwrap();
         assert_eq!(session.last_fallback_reason(), None);
-        assert!(updated.work.reused_nodes > 0);
+        assert!(updated.work.reused_nodes > 0, "edit anchor: {find_text}");
     }
 }
 
@@ -630,7 +644,7 @@ fn real_world_python_fstrings_parse_nested_interpolation_and_project_losslessly(
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         updated.tree.validate_schema(frontend.spec()).unwrap();
         assert_eq!(session.last_fallback_reason(), None);
-        assert!(updated.work.reused_nodes > 0);
+        assert!(updated.work.reused_nodes > 0, "edit anchor: {find_text}");
     }
 }
 
@@ -709,4 +723,146 @@ fn real_world_go_declaration_inventory_matches_supported_fixture() {
     assert_eq!(count_kind(&result.tree.root, go_lang::COMPOSITE_LITERAL), 2);
     assert_eq!(count_kind(&result.tree.root, go_lang::FOR_STATEMENT), 2);
     assert_eq!(count_kind(&result.tree.root, go_lang::SWITCH_STATEMENT), 1);
+}
+
+#[test]
+fn go_function_type_signatures_keep_complete_lossless_projection_contracts() {
+    let frontend = go_generated();
+    let full = parse(
+        frontend,
+        GO_FUNCTION_TYPES,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(full.status, ParseStatus::Complete);
+    assert!(full.diagnostics.is_empty(), "{:?}", full.diagnostics);
+    full.tree.validate_lossless(GO_FUNCTION_TYPES).unwrap();
+    full.tree.validate_schema(frontend.spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&full.tree, GO_FUNCTION_TYPES).as_deref(),
+        Some(GO_FUNCTION_TYPES)
+    );
+    assert_eq!(count_kind(&full.tree.root, go_lang::TYPE_SPEC), 5);
+    assert_eq!(count_kind(&full.tree.root, go_lang::FUNCTION_TYPE), 7);
+
+    let declarations = full
+        .tree
+        .walk()
+        .filter_map(|item| match item {
+            code_outline::engine::tree::WalkItem::Node {
+                kind: go_lang::TYPE_SPEC,
+                span,
+                ..
+            } => Some(&GO_FUNCTION_TYPES[span.start as usize..span.end as usize]),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(declarations.len(), 5);
+    assert!(declarations[0].starts_with("SplitFunc func(data []byte, atEOF bool)"));
+    assert!(declarations[1].starts_with("WalkDirFunc func(path string, d DirEntry, err error)"));
+    assert!(declarations[2].starts_with("FilterFunc func(int, string, ...byte)"));
+    assert!(declarations[3].starts_with("NestedFunc func(func(int) error)"));
+    assert!(declarations[4].starts_with("HandlerSet struct"));
+
+    for plan in [ParsePlan::Surface, ParsePlan::Outline] {
+        let projected = parse(frontend, GO_FUNCTION_TYPES, plan, ParseLimits::default()).unwrap();
+        assert_eq!(projected.status, ParseStatus::Complete, "{plan:?}");
+        assert!(
+            projected.diagnostics.is_empty(),
+            "{:?}",
+            projected.diagnostics
+        );
+        projected.tree.validate_lossless(GO_FUNCTION_TYPES).unwrap();
+        projected.tree.validate_schema(frontend.spec()).unwrap();
+        assert_eq!(
+            lossless_yield(&projected.tree, GO_FUNCTION_TYPES).as_deref(),
+            Some(GO_FUNCTION_TYPES)
+        );
+        assert_eq!(count_kind(&projected.tree.root, go_lang::TYPE_SPEC), 5);
+        assert!(count_kind(&projected.tree.root, go_lang::FUNCTION_TYPE) >= 4);
+    }
+}
+
+#[test]
+fn generated_go_full_syntax_has_no_opaque_regions_to_collect() {
+    let frontend = go_generated();
+    assert!(!frontend.may_produce_opaque_regions(ParsePlan::FullSyntax));
+    assert!(frontend.may_produce_opaque_regions(ParsePlan::Surface));
+    assert!(frontend.may_produce_opaque_regions(ParsePlan::Outline));
+
+    for source in [GO_SUPPORTED, GO_FUNCTION_TYPES, GO_GAP] {
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert!(
+            result.opaque_regions.is_empty(),
+            "unexpected opaque regions for source: {source}"
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+    }
+}
+
+#[test]
+fn python_generated_class_patterns_keep_complete_lossless_projection_contracts() {
+    let frontend = py_generated();
+    let full = parse(
+        frontend,
+        PY_CLASS_PATTERNS,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(full.status, ParseStatus::Complete);
+    assert!(full.diagnostics.is_empty(), "{:?}", full.diagnostics);
+    full.tree.validate_lossless(PY_CLASS_PATTERNS).unwrap();
+    full.tree.validate_schema(frontend.spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&full.tree, PY_CLASS_PATTERNS).as_deref(),
+        Some(PY_CLASS_PATTERNS)
+    );
+    let class_kind = frontend
+        .spec()
+        .node_kinds
+        .iter()
+        .find(|kind| kind.name == "generated_pattern_class")
+        .expect("class pattern node kind")
+        .id;
+    assert_eq!(count_kind(&full.tree.root, class_kind), 8);
+
+    let ranges = full
+        .tree
+        .walk()
+        .filter_map(|item| match item {
+            code_outline::engine::tree::WalkItem::Node { kind, span, .. } if kind == class_kind => {
+                Some(&PY_CLASS_PATTERNS[span.start as usize..span.end as usize])
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(ranges.len(), 8);
+    assert!(ranges.contains(&"Point(x, y)"));
+    assert!(ranges.contains(&"Result(value=1 | 2)"));
+    assert!(ranges.contains(&r#"model.Event(name=label, payload={"id": event_id})"#));
+
+    for plan in [ParsePlan::Surface, ParsePlan::Outline] {
+        let projected = parse(frontend, PY_CLASS_PATTERNS, plan, ParseLimits::default()).unwrap();
+        assert_eq!(projected.status, ParseStatus::Complete, "{plan:?}");
+        assert!(
+            projected.diagnostics.is_empty(),
+            "{:?}",
+            projected.diagnostics
+        );
+        projected.tree.validate_lossless(PY_CLASS_PATTERNS).unwrap();
+        projected.tree.validate_schema(frontend.spec()).unwrap();
+        assert_eq!(
+            lossless_yield(&projected.tree, PY_CLASS_PATTERNS).as_deref(),
+            Some(PY_CLASS_PATTERNS)
+        );
+    }
 }

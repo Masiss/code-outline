@@ -517,3 +517,33 @@ into definitive conclusions. Accepted architecture choices are in
   matched action/fresh-parity evidence exists for Go closures/generics; a
   qualified stable measurement window becomes available for F2/F3/Gate C; or a
   concrete consumer requires additional query predicate/range semantics.
+
+## E-18 — Final bounded M5 Gate C remediation (2026-12-22)
+
+Root-cause attribution and the finite Go incremental / JS peak-memory attempts
+are recorded in `.cache/m5-remediation-20261222/root-cause.md` and `diag/`.
+One final predeclared-method batch was run on a valid guarded host; no threshold,
+comparator, or frozen workload changed. Go incremental became 1.956x median and
+1.602x p95 (still above 1.10x); JS generated memory delta was 1.562x and Go
+memory delta 1.1105x (both above 1.10x). Full-parse, other mandatory frontend
+metrics, and the two predeclared advantages passed. The JS memory approach is
+rejected for Gate C; Go's improvements are insufficient and deferred. The
+campaign is exhausted; no more Gate C tuning is authorized. Full evidence is in
+`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`.
+
+## E-19 — Owner-reviewed M5 remediation diff disposition (2026-12-22)
+
+The final Gate C batch did not justify keeping the experimental packed/borrowed
+fused-table representation or Go incremental tail/state-copy path. They were
+reverted after preserving the candidate patch, diagnostics, and batch receipts.
+The JS generated memory delta was 2068 KB / 1.562x Tree-sitter; Go incremental
+median/p95 were 1.956x/1.602x and Go memory was 1.1105x. The token/diagnostic
+`shrink_to_fit` and unmeasured validator micro-adjustments were also reverted.
+
+The only M5 remediation code retained is the conservative opaque-region
+collection capability check for generated-Go FullSyntax: root-cause attribution
+identified an unnecessary ~52 us tree walk in the representative diagnostic;
+the default remains conservative and projection plans still collect regions.
+This local saving does not close Gate C or F2/F3. No benchmark was run during
+this final-diff audit. Raw candidate and receipts remain in
+`.cache/m5-remediation-20261222/`.

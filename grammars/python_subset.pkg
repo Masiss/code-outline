@@ -38,6 +38,8 @@ extra-node 81 generated_pattern_sequence_item_list
 extra-node 82 generated_pattern_mapping_items
 extra-node 83 generated_pattern_mapping_item_list
 extra-node 84 generated_pattern_rest
+extra-node 85 generated_pattern_class
+extra-node 86 generated_pattern_class_arguments
 extra-token 25 layout_newline syntax
 terminal IDENT kind ident
 terminal NUMBER kind number

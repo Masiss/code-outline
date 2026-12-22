@@ -19,9 +19,13 @@ adds a bounded textual structural query language, expands the representative
 JavaScript/Python/Go subsets (JS destructuring/optional chaining/nullish;
 Python match/case+walrus; Go result lists/variadics/type assertions), fixes an
 incremental JS boundary split, and freezes a 36-snippet conformance suite plus
-an 8-file licensed real-world corpus. Gate C competitive performance
-qualification remains OPEN because a qualified stable host is unavailable;
-M5 is **implementation ready**, not performance-qualified and not tagged.
+an 8-file licensed real-world corpus. Gate C competitive performance qualification remains **OPEN / NOT PASS** after
+one valid stable-host batch and the final bounded remediation; M5 is
+**IMPLEMENTATION READY**, not COMPLETE. Go-generated incremental median/p95
+and generated-JS plus Go peak-memory deltas still miss frozen thresholds. The
+remediation report is linked below; no M5 completion tag or production-default
+change was made. M6-WP1 Go function types and M6-WP2 Python class patterns passed their
+bounded acceptance gates; M6 remains open and is not COMPLETE.
 
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
@@ -36,6 +40,9 @@ M5 scope/audit is in
 [`docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md`](docs/archive/M5-CAPABILITY-AUDIT-AND-SCOPE-20261220.md)
 and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
+The final Gate C remediation result is in
+[`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
+M6-WP1/WP2 frozen scopes and acceptance gates are in `docs/ROADMAP.md`.
 
 ## Documentation map
 

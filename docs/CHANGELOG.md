@@ -268,3 +268,21 @@ are in [EVIDENCE.md](EVIDENCE.md).
   runtime source, grammars, tests, feature defaults, historical receipts, or
   archived measurements.
 - Remaining gaps/entry conditions are recorded in [ROADMAP.md](ROADMAP.md).
+
+
+## 2026-12-22 — Final M5 Gate C remediation; M6-WP1/WP2 accepted
+
+- Ran the one bounded final Gate C requalification batch on the frozen
+  workloads/method. Gate C remains **OPEN / NOT PASS**: Go generated incremental
+  median/p95 1.956x/1.602x, JS generated peak-memory delta 1.562x, and Go
+  generated memory delta 1.1105x. No threshold or default changed; M5 is not
+  COMPLETE. See `archive/M5-GATE-C-REMEDIATION-20261222.md`.
+- Final diff audit rejected/reverted the unproven M5 Go incremental and JS
+  dense/fused-memory experiments; retained only the evidence-backed conservative
+  Go FullSyntax opaque-region walk skip. M5 remains IMPLEMENTATION READY, Gate C
+  OPEN / NOT PASS, F2/F3 OPEN.
+- Independently completed M6-WP1 Go named function types and M6-WP2 Python
+  class-pattern subset under frozen scopes. Both pass their scoped correctness
+  gates and post-disposition verification; M6 as a whole remains open, not
+  complete. A separate 60-file/20-per-language corpus gate is frozen in the
+  roadmap before another M6 work package.

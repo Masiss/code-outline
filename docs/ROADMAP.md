@@ -6,12 +6,14 @@ opt-in Go subset, stateful checkpoint continuation/retention accounting, and
 allocation-attribution fixes), the post-M4 core-hardening audit, and the bounded
 M5 capability increment on `main` (no new milestone tag/default change). M5's
 implementation/scoped qualification is recorded in
-`archive/M5-QUALIFICATION-REPORT-20261220.md`; the formal stable-host Gate C
-attempt (2026-12-22) passed full-parse/outline/query and advantage checks but
-failed per-frontend non-regression for Go incremental latency and generated-JS
-peak memory, so Gate C remains OPEN and M5 is implementation-ready, not
-performance-qualified (`archive/M5-GATE-C-QUALIFICATION-20261222.md`). Items below require explicit approval/scope, preserve M3
-defaults and contracts unless separately approved, and have an entry/reconsideration condition recorded in
+`archive/M5-QUALIFICATION-REPORT-20261220.md`. The initial stable-host batch
+and final bounded remediation are recorded in
+`archive/M5-GATE-C-QUALIFICATION-20261222.md` and
+`archive/M5-GATE-C-REMEDIATION-20261222.md`; Gate C remains OPEN / NOT PASS,
+and M5 remains implementation-ready, not complete. Independent M6 work is
+authorized under the current owner steering; M6-WP1 and M6-WP2 are frozen below. Items
+outside an explicitly scoped work package remain deferred, preserve production
+defaults and contracts, and retain their entry/reconsideration conditions in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Completed baseline (do not redo without new evidence)
@@ -122,3 +124,156 @@ qualification.
 - Treating shared-host exploratory timings or ignored probes as definitive
   performance/correctness evidence.
 - Rewriting archived measurements or historical receipts to match newer state.
+
+## Current milestone state and authorized M6 bounded work package (2026-12-22)
+
+The final M5 Gate C requalification remains **NOT PASS**; see
+`archive/M5-GATE-C-REMEDIATION-20261222.md`. M5 remains IMPLEMENTATION READY,
+not COMPLETE. The M5 remediation budget is exhausted. No further M5 performance
+work is included in the following independent scope.
+
+### M6-WP1 — Go named function-type declarations
+
+**Audit evidence.** The M5 corpus has one supported Go file (and one explicit
+gap fixture), versus multiple JS/Python fixtures. A bounded source scan of the
+installed Go 1.27.5 GOROOT (`/usr/lib/go/src`) found 189 declarations matching
+`type Name func(` in 156 of 8,098 `.go` files, including `SplitFunc` in
+`bufio/scan.go` and `WalkDirFunc` in `io/fs/walk.go`. This is a simple line
+pattern, not an exhaustive prevalence estimate. Function types therefore have
+clear real-world value. Prior M5 Go timing work did not demonstrate a path to
+Gate C and is not reopened here.
+
+**Frozen capability scope.** Add named function-type declarations in the
+existing Go generated grammar: `type Name func(parameters) results`, covering
+existing named/unnamed parameter and result forms and variadic final parameters
+where the current grammar can represent them. Support these declarations in
+package scope and existing type positions only as needed by the fixtures.
+Function literals, generic declarations/instantiations, and broader Go syntax
+remain out of scope. This is not full-Go support and does not change production
+defaults.
+
+**Representative bounded corpus.** Keep existing `go_supported.go` and
+`go_gap.go`; add a small attributed real-world fixture with named function
+types patterned on Go standard-library `bufio.SplitFunc` and `io/fs.WalkDirFunc`,
+plus one compact fixture case for unnamed/variadic signature forms. Do not
+claim broad ecosystem coverage from these samples.
+
+**Acceptance gates.** (1) Each in-scope fixture parses with the generated Go
+frontend as Complete, zero diagnostics, schema-valid and exact lossless yield
+for FullSyntax, Surface and Outline. (2) Expected type declarations and source
+ranges are asserted. (3) Existing Go real-world, incremental/fresh-equivalence,
+resource and generated grammar qualification suites remain green; `go/parser`
+accepts the fixture. (4) Generated tables are regenerated and freshness/round-
+trip checked. No performance claim or Gate C waiver is implied.
+
+**Finite budget and stop rule.** One implementation experiment, one generated
+artifact pass and one full verification pass, with no more than one corrective
+iteration for a concrete correctness failure. If the contract cannot be met
+within that budget, record the gap and defer; do not widen to closures,
+generics or another language in this work package. M6-WP1 acceptance **PASS** (2026-12-22): the generated Go grammar supports
+named function-type declarations with named/unnamed parameters and results,
+variadic and nested signatures. The fixture is Complete/0 diagnostics and
+lossless/schema-valid at all three parse plans; Go parser declaration parity,
+grammar freshness, full verification and resource/incremental tests pass. Full
+M6 remains open.
+
+### M6-WP2 — Python class-pattern subset
+
+**Audit evidence.** A Python AST scan of all 6,601 `.py` files under the
+installed Python 3.14 standard-library tree parsed all 6,601 and found 121
+`MatchClass` nodes across 13 files, versus only 5 explicit `MatchAs` nodes
+across 5 files. This is a bounded local corpus observation, not a Python
+ecosystem estimate. Class patterns are prioritized over standalone `as`
+patterns on this evidence.
+
+**Frozen capability scope.** Extend only the generated Python grammar for class
+patterns using a simple or dotted class name, positional subpatterns, keyword
+subpatterns, and nesting with already supported sequence/mapping/OR patterns.
+Do not claim class-pattern semantic validation (duplicate keyword names,
+constructor arity, runtime binding consistency), full Python patterns, or
+procedural-default structural parity in this work package.
+
+**Representative corpus.** Add a compact fixture with simple, dotted,
+positional, keyword, nested sequence/mapping/class cases, and an OR subpattern;
+retain current Python supported/gap fixtures. Python's `ast.parse` is the
+independent syntax oracle for the exact fixture (8 class-pattern AST nodes).
+
+**Acceptance gates.** Generated Python FullSyntax, Surface and Outline each
+must be Complete, zero-diagnostic, schema-valid and exact-lossless; assert
+expected class-pattern node counts and declaration/range anchors. `ast.parse`
+must accept the fixture. Existing Python generated real-world, incremental,
+recovery/resource and grammar freshness suites must pass. No performance or
+full-language claim is implied.
+
+**Finite budget.** One implementation experiment, one grammar regeneration and
+one full verification pass, with one corrective iteration only for a concrete
+correctness failure. If acceptance fails after that bounded effort, record and
+defer; do not widen to standalone `as` patterns or another Python grammar gap.
+
+M6-WP2 acceptance **PASS** (2026-12-22): generated Python accepts the eight
+class-pattern cases (including dotted names, keyword/positional forms, nested
+sequence/mapping/class and OR subpatterns) as Complete with zero diagnostics,
+valid schema and exact lossless yield at FullSyntax/Surface/Outline. The Python
+3.14.10 AST oracle confirms eight `MatchClass` nodes; incremental edits to both
+new Go and Python fixtures match fresh parse. Full matrix passes; see
+`QUALIFICATION.md` and `EVIDENCE.md`. WP1 and WP2 are accepted, but M6 remains
+OPEN and no full-language or cross-milestone completion claim is made.
+
+## M6 global acceptance gate — frozen before any further work package
+
+M6-WP1/WP2 remain individually accepted but do **not** qualify M6 as complete.
+The global gate is now explicit and separate from M5 Gate C/F2/F3.
+
+- **Baseline:** code revision `7175095` (M5 bounded implementation and Gate C
+  NOT PASS record), before M6-WP1/WP2 changes. The small accepted Go
+  FullSyntax opaque-region collection fastpath is semantics-preserving for the
+  coverage metrics below; if its output is observable in a selected fixture,
+  the corpus report must compare it explicitly.
+- **Frozen corpus prerequisite:** before any further M6 implementation, freeze
+  60 source files: 20 each for JavaScript, Python and Go, from pinned upstream
+  release/source revisions, with license/provenance, per-file SHA-256, and at
+  least four practical source categories per language. Do not select files
+  after seeing candidate results. Preserve the existing M5 8-file corpus as a
+  separate historical receipt; it is not the M6 corpus.
+- **Baseline and candidate measurements:** for every file, record the frontend,
+  status (`Complete`, `Recovered`, `Partial`, or error), diagnostics, schema
+  validity, exact lossless yield and source/declaration-range checks. Use an
+  independent language parser where available. Report root causes by cluster,
+  not production counts.
+- **Coverage gate:** at least six of 60 files must move from non-Complete to
+  `Complete` with zero diagnostics (10 percentage points), including at least
+  one file in each language; no baseline-Complete file may regress. Every
+  Complete result must be schema-valid and exactly lossless. Remaining
+  incomplete files must remain lossless with explicit diagnostics and later
+  supported declarations reachable. Any deviation is a global M6 gate failure.
+- **Reuse gate:** document which root-cause clusters are shared across
+  frontends and implement a shared-core solution once when semantics actually
+  match. The final report must show at least one cross-language reuse result or
+  evidence why the corpus failures are language-specific; do not force an
+  abstraction solely to satisfy this report item.
+- **Scope and claims:** no full-language or comprehensive Tree-sitter parity
+  claim. Gate C/F2/F3 remain separate and open; M6 cannot waive or modify them.
+
+WP1/WP2 finite budgets are consumed and closed. No additional M6 implementation
+budget is active yet; each future work package must freeze its own bounded
+experiment/verification budget after the corpus baseline and root-cause audit.
+Do not reset or transfer consumed budgets, and do not automatically open M7.
+
+### M6-WP3 — Corpus freeze and failure-root-cause baseline (audit only)
+
+**Status:** scoped/ready, not started. No production code changes in WP3.
+
+- Select and freeze the global-gate 60-file corpus, four practical categories
+  per language, upstream revisions, file licenses/provenance, and SHA-256
+  manifest before parsing any selected file.
+- Run one baseline and one current-candidate correctness/coverage sweep with the
+  same harness and record per-file status, diagnostics, lossless/schema checks,
+  declaration/range observations and available independent-oracle results.
+- Group every non-Complete result by root cause and rank by affected file count,
+  cross-language reuse, implementation risk and expected Complete-file gain.
+  Propose at most one next bounded implementation WP based on this evidence.
+- **Budget:** one corpus-freeze pass and one baseline/candidate sweep; no
+  implementation, performance benchmark, post-result corpus substitution, or
+  automatic rerun. Only recover from a documented tool/environment failure.
+  Further implementation budget is not allocated until WP3's report identifies
+  a qualifying root cause and a new finite WP is frozen.
