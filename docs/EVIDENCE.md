@@ -513,4 +513,6 @@ patches are archival evidence; failed M5 optimizations are not current code.
   No benchmark, M5 requalification, production-default change, or corpus
   expansion was performed. M5 remains IMPLEMENTATION READY / Gate C OPEN-NOT
   PASS / F2-F3 OPEN; M6 global coverage/reuse gate is PASS for this bounded
-  scope, without a full-language parity claim.
+  scope, without a full-language parity claim. Project owner accepted M6
+  **COMPLETE** within this frozen bounded coverage/reuse acceptance scope
+  (2026-12-22; annotated tag `m6-coverage-reuse-qualified`).

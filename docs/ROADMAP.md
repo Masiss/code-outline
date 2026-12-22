@@ -14,7 +14,10 @@ and M5 remains implementation-ready, not complete. M6-WP1/WP2 and the bounded
 WP3 audit/WP4/WP5/WP6 implementation are closed in their stated scopes; the
 bounded M6 global coverage/reuse gate is **PASS** (11/60 FullSyntax Complete,
 eight newly Complete files including one per language, no baseline-Complete
-regressions). No further M6 work package is active; M7 is not opened. Items
+regressions), and **M6 is COMPLETE** within that frozen bounded scope
+(project-owner accepted 2026-12-22; annotated tag
+`m6-coverage-reuse-qualified`). No further M6 work package is active; M7 is
+not opened. Items
 outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
@@ -373,7 +376,9 @@ or M5 Gate C/F2/F3 requalification was run. Frozen scope:
 ### M6-WP6 — Bounded multi-language capability batch
 
 **Status:** ACCEPTED; the frozen M6 global coverage/reuse gate is **PASS**
-within the bounded subset (2026-12-22). Baseline is the WP5 candidate
+within the bounded subset (2026-12-22), and M6 is **COMPLETE** in this frozen
+bounded coverage/reuse scope (project-owner accepted 2026-12-22; annotated tag
+`m6-coverage-reuse-qualified`). Baseline is the WP5 candidate
 (`3/60` FullSyntax Complete: JS 2, Python 0, Go 1) and the unchanged frozen
 WP3 60-file corpus; no production default or M5/Gate C/F2/F3 state changed.
 
@@ -407,7 +412,7 @@ nodes (7 JS across 7 files, 133 Python across 20 files, 282 Go across 19 files)
 and no baseline-Complete regressions. One incomplete Go file (`common.go`)
 shows higher diagnostic count (15→24) because earlier barriers no longer hide
 later diagnostics; it remains lossless, schema-valid, range-valid, and
-Recovered. All 240 plan/file observations retain exact lossless yield, valid
+Recovered. All 120 plan/file observations retain exact lossless yield, valid
 schema, and valid ranges; the single pre-existing Python Outline
 `Partial("generated_projection_token_mapping")` observation is unchanged.
 No benchmark, M5 requalification, or corpus expansion was performed.

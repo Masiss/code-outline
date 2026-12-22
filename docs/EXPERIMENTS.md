@@ -687,6 +687,8 @@ diagnostics fall JS 22→8, Python 207→87, Go 386→193. One incomplete Go fil
 (`common.go`) increases diagnostics 15→24 as previously hidden later failures
 become visible; all observations remain exact lossless, schema-valid, and
 range-valid. The M6 global coverage/reuse gate therefore passes within the
-bounded subset; no full-language claim or benchmark is made. Raw receipts:
+bounded subset; no full-language claim or benchmark is made. Project owner
+accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
+(2026-12-22; annotated tag `m6-coverage-reuse-qualified`). Raw receipts:
 `.cache/m6-wp6/receipts/`; details: `ROADMAP.md`, `QUALIFICATION.md`,
 `EVIDENCE.md`.

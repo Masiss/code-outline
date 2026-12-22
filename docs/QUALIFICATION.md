@@ -12,9 +12,11 @@ mapped in [EVIDENCE.md](EVIDENCE.md).
 Current bounded status (2026-12-22): the frozen M6 global coverage/reuse gate
 is **PASS** for the frozen 60-file corpus (11/60 FullSyntax Complete; eight
 newly Complete files including one per language; no baseline-Complete
-regression; all lossless/schema/range invariants). No full-language parity or
-milestone-completion claim is made, and M5 remains IMPLEMENTATION READY with
-Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**.
+regression; all lossless/schema/range invariants). M6 is **COMPLETE** within
+this frozen bounded coverage/reuse acceptance scope (project-owner accepted
+2026-12-22; annotated tag `m6-coverage-reuse-qualified`). No full-language or
+comprehensive Tree-sitter parity claim is made, and M5 remains IMPLEMENTATION
+READY with Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**.
 
 ## Required commands
 
@@ -534,4 +536,6 @@ metadata is validated and checkpointed.
   `cargo check --no-default-features`: **PASS**.
 - M6 global coverage/reuse gate: **PASS** for the bounded frozen corpus scope.
   No full-language or Tree-sitter parity claim, no benchmark, and no M5 Gate
-  C/F2/F3 requalification. M6 remains bounded; M7 is not opened.
+  C/F2/F3 requalification. M6 is **COMPLETE** within this bounded frozen
+  coverage/reuse scope (project-owner accepted 2026-12-22; annotated tag
+  `m6-coverage-reuse-qualified`); M7 is not opened.

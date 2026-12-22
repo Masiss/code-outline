@@ -11,8 +11,10 @@ bounded WP6 capability batch pass their scoped criteria. On the frozen WP3
 60-file corpus the final candidate has 11/60 FullSyntax Complete files
 (8 JavaScript, 1 Python, 2 Go), including eight newly Complete files with at
 least one per language and no baseline-Complete regression, so the M6 global
-coverage/reuse gate is **PASS** within the bounded subset; no full-language
-or comprehensive parity claim is made. See qualification and roadmap.
+coverage/reuse gate is **PASS**, and M6 is **COMPLETE** within this frozen
+bounded coverage/reuse acceptance scope (project-owner accepted 2026-12-22;
+annotated tag `m6-coverage-reuse-qualified`); no full-language or comprehensive
+Tree-sitter parity claim is made. See qualification and roadmap.
 
 ## Reading order
 
