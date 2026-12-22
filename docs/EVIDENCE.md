@@ -390,3 +390,40 @@ patches are archival evidence; failed M5 optimizations are not current code.
   qualification measurement was run.
 - Root-cause clusters and WP4 predeclaration: see `EXPERIMENTS.md` and
   `.cache/m6-wp4/FREEZE.md`.
+
+## M6-WP4 generated Python same-line suite (2026-12-22)
+
+- Scope/predeclaration: `.cache/m6-wp4/FREEZE.md`; outcome and per-language
+  tables: `.cache/m6-wp4/summary.md`. The frozen WP3 corpus and its manifest
+  were not edited.
+- The one candidate probe produced 120 FullSyntax/Outline observations. Its
+  SHA-256 is
+  `4bf4b04744999b53a62e2998e0424b51ab402a71d988e13360a19001d9a3626c`.
+  Only `dataclasses.py` FullSyntax changed (Recovered, diagnostics 2 to 35);
+  `error@5537-71537` disappeared, while `FrozenInstanceError` and a later
+  `_tuple_str` function became reachable. No other file status/diagnostic
+  changed, and all observations remained schema-valid, exact-lossless, and
+  range-valid. Full results remain in `.cache/m6-wp4/receipts/`.
+- Codegen log SHA-256:
+  `70117f6c680a558cb5accd38f5ac87e87c1a9a9c92d4aacad7e05299b164db6e`;
+  Python LALR table: 442 states, 271 productions, zero conflicts.
+- The first full grammar-dev attempt exposed a missing production-coverage
+  fixture (`suite` production 170). Added one-line `if`, `class`, and `def`
+  examples to the separate E1 qualification corpus (not the frozen 60-file
+  sample); targeted coverage then passed. The initial failure is preserved at
+  `.cache/m6-wp4/receipts/full_grammar_dev_precoverage.log` (SHA-256
+  `6811865294c1268fd44b94bbc5aa0a1316554d2f89aef482712872692c42973b`).
+- Final serial full grammar-dev receipt SHA-256:
+  `a09f585487846d934371666e3a6e07e22a8a9246634ed3b40151605c8b84de64`; 315
+  passed, 0 failed, 25 ignored. The targeted production-coverage receipt is
+  `coverage_regression.log` (SHA-256
+  `3091314a40c66957d628f01e7e5f3a1388d37f3881f53c55714c30f0a76e4fba`).
+- No benchmark or M5 requalification was run. M6 global Complete remains 1/60;
+  the M6 global coverage gate remains OPEN / NOT PASS.
+- Repository closeout: `tools/check.sh` exit 0, including rustfmt, architecture
+  rules, all three Clippy configurations, default/analysis tests, grammar
+  qualification, and package hygiene. Combined checks: 397 passed / 0 failed /
+  4 ignored. Receipt SHA-256
+  `4edd3d153e0efcc1dde72b1ca65b2a0e474568a3dde2e5092bb82f82b486650c`.
+  `cargo check --no-default-features` also passed; receipt SHA-256
+  `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`.

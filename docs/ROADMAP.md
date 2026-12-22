@@ -10,10 +10,12 @@ implementation/scoped qualification is recorded in
 and final bounded remediation are recorded in
 `archive/M5-GATE-C-QUALIFICATION-20261222.md` and
 `archive/M5-GATE-C-REMEDIATION-20261222.md`; Gate C remains OPEN / NOT PASS,
-and M5 remains implementation-ready, not complete. Independent M6 work is
-authorized under the current owner steering; M6-WP1 and M6-WP2 are frozen below. Items
-outside an explicitly scoped work package remain deferred, preserve production
-defaults and contracts, and retain their entry/reconsideration conditions in
+and M5 remains implementation-ready, not complete. M6-WP1/WP2 and the bounded
+WP3 audit/WP4 implementation are closed in their stated scopes; the global M6
+gate remains OPEN / NOT PASS. No further M6 work package is active or opens
+automatically. Items outside an explicitly authorized scope remain deferred,
+preserve production defaults and contracts, and retain their
+entry/reconsideration conditions in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ## Completed baseline (do not redo without new evidence)
@@ -299,7 +301,8 @@ causal measurement.
 
 ### M6-WP4 — Generated Python same-line suite (one experiment)
 
-**Status:** FROZEN / implementation in progress. Baseline is `9a82f91`; the
+**Status:** ACCEPTED within WP4; the M6 global coverage gate remains OPEN /
+NOT PASS. Baseline is `9a82f91`; the
 corpus and baseline receipt remain the WP3 freeze. Add only the generated
 Python production `simple_stmt NEWLINE` as a one-line suite. The focused test
 must cover one-line `if`/`else`, `class`, and `def` with Complete/zero
@@ -308,6 +311,17 @@ show that the `dataclasses.py` error beginning at byte 5537 no longer swallows t
 the file and that `FrozenInstanceError` is reachable; inspect any newly
 surfaced diagnostics. JS/Go and baseline-Complete status/structural invariants
 must not regress. No performance work, no second experiment, no M5
-requalification, and no corpus changes. The exact predeclaration is retained in
+requalification, and no changes to the frozen WP3 real-world corpus. The exact
+predeclaration is retained in
 `.cache/m6-wp4/FREEZE.md`; after this single bounded experiment no new WP opens
 automatically.
+
+**Outcome:** The single candidate sweep met WP4's local acceptance criteria.
+On the unchanged 60-file corpus, the prior `dataclasses.py` `error` spanning
+bytes 5537-71537 disappeared; `FrozenInstanceError` and the later `_tuple_str`
+function are reachable. This file remains Recovered: FullSyntax diagnostics
+rose from 2 to 35 as previously hidden unsupported constructs became visible;
+those new errors were inspected and all tree/range/lossless/schema invariants
+hold. No other file's status or diagnostic count changed, JS/Go were unchanged,
+and no baseline-Complete file regressed. The global Complete count remains 1/60,
+so this is not an M6 global-gate pass. No benchmark was run.

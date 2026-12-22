@@ -604,3 +604,23 @@ Python same-line suite gap, with one implementation experiment and one
 candidate sweep. Its predeclaration and stop conditions were recorded before
 implementation in `.cache/m6-wp4/FREEZE.md`. It is not M5 Gate C work and does
 not change M5 thresholds or F2/F3 state.
+
+## M6-WP4 — Generated Python same-line suites (2026-12-22)
+
+The one predeclared grammar change adds `simple_stmt NEWLINE` as a `suite`
+alternative, matching the procedural frontend's same-line suite handling while
+remaining limited to a single simple statement. A focused FullSyntax regression
+covers same-line `if`/`else`, `class`, and `def`. A corpus-backed regression
+checks that the previously swallowing `dataclasses.py` error no longer blocks
+`FrozenInstanceError` and a later `_tuple_str` declaration; FullSyntax remains
+Recovered, as this work does not add broad Python syntax.
+
+The sole candidate sweep over WP3's unchanged corpus found no status change
+among 60 files and no JS/Go change. Only `dataclasses.py` FullSyntax diagnostics
+changed (2 to 35) as the parser exposed later unsupported constructs instead
+of swallowing the remainder under the old `error@5537-71537`. Schema validity,
+exact lossless yield, and source ranges held for every observation. This is an
+accepted local capability gain under WP4, not an M6 global gate pass (Complete
+remains 1/60). WP4's finite implementation/sweep budget is consumed; no next
+work package opens automatically. No performance measurement or M5
+requalification was run.

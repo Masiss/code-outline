@@ -286,3 +286,20 @@ are in [EVIDENCE.md](EVIDENCE.md).
   gates and post-disposition verification; M6 as a whole remains open, not
   complete. A separate 60-file/20-per-language corpus gate is frozen in the
   roadmap before another M6 work package.
+
+## 2026-12-22 — M6-WP3 corpus audit and WP4 Python same-line suites
+
+- Added a frozen, licensed 60-file npm/CPython/Go real-world corpus with source
+  provenance and independent syntax-oracle receipts. The bounded sample is not
+  comprehensive language coverage or proof of Tree-sitter parity.
+- The one baseline/candidate corpus audit found 1/60 FullSyntax Complete files
+  on each revision and no new Complete files; the M6 global coverage gate
+  remains OPEN / NOT PASS.
+- M6-WP4 added one generated-Python `simple_stmt NEWLINE` suite alternative.
+  The old `dataclasses.py` recovery barrier no longer hides the
+  `FrozenInstanceError` class and later declarations, though that file remains
+  Recovered and newly visible unsupported constructs increase its diagnostic
+  count. No JS/Go behavior changed, and all corpus observations remain
+  schema-valid and lossless.
+- No performance benchmark, M5 requalification, threshold change, or default
+  parser change was made. M5 Gate C and F2/F3 remain open; M6 is not COMPLETE.

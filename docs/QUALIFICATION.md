@@ -434,3 +434,27 @@ lossless, schema-valid, and range-valid. Independent language tools accepted
 all corpus files but do not prove code-outline structural parity. Root-cause
 clusters and bounded WP4 are recorded in `ROADMAP.md`, `EXPERIMENTS.md`, and
 `EVIDENCE.md`. M5 Gate C and F2/F3 remain OPEN / NOT PASS / OPEN respectively.
+
+## M6-WP4 — generated Python same-line suite (2026-12-22)
+
+- `cargo run --features grammar-dev --example grammar_codegen`: PASS; the
+  generated Python table has 442 states, 271 productions, and zero conflicts.
+- Focused synthetic and corpus-backed tests pass. The E1 production-coverage
+  test also passes after adding inline `if`, `class`, and `def` examples to its
+  separate test corpus. This does not alter the frozen 60-file WP3 corpus.
+- `cargo test --features grammar-dev -- --test-threads=1`: **PASS**, 315
+  passed / 0 failed / 25 ignored. Ignored tests include manual one-shot
+  performance/diagnostic probes; they were not run and no benchmark was
+  performed.
+- The one WP4 corpus sweep stays within its predeclared acceptance: only
+  `dataclasses.py` FullSyntax diagnostics changed (2 to 35) as the former
+  whole-file error barrier was removed; class/function reachability, exact
+  yield, schema, and ranges hold. No status or diagnostic changes occurred in
+  JS/Go or any other corpus file. The Complete count remains 1/60, so this is
+  not an M6 global coverage-gate pass.
+- M5 Gate C and F2/F3 were not requalified or changed; M6 remains OPEN, not
+  COMPLETE.
+- `tools/check.sh`: **PASS** (397 passed / 0 failed / 4 ignored across
+  architecture, default, analysis, and grammar qualification; all three Clippy
+  configurations and package hygiene passed).
+- `cargo check --no-default-features`: **PASS**. No feature defaults changed.

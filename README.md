@@ -24,8 +24,12 @@ one valid stable-host batch and the final bounded remediation; M5 is
 **IMPLEMENTATION READY**, not COMPLETE. Go-generated incremental median/p95
 and generated-JS plus Go peak-memory deltas still miss frozen thresholds. The
 remediation report is linked below; no M5 completion tag or production-default
-change was made. M6-WP1 Go function types and M6-WP2 Python class patterns passed their
-bounded acceptance gates; M6 remains open and is not COMPLETE.
+change was made. M6-WP1 Go function types, M6-WP2 Python class patterns, and
+M6-WP4 generated Python single-statement same-line suites pass their scoped
+gates. The frozen
+WP3 60-file audit still finds only 1/60 FullSyntax Complete files and no new
+Complete files, so the M6 global coverage gate remains OPEN / NOT PASS; M6 is
+not COMPLETE.
 
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
