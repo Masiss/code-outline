@@ -24,15 +24,18 @@ one valid stable-host batch and the final bounded remediation; M5 is
 **IMPLEMENTATION READY**, not COMPLETE. Go-generated incremental median/p95
 and generated-JS plus Go peak-memory deltas still miss frozen thresholds. The
 remediation report is linked below; no M5 completion tag or production-default
-change was made. M6-WP1 Go function types, M6-WP2 Python class patterns, M6-WP4 generated
-Python single-statement same-line suites, and M6-WP5 generated-JavaScript
-state-aware ASI pass their bounded scopes. On the unchanged WP3 corpus, WP5
-raises FullSyntax Complete from 1/60 to 3/60 (both new Complete files are JS),
-reduces JS diagnostics from 49 to 23, and exposes 141 additional non-error
-top-level nodes across 19 JS files. Python/Go corpus results are unchanged. All
-120 current file/plan observations retain exact lossless yield, valid schema,
-and valid byte ranges. The M6 global coverage gate remains OPEN / NOT PASS; M6
-is not COMPLETE. Gate C/F2/F3 remain separate and open.
+change was made. M6 is **COMPLETE** within its frozen bounded coverage/reuse acceptance scope
+(11/60 FullSyntax Complete; project-owner accepted 2026-12-22, annotated tag
+`m6-coverage-reuse-qualified`). The M7 first checkpoint
+(`docs/M7-SCOPE.md`) is **COMPLETE** within its frozen six-language acceptance
+scope (project-owner accepted 2026-12-22 after finite closeout audit; annotated
+tag `m7-six-language-checkpoint`): Rust and C# have opt-in generated engine
+frontends, TypeScript is qualified through the shared JS/TS procedural engine
+path, and the M6 practical corpus moves to 15/60 FullSyntax Complete (JS 9,
+Python 2, Go 4) with no regressions. Five generated frontends (JavaScript,
+Python, Go, Rust, C#) are distinct from the shared procedural TypeScript
+frontend. M8 is not opened. M5 remains **IMPLEMENTATION READY**, Gate C **OPEN /
+NOT PASS**, and F2/F3 **OPEN**; production defaults are unchanged.
 
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
@@ -49,7 +52,7 @@ and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 The final Gate C remediation result is in
 [`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
-M6-WP1/WP2 frozen scopes and acceptance gates are in `docs/ROADMAP.md`.
+M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`.
 
 ## Documentation map
 

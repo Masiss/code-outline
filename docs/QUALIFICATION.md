@@ -16,7 +16,11 @@ regression; all lossless/schema/range invariants). M6 is **COMPLETE** within
 this frozen bounded coverage/reuse acceptance scope (project-owner accepted
 2026-12-22; annotated tag `m6-coverage-reuse-qualified`). No full-language or
 comprehensive Tree-sitter parity claim is made, and M5 remains IMPLEMENTATION
-READY with Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**.
+READY with Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**. The M7 first checkpoint
+is **COMPLETE** within its frozen six-language scope (project-owner accepted
+2026-12-22 after closeout audit; annotated tag `m7-six-language-checkpoint`),
+distinguishing five generated frontends (JavaScript, Python, Go, Rust, C#) from
+the shared procedural TypeScript frontend; M8 is not opened.
 
 ## Required commands
 
@@ -538,4 +542,82 @@ metadata is validated and checkpointed.
   No full-language or Tree-sitter parity claim, no benchmark, and no M5 Gate
   C/F2/F3 requalification. M6 is **COMPLETE** within this bounded frozen
   coverage/reuse scope (project-owner accepted 2026-12-22; annotated tag
-  `m6-coverage-reuse-qualified`); M7 is not opened.
+  `m6-coverage-reuse-qualified`); M7 was not opened during M6 closeout.
+
+
+## M7 first checkpoint qualification (2026-12-22)
+
+Frozen scope and criteria: [M7-SCOPE.md](M7-SCOPE.md) (frozen before
+implementation; hash in [EVIDENCE.md](EVIDENCE.md), unchanged through closeout).
+Results are within the frozen six-language checkpoint scope. Finite closeout
+audit **PASS**; project owner accepted **M7 COMPLETE** in that scope (2026-12-22;
+annotated tag `m7-six-language-checkpoint`). Five generated frontends
+(`javascript-generated`, `python-generated`, `go-generated`, `rust-generated`,
+`csharp-generated`) are distinct from the shared procedural `typescript`
+frontend (`javascript::typescript_frontend()`); M8 is not opened and M5/M6
+statuses above are unchanged.
+
+### New framework qualification (Rust, C#, TypeScript)
+
+- Registered frontends: `rust-generated` and `csharp-generated` are opt-in
+  generated frontends under `grammar-dev`; TypeScript is the existing
+  JS/TS-core-qualified frontend.
+- All six languages in the final 182-observation probe satisfy exact lossless
+  yield, schema validity, and UTF-8 byte-range validity. New-language
+  conformance fixtures are FullSyntax Complete with zero diagnostics and do
+  not use opaque-region fallback.
+- New-language real-world corpus (`tests/fixtures/m7/`; 31 files, oracles
+  frozen in `.cache/m7/oracle/`): Rust 12/12 Complete + 1/1 conformance
+  Complete; C# 4/4 Complete + 1/1 conformance Complete; TypeScript 9/12
+  corpus Complete (3 Recovered with explicit diagnostics, no baseline-Complete
+  regression) + 1/1 conformance Complete (baseline was `Partial` with 8
+  diagnostics).
+- `tests/m7_frontend_qualification.rs` passes: conformance/no-opaque, lossless
+  malformed-input recovery reaching later declarations, incremental edits
+  matching fresh parse structurally across plans, and structural queries
+  capturing language nodes/ranges.
+- Reuse: TypeScript uses the shared JS/TS scanner/parser/spec core; Rust and
+  C# use `frontends/simple_generated.rs` plus the shared generated document,
+  recovery, projection, checkpoint and registry paths. No performance
+  benchmark or optimization campaign was run.
+
+### Existing practical corpus (frozen M6 60 files)
+
+| Metric | Baseline (M6 closeout) | M7 final | Delta |
+|---|---:|---:|---:|
+| FullSyntax Complete | 11/60 (JS 8, Py 1, Go 2) | **15/60** (JS 9, Py 2, Go 4) | +4 (1 per language) |
+| FullSyntax diagnostics | JS 16, Py 283, Go 443 | JS 14, Py 192, Go 278 | -2 / -91 / -165 |
+| Baseline-Complete regressions | — | **0** | — |
+| Practical observations invariants | 120/120 | **120/120** | retained |
+
+Remaining practical files stay incomplete with explicit diagnostics and
+lossless yield. `tests/core_grammar_qualification.rs` now covers all five
+generated modules (JS/Python/Go/Rust/C#) and added grammar/coverage fixtures
+for M7 productions; generated tables pass freshness and round-trip checks.
+
+### Command receipts
+
+- `cargo fmt --check`, architecture rules, Clippy default/analysis/grammar-dev,
+  default/analysis test suites, grammar qualification, and package-list
+  hygiene: **`tools/check.sh` PASS** — 397 passed / 0 failed / 4 ignored
+  (receipt `.cache/m7/receipts/check.log`, SHA-256 `ea882e75ba8873900b3438647fc24eab0d38a5d96d8c4f6936665ee1475b317f`).
+- Serial full `cargo test --features grammar-dev -- --test-threads=1`:
+  **323 passed / 0 failed / 25 ignored** (receipt `.cache/m7/receipts/full_grammar_dev.log`,
+  SHA-256 `fc2224c198c4f42e9a8746ced696883f540d361f1985a1fe977420840aa30e5f`). Ignored tests are manual probes not run.
+- `cargo check --no-default-features`: **PASS** (receipt
+  `.cache/m7/receipts/no_default.log`, SHA-256 `42d77d285d81531bcec72e514a2ce703c7237b03b240bc458e3c6ef3bed04316`).
+- Closeout audit targeted reruns: generated-table freshness/round-trip 1/1
+  PASS (`.cache/m7/receipts/closeout_audit_tests.log`, SHA-256
+  `9c691e52fde825c01b68b697bf96aa7f50e92f989a1fb6658c6fa458f95c3462`);
+  `tests/m7_frontend_qualification.rs` 4/4 PASS
+  (`.cache/m7/receipts/closeout_m7_tests.log`, SHA-256
+  `5f888ce5717a826816f708a4e2988c2a6462eec99a8a9234aeba6b079f03ed98`).
+- Raw candidate probes, oracle logs, and source checkpoints live under the
+  ignored `.cache/m7/` directory; canonical fixture hashes are in
+  `tests/fixtures/m7/SHA256SUMS`.
+- Remaining qualification debt and M8 bottleneck handoff: M5 Gate C/F2/F3,
+  practical JS/Python/Go incompleteness, TypeScript 3 recovered files, Rust/C#
+  bounded subsets, generated-table/authoring footprint, shared-machinery
+  boundaries, incremental latency and memory evidence are summarized in
+  [ROADMAP.md](ROADMAP.md) (`M8 bottleneck evidence handed off`). No M8 work was
+  started and no qualification/performance claim is widened.

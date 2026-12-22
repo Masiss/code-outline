@@ -692,3 +692,35 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
 (2026-12-22; annotated tag `m6-coverage-reuse-qualified`). Raw receipts:
 `.cache/m6-wp6/receipts/`; details: `ROADMAP.md`, `QUALIFICATION.md`,
 `EVIDENCE.md`.
+
+
+## M7 first checkpoint — frontend scaling experiments (2026-12-22)
+
+- **Accepted direction:** frozen six-language checkpoint scope in
+  `docs/M7-SCOPE.md`; deterministic per-language subset grammars for Rust and
+  C# with shared generated item/document/session/projection wiring
+  (`frontends/simple_generated.rs`), and TypeScript qualification through the
+  existing shared JS/TS engine core. Practical JS/Python/Go work was selected
+  from frozen M6 diagnostics rather than broad grammar expansion.
+- **Rejected/abandoned trial:** an early Rust grammar attempt that modeled a
+  broad expression/GLR surface produced unresolved conflicts and branch-cap
+  failures during table construction. It was replaced before qualification by
+  the smaller deterministic declaration/statement grammar plus lossless
+  recovery; no GLR ambiguity was allowed to become an opaque FullSyntax
+  conformance result. Detailed C#/Rust language constructs beyond the
+  representative grammar remain future work.
+- **Observed limits:** Rust and C# real-world files all classify Complete in
+  the bounded generated grammar, but these are subset frontends, not full
+  language parsers; TypeScript retains three recovered real-world declaration
+  files with explicit diagnostics; M6 practical JS/Python/Go remains 15/60
+  Complete (45 incomplete files). No performance optimization or benchmark
+  campaign was run; performance bottlenecks remain for M8.
+- **M8 research handoff (existing findings only):** conflict/ambiguity/branch
+  limits (JS/Go retain one bounded conflict each; rejected Rust GLR attempt),
+  shared `simple_generated` versus procedural TS boundaries, generated-table
+  and authoring productivity cost, M5 Gate C incremental/memory debt and the
+  absence of M7 performance measurements are recorded in `ROADMAP.md`. M7 is
+  COMPLETE in frozen six-language scope (tag `m7-six-language-checkpoint`);
+  no M8 implementation was started.
+- Raw experiment receipts and probes: `.cache/m7/`; canonical results:
+  `ROADMAP.md`, `QUALIFICATION.md`, `EVIDENCE.md`.

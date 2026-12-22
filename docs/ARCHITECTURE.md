@@ -255,8 +255,19 @@ inner context while preserving outer restartable checkpoints.
   keeping generated frontends opt-in and schema-bound. The Go frontend is a
   third-language generality proof of the shared package/document/session path;
   its remaining function-literal/generic/channel gaps are product boundaries,
-  not hidden promotions. There is no public plugin ABI or multi-agent package
-  isolation yet.
+  not hidden promotions.
+- The M7 six-language checkpoint is COMPLETE in its frozen scope and adds
+  generated Rust and C# qualification frontends under `grammar-dev` through
+  `frontends/simple_generated.rs`, which owns shared brace/semicolon item
+  framing, generated-document/recovery/session wiring, projection cuts and
+  opaque-region projection only for non-FullSyntax plans. Five generated
+  frontends now sit behind `grammar-dev` (JS/Python/Go/Rust/C#). Rust and C#
+  keep their own lexers, schemas, package manifests and cut markers. The
+  procedural/engine TypeScript frontend is separate from those generated
+  frontends: it remains registered as `typescript` on the shared JS/TS
+  scanner/parser/spec core under `javascript`/`js_ts`, and M7 did not fork a
+  duplicate TypeScript grammar. There is no public plugin ABI or multi-agent
+  package isolation yet.
 
 ## 7. Public surface and compatibility
 

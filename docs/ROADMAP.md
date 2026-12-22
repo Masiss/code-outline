@@ -16,8 +16,11 @@ bounded M6 global coverage/reuse gate is **PASS** (11/60 FullSyntax Complete,
 eight newly Complete files including one per language, no baseline-Complete
 regressions), and **M6 is COMPLETE** within that frozen bounded scope
 (project-owner accepted 2026-12-22; annotated tag
-`m6-coverage-reuse-qualified`). No further M6 work package is active; M7 is
-not opened. Items
+`m6-coverage-reuse-qualified`). No further M6 work package is active. The M7
+first checkpoint is **COMPLETE** within its frozen six-language acceptance scope
+(`docs/M7-SCOPE.md`; frozen gates PASS and closeout audit PASS; project-owner
+accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`). No further M7
+work package is active and M8 is not opened. Items
 outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
@@ -423,3 +426,121 @@ formatted-string conversions/format specs; JavaScript decorators/JSX/TS and
 the WP5 `do ... while` ASI special case. No full-language parity claim is made.
 Raw probe, oracle and verification receipts are under
 `.cache/m6-wp6/receipts/`.
+
+
+## M7 first checkpoint (3 → 6): implementation and closeout (2026-12-22)
+
+Frozen scope and acceptance gates: [M7-SCOPE.md](M7-SCOPE.md) (frozen before
+implementation against M6 closeout commit `ce83878`; not revised after seeing
+results). The checkpoint stops at six languages: JavaScript, Python, Go, Rust,
+C#, TypeScript. It makes no full-language, comprehensive Tree-sitter parity,
+production-default, M5, or M8 claim.
+
+- **Framework coverage (WP7.1–WP7.5):** Rust and C# now register opt-in
+  generated engine frontends (`rust-generated`, `csharp-generated`) under
+  `grammar-dev`; TypeScript is qualified through the existing shared JS/TS
+  engine scanner/parser/spec core. All three new qualification languages
+  support FullSyntax, Surface and Outline with schema-valid, exact-lossless,
+  range-valid deterministic observations; all 182 final probe observations
+  satisfy the invariants.
+- **New-language real-world corpus (31 files):** Rust 12/12 FullSyntax
+  Complete, C# 4/4 Complete, TypeScript 9/12 Complete (3 recovered with
+  explicit diagnostics, same Complete set as baseline), and each conformance
+  fixture Complete with zero diagnostics. TypeScript conformance changes from
+  baseline `Partial("opaque_unsupported_syntax")` to Complete.
+- **Existing practical coverage (unchanged frozen M6 60-file corpus):**
+  FullSyntax Complete moves **11/60 → 15/60** (JavaScript 8→9, Python 1→2,
+  Go 2→4): four newly Complete files with at least one in each language and
+  zero baseline-Complete regressions. FullSyntax diagnostics fall JS 16→14,
+  Python 283→192, Go 443→278. All 120 practical observations remain
+  lossless/schema/range-valid; incomplete files retain explicit diagnostics.
+- **Capability families added for practical coverage:** JS `in`/`instanceof`,
+  object keyword keys/for-in forms and shared JS/TS parser fixes; Python
+  chained assignment targets, `del`, slice forms, tuple/list/attribute/subscript
+  for-targets, and adjacent string/f-string concatenation; Go type/declaration
+  grammar and lexer additions guided by the frozen diagnostics.
+- **Recovery, incremental and query gates:** recovery remains lossless with
+  explicit diagnostics and reachable later declarations; incremental edits
+  match fresh parsing structurally across plans; structural queries capture
+  new-language nodes/ranges. FullSyntax conformance fixtures do not use the
+  opaque-region projection path.
+- **Reuse gate:** TypeScript reuses the JS/TS shared scanner/parser/spec core
+  (targeted fixes remain shared, not duplicated). Rust and C# share the new
+  `simple_generated` document/item/session/recovery orchestration and the
+  existing generated-document, projection, checkpoint and registry machinery;
+  language lexers, schemas, packages and cut markers remain explicit. The
+  shared abstraction covers brace/semicolon item framing and projection only.
+- **Verification:** `tools/check.sh` **PASS** (`397 passed / 0 failed / 4
+  ignored`; format, architecture, Clippy default/analysis/grammar-dev,
+  default/analysis tests, grammar qualification, package hygiene);
+  serial full `cargo test --features grammar-dev -- --test-threads=1`
+  **323 passed / 0 failed / 25 ignored**; `cargo check --no-default-features` **PASS**.
+  `tests/m7_frontend_qualification.rs` covers conformance, recovery,
+  incremental parity and structural queries for the three new frameworks;
+  `tests/core_grammar_qualification.rs` includes all five generated table
+  modules and added grammar-coverage fixtures.
+- **Status/closeout:** frozen M7 gates **PASS within scope**, finite closeout
+  audit **PASS**, and project owner accepted **M7 COMPLETE** within the frozen
+  six-language first-checkpoint scope (2026-12-22; annotated tag
+  `m7-six-language-checkpoint` on the final closeout commit). Frozen criteria
+  in `docs/M7-SCOPE.md` were not changed after candidate results. M5 remains
+  IMPLEMENTATION READY / Gate C OPEN / NOT PASS / F2/F3 OPEN; production
+  defaults remain `outline`; M8 is not opened. Details and limitations:
+  [QUALIFICATION.md](QUALIFICATION.md), [EXPERIMENTS.md](EXPERIMENTS.md),
+  [EVIDENCE.md](EVIDENCE.md).
+- **Generated vs shared procedural frontends:** the five generated frontends
+  are `javascript-generated`, `python-generated`, `go-generated`,
+  `rust-generated`, and `csharp-generated` (all opt-in under `grammar-dev`).
+  TypeScript is the shared procedural/engine frontend registered as
+  `typescript` on `javascript::typescript_frontend()` over the JS/TS core; it
+  is not a sixth generated frontend. Framework qualification does not imply
+  Pi/application readiness or production-default promotion.
+
+### M8 bottleneck evidence handed off (existing findings only; no M8 implementation)
+
+- **Grammar conflicts, ambiguity and branch caps:** final codegen reports
+  `js_subset_lalr` conflicts=1 and `go_subset_lalr` conflicts=1; Python, Rust
+  and C# report 0 (`.cache/m7/codegen_all.err`). The rejected broad Rust
+  expression/GLR attempt hit unresolved conflicts and branch-cap failures
+  before replacement by a deterministic subset grammar; the earlier Go
+  function-literal/type ambiguity led to disabling checkpoint reuse rather than
+  weakening contracts (ADR-017). M8 should study conflict/ambiguity causes,
+  bounded GLR branch-cap behavior and whether deterministic subset expansion or
+  targeted conflict resolution can widen coverage without weakening fallback
+  or incremental reuse.
+- **Shared frontend machinery:** `frontends/simple_generated.rs` (493 lines)
+  already shares brace/semicolon item framing, generated-document, recovery,
+  session/checkpoint and projection wiring for Rust/C#, while TypeScript
+  shares the procedural JS/TS core under `javascript`. Lexers, schemas,
+  packages, cut policies, E1 mapping and coverage fixtures remain
+  language-specific (M7 qualification caught missing JS `in`/`instanceof` and
+  Python `DEL` mappings); one pre-existing Python Outline observation remains
+  `Partial("generated_projection_token_mapping")`. M8 should assess
+  package-derived token/cut mapping and shared frontend interfaces where
+  semantics genuinely match, without duplicating JS knowledge or weakening
+  no-opaque FullSyntax conformance.
+- **Authoring productivity and generated-table footprint:** M7 closed five
+  packages in about 118 minutes. Final five-module codegen produces dense
+  tables totaling 1,299,870 bytes and `generated_tables.rs` changed by roughly
+  20.7k lines; the grammar qualification suite takes about 246–276 s.
+  Coverage-fixture and mapping edits were needed alongside grammar changes.
+  M8 should study codegen/table size, refresh latency, static initialization
+  footprint and authoring feedback cost before adding more languages or
+  grammar scope.
+- **Incremental execution:** M7 TS incremental lexing now routes through the
+  shared `TsLexer`, and M7 incremental parity tests pass across plans, but no
+  M7 latency benchmark was run. Existing M5 Gate C remains OPEN / NOT PASS
+  (for example `go-generated` incremental median/p95 1.956x/1.602x against
+  Tree-sitter); M8 needs matched evidence before any optimization or promotion.
+- **Memory and retention:** no M7 performance/memory measurement was made.
+  Existing evidence records a generated-JavaScript peak-memory delta of
+  1.431x in the M5 Gate C batch, and retained-byte accounting is logical/live
+  storage rather than RSS (M4). The ~1.30 MB dense table total, generated
+  entry/session state and checkpoint retention costs need matched M8
+  measurement and allocation attribution before design changes.
+- **Application priority:** current evidence supports structural outline,
+  diagnostics, incremental parity, queries and precise ranges for the bounded
+  qualification scope, not full-language completeness, comprehensive
+  Tree-sitter parity or Pi application readiness. Three TypeScript real-world
+  files remain recovered with explicit diagnostics and 45/60 practical
+  JS/Python/Go files remain incomplete.

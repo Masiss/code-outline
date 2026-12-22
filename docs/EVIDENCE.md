@@ -516,3 +516,87 @@ patches are archival evidence; failed M5 optimizations are not current code.
   scope, without a full-language parity claim. Project owner accepted M6
   **COMPLETE** within this frozen bounded coverage/reuse acceptance scope
   (2026-12-22; annotated tag `m6-coverage-reuse-qualified`).
+
+
+## M7 first-checkpoint evidence (2026-12-22)
+
+- Frozen scope/gates: `docs/M7-SCOPE.md`, SHA-256
+  `46ae7f5017672d110a970b0c4523cd2b6bbd28452075ac5aa888587b34be8388`
+  (frozen at M6 closeout baseline `ce838782992acf284071e4e93a11e59d67e75c36`;
+  criteria not changed after implementation).
+- Frozen fixture hashes: `tests/fixtures/m6/corpus/SHA256SUMS`
+  SHA-256 `582e4b705e14a6900838b91bd99a1658ac701b974155c3c31c28a6b7c7c48d0b`;
+  `tests/fixtures/m7/SHA256SUMS` SHA-256
+  `2094ab6477e10255e5ee95040e929e0aa4c8938585cd8a245d5ce6b86f16701e`.
+- Baseline probes (ignored receipts): `.cache/m7/baseline_m7.tsv` SHA-256
+  `d383ac55d783054644a75166a37f93ec2a8f3552883ef6eb184a4e20f85c4a8c`;
+  `.cache/m7/m6_probe1.tsv` SHA-256
+  `eaa894dcfc78e33fada96297bb274c4389e398e5b59ecf0c7a42037df9654fa5`.
+- Final candidate probe: `.cache/m7/receipts/final_probe.tsv` SHA-256
+  `5c71fdcef300aee9cc844df6f1465b11d1b55195c4ffc9b3b38a36041a2cc9fe`
+  (182 observations; all lossless/schema/range-valid).
+- Independent fixture-validity oracles (frozen before implementation, receipts
+  `.cache/m7/oracle/`): Rust `rustfmt --edition 2024` exit 0 (receipt exit
+  SHA-256 `9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86eaa`,
+  log SHA-256 `072890c72789fdadb6100aaeb40e2410583f49baa80756ca9dcf2e42c05b6709`);
+  C# Roslyn preview parse zero diagnostics (exit SHA-256
+  `9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86eaa`, log
+  SHA-256 `e33bc1b8c2fd2eb2296f10b5b5f0fc486d694e06063b077f59ede8a105980b4c`);
+  TypeScript compiler API zero parse diagnostics (exit SHA-256
+  `9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86eaa`, log
+  SHA-256 `4818e7e100ead274f6281b4903800b668fec7dcaa81fc8d73ea3f715ab952a3b`).
+  Oracles establish input syntax validity, not parser-tree equivalence.
+- Verification receipts: `tools/check.sh` PASS, SHA-256 `ea882e75ba8873900b3438647fc24eab0d38a5d96d8c4f6936665ee1475b317f`
+  (`.cache/m7/receipts/check.log`); final probe SHA-256 above; serial full
+  grammar-dev test receipt SHA-256 `fc2224c198c4f42e9a8746ced696883f540d361f1985a1fe977420840aa30e5f`; no-default-feature
+  check SHA-256 `42d77d285d81531bcec72e514a2ce703c7237b03b240bc458e3c6ef3bed04316`. New source artifacts:
+  `src/engine/frontends/rust/`, `src/engine/frontends/csharp/`,
+  `src/engine/frontends/simple_generated.rs`, `grammars/rust_subset.{gr,pkg}`,
+  `grammars/csharp_subset.{gr,pkg}`, `tests/m7_frontend_qualification.rs`, and
+  `tests/fixtures/m7/`; generated artifacts are checked in
+  `src/engine/grammar/generated_tables.rs` and must remain codegen-owned.
+
+
+### M7 first-checkpoint closeout audit (2026-12-22)
+
+- Frozen scope identity unchanged: `docs/M7-SCOPE.md` SHA-256
+  `46ae7f5017672d110a970b0c4523cd2b6bbd28452075ac5aa888587b34be8388` before and
+  after implementation/closeout; criteria were not modified after results.
+- Audit PASS: final probe 182/182 observations lossless/schema/range-valid;
+  Rust/C#/TypeScript conformance complete with zero diagnostics and no opaque
+  FullSyntax fallback; targeted freshness/round-trip and M7 qualification tests
+  pass (hashes in `QUALIFICATION.md`); five generated frontends are gated under
+  `grammar-dev`, TypeScript remains the unconditionally registered shared
+  procedural frontend; production defaults, corpus hashes and historical
+  qualification evidence preserved. No rejected trial/debug/probe source files
+  remain in the candidate; only pre-existing untracked
+  `docs/archive/HANDOFF-20261220.md` is excluded from the milestone commit.
+- Frozen gate-by-gate audit:
+  1. **Framework qualification — PASS:** registered engine frontends/specs for
+     Rust, C# and shared procedural TypeScript; FullSyntax/Surface/Outline
+     deterministic observations; 182/182 probe invariants; conformance fixtures
+     Complete/zero diagnostics; real-world Rust 12/12, C# 4/4, TypeScript 9/12
+     Complete with no baseline-Complete regression; incomplete files lossless
+     with explicit diagnostics.
+  2. **Recovery/incrementality/queries — PASS:** malformed inputs lossless with
+     explicit diagnostics and reachable later declarations; incremental edits
+     match fresh parse for all plans; structural queries capture language
+     nodes/ranges; no opaque-region fallback on FullSyntax conformance.
+  3. **Existing practical coverage — PASS:** frozen M6 corpus 11/60 → 15/60
+     (>=14/60), newly Complete in each JavaScript/Python/Go, zero
+     baseline-Complete regression; all 120 observations retain
+     lossless/schema/range invariants; remaining files retain explicit
+     diagnostics.
+  4. **Reuse — PASS:** TypeScript reuses shared JS/TS procedural
+     scanner/parser/spec core; Rust/C# reuse shared generated-document,
+     recovery, projection, checkpoint/session and `simple_generated` machinery;
+     language-specific lexers/schemas/cut markers stay explicit.
+  5. **Scope/claims — PASS:** no full-language, comprehensive Tree-sitter parity,
+     production-default, M5, or M8 claim/change; no optimization/benchmark
+     campaign; rejected trials removed from candidate; historical evidence and
+     corpus/oracle hashes preserved.
+- Owner accepted **M7 COMPLETE** within the frozen six-language first-checkpoint
+  scope; annotated milestone tag `m7-six-language-checkpoint` targets the final
+  closeout commit. M5 remains IMPLEMENTATION READY / Gate C OPEN-NOT PASS /
+  F2/F3 OPEN; M8 is not opened. Existing M8 bottleneck evidence is consolidated
+  in `ROADMAP.md` without new M8 implementation.

@@ -1,4 +1,4 @@
-# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6 bounded frontend expansion)
+# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6 bounded frontend expansion, M7 six-language checkpoint complete)
 
 Status: living documentation hierarchy established after the M3 stabilization
 commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
@@ -13,7 +13,13 @@ bounded WP6 capability batch pass their scoped criteria. On the frozen WP3
 least one per language and no baseline-Complete regression, so the M6 global
 coverage/reuse gate is **PASS**, and M6 is **COMPLETE** within this frozen
 bounded coverage/reuse acceptance scope (project-owner accepted 2026-12-22;
-annotated tag `m6-coverage-reuse-qualified`); no full-language or comprehensive
+annotated tag `m6-coverage-reuse-qualified`). The M7 first checkpoint
+(`M7-SCOPE.md`) is **COMPLETE** within its frozen six-language acceptance scope
+(project-owner accepted 2026-12-22 after finite closeout audit; annotated tag
+`m7-six-language-checkpoint`): five generated frontends (JS/Python/Go/Rust/C#)
+and the shared procedural TypeScript frontend qualify the six checkpoint
+languages (practical M6 corpus 15/60 Complete; Rust 12/12, C# 4/4, TypeScript
+9/12 real-world Complete). M8 is not opened. No full-language or comprehensive
 Tree-sitter parity claim is made. See qualification and roadmap.
 
 ## Reading order
@@ -91,6 +97,17 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
   `tests/fixtures/m6/corpus/`.
 - WP3/WP4 root-cause analysis and results: [EXPERIMENTS](EXPERIMENTS.md),
   [QUALIFICATION](QUALIFICATION.md), and [EVIDENCE](EVIDENCE.md).
+
+## M7 records
+
+- Status: **COMPLETE** in frozen six-language first-checkpoint scope
+  (owner-accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`).
+- Frozen scope and gates: [M7-SCOPE.md](M7-SCOPE.md).
+- New-language conformance/corpus fixtures and hashes:
+  `tests/fixtures/m7/` (Rust, C#, TypeScript).
+- Qualification suite: `tests/m7_frontend_qualification.rs`; results:
+  [ROADMAP](ROADMAP.md), [QUALIFICATION](QUALIFICATION.md),
+  [EXPERIMENTS](EXPERIMENTS.md), and [EVIDENCE](EVIDENCE.md).
 
 ## Maintenance rules
 

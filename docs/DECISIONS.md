@@ -311,3 +311,32 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   frozen conformance/real-world suites now exercise M5 syntax and coverage.
   Remaining full-language/stdlib gaps and Go closure/generic gaps are explicit
   backlog items, not claims of complete Tree-sitter parity.
+
+## ADR-018 — M7 scales to six qualified frontends via shared generated and JS/TS machinery
+
+- **Status:** Accepted and **M7 COMPLETE** in the frozen six-language
+  first-checkpoint scope (project-owner accepted 2026-12-22 after closeout
+  audit; annotated tag `m7-six-language-checkpoint`; production defaults
+  unchanged; M8 not opened).
+- **Context:** The frozen M7 scope (`docs/M7-SCOPE.md`) required extending the
+  qualified engine portfolio from JavaScript/Python/Go to six languages while
+  also increasing practical coverage on the frozen M6 corpus. Full-language
+  rewrites and duplicated execution machinery were out of scope.
+- **Decision:**
+  - Add opt-in generated Rust and C# frontends through a shared
+    `frontends/simple_generated.rs` item/document/session/projection layer;
+    keep their lexers, schemas, packages and item-cut markers explicit.
+  - Qualify TypeScript through the existing shared JS/TS scanner/parser/spec
+    core, applying shared parser/lexer fixes rather than forking a duplicate
+    TypeScript grammar.
+  - Add bounded JS/Python/Go grammar and recovery capabilities selected from
+    frozen M6 diagnostics; retain deterministic LR subsets instead of an
+    ambiguous broad GLR expansion.
+  - Keep generated frontends behind `grammar-dev`, keep production defaults
+    unchanged, and make no full-language/Tree-sitter-parity or performance
+    claim.
+- **Consequences:** The six-language checkpoint reuses generated-document,
+  recovery, projection, session/checkpoint and JS/TS core paths while keeping
+  language-specific syntax isolated. Rust/C# remain bounded subset frontends;
+  remaining TypeScript recovered files, practical JS/Python/Go incompleteness,
+  M5 Gate C/F2/F3 debt, and M8 performance work remain explicit open items.
