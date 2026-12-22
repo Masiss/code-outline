@@ -6,9 +6,11 @@ opt-in Go subset, stateful checkpoint continuation/retention accounting, and
 allocation-attribution fixes), the post-M4 core-hardening audit, and the bounded
 M5 capability increment on `main` (no new milestone tag/default change). M5's
 implementation/scoped qualification is recorded in
-`archive/M5-QUALIFICATION-REPORT-20261220.md`; Gate C formal stable-host
-qualification remains OPEN and M5 is implementation-ready, not
-performance-qualified. Items below require explicit approval/scope, preserve M3
+`archive/M5-QUALIFICATION-REPORT-20261220.md`; the formal stable-host Gate C
+attempt (2026-12-22) passed full-parse/outline/query and advantage checks but
+failed per-frontend non-regression for Go incremental latency and generated-JS
+peak memory, so Gate C remains OPEN and M5 is implementation-ready, not
+performance-qualified (`archive/M5-GATE-C-QUALIFICATION-20261222.md`). Items below require explicit approval/scope, preserve M3
 defaults and contracts unless separately approved, and have an entry/reconsideration condition recorded in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
 
@@ -64,7 +66,9 @@ defaults and contracts unless separately approved, and have an entry/reconsidera
   assertions/type switch marker; incremental JS destructuring boundary fix;
   frozen 36-snippet conformance suite + 8-file real-world corpus passing 100%.
   M5 left Go function literals/function types, generics, channels/select and
-  broader stdlib/full-language gaps explicitly deferred; Gate C remains open.
+  broader stdlib/full-language gaps explicitly deferred; Gate C remains open
+  (formal stable-host batch 2026-12-22 NOT PASS: Go incremental ~2x, generated-JS
+  peak memory ~1.43x).
 
 The M3 scope, verification, and deliberate trade-offs are in
 [archive/STABILIZATION-20261219.md](archive/STABILIZATION-20261219.md) and

@@ -241,12 +241,18 @@ Scope and results are summarized in
   **PASS**, 0 missing links.
 - Raw receipts: `.cache/m5-20261220/receipts/` (check.log/exit,
   full_grammar_dev.log/exit, oracle logs, deslop JSON, source/report hashes).
-- Gate status: Gate A/B/D PASS for frozen bounded scope; Gate C competitive
-  performance **OPEN / NOT PASS** due unstable shared host and F2/F3 stable-host
-  blocker; M5 status **IMPLEMENTATION READY**, not COMPLETE, no commit/tag/push.
+- Gate status: Gate A/B/D PASS for frozen bounded scope; M5 implementation
+  committed/pushed at `cd2365158b7c5217f67e6684b850eee78368a1a8`; M5 status
+  **IMPLEMENTATION READY**, not COMPLETE (no completion tag). Gate C remains
+  **OPEN / NOT PASS**: the formal stable-host WP8 batch on 2026-12-22 ran on a
+  valid host window and failed the predeclared non-regression rule for
+  `go-generated` incremental median/p95 (~1.99x/2.18x Tree-sitter) and
+  `javascript-generated` peak-memory delta (~1.43x). See
+  `archive/M5-GATE-C-QUALIFICATION-20261222.md`; no thresholds were changed and
+  no optimization/feature work followed.
 
 
-## Gate C / Work Package 8 — reproducible stable-host qualification procedure (OPEN, not run)
+## Gate C / Work Package 8 — reproducible stable-host qualification procedure (executed 2026-12-22; NOT PASS)
 
 Work package 8 is reserved exclusively for formal stable-host competitive
 qualification. It must not be used for feature expansion, broader corpus
@@ -314,3 +320,15 @@ steps below complete on an eligible host with frozen evidence.
    or results fail, report the exact technical/environmental blocker and stop;
    do not expand scope or automatically start M6. Only after Gate C passes may
    M5 COMPLETE and a milestone tag be considered under separate authorization.
+
+**Execution result (2026-12-22):** the predeclared batch ran once on a valid
+stable-host window (pinned CPU 19, powersave, load1 max 1.50, CPU/memory/IO PSI
+within guard) with all correctness checks passing. Full-parse median/p95 and
+outline/query metrics passed across all five frontends, and two advantage
+metrics were ≥20% (outline projection geomean 0.235x, incremental median geomean
+0.452x), but the per-frontend non-regression rule failed for `go-generated`
+incremental median 1.994x / p95 2.184x and `javascript-generated` peak-memory
+delta 1.431x. Gate C is therefore **OPEN / NOT PASS**. Report and hashes:
+`archive/M5-GATE-C-QUALIFICATION-20261222.md`; raw receipts under
+`.cache/m5-gate-c/` (ignored). No implementation, threshold, workload, tag, or
+production-default change followed; F2/F3 remain OPEN.

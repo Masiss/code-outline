@@ -500,9 +500,19 @@ into definitive conclusions. Accepted architecture choices are in
   method items, failing the existing Go incremental checkpoint contract. The
   expansion was removed; method/declaration result, variadic and type-assertion
   additions remain.
-- **Deferred:** Formal competitive Tree-sitter comparison/Gate C (unstable
-  shared host and F2/F3 OPEN; no claims made); full stdlib/full-language parity,
-  JSX/TS, Go generics/channels/select, and query regex predicates.
+- **Formal Gate C attempt (2026-12-22, NOT PASS):** Predeclared WP8 batch on
+  a valid stable-host window (CPU 19 pinned, load guard/PSI passed) with pinned
+  Tree-sitter grammar crates 0.25.0 and 300 samples per condition. Full-parse
+  median/p95 passed for all five frontends (ratios 0.244–0.525), as did outline
+  projection (geomean 0.235x), query execution (0.42–0.51x), and both
+  predeclared ≥20% advantage metrics (incremental median geomean 0.452x).
+  Gate failed per-frontend non-regression: `go-generated` incremental median
+  1.994x / p95 2.184x and `javascript-generated` peak-memory delta 1.431x.
+  No thresholds, workloads, or implementation were changed and the batch was
+  not repeated; see `archive/M5-GATE-C-QUALIFICATION-20261222.md`.
+- **Deferred:** Further Gate C optimization/implementation is blocked pending
+  explicit scope; full stdlib/full-language parity, JSX/TS, Go
+  generics/channels/select, and query regex predicates remain deferred.
 - **Reconsider if:** A checkpoint-safe LR(2)/state-split or GLR design plus
   matched action/fresh-parity evidence exists for Go closures/generics; a
   qualified stable measurement window becomes available for F2/F3/Gate C; or a

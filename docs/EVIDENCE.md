@@ -267,6 +267,20 @@ explicitly run; see
   202+2 ignored, qualification 7/7); full grammar-dev serial PASS 310 passed /
   0 failed / 25 ignored; no-default PASS; Python/Go reference oracle ignored
   tests PASS; deslop default/grammar-dev `ok: true`/0 diagnostics; doc link
-  check PASS. Gate C competitive performance remains OPEN / NOT PASS (unstable
-  shared host and F2/F3 stable-host blocker; no performance claim); M5 final
-  status **IMPLEMENTATION READY**, no new milestone tag/commit/push.
+  check PASS. M5 implementation commit/push: `cd2365158b7c5217f67e6684b850eee78368a1a8`.
+  M5 final status **IMPLEMENTATION READY**, no milestone tag.
+- **Gate C formal attempt (2026-12-22):** `docs/archive/M5-GATE-C-QUALIFICATION-20261222.md`
+  SHA-256 `ab0aef6e2e85f62c1764e451d6b59a8d4a952325fd1f6c3c03056f34c9d1b967`.
+  Predeclared plan, 77 child conditions, 300 timed samples/condition, valid
+  stable-host guard (load1 max 1.50; CPU/memory/IO PSI within limits); all
+  correctness checks passed. Full-parse median/p95 and two advantage metrics
+  passed, but per-frontend non-regression failed for `go-generated` incremental
+  median 1.994x / p95 2.184x and `javascript-generated` peak-memory delta
+  1.431x. Evidence: `.cache/m5-gate-c/PRE-DECLARATION.md` SHA-256
+  `6986bfd4c872f808e2038a8b6de13cc8464d1de07d39231e1515acfa2d33e328`,
+  `.cache/m5-gate-c/summary.json` SHA-256
+  `a176abfe97b7b77e9ccfd2203db398619b0150554dff51b526022400353f4659`,
+  `.cache/m5-gate-c/SHA256SUMS.txt` SHA-256
+  `10b9a6330e0ece3b858f368a84c62f38337c5cb06165819440b0249342e245ad`.
+  Gate C remains **OPEN / NOT PASS**; F2/F3 remain OPEN; no threshold/workload/
+  implementation/default change and no M6/tag.

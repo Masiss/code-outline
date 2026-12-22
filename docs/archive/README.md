@@ -95,3 +95,8 @@ to this directory by filename. The frozen report hashes recorded in
   capability, representative JS/Python/Go depth, boundary fix, frozen
   conformance/real-world qualification results, rejected Go closure experiment,
   Gate A–D status, and open Gate C stable-host qualification blocker.
+- `M5-GATE-C-QUALIFICATION-20261222.md` — formal stable-host Gate C batch
+  (predeclared workload/harness, 300 samples/condition, host guard pass):
+  full-parse/outline/query/advantage results, failed per-frontend Go incremental
+  and generated-JS peak-memory thresholds, raw receipt hashes, and OPEN/NOT PASS
+  disposition.
