@@ -125,6 +125,9 @@ terminal EXPORT kind ident text export
 terminal FROM kind ident text from
 terminal AS kind ident text as
 terminal OF kind ident text of
+terminal STATIC kind ident text static
+terminal GET kind ident text get
+terminal SET kind ident text set
 terminal ASYNC kind ident text async
 terminal AWAIT kind ident text await
 terminal ELLIPSIS kind punct text ...

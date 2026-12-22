@@ -86,6 +86,9 @@ token EXPORT
 token FROM
 token AS
 token OF
+token STATIC
+token GET
+token SET
 token ASYNC
 token AWAIT
 token ELLIPSIS
@@ -93,6 +96,9 @@ contextual LBRACE LBRACE_OBJECT
 contextual FROM IDENT
 contextual AS IDENT
 contextual OF IDENT
+contextual STATIC IDENT
+contextual GET IDENT
+contextual SET IDENT
 precedence right ARROW
 precedence right QUESTION
 precedence right ASSIGN PLUS_ASSIGN MINUS_ASSIGN STAR_ASSIGN SLASH_ASSIGN PERCENT_ASSIGN NULLISH_ASSIGN
@@ -132,7 +138,7 @@ rule class_decl : CLASS IDENT class_heritage LBRACE class_body RBRACE %node(clas
 rule class_heritage : EXTENDS IDENT %node(generated_class_heritage) | %empty %node(generated_class_heritage) ;
 rule class_body : class_members %node(class_body) | %empty %node(class_body) ;
 rule class_members : class_members class_member %node(generated_class_members) | class_member %node(generated_class_members) ;
-rule class_member : IDENT LPAREN params RPAREN block %node(method_definition;name,0,parameters,0,body) | IDENT SEMI %node(field_definition;name,0) ;
+rule class_member : IDENT LPAREN params RPAREN block %node(method_definition;name,0,parameters,0,body) | ASYNC IDENT LPAREN params RPAREN block %node(method_definition;0,name,0,parameters,0,body) | STATIC IDENT LPAREN params RPAREN block %node(method_definition;0,name,0,parameters,0,body) | STATIC ASYNC IDENT LPAREN params RPAREN block %node(method_definition;0,0,name,0,parameters,0,body) | GET IDENT LPAREN RPAREN block %node(method_definition;0,name,0,0,body) | SET IDENT LPAREN param RPAREN block %node(method_definition;0,name,0,parameters,0,body) | STATIC GET IDENT LPAREN RPAREN block %node(method_definition;0,0,name,0,0,body) | STATIC SET IDENT LPAREN param RPAREN block %node(method_definition;0,0,name,0,parameters,0,body) | IDENT ASSIGN expr SEMI %node(field_definition;name,0,value,0) | STATIC IDENT ASSIGN expr SEMI %node(field_definition;0,name,0,value,0) | IDENT SEMI %node(field_definition;name,0) | STATIC IDENT SEMI %node(field_definition;0,name,0) ;
 rule if_stmt : IF LPAREN expr RPAREN statement %node(if_statement;0,0,condition,0,consequent) | IF LPAREN expr RPAREN statement ELSE statement %node(if_statement;0,0,condition,0,consequent,0,alternative) ;
 rule while_stmt : WHILE LPAREN expr RPAREN statement %node(while_statement;0,0,condition,0,body) ;
 rule do_while_stmt : DO statement WHILE LPAREN expr RPAREN SEMI %node(do_statement;0,body,0,0,condition,0,0) ;
@@ -149,13 +155,14 @@ rule return_stmt : RETURN SEMI %node(return_statement) | RETURN expr SEMI %node(
 rule throw_stmt : THROW expr SEMI %node(throw_statement;0,value,0) ;
 rule try_stmt : TRY block catch_clauses finally_clause %node(try_statement) ;
 rule catch_clauses : catch_clauses catch_clause %node(generated_catch_clauses) | %empty %node(generated_catch_clauses) ;
-rule catch_clause : CATCH LPAREN IDENT RPAREN block %node(generated_catch_clause;0,0,handler,0,body) ;
+rule catch_clause : CATCH LPAREN IDENT RPAREN block %node(generated_catch_clause;0,0,handler,0,body) | CATCH block %node(generated_catch_clause;0,body) ;
 rule finally_clause : FINALLY block %node(generated_finally_clause;0,body) | %empty %node(generated_finally_clause) ;
 rule block : LBRACE statements RBRACE %node(statement_block) ;
 rule expr_stmt : expr SEMI %node(expression_statement;value,0) ;
 rule empty_stmt : SEMI %node(error) ;
-rule expr : assignment_expr %transparent | FUNCTION LPAREN params RPAREN block %node(function_expression;0,0,parameters,0,body) | ASYNC FUNCTION LPAREN params RPAREN block %node(function_expression;0,0,0,parameters,0,body) | CLASS class_heritage LBRACE class_body RBRACE %node(class_expression;0,superclass,0,body,0) | postfix ARROW expr %node(arrow_function;parameters,0,value) | postfix ARROW block %node(arrow_function;parameters,0,body) | ASYNC postfix ARROW expr %node(arrow_function;0,parameters,0,value) | ASYNC postfix ARROW block %node(arrow_function;0,parameters,0,body) ;
-rule assignment_expr : conditional_expr %transparent | postfix ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix PLUS_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix MINUS_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix STAR_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix SLASH_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix PERCENT_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix NULLISH_ASSIGN assignment_expr %node(assignment_expression;left,0,right) ;
+rule expr : assignment_expr %transparent ;
+rule arrow_expr : FUNCTION LPAREN params RPAREN block %node(function_expression;0,0,parameters,0,body) | ASYNC FUNCTION LPAREN params RPAREN block %node(function_expression;0,0,0,parameters,0,body) | CLASS class_heritage LBRACE class_body RBRACE %node(class_expression;0,superclass,0,body,0) | postfix ARROW expr %node(arrow_function;parameters,0,value) | postfix ARROW block %node(arrow_function;parameters,0,body) | ASYNC postfix ARROW expr %node(arrow_function;0,parameters,0,value) | ASYNC postfix ARROW block %node(arrow_function;0,parameters,0,body) ;
+rule assignment_expr : conditional_expr %transparent | arrow_expr %transparent | postfix ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix PLUS_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix MINUS_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix STAR_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix SLASH_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix PERCENT_ASSIGN assignment_expr %node(assignment_expression;left,0,right) | postfix NULLISH_ASSIGN assignment_expr %node(assignment_expression;left,0,right) ;
 rule conditional_expr : nullish_expr %transparent | nullish_expr QUESTION expr COLON conditional_expr %node(conditional_expression;condition,0,consequent,0,alternative) ;
 rule nullish_expr : nullish_expr NULLISH logical_or_expr %node(binary_expression;left,0,right) | logical_or_expr %transparent ;
 rule logical_or_expr : logical_or_expr OR_OR logical_and_expr %node(binary_expression;left,0,right) | logical_and_expr %transparent ;
@@ -176,4 +183,4 @@ rule element_list : element_list COMMA element %node(generated_element_list) | e
 rule element : expr %transparent | ELLIPSIS expr %node(spread_element;0,value) ;
 rule object_entries : %empty %node(generated_object_entries) | object_entry_list %node(generated_object_entries) | object_entry_list COMMA %node(generated_object_entries) ;
 rule object_entry_list : object_entry_list COMMA object_entry %node(generated_object_entry_list) | object_entry %node(generated_object_entry_list) ;
-rule object_entry : IDENT COLON expr %node(property;key,0,value) | STRING COLON expr %node(property;key,0,value) | NUMBER COLON expr %node(property;key,0,value) | IDENT %node(property;value) | ELLIPSIS expr %node(spread_element;0,value) ;
+rule object_entry : IDENT COLON expr %node(property;key,0,value) | STRING COLON expr %node(property;key,0,value) | NUMBER COLON expr %node(property;key,0,value) | LBRACKET expr RBRACKET COLON expr %node(property;0,key,0,0,value) | IDENT %node(property;value) | ELLIPSIS expr %node(spread_element;0,value) ;

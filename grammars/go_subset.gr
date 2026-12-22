@@ -29,6 +29,7 @@ token FALLTHROUGH
 token GO
 token DEFER
 token MAP
+token CHAN
 token LPAREN
 token RPAREN
 token LBRACE
@@ -92,8 +93,8 @@ rule type_decl : TYPE type_spec SEMI %node(type_declaration;0,type,0) | TYPE LPA
 rule type_spec_lines : %empty %node(generated_type_specs) | type_spec_lines type_spec SEMI %node(generated_type_specs;0,0,0) ;
 rule type_spec : IDENT type_expr %node(type_spec;name,type) | IDENT ASSIGN type_expr %node(type_spec;name,0,type) ;
 rule field_list : %empty %node(generated_field_list) | field_list field_decl SEMI %node(generated_field_list;0,0,0) ;
-rule field_decl : IDENT type_expr %node(field_declaration;name,type) | IDENT %node(field_declaration;name) ;
-rule interface_methods : %empty %node(generated_interface_methods) | interface_methods method_elem SEMI %node(generated_interface_methods;0,0,0) ;
+rule field_decl : IDENT type_expr %node(field_declaration;name,type) | type_expr %node(field_declaration;type) | type_expr STRING %node(field_declaration;type,0) ;
+rule interface_methods : %empty %node(generated_interface_methods) | interface_methods method_elem SEMI %node(generated_interface_methods;0,0,0) | interface_methods type_expr SEMI %node(generated_interface_methods;0,0,0) ;
 rule method_elem : IDENT LPAREN parameter_list RPAREN %node(method_elem;name,0,parameters,0) | IDENT LPAREN parameter_list RPAREN type_expr %node(method_elem;name,0,parameters,0,result) ;
 rule var_decl : VAR var_spec SEMI %node(var_declaration;0,0,0) | VAR LPAREN var_spec_lines RPAREN SEMI %node(var_declaration;0,0,0,0,0) ;
 rule var_spec_lines : %empty %node(generated_var_specs) | var_spec_lines var_spec SEMI %node(generated_var_specs;0,0,0) ;
@@ -133,4 +134,5 @@ rule composite_element : expr %transparent | expr COLON expr %node(keyed_element
 rule function_type : FUNC LPAREN function_type_parameters RPAREN %node(function_type;0,0,parameters,0) | FUNC LPAREN function_type_parameters RPAREN result_type %node(function_type;0,0,parameters,0,result) ;
 rule function_type_parameters : %empty %node(generated_parameter_list) | function_type_parameter %node(generated_parameter_list;0) | function_type_parameter COMMA function_type_parameters %node(generated_parameter_list;0,0,0) ;
 rule function_type_parameter : parameter %transparent | type_expr %transparent | ELLIPSIS type_expr %node(parameter;0,type) ;
-rule type_expr : IDENT %node(identifier;name) | STAR type_expr %node(pointer_type;0,type) | LBRACKET RBRACKET type_expr %node(slice_type;0,0,type) | LBRACKET expr RBRACKET type_expr %node(array_type;0,length,0,type) | MAP LBRACKET type_expr RBRACKET type_expr %node(map_type;0,0,key,0,value) | STRUCT LBRACE field_list RBRACE %node(struct_type;0,0,body,0) | INTERFACE LBRACE interface_methods RBRACE %node(interface_type;0,0,body,0) | function_type %transparent ;
+rule type_expr : type_atom %transparent | STAR type_expr %node(pointer_type;0,type) | LBRACKET RBRACKET type_expr %node(slice_type;0,0,type) | LBRACKET expr RBRACKET type_expr %node(array_type;0,length,0,type) | MAP LBRACKET type_expr RBRACKET type_expr %node(map_type;0,0,key,0,value) | CHAN type_expr %node(channel_type;0,type) | CHAN LT MINUS type_expr %node(channel_type;0,0,0,type) | STRUCT LBRACE field_list RBRACE %node(struct_type;0,0,body,0) | INTERFACE LBRACE interface_methods RBRACE %node(interface_type;0,0,body,0) | function_type %transparent ;
+rule type_atom : IDENT %node(identifier;name) | type_atom DOT IDENT %node(selector_expression;object,0,field) ;

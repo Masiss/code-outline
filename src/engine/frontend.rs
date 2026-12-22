@@ -107,6 +107,13 @@ pub trait Frontend: Send + Sync {
         false
     }
 
+    /// True for zero-width layout boundary tokens that may appear between
+    /// top-level items after prefix recovery (for example indentation
+    /// close tokens) and are safe to hoist into the module root like trivia.
+    fn is_item_boundary_layout_token(&self, _token: LosslessToken) -> bool {
+        false
+    }
+
     /// True only for built-in frontends whose constructors and recovery paths
     /// guarantee lossless, schema-valid trees without driver post-validation.
     /// External/custom frontends leave this `false` and receive full invariant
@@ -417,7 +424,9 @@ pub(crate) fn parse_lexed_module_with_state(
     }
     while index < tokens.len() {
         // Emit leading/trailing trivia at module level.
-        while index < tokens.len() && tokens[index].is_trivia() {
+        while index < tokens.len()
+            && (tokens[index].is_trivia() || frontend.is_item_boundary_layout_token(tokens[index]))
+        {
             if !budget.token(0) {
                 break;
             }

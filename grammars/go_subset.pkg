@@ -3,6 +3,7 @@ package-name Go subset (generated)
 unsupported go_subset_grammar_only
 unsupported generics_not_in_subset
 unsupported channels_select_not_in_subset
+automatic-semicolon SEMI
 entry program
 error-node error
 error-node-flags ERROR
@@ -25,6 +26,7 @@ extra-node 67 generated_const_specs
 extra-node 68 generated_result_list
 extra-node 69 generated_result_items
 extra-node 70 generated_type_assertion
+extra-node 71 channel_type
 terminal IDENT kind ident
 terminal NUMBER kind number
 terminal STRING kind string
@@ -51,6 +53,7 @@ terminal FALLTHROUGH kind keyword text fallthrough
 terminal GO kind keyword text go
 terminal DEFER kind keyword text defer
 terminal MAP kind keyword text map
+terminal CHAN kind keyword text chan
 terminal LPAREN kind punct text (
 terminal RPAREN kind punct text )
 terminal LBRACE kind punct text {

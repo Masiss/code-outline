@@ -480,3 +480,95 @@ fn expanded_outline_sessions_match_fresh_projection_and_reuse_unchanged_items() 
         }
     }
 }
+
+#[test]
+fn generated_frontends_cover_added_capability_families_and_incremental_parity() {
+    let go_generated = || find("go-generated").expect("generated go");
+    let js = "const arrow = (x) => x + 1;\nmodule.exports = async (a) => { return a; };\nclass Service extends Base {\n  static description = 'svc';\n  static declared;\n  #state = 0;\n  async run(args) { return args; }\n  static async load(x) { return x; }\n  get value() { return this.#state; }\n  set value(v) { this.#state = v; }\n  static get version() { return 1; }\n  static set version(v) { return v; }\n}\nconst keyed = { [key]: 1 };\ntry { run(); } catch { fallback(); }\ntry { run(); } catch (e) { throw e; } finally { done(); }\n";
+    let py = "from pkg import (a, b,)\nclass C:\n    def __init__(self, x: int = 1, *, y: int = 2, **kw: str) -> None:\n        self.x = x\n        items: list[int] = [x, y,]\n        self.items = items\n        self.items[0] += 1\n        obj.attr = kw\ndef f(a, /, b=1, *args, c, **kwargs):\n    while (n := len(args)) > 0:\n        c = c - 1\n    return a if b else c\nvalues = {1, 2,}\ngen = consume(v for v in values)\n";
+    let go = "package p\n\ntype Reader struct {\n    *io.LimitedReader\n    ch chan int\n    send chan<- string\n    fn func(int) int\n}\n\ntype Handler interface {\n    io.Reader\n    Handle(x int) error\n}\n\nfunc run(r *Reader) int { return r.fn(1) }\n";
+    for (frontend, source) in [
+        (js_generated(), js),
+        (py_generated(), py),
+        (go_generated(), go),
+    ] {
+        let full = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(full.status, ParseStatus::Complete, "{:?}", full.diagnostics);
+        assert!(full.diagnostics.is_empty(), "{:?}", full.diagnostics);
+        full.tree.validate_lossless(source).unwrap();
+        full.tree.validate_schema(frontend.spec()).unwrap();
+        assert_eq!(lossless_yield(&full.tree, source).as_deref(), Some(source));
+        for item in full.tree.walk() {
+            if let WalkItem::Node { span, .. } = item {
+                let start = span.start as usize;
+                let end = span.end as usize;
+                assert!(start <= end && end <= source.len());
+                assert!(source.is_char_boundary(start) && source.is_char_boundary(end));
+            }
+        }
+        let outline = parse(frontend, source, ParsePlan::Outline, ParseLimits::default()).unwrap();
+        assert_eq!(
+            outline.status,
+            ParseStatus::Complete,
+            "{:?}",
+            outline.diagnostics
+        );
+        assert!(outline.diagnostics.is_empty(), "{:?}", outline.diagnostics);
+        outline.tree.validate_lossless(source).unwrap();
+        outline.tree.validate_schema(frontend.spec()).unwrap();
+        assert_eq!(
+            lossless_yield(&outline.tree, source).as_deref(),
+            Some(source)
+        );
+    }
+
+    for (frontend, source, anchor, replacement) in [
+        (
+            js_generated(),
+            js,
+            "const arrow = (x) => x + 1;",
+            "const arrow = (x) => x + 2;",
+        ),
+        (
+            py_generated(),
+            py,
+            "return a if b else c",
+            "return a if b else c + 1",
+        ),
+        (go_generated(), go, "return r.fn(1)", "return r.fn(2)"),
+    ] {
+        let mut session = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let start = source.find(anchor).expect("edit anchor") as u32;
+        let end = start + anchor.len() as u32;
+        let updated = session
+            .apply_edit(Edit::new(start, end, replacement))
+            .unwrap();
+        let new_source = session.source();
+        let fresh = parse(
+            frontend,
+            &new_source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(updated.status, ParseStatus::Complete);
+        assert!(updated.diagnostics.is_empty(), "{:?}", updated.diagnostics);
+        assert_eq!(updated.diagnostics, fresh.diagnostics);
+        assert!(green_trees_equal(&updated.tree.root, &fresh.tree.root));
+        updated.tree.validate_lossless(&new_source).unwrap();
+        updated.tree.validate_schema(frontend.spec()).unwrap();
+        assert_eq!(session.last_fallback_reason(), None);
+    }
+}

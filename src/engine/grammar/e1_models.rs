@@ -207,6 +207,30 @@ function pp(a, b = 2, {c}, {d} = obj0, [e], [f] = arrFull0) { return a; }
 const opt0 = obj0?.a?.b?.[0]?.(1);
 const nullish0 = a0 ?? b0;
 a0 ??= 2;
+const assignArrow0 = (x) => x + 1;
+let assignAsync0 = async (x) => x;
+const funcExpr0 = function (x) { return x; };
+const asyncFuncExpr0 = async function (x) { return x; };
+const classExpr0 = class {};
+class Fielded {
+  plain = 1;
+  declared;
+  static label = 'x';
+  static declaredStatic;
+  async exec(a) { return a; }
+  static async load(a) { return a; }
+  plainMethod(a) { return a; }
+  static make(a) { return a; }
+  get value() { return 1; }
+  set value(v) { return v; }
+  static get version() { return 1; }
+  static set version(v) { return v; }
+  #priv = 1;
+  #method() { return 1; }
+}
+const objComputed = { [key0]: 1 };
+try { x0(); } catch { y0(); }
+try { x0(); } catch (e) { y0(e); } finally { z0(); }
 "#;
 
 const PYTHON_M5_COVERAGE_EXTRA: &str = r#"
@@ -261,6 +285,30 @@ if (n := len(arr)) > 0:
 if enabled: pass
 class Inline: pass
 def inline(): return 1
+ann0: int
+ann1: int = 1
+obj0.attr = 1
+obj0.sub[0] = 2
+obj0.attr += 1
+(pfirst, psecond) = pair0
+[pfirst, psecond] = pair0
+def params0(a, /, b: int = 1, *, c, **kw: int):
+    return a
+def params1(*args, **kwargs):
+    return args
+def params2(*args: int, **kwargs: str):
+    return args
+call0(*args, **kwargs)
+call1(a0, b0,)
+g0 = call0(v for v in arr)
+set0 = {1, 2,}
+set1 = {1, 2}
+t0 = (1, 2,)
+l0 = [1, 2,]
+from pkg import (a, b,)
+cond0 = a0 if b0 else c0
+if cond0 := True: pass
+while spin0 := False: pass
 "#;
 
 /// Extended generated-grammar coverage corpus for M5 and bounded follow-on

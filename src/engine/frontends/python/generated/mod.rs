@@ -236,6 +236,10 @@ impl Frontend for GeneratedPyFrontend {
         true
     }
 
+    fn is_item_boundary_layout_token(&self, token: LosslessToken) -> bool {
+        matches!(token.kind, super::TOK_INDENT | super::TOK_DEDENT)
+    }
+
     fn reuse_boundary_safe(
         &self,
         _source: &str,

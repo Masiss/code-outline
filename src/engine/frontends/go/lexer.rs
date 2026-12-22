@@ -33,6 +33,7 @@ const KEYWORDS: &[&str] = &[
     "go",
     "defer",
     "map",
+    "chan",
 ];
 
 const MULTI_PUNCT: &[&str] = &[
