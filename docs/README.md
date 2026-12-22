@@ -6,10 +6,13 @@ annotated release baseline; M4 is committed, tagged `m4-generalized-framework`
 at `6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, and pushed. The current `main` tree also contains the post-M4
 core-hardening/autonomous-extension-readiness audit and the bounded M5 capability
 increment (no new milestone tag or production-default change). The final M5
-Gate C remediation remains OPEN / NOT PASS. M6-WP1/WP2 and the local WP4
-same-line-suite gate pass their scoped criteria. The frozen WP3 corpus still
-has only 1/60 FullSyntax Complete files and no newly Complete files, so the M6
-global coverage gate remains OPEN / NOT PASS. See qualification and roadmap.
+Gate C remediation remains OPEN / NOT PASS. M6-WP1/WP2, WP4, WP5 and the
+bounded WP6 capability batch pass their scoped criteria. On the frozen WP3
+60-file corpus the final candidate has 11/60 FullSyntax Complete files
+(8 JavaScript, 1 Python, 2 Go), including eight newly Complete files with at
+least one per language and no baseline-Complete regression, so the M6 global
+coverage/reuse gate is **PASS** within the bounded subset; no full-language
+or comprehensive parity claim is made. See qualification and roadmap.
 
 ## Reading order
 
@@ -81,7 +84,7 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
 
 ## M6 records
 
-- Current WP1–WP4 scopes and outcomes: [ROADMAP](ROADMAP.md).
+- Current WP1–WP6 scopes and outcomes: [ROADMAP](ROADMAP.md).
 - Fixed 60-file real-world corpus, provenance, and licenses:
   `tests/fixtures/m6/corpus/`.
 - WP3/WP4 root-cause analysis and results: [EXPERIMENTS](EXPERIMENTS.md),

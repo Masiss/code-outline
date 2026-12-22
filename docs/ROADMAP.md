@@ -11,9 +11,11 @@ and final bounded remediation are recorded in
 `archive/M5-GATE-C-QUALIFICATION-20261222.md` and
 `archive/M5-GATE-C-REMEDIATION-20261222.md`; Gate C remains OPEN / NOT PASS,
 and M5 remains implementation-ready, not complete. M6-WP1/WP2 and the bounded
-WP3 audit/WP4 implementation are closed in their stated scopes; the global M6
-gate remains OPEN / NOT PASS. No further M6 work package is active or opens
-automatically. Items outside an explicitly authorized scope remain deferred,
+WP3 audit/WP4/WP5/WP6 implementation are closed in their stated scopes; the
+bounded M6 global coverage/reuse gate is **PASS** (11/60 FullSyntax Complete,
+eight newly Complete files including one per language, no baseline-Complete
+regressions). No further M6 work package is active; M7 is not opened. Items
+outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
@@ -366,3 +368,53 @@ recovers. The frozen WP5 tests do not cover this case. No performance benchmark
 or M5 Gate C/F2/F3 requalification was run. Frozen scope:
 `.cache/m6-wp5/FREEZE.md`; raw probe/oracle/check receipts are under
 `.cache/m6-wp5/receipts/`.
+
+
+### M6-WP6 — Bounded multi-language capability batch
+
+**Status:** ACCEPTED; the frozen M6 global coverage/reuse gate is **PASS**
+within the bounded subset (2026-12-22). Baseline is the WP5 candidate
+(`3/60` FullSyntax Complete: JS 2, Python 0, Go 1) and the unchanged frozen
+WP3 60-file corpus; no production default or M5/Gate C/F2/F3 state changed.
+
+The batch addressed three independent frontend capability families:
+
+- **JavaScript:** expression assignments accept function/class/arrow forms;
+  class members cover static/async methods, getters/setters, initialized and
+  private fields/methods; optional `catch {}` binding and computed object keys
+  are accepted. This reuses the shared package/wiring and preserves lossless/
+  incremental semantics.
+- **Python:** parameters accept positional-only `/`, bare `*`, `*args`, and
+  `**kwargs` with annotations/defaults; assignment targets use expression
+  lists (attribute/subscript/tuple/list targets) with annotations and
+  augmented assignments; conditional expressions, set literals, call generator
+  expressions and starred arguments, and list/tuple/argument/import trailing
+  commas are accepted. The generated Python fallback also hoists zero-width
+  layout boundary tokens left by prefix recovery so later top-level function
+  declarations remain reachable.
+- **Go:** type expressions accept qualified type atoms (`pkg.Type`), channel
+  types, embedded/pointer/qualified fields and embedded interface elements.
+  Go package metadata now enables the existing shared package-declared
+  automatic-semicolon policy for omitted semicolons before `}`; the generated
+  Go runtime also receives the package policy (cross-language reuse with the
+  WP5 ASI core).
+
+On the unchanged corpus, FullSyntax Complete moves **3/60 → 11/60**
+(+8: 6 JavaScript, 1 Python, 1 Go; per-language 8/1/2). FullSyntax diagnostics
+move JS 23→16, Python 453→283, Go 666→443; Outline diagnostics move JS
+22→8, Python 207→87, Go 386→193. There are 422 additional non-error top-level
+nodes (7 JS across 7 files, 133 Python across 20 files, 282 Go across 19 files)
+and no baseline-Complete regressions. One incomplete Go file (`common.go`)
+shows higher diagnostic count (15→24) because earlier barriers no longer hide
+later diagnostics; it remains lossless, schema-valid, range-valid, and
+Recovered. All 240 plan/file observations retain exact lossless yield, valid
+schema, and valid ranges; the single pre-existing Python Outline
+`Partial("generated_projection_token_mapping")` observation is unchanged.
+No benchmark, M5 requalification, or corpus expansion was performed.
+
+Deferred/not included: Go function literals, generic type instantiation and
+type-union terms; Python slices, annotated attribute targets and full
+formatted-string conversions/format specs; JavaScript decorators/JSX/TS and
+the WP5 `do ... while` ASI special case. No full-language parity claim is made.
+Raw probe, oracle and verification receipts are under
+`.cache/m6-wp6/receipts/`.

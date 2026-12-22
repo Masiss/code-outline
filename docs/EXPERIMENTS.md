@@ -668,3 +668,25 @@ serial grammar-dev verification passed 318 tests (0 failed, 25 ignored);
 `tools/check.sh` passed 397 (0 failed, 4 ignored), and the featureless leaf
 check passed. M6's global gate remains OPEN / NOT PASS; M5 Gate C/F2/F3 remain
 unchanged and open.
+
+
+## M6-WP6 — Bounded multi-language capability batch (2026-12-22)
+
+A single capability batch was selected after the WP5 sweep showed many JS
+files at 1–2 diagnostics while Python and Go had specific grammar barriers.
+The batch extended generated JavaScript assignment/class/catch/computed-key
+forms, Python parameter/assignment/expression/trailing-comma forms plus a
+layout-boundary recovery fix, and Go qualified/channel/embedded type forms
+plus package-declared automatic-semicolon reuse. It did not reopen WP5,
+M5 performance work, or the frozen corpus.
+
+On the unchanged 60-file corpus, FullSyntax Complete moves 3/60 → 11/60
+(JS 2→8, Python 0→1, Go 1→2), with zero baseline-Complete regressions.
+FullSyntax diagnostics fall JS 23→16, Python 453→283, Go 666→443; Outline
+diagnostics fall JS 22→8, Python 207→87, Go 386→193. One incomplete Go file
+(`common.go`) increases diagnostics 15→24 as previously hidden later failures
+become visible; all observations remain exact lossless, schema-valid, and
+range-valid. The M6 global coverage/reuse gate therefore passes within the
+bounded subset; no full-language claim or benchmark is made. Raw receipts:
+`.cache/m6-wp6/receipts/`; details: `ROADMAP.md`, `QUALIFICATION.md`,
+`EVIDENCE.md`.

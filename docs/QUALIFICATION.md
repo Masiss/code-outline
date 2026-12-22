@@ -9,6 +9,13 @@ post-M4 core-hardening audit increment on `main` (no new milestone tag). Dated d
 remain frozen in [archive/](archive/README.md) and evidence identities are
 mapped in [EVIDENCE.md](EVIDENCE.md).
 
+Current bounded status (2026-12-22): the frozen M6 global coverage/reuse gate
+is **PASS** for the frozen 60-file corpus (11/60 FullSyntax Complete; eight
+newly Complete files including one per language; no baseline-Complete
+regression; all lossless/schema/range invariants). No full-language parity or
+milestone-completion claim is made, and M5 remains IMPLEMENTATION READY with
+Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**.
+
 ## Required commands
 
 | Command | Requirement | What it covers |
@@ -504,3 +511,27 @@ metadata is validated and checkpointed.
   including one per language). M5 remains IMPLEMENTATION READY; Gate C remains
   OPEN / NOT PASS and F2/F3 remain OPEN. No performance benchmark or
   default-feature change was made.
+
+
+## M6-WP6 — bounded capability batch and global gate result (2026-12-22)
+
+- `cargo run --features grammar-dev --example grammar_codegen`: PASS
+  (generated tables fresh/round-trip checked by qualification).
+- On the unchanged frozen 60-file corpus, FullSyntax Complete is **11/60**
+  (JavaScript 8/20, Python 1/20, Go 2/20), up from 3/60; there are **8 newly
+  Complete** files (6 JS, 1 Python, 1 Go) and no baseline-Complete regression.
+  FullSyntax diagnostics fall JS 23->16, Python 453->283, Go 666->443;
+  Outline diagnostics fall JS 22->8, Python 207->87, Go 386->193. All 120
+  observations retain exact lossless yield, valid schema, and valid ranges;
+  one pre-existing Python Outline `Partial` observation is unchanged.
+- Reuse gate: Go uses the shared package-declared automatic-semicolon runtime
+  (from WP5); Python uses a default-off generic item-boundary layout hook.
+- Focused capability/incremental tests pass. Serial full grammar-dev:
+  **319 passed / 0 failed / 25 ignored** (ignored manual probes not run).
+  `tools/check.sh`: **PASS**, **397 passed / 0 failed / 4 ignored** across
+  rustfmt, architecture rules, all three Clippy configurations, default and
+  analysis tests, grammar qualification, and package hygiene.
+  `cargo check --no-default-features`: **PASS**.
+- M6 global coverage/reuse gate: **PASS** for the bounded frozen corpus scope.
+  No full-language or Tree-sitter parity claim, no benchmark, and no M5 Gate
+  C/F2/F3 requalification. M6 remains bounded; M7 is not opened.

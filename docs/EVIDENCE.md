@@ -467,3 +467,50 @@ patches are archival evidence; failed M5 optimizations are not current code.
   corpus expansion, or production-default change was made. M6 global coverage
   remains OPEN / NOT PASS; M5 remains IMPLEMENTATION READY, Gate C NOT PASS,
   and F2/F3 OPEN.
+
+
+## M6-WP6 bounded capability batch and global gate (2026-12-22)
+
+- Baseline is the unchanged WP5 candidate probe
+  (`.cache/m6-wp5/receipts/candidate_probe.tsv`); candidate probe receipt is
+  `.cache/m6-wp6/receipts/candidate_probe.tsv` (120 observations, SHA-256
+  `1db5dde663a9a3c5d5f9894b6d4562c4eb1c79b2ae2a627b48f536663846d41a`).
+  Frozen corpus `SHA256SUMS` verified unchanged (exit 0, receipt
+  `.cache/m6-wp6/receipts/corpus_hash_check.log`).
+- FullSyntax Complete moves 3/60 -> 11/60 (+8; JS 2->8, Python 0->1, Go 1->2)
+  with zero baseline-Complete regressions. New Complete files:
+  `javascript/{cli/entry.js,cli/exit-handler.js,commands/install.js,core/arborist-cmd.js,core/lifecycle-cmd.js,core/package-url-cmd.js}`,
+  `python/parsing-config/parser.py`, `go/runtime-server-testing/once.go`.
+  FullSyntax diagnostics change JS 23->16, Python 453->283, Go 666->443;
+  Outline diagnostics change JS 22->8, Python 207->87, Go 386->193. Added
+  non-error top-level nodes: 422 (JS 7/7 files, Python 133/20 files, Go
+  282/19 files). All 120 observations remain exact lossless, schema-valid,
+  range-valid; one pre-existing Python Outline `Partial` observation is
+  unchanged. One incomplete Go file (`common.go`) diagnostics rise 15->24 as
+  earlier barriers stop hiding later unsupported constructs.
+- Reuse gate: Go's package-declared automatic-semicolon policy reuses the
+  shared WP5 generated runtime for omitted semicolons before `}`; Python's
+  layout-boundary fallback hook is a generic default-off `Frontend` trait hook.
+  The remaining failures are language-specific grammar gaps; no new
+  cross-language abstraction was forced.
+- Independent fixture oracles accepted the new-capability fixtures: Node
+  v26.8.2 `--check`, Python 3.14 `ast.parse`, and Go 1.27.5 `gofmt -e`
+  (receipts `.cache/m6-wp6/receipts/newcap.{js,py,go}`, `oracles.log`). They
+  establish source syntax validity, not generated-tree parity.
+- Focused regression:
+  `generated_frontends_cover_added_capability_families_and_incremental_parity`
+  covers all three generated frontends, FullSyntax/Outline lossless/schema/
+  range contracts, and FullSyntax incremental-vs-fresh parity.
+- Final verification: `tools/check.sh` PASS (397 passed / 0 failed / 4
+  ignored; receipt `.cache/m6-wp6/receipts/check.log`, SHA-256
+  `f0b8957e16f28bcbb7b60c2639c398e23bef0dcbd699d58928231b2e730c861c`);
+  serial full `cargo test --features grammar-dev -- --test-threads=1` PASS
+  (319 passed / 0 failed / 25 ignored; receipt
+  `.cache/m6-wp6/receipts/full_grammar_dev.log`, SHA-256
+  `e72e42f2214779f6120957d8bf07932a62b252f6cf2fad32311ff46c52f00dee`);
+  `cargo check --no-default-features` PASS (receipt SHA-256
+  `23b9a21bbaf189889e08dc27ed8eba521021280c5852db22205f721db08b2c7c`).
+  No benchmark, M5 requalification, production-default change, or corpus
+  expansion was performed. M5 remains IMPLEMENTATION READY / Gate C OPEN-NOT
+  PASS / F2-F3 OPEN; M6 global coverage/reuse gate is PASS for this bounded
+  scope, without a full-language parity claim.
