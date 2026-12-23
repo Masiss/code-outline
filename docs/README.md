@@ -1,4 +1,4 @@
-# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6/M7 checkpoints, M8–M12 scale closeout, M13 core evolution, M14 application runtime/workspace)
+# Documentation Map — code-outline (M3 baseline through M16 Pi integration/dogfooding)
 
 Status: living documentation hierarchy established after the M3 stabilization
 commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
@@ -34,8 +34,12 @@ implementation-limit deviation and ambiguous compile-only sketch accounting
 remain explicit; campaign-level budget compliance is not declared PASS. No full-language or
 comprehensive Tree-sitter parity claim is made. M14 is **COMPLETE within its
 frozen bounded application-runtime/workspace scope** (`M14-SCOPE.md`); its
-measurement sequencing caveat is recorded there. M5 remains IMPLEMENTATION
-READY with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
+measurement sequencing caveat is recorded there. M15 is **COMPLETE within its
+frozen bounded Pi-integration scope** (`M15-M16-SCOPE.md`). M16 is **PARTIAL**:
+Tasks 2–4 pass, but the single matched Task 1 pair failed its token-reduction
+and task-success gates; the memory-targeted B workflow was unavailable. No
+M15/M16 completion tag or commit was created. M5 remains IMPLEMENTATION READY
+with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 
 ## Reading order
 
@@ -66,6 +70,8 @@ READY with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 | [M13-B-SCOPE.md](M13-B-SCOPE.md) | Frozen M13-B research gates, R1–R9 dispositions, H1–H5 findings, pressure cases, owner exception and consolidated handoff | Dated technical qualification; accepted with owner-approved scope exception |
 | [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | M14 application runtime/workspace API, ownership boundaries, limits, evidence, plus historical M13 readiness audits | Living API design note |
 | [M14-SCOPE.md](M14-SCOPE.md) | Frozen M14 acceptance gates, application workload, final evidence and limitations | Frozen scope + appended results; do not rewrite gates |
+| [PI-INTEGRATION.md](PI-INTEGRATION.md) | Opt-in Pi helper, tool behavior, bounds, fallback, and troubleshooting | Living integration guide |
+| [M15-M16-SCOPE.md](M15-M16-SCOPE.md) | Frozen Pi integration/dogfooding gates and evidence dispositions | M15 complete; M16 partial; frozen scope + append-only results |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
 | [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A/M13-B and M14 application-runtime closeouts | Append-only history |

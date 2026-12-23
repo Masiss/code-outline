@@ -787,3 +787,77 @@ Baseline Git identity: commit `7e4dc38dd176fb85c587479ad1d2b1144fc88002`, tag
 M5 remains IMPLEMENTATION READY, Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**.
 No formal M5 Gate C batch, 12th language, Pi extension, LSP parity, full
 semantic resolution or M15 implementation is claimed.
+
+## 2026-12-23 — M15/M16 closeout receipts
+
+Raw logs remain under the ignored `.cache/m15-m16-20261223/`; historical M14
+receipts/manifests were preserved. The complete frozen M15–M16 scope file at
+freeze had SHA-256
+`603789b2be15be72d0c0a13965ab9d7dfef2a3a2ec70bd091bc55c311d21a517`; only its
+results section was subsequently filled. Decisive receipts and SHA-256
+identities:
+
+- Final `tools/check.sh` (exit 0):
+  `tools-check-post-application-fix.log`,
+  `fc18c1bc4ee192a54418b4bb328c67b6644ce995717a7a0c95b129e4278c63d4`.
+- Full serial application+grammar-dev suite (356 passed, 0 failed, 25 ignored):
+  `application-grammar-full-final.log`,
+  `82a8f07777ba4b295220749bb5143c0454ee48aa98c3b87fdc650a7274eb8897`.
+  No-default log SHA-256
+  `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`;
+  application-serde test SHA-256
+  `29adbded540643096ad97c7786fdd60252e37fb4ee5d09724f6442b4fc316577`.
+- Pi extension Node tests (6/6):
+  `extension-tests-after-split.log`,
+  `2475f60734256fdce2474f46acd08f18bb9095994ca53961b498c1bd649e6e1c`.
+  Rust helper tests (18/18: 15 protocol + 3 process, including concurrent
+  instances): `helper-tests-concurrent-final.log`,
+  `322613c565aad3f067ae125df6af37118283667c3fd8d1de441aa9c4bef7e172`;
+  helper Clippy SHA-256
+  `6f22310ac2b5974c36327f58812ad332e2c5be0eff8da8bd5661e4d4b8e004a8`.
+- Frozen M6/M7/M9/M11 fixture manifests: 196 file hashes across four manifests,
+  zero mismatches; `frozen-fixture-manifests-check.log`,
+  `85969c801033e0e9f9c4fa104b138b728880302fced1f21c2039d1acf98085f5`.
+  A separate current check of the historic M14 source-input disposition file
+  reports the two subsequent M15-owned source/test edits
+  (`src/application/types.rs`, `tests/application_runtime.rs`) as changed; the
+  M14 receipt itself was not rewritten.
+- Final 30-cold/30-warm resource result:
+  `resource/result.json`,
+  `2500f0747a46c34346fa6daf404f96f3ed149987a793374183676047377a8c4d`; console
+  log SHA-256 `95a5d2cd358b64e4d73a97449f6040097f4de9b1818b8e00317ef79faab99400`.
+  `resource/preliminary-result.json` and
+  `resource/pre-final-source-exclusions-result.json` remain preserved and
+  excluded.
+- M16 Task 2 real-Pi dogfood and repair/test feedback:
+  `live/m15-m16-dogfood.jsonl` (one ambiguous 13-match edit rejected; one
+  specific retry succeeded; independent focused test passed), SHA-256
+  `b15c83dfc8ea6ca4f8a096aa8ecf01a08003bf3c3f7647080ee4b45f2a1b73fb`.
+- Final real-Pi stale-guard/edit/feedback session:
+  `m16-task3-final/events.jsonl`,
+  `3a69298af483ba8cac9769f6584c86227cb69ea00b8619522e3d4a24c3c6e7c9`;
+  process-tree receipt SHA-256
+  `0b22f8d80386d86c0918ae63aff97e1b4ac0e6aeb6691238e89267881712f585`.
+- Independent oracle logs: Go
+  `0fb26eb290c8894858dff7b5022688ad2a70f8793f3363c8aa931001288f1cf1`; Java
+  `f0430c75c1a38d3c842324aad2497a2003ae5e25baa70895c7e13af326c617de`; Svelte
+  `c6fd99fdee9b79e92099df8894003552ebf6a8719594ca4028206b111edf2fe7`; Vue
+  `826aa556dac87ee6699c46c0bc3f27deee2c53903cad38240e0034741f3e0b14`.
+- M16 Task 1 retained one-pair event logs: standard
+  `f9045b4a5ff9b8c4d11526f23194399fecbf707b8c737756b81c1cba31b34e55`;
+  code-outline
+  `97a26f9f408ef7b2d04b5071c80861950da9f6b68ce77bb6447b4b7a007dea4c`.
+  This pair failed the token/task-success gates and did not include process-tree
+  sampling; it is not performance qualification.
+- M16 Task 4 syntax response SHA-256
+  `39faf44d84f264a29c582d4927baa38c96d7cc430a8ec7d04f11d88b862496e9`; measured
+  `rustc` `E0308` receipt SHA-256
+  `2833ec0bc022b874a78cec0dc3908e9a221fb6b3d48985352b2728b747ccc52b`.
+
+M15 is complete in frozen scope; M16 is partial. The M14 measurement-sequencing
+deviation remains disclosed, and no unqualified process-compliance claim is
+made.
+- Final documentation consistency check: 10 changed living Markdown files,
+  197 local links, zero broken; `git diff --check` passed. Receipt
+  `docs-link-check-final.log` SHA-256
+  `59554b7af08fac5bcbc55e74c44d422944daaa3b6c415510138ba5785db6633d`.

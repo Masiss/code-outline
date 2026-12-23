@@ -1,15 +1,19 @@
 # code-outline Architecture
 
-Status: living architecture description reconciled with the **M14 COMPLETE**
-application runtime/workspace scope and final evidence (`docs/M14-SCOPE.md`). The
-11-language bounded portfolio and mixed-region/source-map routing remain as
-closed in M8–M12 (`docs/M8-M12-SCOPE.md`); M13-A is complete in its bounded
+Status: living architecture description reconciled with the **M15 COMPLETE**
+opt-in Pi integration and **M16 PARTIAL** disposition, in addition to the
+**M14 COMPLETE** application runtime/workspace scope (`docs/M15-M16-SCOPE.md`,
+`docs/M14-SCOPE.md`). The 11-language bounded portfolio and mixed-region/
+source-map routing remain as closed in M8–M12 (`docs/M8-M12-SCOPE.md`); M13-A
+is complete in its bounded
 Core Improvement scope (`docs/M13-SCOPE.md`), and M13-B is technically qualified
 with its owner-approved scope exception (`docs/M13-B-SCOPE.md`). M14 is
 COMPLETE in the frozen bounded application/workspace scope (tag
 `m14-workspace-intelligence`), with its measurement-sequencing deviation
-explicitly disclosed. M14 adds only an opt-in application layer. M5 Gate
-C/F2/F3 remain OPEN / NOT PASS; M14 does not close them. M4 (`6ea9bd3`, tag
+explicitly disclosed. M14 adds an opt-in application layer; M15 adds a
+separate, opt-in Pi adapter under `integrations/pi` without adding a Pi
+library dependency. M5 Gate C/F2/F3 remain OPEN / NOT PASS; M14 does not close
+them. M4 (`6ea9bd3`, tag
 `m4-generalized-framework`) and M3
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
 remain earlier release baselines. Normative requirements are in
@@ -354,11 +358,18 @@ in [EXPERIMENTS.md](EXPERIMENTS.md), accepted trade-offs in
 returned snapshots/captures are compact DTOs rather than tree/source ownership.
 Only the built-in JS, TypeScript and Python frontends use the incremental core
 in the default application build; other supported languages use explicitly
-labeled legacy-outline candidates. `WorkspaceIndex` is request-driven and stores
+labeled legacy-outline candidates. Under `grammar-dev`, Rust also routes through
+the generated Rust Core frontend; this remains opt-in. `WorkspaceIndex` is
+request-driven and stores
 bounded declaration candidates, not source, trees or sessions. Callers explicitly
 register files and remain responsible for filesystem discovery, symlink and
 workspace-boundary policy. Candidate results are not cross-file resolution.
 The existing JS/TS analysis layer is passed through as `RevisionedAnalysis`
 without adding a competing semantic engine. M14 did not add a background worker,
-persistent index, LSP, Pi dependency, or production-default feature.
-See [`M14-SCOPE.md`](M14-SCOPE.md) for the complete gate/evidence record.
+persistent index, LSP, or production-default feature. The Pi extension and
+Rust helper are a separate integration package; only the helper runs as a
+subprocess. Neither adds a Pi dependency to the core library; lifecycle and
+limits are documented in `PI-INTEGRATION.md`.
+See [`M14-SCOPE.md`](M14-SCOPE.md) and [`M15-M16-SCOPE.md`](M15-M16-SCOPE.md)
+for the complete gate/evidence records. M14's measurement-sequencing caveat
+remains disclosed; no unqualified process-compliance claim is made.

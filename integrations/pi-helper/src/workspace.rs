@@ -1,0 +1,284 @@
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::PathBuf;
+
+use code_outline::Language;
+use code_outline::application::{
+    DocumentId, DocumentRevision, IndexOutcome, IndexStats, detect_language,
+};
+use serde_json::{Value, json};
+
+use crate::protocol::{
+    MAX_BATCH_SOURCE_BYTES, MAX_SOURCE_BYTES, ServiceError, excluded_component, required_path,
+    validate_relative,
+};
+use crate::service::Service;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ContentIdentity {
+    len: usize,
+    fnv1a_64: u64,
+}
+
+impl ContentIdentity {
+    pub(super) fn of(source: &str) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for byte in source.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        Self {
+            len: source.len(),
+            fnv1a_64: hash,
+        }
+    }
+}
+
+pub(super) struct DocumentState {
+    pub(super) id: DocumentId,
+    pub(super) revision: DocumentRevision,
+    pub(super) language: Language,
+    pub(super) source: String,
+}
+
+impl Service {
+    pub(super) fn sync_paths_inner(
+        &mut self,
+        changed: &[String],
+        deleted: &[String],
+    ) -> Result<Value, ServiceError> {
+        let mut updates = 0usize;
+        let mut removals = 0usize;
+        for relative in deleted {
+            if self.remove_path(relative)? {
+                removals += 1;
+            }
+        }
+        let mut source_bytes = 0usize;
+        let mut truncated = false;
+        for relative in changed {
+            match self.source_len(relative) {
+                Ok(bytes) if source_bytes.saturating_add(bytes) <= MAX_BATCH_SOURCE_BYTES => {
+                    source_bytes += bytes;
+                }
+                Ok(_) => {
+                    truncated = true;
+                    break;
+                }
+                Err(error)
+                    if error.code == "not_found"
+                        || error.code == "excluded_path"
+                        || error.code == "unsupported_language" =>
+                {
+                    if self.remove_path(relative)? {
+                        removals += 1;
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
+            }
+            match self.sync_index_path(relative) {
+                Ok(Some(_)) => updates += 1,
+                Ok(None) => {}
+                Err(error)
+                    if error.code == "not_found"
+                        || error.code == "excluded_path"
+                        || error.code == "unsupported_language" =>
+                {
+                    if self.remove_path(relative)? {
+                        removals += 1;
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(json!({ "updated": updates, "removed": removals, "truncated": truncated }))
+    }
+
+    pub(super) fn remove(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        let relative = required_path(request)?;
+        let removed = self.remove_path(relative)?;
+        Ok(json!({ "path": relative, "removed": removed }))
+    }
+
+    pub(super) fn remove_path(&mut self, relative: &str) -> Result<bool, ServiceError> {
+        let relative = validate_relative(relative)?;
+        let removed_index = self.index.remove(relative).unwrap_or(false);
+        self.indexed.remove(relative);
+        if let Some(state) = self.documents.remove(relative) {
+            let _ = self.runtime.close(state.id, state.revision);
+        }
+        Ok(removed_index)
+    }
+
+    pub(super) fn index_source(
+        &mut self,
+        relative: &str,
+        language: Language,
+        source: &str,
+    ) -> Result<Value, ServiceError> {
+        let identity = ContentIdentity::of(source);
+        if self.indexed.get(relative).copied() == Some(identity) {
+            return Ok(json!({ "unchanged": true }));
+        }
+        let outcome = self
+            .index
+            .upsert(relative, language, source)
+            .map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
+        let file_limit = matches!(
+            outcome,
+            IndexOutcome::Rejected {
+                reason: code_outline::application::IndexRejection::FileLimit,
+                ..
+            }
+        );
+        if !file_limit {
+            self.indexed.insert(relative.to_owned(), identity);
+        }
+        Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))
+    }
+
+    pub(super) fn sync_index_path(
+        &mut self,
+        relative: &str,
+    ) -> Result<Option<Value>, ServiceError> {
+        let (language, source) = self.load_source(relative)?;
+        let identity = ContentIdentity::of(&source);
+        if self.indexed.get(relative).copied() == Some(identity) {
+            return Ok(None);
+        }
+        self.index_source(relative, language, &source).map(Some)
+    }
+
+    pub(super) fn source_len(&self, relative: &str) -> Result<usize, ServiceError> {
+        let (workspace_path, absolute) = self.resolve_path(relative)?;
+        detect_language(&workspace_path).map_err(|_| {
+            ServiceError::new("unsupported_language", "file extension is not supported")
+        })?;
+        let metadata = fs::symlink_metadata(&absolute)
+            .map_err(|_| ServiceError::new("not_found", "source file does not exist"))?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Err(ServiceError::new(
+                "excluded_path",
+                "only regular non-symlink files are supported",
+            ));
+        }
+        if metadata.len() > MAX_SOURCE_BYTES as u64 {
+            return Err(ServiceError::new(
+                "source_limit",
+                "source exceeds the per-file limit",
+            ));
+        }
+        usize::try_from(metadata.len())
+            .map_err(|_| ServiceError::new("source_limit", "source size overflow"))
+    }
+
+    pub(super) fn load_source(&self, relative: &str) -> Result<(Language, String), ServiceError> {
+        let (workspace_path, absolute) = self.resolve_path(relative)?;
+        let language = detect_language(&workspace_path).map_err(|_| {
+            ServiceError::new("unsupported_language", "file extension is not supported")
+        })?;
+        let metadata = fs::symlink_metadata(&absolute)
+            .map_err(|_| ServiceError::new("not_found", "source file does not exist"))?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Err(ServiceError::new(
+                "excluded_path",
+                "only regular non-symlink files are supported",
+            ));
+        }
+        if metadata.len() > MAX_SOURCE_BYTES as u64 {
+            return Err(ServiceError::new(
+                "source_limit",
+                "source exceeds the per-file limit",
+            ));
+        }
+        let mut source = String::new();
+        File::open(&absolute)
+            .and_then(|file| {
+                file.take((MAX_SOURCE_BYTES + 1) as u64)
+                    .read_to_string(&mut source)
+            })
+            .map_err(|_| {
+                ServiceError::new("invalid_source", "source must be readable UTF-8 text")
+            })?;
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err(ServiceError::new(
+                "source_limit",
+                "source exceeds the per-file limit",
+            ));
+        }
+        let canonical = absolute
+            .canonicalize()
+            .map_err(|_| ServiceError::new("not_found", "source file disappeared during read"))?;
+        if !canonical.starts_with(&self.root) {
+            return Err(ServiceError::new(
+                "excluded_path",
+                "source resolves outside the workspace",
+            ));
+        }
+        Ok((language, source))
+    }
+
+    pub(super) fn resolve_path(&self, relative: &str) -> Result<(String, PathBuf), ServiceError> {
+        let relative = validate_relative(relative)?;
+        let mut absolute = self.root.clone();
+        let parts: Vec<_> = relative.split('/').collect();
+        for (index, part) in parts.iter().enumerate() {
+            if excluded_component(part, index + 1 == parts.len()) {
+                return Err(ServiceError::new(
+                    "excluded_path",
+                    "path matches an excluded source class",
+                ));
+            }
+            absolute.push(part);
+            match fs::symlink_metadata(&absolute) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    return Err(ServiceError::new(
+                        "excluded_path",
+                        "symlink paths are not indexed",
+                    ));
+                }
+                Ok(metadata) if index + 1 < parts.len() && !metadata.is_dir() => {
+                    return Err(ServiceError::new(
+                        "invalid_path",
+                        "path parent is not a directory",
+                    ));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    return Err(ServiceError::new(
+                        "invalid_path",
+                        "path cannot be inspected",
+                    ));
+                }
+            }
+        }
+        if absolute.exists() {
+            let canonical = absolute
+                .canonicalize()
+                .map_err(|_| ServiceError::new("invalid_path", "path cannot be canonicalized"))?;
+            if !canonical.starts_with(&self.root) {
+                return Err(ServiceError::new(
+                    "excluded_path",
+                    "path resolves outside the workspace",
+                ));
+            }
+        }
+        Ok((relative.to_owned(), absolute))
+    }
+
+    pub(super) fn stats_json(&self) -> Value {
+        let stats: IndexStats = self.index.stats();
+        json!({
+            "workspace": stats,
+            "documents": {
+                "open": self.documents.len(),
+                "live_source_bytes": self.runtime.stats().live_source_bytes,
+                "max_open": 8,
+                "max_live_source_bytes": 4 * 1024 * 1024,
+            },
+            "registration_truncated": self.registration_truncated,
+        })
+    }
+}

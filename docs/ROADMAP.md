@@ -645,3 +645,18 @@ explicit non-claims: [M8-M12-SCOPE.md](M8-M12-SCOPE.md). Summary:
 ## M13-B architectural evolution (2026-12-23; owner-approved scope exception)
 
 M13-A remains COMPLETE in its bounded scope. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**, with annotated tag `m13b-architectural-evolution`. H3 removes redundant checkpoint-offset storage; H4 v2 qualifies one Go function-literal capability, factors file items from block statements and restores parser checkpoint resumes; H5 adds source-aware unresolved-conflict diagnostics. The final serial suite passes 339 tests (25 ignored, 0 failed). The frozen one-implementation H4 cap was exceeded; two earlier compile-only sketches have unpredeclared experiment classification. Campaign-level budget compliance is not declared PASS. M5 Gate C remains OPEN / NOT PASS, F2/F3 remain OPEN; no formal Gate C batch, 12th frontend, default change or M13-C was opened. M14 was not opened at this historical M13-B closeout; a separate M14 campaign followed.
+
+## 2026-12-23 status — M15/M16
+
+M15 is **COMPLETE within the frozen bounded Pi-integration scope**. The
+extension/helper, stale guard, frozen workspace, resource gate, regressions,
+independent oracles, and docs passed; see [M15-M16-SCOPE.md](M15-M16-SCOPE.md).
+M16 is **PARTIAL**: Tasks 2–4 passed, but the one Task 1 matched pair did not
+meet its token-reduction or task-success gates, and the memory-targeted B
+workflow was unavailable. The M14 measurement-sequencing caveat remains
+explicit. No M15/M16 commit, push, or tag was created.
+
+Reopen M16 only with the required Pi Lens/memory target available and a new
+frozen, resource-sampled matched pair that can test the existing token and
+task-success thresholds; do not infer parity from syntax feedback. M5 Gate C,
+F2 and F3 remain OPEN / NOT PASS. No new M17 work is implied by this closeout.

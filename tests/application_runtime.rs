@@ -104,7 +104,9 @@ fn revisioned_runtime_opens_core_and_outline_backends_and_rejects_stale_requests
         Err(ApplicationError::StaleRevision { .. })
     ));
 
-    let fallback = runtime.open(Language::Rust, "fn work() {}\n").unwrap();
+    let fallback = runtime
+        .open(Language::Go, "package main\nfunc work() {}\n")
+        .unwrap();
     assert_eq!(fallback.backend, SessionBackend::LegacyOutline);
     assert_eq!(fallback.status, AppParseStatus::OutlineOnly);
     assert!(matches!(
@@ -228,7 +230,7 @@ fn runtime_enforces_per_document_total_and_document_count_limits_atomically() {
 }
 
 #[test]
-fn all_eleven_language_modes_return_candidate_outlines_without_claiming_full_parse() {
+fn all_eleven_language_modes_keep_expected_backends_and_candidate_ranges() {
     let samples = [
         (
             Language::C,
@@ -274,10 +276,11 @@ fn all_eleven_language_modes_return_candidate_outlines_without_claiming_full_par
             declaration.iter().any(|item| item.name == expected_name),
             "{language:?} did not return hand-labeled {expected_name}"
         );
-        if matches!(
+        let uses_core = matches!(
             language,
             Language::JavaScript | Language::TypeScript | Language::Python
-        ) {
+        ) || (cfg!(feature = "grammar-dev") && language == Language::Rust);
+        if uses_core {
             assert_eq!(opened.backend, SessionBackend::IncrementalCore);
         } else {
             assert_eq!(opened.backend, SessionBackend::LegacyOutline);
@@ -500,4 +503,20 @@ fn revisioned_semantic_adapter_matches_existing_js_ts_analysis_exactly() {
         ),
         Err(ApplicationError::UnsupportedCapability { .. })
     ));
+}
+
+#[test]
+fn rust_uses_generated_core_only_when_grammar_dev_is_enabled() {
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let snapshot = runtime
+        .open(
+            Language::Rust,
+            "fn add(left: i32, right: i32) -> i32 { left + right }\n",
+        )
+        .expect("bounded Rust source opens");
+
+    #[cfg(feature = "grammar-dev")]
+    assert_eq!(snapshot.backend, SessionBackend::IncrementalCore);
+    #[cfg(not(feature = "grammar-dev"))]
+    assert_eq!(snapshot.backend, SessionBackend::LegacyOutline);
 }

@@ -61,6 +61,15 @@ The consolidated findings and evidence are in
 [`docs/M13-B-SCOPE.md`](docs/M13-B-SCOPE.md). The annotated milestone tag is
 `m13b-architectural-evolution`.
 
+**Current Pi integration status:** M15 is **COMPLETE within the frozen bounded
+scope**: the opt-in extension/helper passed its real-Pi, stale-edit, frozen
+workspace, resource, regression and documentation gates. M16 is **PARTIAL**:
+Tasks 2–4 passed, but the one matched Task 1 comparison missed its token and
+task-success gates; the memory-targeted workflow was unavailable. No
+M15/M16 commit, push, or tag was made. See [`docs/M15-M16-SCOPE.md`](docs/M15-M16-SCOPE.md)
+for exact results and limitations; M14's measurement-sequencing deviation
+remains disclosed without an unqualified process-compliance claim.
+
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
 `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`); M4 is committed, tagged, and pushed
@@ -76,13 +85,15 @@ and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 The final Gate C remediation result is in
 [`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
-M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md`; M13-A scope/closeout is in `docs/M13-SCOPE.md` (annotated tag `m13-core-evolution-qualified`); the M13-B technically qualified closeout and owner-approved H4 scope exception are in `docs/M13-B-SCOPE.md` (tag `m13b-architectural-evolution`). M14 application APIs and boundaries are in `docs/APPLICATION-INTEGRATION.md`; its frozen scope and gate results are in `docs/M14-SCOPE.md`.
+M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md`; M13-A scope/closeout is in `docs/M13-SCOPE.md` (annotated tag `m13-core-evolution-qualified`); the M13-B technically qualified closeout and owner-approved H4 scope exception are in `docs/M13-B-SCOPE.md` (tag `m13b-architectural-evolution`). M14 application APIs and boundaries are in `docs/APPLICATION-INTEGRATION.md`; its frozen scope and gate results are in `docs/M14-SCOPE.md`. The opt-in Pi adapter guide is `docs/PI-INTEGRATION.md`; M15–M16 frozen gates and append-only dispositions are in `docs/M15-M16-SCOPE.md`.
 
 ## Documentation map
 
 | Start here | Purpose |
 |---|---|
 | [docs/README.md](docs/README.md) | Documentation hierarchy, ownership, and complete canonical/archive index |
+| [docs/PI-INTEGRATION.md](docs/PI-INTEGRATION.md) | Opt-in Pi helper, tools, bounds, fallback, and troubleshooting |
+| [docs/M15-M16-SCOPE.md](docs/M15-M16-SCOPE.md) | Frozen Pi integration/dogfooding gates and append-only results |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Current module ownership, dependency rules, dataflow, feature gates, and known architectural debt |
 | [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md) | Normative engine contracts and explicit qualification status of extensions |
 | [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) | Build/test workflows, frontend integration, debugging, and where to record findings |
@@ -153,7 +164,8 @@ and dependency direction are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Enable `application` for a caller-owned, resource-bounded `ApplicationRuntime`
 and explicit-registration `WorkspaceIndex`. The runtime routes JS/TS/Python
 through incremental core sessions and labels legacy-outline results as
-`OutlineOnly`/`Candidate`; the workspace stores declaration facts, not source,
+`OutlineOnly`/`Candidate` (Rust additionally routes through generated Core only
+under `grammar-dev`); the workspace stores declaration facts, not source,
 trees or sessions. The optional `analysis` integration passes through existing
 JS/TS facts unchanged. Mixed Vue/Svelte source-map helpers require
 `application,grammar-dev`. See [`docs/APPLICATION-INTEGRATION.md`](docs/APPLICATION-INTEGRATION.md)

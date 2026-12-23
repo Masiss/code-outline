@@ -331,6 +331,8 @@ pub(crate) fn core_language_id(language: Language) -> Option<&'static str> {
         Language::JavaScript => Some("javascript"),
         Language::Python => Some("python"),
         Language::TypeScript => Some("typescript"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Rust => Some("rust-generated"),
         _ => None,
     }
 }

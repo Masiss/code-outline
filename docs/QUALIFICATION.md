@@ -835,3 +835,40 @@ final source. No A/B, repeated corrected-final condition, threshold change or
 unqualified process-compliance claim. M5 remains IMPLEMENTATION READY, Gate C
 **OPEN / NOT PASS**, F2/F3 **OPEN**. No M5 Gate C batch, 12th language or M15
 implementation was started.
+
+## 2026-12-23 — M15/M16 finite closeout
+
+- **M15: COMPLETE within the frozen bounded Pi-integration scope.** The
+  real-Pi lifecycle/tool path, Rust helper protocol/process tests, frozen
+  148-file workspace, stale-edit guard, one-host cold/warm resource gate,
+  regressions, independent Go/Java/Vue/Svelte oracles, and user-facing docs all
+  passed. Final `tools/check.sh` exited 0; the complete serial
+  `application,grammar-dev` suite passed 356, failed 0, ignored 25. No feature
+  default or historical qualification gate changed. Node extension tests: 6/6;
+  Rust helper tests: 18/18; helper Clippy and formatting passed.
+- **M15 resource evidence (one host):** on the exact 148-file / 2,374,855-byte
+  frozen workspace, 30 cold starts+handshakes had 2.616 ms p95; 30 warm
+  changed-file feedback calls had 7.285 ms p95. All exited without orphans.
+  The helper retained 757,972 logical bytes; maximum sampled PSS was 5,246 KiB.
+  The final real-Pi session blocked a stale edit without changing the checkpoint,
+  then allowed a refreshed edit and attached one syntax/outline-only feedback
+  message. Pi/helper peak sampled PSS was 175,257/3,029 KiB; no process group
+  remained after shutdown. These are not LSP or cross-host comparisons.
+- **M16: PARTIAL, not qualified.** Task 1's single matched pair used 15,966
+  standard vs 31,467 code-outline assistant tokens (+97.1%); candidate elapsed
+  time was 25.2% lower but its task answer made two incorrect claims about
+  Rust's feature gate and Tree-sitter. The no-lower-task-success and >=20%
+  token-reduction gates therefore failed; no second pair or pair-level process
+  sample exists. Task 2's UTF-8-safe excerpt regression passed; Task 3's stale
+  edit/refresh dogfood passed. Task 2's real-Pi change needed one repair after
+  an ambiguous 13-match edit was rejected; the specific regression was then
+  independently tested. Task 4 showed syntax-complete/no-diagnostic Rust output
+  for a type-invalid example and a measured on-demand `rustc`
+  `E0308`. The M16-B memory-targeted Pi Lens workflow was unavailable, so no
+  LSP-parity evidence exists.
+- The M14 measurement-sequencing deviation remains disclosed; no unqualified
+  process-compliance claim is made. The preliminary M15 resource probe and
+  superseded pre-final result remain preserved but are excluded. No commit,
+  push, or M15/M16 tag was created. M5 Gate C/F2/F3 remain OPEN / NOT PASS.
+  See [M15-M16-SCOPE.md](M15-M16-SCOPE.md) for per-gate results and
+  [EVIDENCE.md](EVIDENCE.md) for receipt identities.

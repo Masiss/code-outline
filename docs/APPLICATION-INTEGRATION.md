@@ -1,9 +1,11 @@
 # Application integration and Pi adapter direction
 
-Status: living M14 application-integration contract and evidence note. The
-M14 section below documents the delivered opt-in runtime/workspace layer;
-subsequent M13 readiness sections are historical audits and pre-M14 design
-notes, superseded where they conflict with the current implementation.
+Status: living application-integration contract and evidence note. M14's
+opt-in runtime/workspace layer and M15's separate Pi adapter are complete in
+their frozen scopes; M16 remains partial. See `M15-M16-SCOPE.md` for exact
+dispositions and `PI-INTEGRATION.md` for the shipped adapter. Subsequent M13
+readiness sections are historical audits and pre-M14 design notes, superseded
+where they conflict with implementation.
 
 
 ## Current M14 application layer (2026-12-23)
@@ -35,9 +37,11 @@ discovery, symlink and actual root-boundary policy.
 Mixed Vue/Svelte diagnostic and query mapping reuses `engine::mixed` source
 maps behind `application,grammar-dev`; opaque template/style regions remain
 coverage limitations, not syntax-error claims. This helper is a one-shot
-mapping path, not an incremental embedded-session manager. There is no
-Pi-specific logic, background service, persistent database, LSP protocol,
-semantic resolver, type inference, or compiler fallback implementation.
+mapping path, not an incremental embedded-session manager. The M14 library API contains no Pi-specific logic, background service,
+persistent database, LSP protocol, semantic resolver, type inference, or
+compiler fallback implementation. The opt-in M15 Pi adapter lives outside the
+library under `integrations/pi`; it consumes these application APIs without
+changing the library's feature defaults.
 
 Default runtime caps are eight active documents, 4 MiB total live document
 source, 1 MiB per source, and the explicit core parse budget (5M steps, 250K
@@ -57,6 +61,16 @@ physical memory. Two earlier process runs on superseded binaries are preserved
 and excluded; exactly one post-correction run qualifies the final source. The
 full gate results and limitations are in [`M14-SCOPE.md`](M14-SCOPE.md) and
 [`QUALIFICATION.md`](QUALIFICATION.md).
+
+## M15 Pi adapter boundary
+
+The Pi extension and its Rust JSONL helper are a separate, explicit integration,
+not part of `ApplicationRuntime` or `WorkspaceIndex`. The default application
+route remains JS/TS/Python Core with Rust and the other languages using the
+legacy outline backend. Under `grammar-dev` only, the runtime also routes Rust
+to the generated Rust Core frontend; other fallback routes are unchanged. See
+[PI-INTEGRATION.md](PI-INTEGRATION.md) for installation and capabilities, and
+[M15-M16-SCOPE.md](M15-M16-SCOPE.md) for qualification state and limitations.
 
 ## Available engine path
 

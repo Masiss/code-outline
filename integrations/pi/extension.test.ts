@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { HelperClient, parseGitStatus } from "./extension.ts";
+
+const root = path.resolve(new URL("../..", import.meta.url).pathname);
+const helper = path.join(root, "target", "debug", "code-outline-pi-helper");
+
+test("porcelain status parser keeps changed, deleted and rename paths distinct", () => {
+  const status = " M src/one.rs\0 D src/old.rs\0?? src/new.rs\0R  src/new-name.rs\0src/old-name.rs\0";
+  assert.deepEqual(parseGitStatus(status), {
+    changed: ["src/new-name.rs", "src/new.rs", "src/one.rs"],
+    deleted: ["src/old-name.rs", "src/old.rs"],
+  });
+});
+
+test("Pi helper client handshakes and closes its real stdio child", async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-test-"));
+  const client = new HelperClient(workspace, helper);
+  try {
+    const hello = await client.request("hello");
+    assert.equal(hello.protocol, 1);
+    assert.ok(hello.capabilities.includes("context"));
+  } finally {
+    await client.close();
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("Pi helper client cancellation and timeout kill the child, settle requests, and restart cleanly", async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-cancel-"));
+  const fake = path.join(workspace, "fake-helper.js");
+  const pidFile = path.join(workspace, "pids");
+  const source = `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst root=process.argv[3];\nfs.appendFileSync(root+'/pids',String(process.pid)+'\\n');\nlet pending='';\nprocess.stdin.setEncoding('utf8');\nprocess.stdin.on('data',chunk=>{pending+=chunk; for(;;){const at=pending.indexOf('\\n'); if(at<0) break; const line=pending.slice(0,at); pending=pending.slice(at+1); let req; try{req=JSON.parse(line)}catch{continue} if(req.op==='crash') process.exit(23); const answer=()=>process.stdout.write(JSON.stringify({protocol:1,id:req.id,ok:true,result:{protocol:1,pid:process.pid,op:req.op}})+'\\n'); if(req.op==='delay') setTimeout(answer,500); else answer(); }});\n`;
+  const { chmod, readFile, writeFile } = await import("node:fs/promises");
+  await writeFile(fake, source, "utf8");
+  await chmod(fake, 0o755);
+  const client = new HelperClient(workspace, fake, 300);
+  try {
+    const ready = await client.request("ready");
+    assert.equal(ready.op, "ready");
+    const controller = new AbortController();
+    const cancelled = client.request("delay", {}, controller.signal);
+    setTimeout(() => controller.abort(), 5);
+    await assert.rejects(cancelled, (error: any) => error.code === "request_cancelled");
+
+    await assert.rejects(client.request("delay"), (error: any) => error.code === "helper_timeout");
+    const restarted = await client.request("ping");
+    assert.equal(restarted.op, "ping");
+    assert.equal(typeof restarted.pid, "number");
+  } finally {
+    await client.close();
+    const pids = (await readFile(pidFile, "utf8")).trim().split(/\s+/).map(Number);
+    for (const pid of pids) {
+      assert.throws(() => process.kill(pid, 0), (error: any) => error.code === "ESRCH");
+    }
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("Pi helper client recovers from an unexpected child exit and correlates concurrent calls", async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-restart-"));
+  const fake = path.join(workspace, "fake-helper.js");
+  const pidFile = path.join(workspace, "pids");
+  const source = `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst root=process.argv[3];\nfs.appendFileSync(root+'/pids',String(process.pid)+'\\n');\nlet pending='';\nprocess.stdin.setEncoding('utf8');\nprocess.stdin.on('data',chunk=>{pending+=chunk; for(;;){const at=pending.indexOf('\\n'); if(at<0) break; const line=pending.slice(0,at); pending=pending.slice(at+1); let req; try{req=JSON.parse(line)}catch{continue} if(req.op==='crash') process.exit(24); process.stdout.write(JSON.stringify({protocol:1,id:req.id,ok:true,result:{protocol:1,op:req.op}})+'\\n'); }});\n`;
+  const { chmod, readFile, writeFile } = await import("node:fs/promises");
+  await writeFile(fake, source, "utf8");
+  await chmod(fake, 0o755);
+  const client = new HelperClient(workspace, fake, 200);
+  try {
+    await assert.rejects(client.request("crash"), (error: any) => error.code === "helper_exited");
+    const results = await Promise.all(Array.from({ length: 8 }, () => client.request("ping")));
+    assert.equal(results.length, 8);
+    assert.ok(results.every((result) => result.op === "ping"));
+  } finally {
+    await client.close();
+    const pids = (await readFile(pidFile, "utf8")).trim().split(/\s+/).map(Number);
+    for (const pid of pids) {
+      assert.throws(() => process.kill(pid, 0), (error: any) => error.code === "ESRCH");
+    }
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("Pi hooks block stale native edits, ignore failed writes, and append conservative post-edit feedback", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-hooks-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  const file = path.join(workspace, "src", "edit.js");
+  await writeFile(file, "export const stable = () => 1;\n", "utf8");
+
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  const fakePi = {
+    registerTool(tool: any) { tools.set(tool.name, tool); },
+    on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
+  };
+  const { registerCodeOutline } = await import("./extension.ts");
+  registerCodeOutline(fakePi as any);
+  const context = { cwd: workspace };
+  const contextTool = tools.get("code_outline_context");
+  const editTool = tools.get("code_outline_symbol_search");
+  assert.ok(contextTool);
+  assert.ok(editTool);
+
+  try {
+    const first = await contextTool.execute("context-1", { path: "src/edit.js" }, undefined, () => {}, context);
+    assert.equal(first.isError, undefined);
+    await writeFile(file, "export const stable = () => ;\n", "utf8");
+    const staleBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-1", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(staleBlock.block, true);
+
+    const failedWrite = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-1", toolName: "edit", input: { path: "src/edit.js" }, content: [{ type: "text", text: "write failed" }], isError: true }, context);
+    assert.equal(failedWrite, undefined);
+    const stillStale = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-2", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(stillStale.block, true);
+
+    const refreshed = await contextTool.execute("context-2", { path: "src/edit.js" }, undefined, () => {}, context);
+    assert.equal(refreshed.isError, undefined);
+    const currentBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-3", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(currentBlock, undefined);
+
+    await writeFile(file, "export const stable = () => 2;\nexport function extra() {}\n", "utf8");
+    const postEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-3", toolName: "edit", input: { path: "src/edit.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+    const note = postEdit.content.at(-1).text;
+    assert.match(note, /post-edit \(syntax\/outline only\)/);
+    assert.match(note, /structural changes: added:extra/);
+    const updatedBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-4", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(updatedBlock, undefined);
+
+    const renamedFile = path.join(workspace, "src", "renamed.js");
+    await (await import("node:fs/promises")).rename(file, renamedFile);
+    const shellNotice = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "shell-1", toolName: "bash", input: { command: "mv src/edit.js src/renamed.js" }, content: [{ type: "text", text: "renamed" }], isError: false }, context);
+    assert.match(shellNotice.content.at(-1).text, /invalidated workspace evidence/);
+    assert.equal(await (await import("node:fs/promises")).readFile(renamedFile, "utf8"), "export const stable = () => 2;\nexport function extra() {}\n");
+    const oldPathBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-5", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(oldPathBlock.block, true);
+    const renamedContext = await contextTool.execute("context-3", { path: "src/renamed.js" }, undefined, () => {}, context);
+    assert.equal(renamedContext.isError, undefined);
+    const oldPathStillBlocked = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-6", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(oldPathStillBlocked.block, true);
+    const search = await tools.get("code_outline_symbol_search").execute("search-1", { name: "extra" }, undefined, () => {}, context);
+    assert.equal(search.isError, undefined);
+    assert.match(search.content[0].text, /src\/renamed\.js/);
+    await handlers.get("session_before_switch")!({ type: "session_before_switch" }, context);
+    handlers.get("session_start")!({ type: "session_start" }, context);
+    const nextSessionContext = await contextTool.execute("context-next-session", { path: "src/renamed.js" }, undefined, () => {}, context);
+    assert.equal(nextSessionContext.isError, undefined);
+  } finally {
+    await handlers.get("session_shutdown")!({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("native edits without tracked source identity proceed when the helper is unavailable", async () => {
+  const { mkdtemp, rm, mkdir, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-no-helper-"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  await writeFile(path.join(workspace, "src", "new.js"), "export const fresh = 1;\n");
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  const fakePi = {
+    registerTool() {},
+    on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
+  };
+  const { registerCodeOutline } = await import("./extension.ts");
+  registerCodeOutline(fakePi as any);
+  try {
+    const result = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-no-helper", toolName: "edit", input: { path: "src/new.js" } }, { cwd: workspace });
+    assert.equal(result, undefined);
+    const outside = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-outside", toolName: "edit", input: { path: "../outside.js" } }, { cwd: workspace });
+    assert.equal(outside, undefined);
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

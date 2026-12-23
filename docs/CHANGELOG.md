@@ -407,3 +407,22 @@ are in [EVIDENCE.md](EVIDENCE.md).
   deslop all pass. Two earlier process runs on superseded binaries are preserved
   and excluded; exactly one post-correction release run qualifies. M5 remains
   IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. M15 was not opened.
+
+## 2026-12-23 — M15 Pi integration and M16 finite dogfooding closeout
+
+- **M15 COMPLETE within frozen bounded scope:** added the opt-in Pi TypeScript
+  extension and Rust JSONL helper, bounded workspace/context/search/verify
+  tools, revision-aware native edit guard and automatic syntax-only feedback.
+  Final gates include real Pi execution, helper/client lifecycle tests, exact
+  frozen corpus manifests, one-host cold/warm resources, `tools/check.sh`, the
+  complete serial `application,grammar-dev` suite, and independent Go/Java/
+  Vue/Svelte oracles. No feature default, LSP, semantic resolver, or persistent
+  service was introduced.
+- **M16 PARTIAL:** tasks 2–4 passed. The single matched Task 1 pair failed the
+  frozen token-reduction and no-lower-task-success gates; the memory-targeted
+  Pi Lens workflow was unavailable. No second pair or LSP-parity claim is made.
+- The M14 measurement-sequencing deviation remains disclosed without an
+  unqualified process-compliance claim. Preliminary M15 probe receipts remain
+  preserved and excluded. No M15/M16 commit, push, or tag was created. Full
+  gates and hashes: [M15-M16-SCOPE.md](M15-M16-SCOPE.md) and
+  [EVIDENCE.md](EVIDENCE.md).

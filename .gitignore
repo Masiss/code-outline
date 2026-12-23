@@ -1,3 +1,7 @@
 .cache/
 /target/
 Cargo.lock
+
+# M15/M16 application adapter dependencies and nested helper build artifacts
+integrations/pi/node_modules/
+integrations/pi-helper/target/
