@@ -7,6 +7,9 @@ export { HelperClient, HelperError } from "./client.ts";
 
 const SUPPORTED_GLOBS = ["*.c", "*.cc", "*.cpp", "*.cxx", "*.cs", "*.go", "*.java", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.py", "*.rs", "*.ts", "*.tsx", "*.mts", "*.cts", "*.vue", "*.svelte"];
 const SUPPORTED_EXTENSIONS = new Set([".c", ".cc", ".cpp", ".cxx", ".cs", ".go", ".java", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte"]);
+const SEARCH_TEXT_LIMIT = 12_000;
+const OUTLINE_TEXT_LIMIT = 14_000;
+const SIGNATURE_RENDER_BYTES = 120;
 
 function repositoryRoot(cwd: string): string {
   try {
@@ -95,25 +98,192 @@ function currentGitChanges(root: string): { changed: string[]; deleted: string[]
   };
 }
 
-function contentText(value: unknown, maxChars = 24_000): string {
-  let text: string;
-  try {
-    text = JSON.stringify(value, null, 2);
-  } catch {
-    text = String(value);
+function oneLine(value: unknown, maxBytes = SIGNATURE_RENDER_BYTES): string {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  const bytes = Buffer.byteLength(text, "utf8");
+  if (bytes <= maxBytes) return text;
+  let end = text.length;
+  while (end > 0 && Buffer.byteLength(text.slice(0, end), "utf8") > maxBytes) end--;
+  return `${text.slice(0, end)}…`;
+}
+
+function byteRange(range: any): string {
+  return `[${range?.start ?? "?"},${range?.end ?? "?"})`;
+}
+
+function lineRange(range: any): string {
+  if (!range) return "lines ?";
+  return range.start === range.end ? `line ${range.start}` : `lines ${range.start}-${range.end}`;
+}
+
+function statusText(status: any): string {
+  if (typeof status?.status === "string") {
+    const extras = Object.entries(status).filter(([key]) => key !== "status");
+    return extras.length ? `${status.status} (${extras.map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ")})` : status.status;
   }
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars)}\n… output truncated; request a narrower path or symbol.`;
+  return JSON.stringify(status ?? null);
+}
+
+function diagnosticSummary(result: any): string {
+  const items: any[] = Array.isArray(result.diagnostics) ? result.diagnostics : [];
+  if (items.length === 0) return "none observed";
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(String(item.kind), (counts.get(String(item.kind)) ?? 0) + 1);
+  const kinds = [...counts].map(([kind, count]) => `${kind}=${count}`).join(", ");
+  const samples = items
+    .slice(0, 6)
+    .map((item) => `${item.kind}@${byteRange(item.range)}`)
+    .join("; ");
+  const suffix = result.diagnostics_truncated || items.length > 6 ? ` (${items.length}${result.diagnostics_truncated ? "+" : ""} total; first shown)` : "";
+  return `${kinds} [${samples}]${suffix}`;
+}
+
+function opaqueSummary(result: any): string {
+  const regions: any[] = Array.isArray(result.opaque_regions) ? result.opaque_regions : [];
+  if (regions.length === 0) return "opaque_regions: none";
+  const samples = regions
+    .slice(0, 4)
+    .map((region) => `${oneLine(region.reason, 40)}@${byteRange(region.range)}`)
+    .join("; ");
+  const suffix = result.opaque_regions_truncated || regions.length > 4 ? ` (${regions.length}${result.opaque_regions_truncated ? "+" : ""} total)` : "";
+  return `opaque_regions: ${samples}${suffix}`;
+}
+
+function evidenceLine(): string {
+  return "evidence: candidate syntax/outline only; not resolved types, names, or compiler correctness.";
+}
+
+export function formatContextResult(result: any): string {
+  const lines: string[] = [];
+  lines.push(`code-outline context: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
+  lines.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
+  lines.push(`declarations in file: ${result.declaration_count} (focused retrieval returns at most one declaration; use code_outline_outline for the full list)`);
+  if (result.focus) {
+    const focus = result.focus;
+    const label = result.focus_selection === "first" ? "first declaration" : "focused declaration";
+    lines.push(`${label}: ${focus.kind} ${focus.name} ${byteRange(focus.range)}; ${lineRange(focus.line_range)}; evidence ${focus.evidence}`);
+    if (focus.signature_excerpt) {
+      lines.push(`signature: ${oneLine(focus.signature_excerpt)}${focus.signature_truncated ? " [signature truncated]" : ""}`);
+    }
+  } else {
+    lines.push(result.focus_selection === "none" ? "focus: no declaration encloses the requested offset" : "focus: none");
+  }
+  if (result.source) {
+    const source = result.source;
+    lines.push(`source ${byteRange(source.range)} ${lineRange(source.line_range)}:`);
+    lines.push(String(source.text ?? ""));
+    if (source.truncated) {
+      lines.push(`[source truncated at byte ${source.range.end}; continue with source_start=${source.next_offset} or use native read]`);
+    }
+  } else {
+    lines.push("source: none");
+  }
+  lines.push(evidenceLine());
+  return lines.join("\n");
+}
+
+export function formatOutlineResult(result: any): string {
+  const header: string[] = [];
+  header.push(`code-outline outline: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
+  header.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
+  header.push(`declarations: ${result.declarations?.length ?? 0} shown of ${result.declaration_count}${result.declarations_truncated ? " (truncated)" : ""}; evidence: candidate`);
+  const lines = [...header];
+  let used = header.join("\n").length;
+  const declarations: any[] = Array.isArray(result.declarations) ? result.declarations : [];
+  let shown = 0;
+  for (const declaration of declarations) {
+    const signature = declaration.signature_excerpt ? `; sig: ${oneLine(declaration.signature_excerpt)}${declaration.signature_truncated ? "…" : ""}` : "";
+    const line = `- ${declaration.kind} ${declaration.name} ${byteRange(declaration.range)} ${lineRange(declaration.line_range)}${signature}`;
+    if (used + line.length + 1 > OUTLINE_TEXT_LIMIT) break;
+    lines.push(line);
+    used += line.length + 1;
+    shown++;
+  }
+  if (shown < declarations.length || result.declarations_truncated) {
+    lines.push(`[outline truncated: ${shown} of ${result.declaration_count} declarations shown; use native read or code_outline_symbol_search for the rest]`);
+  }
+  lines.push(evidenceLine());
+  return lines.join("\n");
+}
+
+export function formatSearchResult(result: any): string {
+  const candidates: any[] = Array.isArray(result.candidates) ? result.candidates : [];
+  const coverage = result.coverage ?? {};
+  const header: string[] = [];
+  header.push(`code-outline symbol search: "${result.query}" — ${candidates.length} candidate(s)${result.truncated ? " (truncated)" : ""}; evidence: unresolved declaration candidates, not resolved symbols`);
+  header.push(`coverage: registered_files=${coverage.registered_files ?? "?"}, rejected_files=${coverage.rejected_files ?? "?"}, complete_for_registered_inputs=${Boolean(coverage.complete_for_registered_inputs)}${result.registration_truncated ? ", registration_truncated=true" : ""}`);
+  if (result.truncated) header.push("search results truncated; narrow the exact declaration name or use native grep for text search");
+  const lines = [...header];
+  let used = header.join("\n").length;
+  let shown = 0;
+  for (const candidate of candidates) {
+    const scope = Array.isArray(candidate.enclosing_scopes) && candidate.enclosing_scopes.length
+      ? `; in ${candidate.enclosing_scopes.map((item: any) => item.name).join(" > ")}${candidate.scope_path_truncated ? "…" : ""}`
+      : "";
+    const signature = candidate.signature_excerpt ? `; sig: ${oneLine(candidate.signature_excerpt)}${candidate.signature_truncated ? "…" : ""}` : "";
+    const line = `- ${candidate.kind} ${candidate.name} — ${candidate.path} ${byteRange(candidate.range)} ${lineRange(candidate.line_range)}; evidence ${candidate.evidence}${scope}${signature}`;
+    if (used + line.length + 1 > SEARCH_TEXT_LIMIT) break;
+    lines.push(line);
+    used += line.length + 1;
+    shown++;
+  }
+  if (candidates.length === 0) lines.push("- none found in the registered workspace index");
+  else if (shown < candidates.length) {
+    lines.push(`[search results truncated for display: ${shown} of ${candidates.length} candidates shown; narrow the name or use native grep]`);
+  }
+  return lines.join("\n");
+}
+
+export function formatVerifyResult(result: any): string {
+  return `code-outline revision current: ${result.path} revision ${result.revision}`;
+}
+
+export function postEditFeedback(result: any): string | undefined {
+  const feedback = result?.edit_feedback ?? {};
+  const diagnosticItems: any[] = Array.isArray(feedback.diagnostic_delta?.items) ? feedback.diagnostic_delta.items : [];
+  const actionableDiagnostics = diagnosticItems.filter((item) => item.kind !== "existing" || item.uncertain === true);
+  const structuralChanges: any[] = Array.isArray(feedback.structural_delta?.changes) ? feedback.structural_delta.changes : [];
+  const coverageUncertain = Boolean(feedback.diagnostic_delta?.coverage_uncertain || feedback.structural_delta?.coverage_uncertain);
+  const status = statusText(result?.snapshot?.status);
+  const statusNeedsAttention = !["complete", "outline_only"].includes(String(result?.snapshot?.status?.status));
+  if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention) {
+    return undefined;
+  }
+  const counts = new Map<string, number>();
+  for (const item of actionableDiagnostics) {
+    const label = `${item.kind}${item.uncertain && item.kind !== "uncertain" ? "_uncertain" : ""}`;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const diagnosticSummary = [...counts].map(([kind, count]) => `${kind}=${count}`).join(", ") || "none";
+  const samples = actionableDiagnostics
+    .slice(0, 3)
+    .map((item) => {
+      const range = item.after?.range ?? item.before?.range;
+      return `${item.kind}${item.uncertain ? "?" : ""}${range ? `@${byteRange(range)}` : ""}`;
+    })
+    .join("; ");
+  const structural = structuralChanges
+    .slice(0, 3)
+    .map((item) => `${item.kind}:${oneLine(item.name, 40)}`)
+    .join("; ") || "none";
+  const action = coverageUncertain || statusNeedsAttention ? " Refresh context before relying on this file." : "";
+  return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${action} Use compiler/tests for semantic verification.`.slice(0, 400);
 }
 
 const ContextParams = Type.Object({
   path: Type.String({ description: "Workspace-relative or absolute file path inside the current Git root." }),
-  offset: Type.Optional(Type.Integer({ minimum: 0, description: "Optional UTF-8 byte offset to select the smallest enclosing declaration." })),
+  offset: Type.Optional(Type.Integer({ minimum: 0, description: "Optional UTF-8 byte offset; selects the smallest enclosing declaration and focuses its source." })),
+  source_start: Type.Optional(Type.Integer({ minimum: 0, description: "Optional byte offset to request an explicit bounded source range instead of the focused declaration range." })),
+  source_end: Type.Optional(Type.Integer({ minimum: 0, description: "Optional exclusive byte end for source_start; default is bounded by max_bytes." })),
+  max_bytes: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "Maximum source bytes returned (default 3072, max 4096). Use source_start to continue or native read for larger bodies." })),
+});
+const OutlineParams = Type.Object({
+  path: Type.String({ description: "Workspace-relative or absolute file path inside the current Git root." }),
 });
 const SearchParams = Type.Object({ name: Type.String({ minLength: 1, maxLength: 512, description: "Exact declaration name to search." }) });
 const VerifyParams = Type.Object({
   path: Type.String({ description: "Workspace-relative or absolute path previously inspected with code-outline." }),
-  revision: Type.Optional(Type.Integer({ minimum: 1, description: "Revision returned by code_outline_context; defaults to the last revision seen in this Pi session." })),
+  revision: Type.Optional(Type.Integer({ minimum: 1, description: "Revision returned by code_outline_context or code_outline_outline; defaults to the last revision seen in this Pi session." })),
 });
 
 export function registerCodeOutline(pi: ExtensionAPI): void {
@@ -159,7 +329,6 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
       await helper.request("register_paths", { paths: paths.slice(0, 1024) });
       workspaceIndexed = true;
     }
-    // Reconcile Git-visible external edits before each workspace lookup; no source trees are retained here.
     const changes = currentGitChanges(root);
     if (changes.changed.length + changes.deleted.length >= 1024) {
       throw new HelperError("workspace_refresh_incomplete", "Too many changed paths for a bounded refresh.");
@@ -167,24 +336,32 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     if (changes.changed.length + changes.deleted.length > 0) await helper.request("sync_paths", changes);
   }
 
+  function trackEvidence(sourcePath: string, result: any): void {
+    if (Number.isInteger(result?.revision)) revisions.set(sourcePath, result.revision);
+    if (Number.isInteger(result?.index_file_revision)) indexRevisions.set(sourcePath, result.index_file_revision);
+    else if (Number.isInteger(result?.revision)) indexRevisions.delete(sourcePath);
+    stalePaths.delete(sourcePath);
+  }
+
   pi.registerTool({
     name: "code_outline_context",
-    label: "Code outline context",
-    description: "Inspect one source file through code-outline. Returns exact byte ranges, declaration candidates, parser diagnostics/status, backend and explicit coverage. This is syntax/outline evidence only, not type or compiler-semantic resolution.",
-    promptSnippet: "Use code_outline_context for exact declaration, range and syntax context in a source file.",
+    label: "Code outline focused context",
+    description: "Focused syntax/outline context for one declaration or bounded source range in a file. Returns status, diagnostics, declaration byte and 1-based line range, signature, and at most 4096 bytes of source (default 3072). It does not list unrelated declarations; use code_outline_outline for the full declaration list, native read for large source bodies, and code_outline_symbol_search to discover names. Syntax only, not types/compiler correctness.",
+    promptSnippet: "Use code_outline_context for exact byte/line range and bounded source of one declaration; use native read for larger source or grep for text search.",
     parameters: ContextParams,
     executionMode: "sequential",
     async execute(_id, params, signal, _update, ctx) {
       try {
         const { client: helper, root } = await getClient(ctx.cwd);
         const sourcePath = relativePath(root, params.path);
-        await invalidateDirtyWorkspace(helper);
-        const result = await helper.request("context", { path: sourcePath, offset: params.offset }, signal);
-        revisions.set(sourcePath, result.snapshot.revision);
-        stalePaths.delete(sourcePath);
-        if (Number.isInteger(result.index_file_revision)) indexRevisions.set(sourcePath, result.index_file_revision);
-        else indexRevisions.delete(sourcePath);
-        return { content: [{ type: "text", text: contentText(result) }], details: { path: sourcePath, revision: result.snapshot.revision } };
+        await ensureWorkspace(helper, root);
+        const request: Record<string, unknown> = { path: sourcePath };
+        for (const key of ["offset", "source_start", "source_end", "max_bytes"] as const) {
+          if (params[key] !== undefined) request[key] = params[key];
+        }
+        const result = await helper.request("context", request, signal);
+        trackEvidence(sourcePath, result);
+        return { content: [{ type: "text", text: formatContextResult(result) }], details: { path: sourcePath, revision: result.revision } };
       } catch (error) {
         return { content: [{ type: "text", text: `code-outline context unavailable: ${safeError(error)}` }], isError: true };
       }
@@ -192,10 +369,31 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
   });
 
   pi.registerTool({
+    name: "code_outline_outline",
+    label: "Code outline file declarations",
+    description: "Explicit file outline: lists declarations (name, kind, byte range, 1-based line range, signature) for one file, bounded to 32 items with explicit truncation. Use only when you need the file's declaration structure; it returns no source bodies. Use code_outline_context for focused source or native read/grep for source/text.",
+    promptSnippet: "Use code_outline_outline only when you explicitly need a file's declaration list; use code_outline_context for focused source.",
+    parameters: OutlineParams,
+    executionMode: "sequential",
+    async execute(_id, params, signal, _update, ctx) {
+      try {
+        const { client: helper, root } = await getClient(ctx.cwd);
+        const sourcePath = relativePath(root, params.path);
+        await ensureWorkspace(helper, root);
+        const result = await helper.request("outline", { path: sourcePath }, signal);
+        trackEvidence(sourcePath, result);
+        return { content: [{ type: "text", text: formatOutlineResult(result) }], details: { path: sourcePath, revision: result.revision, count: result.declaration_count } };
+      } catch (error) {
+        return { content: [{ type: "text", text: `code-outline outline unavailable: ${safeError(error)}` }], isError: true };
+      }
+    },
+  });
+
+  pi.registerTool({
     name: "code_outline_symbol_search",
     label: "Code outline symbol search",
-    description: "Find exact declaration candidates by name in the bounded registered workspace. Results carry source path, revision, byte ranges, evidence, signature context and coverage. Candidates are not resolved symbols; inspect ambiguity and incomplete coverage.",
-    promptSnippet: "Use code_outline_symbol_search to find declaration candidates across the workspace; check coverage and ambiguity.",
+    description: "Find exact declaration-name candidates in the registered workspace index. Returns name, kind, path, byte/line range, evidence, signature and enclosing scope, with coverage/truncation/ambiguity. Candidates are unresolved declarations, not resolved symbols. Use native grep for text or partial-name search; use code_outline_context on a candidate path for source.",
+    promptSnippet: "Use code_outline_symbol_search for exact declaration names; use native grep for text search and code_outline_context for source.",
     parameters: SearchParams,
     executionMode: "sequential",
     async execute(_id, params, signal, _update, ctx) {
@@ -203,14 +401,13 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
         const { client: helper, root } = await getClient(ctx.cwd);
         await ensureWorkspace(helper, root);
         const result = await helper.request("search", { name: params.name }, signal);
-        for (const context of result.contexts ?? []) {
-          const candidate = context?.candidate;
+        for (const candidate of result.candidates ?? []) {
           if (typeof candidate?.path === "string" && Number.isInteger(candidate.file_revision)) {
             indexRevisions.set(candidate.path, candidate.file_revision);
             stalePaths.delete(candidate.path);
           }
         }
-        return { content: [{ type: "text", text: contentText(result, 20_000) }], details: { name: params.name, count: result.contexts?.length ?? 0 } };
+        return { content: [{ type: "text", text: formatSearchResult(result) }], details: { name: params.name, count: result.candidates?.length ?? 0 } };
       } catch (error) {
         return { content: [{ type: "text", text: `code-outline search unavailable: ${safeError(error)}` }], isError: true };
       }
@@ -232,12 +429,12 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
         const revision = params.revision ?? revisions.get(sourcePath);
         if (revision) {
           const result = await helper.request("verify", { path: sourcePath, revision }, signal);
-          return { content: [{ type: "text", text: contentText(result) }], details: { path: sourcePath, revision } };
+          return { content: [{ type: "text", text: formatVerifyResult(result) }], details: { path: sourcePath, revision } };
         }
         const fileRevision = indexRevisions.get(sourcePath);
         if (!fileRevision) throw new HelperError("stale_revision", "No current code-outline revision is known for this path.");
         const result = await helper.request("verify_index", { path: sourcePath, revision: fileRevision }, signal);
-        return { content: [{ type: "text", text: contentText(result) }], details: { path: sourcePath, revision } };
+        return { content: [{ type: "text", text: formatVerifyResult(result) }], details: { path: sourcePath, revision } };
       } catch (error) {
         return { content: [{ type: "text", text: `code-outline revision is not current: ${safeError(error)}` }], isError: true };
       }
@@ -286,7 +483,6 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     try {
       sourcePath = nativeToolPath(root, ctx.cwd, inputPath);
     } catch {
-      // Outside-root and unsupported files have no code-outline identity to verify.
       return;
     }
     if (stalePaths.has(sourcePath)) {
@@ -306,14 +502,11 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
       };
     }
   });
-  pi.on("tool_result", async (event: ToolResultEvent, ctx: ExtensionContext) => {
+  pi.on("tool_result", async (event: ToolResultEvent, _ctx: ExtensionContext) => {
     if (event.toolName === "bash" || event.toolName === "powershell") {
       if (!event.isError) {
         for (const sourcePath of [...revisions.keys(), ...indexRevisions.keys()]) stalePaths.add(sourcePath);
         workspaceDirty = true;
-        return {
-          content: [...event.content, { type: "text", text: "code-outline invalidated workspace evidence because shell-side source effects are unknown; refresh structural context before editing from prior results." }],
-        };
       }
       return;
     }
@@ -321,38 +514,15 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     const inputPath = event.input.path;
     if (typeof inputPath !== "string") return;
     try {
-      const { client: helper, root } = await getClient(ctx.cwd);
-      const sourcePath = nativeToolPath(root, ctx.cwd, inputPath);
+      const { client: helper, root } = await getClient(_ctx.cwd);
+      const sourcePath = nativeToolPath(root, _ctx.cwd, inputPath);
       const result = await helper.request("sync", { path: sourcePath });
       revisions.set(sourcePath, result.snapshot.revision);
       stalePaths.delete(sourcePath);
       if (Number.isInteger(result.index_file_revision)) indexRevisions.set(sourcePath, result.index_file_revision);
       else indexRevisions.delete(sourcePath);
-      const feedback = result.edit_feedback;
-      const diagnosticItems = feedback?.diagnostic_delta?.items ?? [];
-      const diagnosticCounts = new Map<string, number>();
-      for (const item of diagnosticItems) {
-        const label = item.uncertain ? `${item.kind}_uncertain` : item.kind;
-        diagnosticCounts.set(label, (diagnosticCounts.get(label) ?? 0) + 1);
-      }
-      const diagnosticSummary = [...diagnosticCounts]
-        .map(([kind, count]) => `${kind}=${count}`)
-        .join(", ") || "none observed";
-      const diagnosticSamples = diagnosticItems
-        .slice(0, 3)
-        .map((item: any) => {
-          const range = item.after?.range ?? item.before?.range;
-          const span = range ? `@${range.start}..${range.end}` : "";
-          return `${item.kind}${item.uncertain ? "?" : ""}${span}`;
-        })
-        .join("; ");
-      const structuralChanges = feedback?.structural_delta?.changes ?? [];
-      const structuralSummary = structuralChanges
-        .slice(0, 3)
-        .map((item: any) => `${item.kind}:${String(item.name).replace(/[\r\n\t]/g, " ").slice(0, 60)}`)
-        .join("; ") || "none observed";
-      const uncertain = Boolean(feedback?.diagnostic_delta?.coverage_uncertain || feedback?.structural_delta?.coverage_uncertain);
-      const note = `code-outline post-edit (syntax/outline only): status=${JSON.stringify(result.snapshot.status)}; revision=${result.snapshot.revision}; diagnostic deltas: ${diagnosticSummary}${diagnosticSamples ? ` [${diagnosticSamples}]` : ""}; structural changes: ${structuralSummary}${feedback?.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${uncertain}; opaque_regions=${result.snapshot.opaque_regions?.length ?? 0}. These are parser observations, not confirmation of type, name-resolution, borrow, macro, build, or compiler correctness.`;
+      const note = postEditFeedback(result);
+      if (!note) return;
       return { content: [...event.content, { type: "text", text: note }] };
     } catch (error) {
       return { content: [...event.content, { type: "text", text: `code-outline post-edit feedback unavailable: ${safeError(error)}; compiler/type correctness was not checked.` }] };

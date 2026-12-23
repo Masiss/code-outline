@@ -42,23 +42,20 @@ fn handshake_and_context_return_versioned_compact_source_evidence() {
 
     let context = call(&mut service, 2, "context", json!({"path": "src/lib.rs"}));
     assert_eq!(context["ok"], true);
-    assert_eq!(context["result"]["snapshot"]["revision"], 1);
-    assert_eq!(context["result"]["snapshot"]["language_id"], "rust");
-    assert_eq!(context["result"]["declarations"][0]["name"], "add");
-    assert_eq!(context["result"]["declarations"][0]["range"]["start"], 0);
+    assert_eq!(context["result"]["revision"], 1);
+    assert_eq!(context["result"]["language_id"], "rust");
+    assert_eq!(context["result"]["focus"]["name"], "add");
+    assert_eq!(context["result"]["focus"]["line_range"]["start"], 1);
+    assert_eq!(context["result"]["focus"]["line_range"]["end"], 1);
+    assert_eq!(context["result"]["focus"]["range"]["start"], 0);
+    assert!(context["result"].get("declarations").is_none());
     assert!(
-        context["result"]["focused_excerpt"]["text"]
+        context["result"]["source"]["text"]
             .as_str()
             .unwrap()
             .contains("pub fn add")
     );
-    assert!(
-        context["result"]["focused_excerpt"]["text"]
-            .as_str()
-            .unwrap()
-            .len()
-            <= 256
-    );
+    assert!(context["result"]["source"]["text"].as_str().unwrap().len() <= 3_072);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -68,7 +65,7 @@ fn stale_preflight_does_not_advance_until_actual_disk_source_is_synced() {
     fs::write(root.join("src/lib.rs"), "pub fn add() -> i32 { 1 }\n").unwrap();
     let mut service = Service::new(&root).unwrap();
     let opened = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
-    assert_eq!(opened["result"]["snapshot"]["revision"], 1);
+    assert_eq!(opened["result"]["revision"], 1);
 
     fs::write(root.join("src/lib.rs"), "pub fn add() -> i32 { 2 }\n").unwrap();
     let stale = call(
@@ -149,7 +146,7 @@ fn changed_paths_invalidate_old_facts_before_search_returns_candidates() {
         json!({"name": "old_name", "changed": ["src/lib.rs"]}),
     );
     assert_eq!(old["ok"], true);
-    assert_eq!(old["result"]["contexts"].as_array().unwrap().len(), 0);
+    assert_eq!(old["result"]["candidates"].as_array().unwrap().len(), 0);
     let new = call(
         &mut service,
         3,
@@ -157,10 +154,7 @@ fn changed_paths_invalidate_old_facts_before_search_returns_candidates() {
         json!({"name": "new_name", "changed": ["src/lib.rs"]}),
     );
     assert_eq!(new["ok"], true);
-    assert_eq!(
-        new["result"]["contexts"][0]["candidate"]["name"],
-        "new_name"
-    );
+    assert_eq!(new["result"]["candidates"][0]["name"], "new_name");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -241,10 +235,7 @@ fn workspace_revision_preflight_rejects_a_search_candidate_after_external_change
     assert_eq!(stale["ok"], false);
     assert_eq!(stale["error"]["code"], "stale_candidate");
     let refreshed = call(&mut service, 4, "search", json!({"name": "replacement"}));
-    assert_eq!(
-        refreshed["result"]["contexts"][0]["candidate"]["name"],
-        "replacement"
-    );
+    assert_eq!(refreshed["result"]["candidates"][0]["name"], "replacement");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -255,10 +246,7 @@ fn edit_feedback_distinguishes_introduced_shifted_existing_and_resolved_observat
     fs::write(&source_path, "export const stable = () => 1;\n").unwrap();
     let mut service = Service::new(&root).unwrap();
     let initial = call(&mut service, 1, "context", json!({"path": "src/edit.js"}));
-    assert_eq!(
-        initial["result"]["snapshot"]["status"]["status"],
-        "complete"
-    );
+    assert_eq!(initial["result"]["status"]["status"], "complete");
 
     fs::write(
         &source_path,
@@ -355,11 +343,8 @@ fn unsupported_by_core_frontend_is_reported_as_outline_only_not_empty_success() 
         json!({"path": "src/example.cpp"}),
     );
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["snapshot"]["backend"], "outline_only");
-    assert_eq!(
-        response["result"]["snapshot"]["status"]["status"],
-        "outline_only"
-    );
+    assert_eq!(response["result"]["backend"], "outline_only");
+    assert_eq!(response["result"]["status"]["status"], "outline_only");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -474,7 +459,7 @@ fn unknown_shell_mutation_invalidation_drops_all_live_documents_and_candidates()
     let context = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
     assert_eq!(context["ok"], true);
     let before = call(&mut service, 2, "search", json!({"name": "old_name"}));
-    assert_eq!(before["result"]["contexts"].as_array().unwrap().len(), 1);
+    assert_eq!(before["result"]["candidates"].as_array().unwrap().len(), 1);
 
     let invalidated = call(&mut service, 3, "invalidate_workspace", json!({}));
     assert_eq!(invalidated["ok"], true);
@@ -485,7 +470,7 @@ fn unknown_shell_mutation_invalidation_drops_all_live_documents_and_candidates()
     );
     assert_eq!(invalidated["result"]["stats"]["documents"]["open"], 0);
     let after = call(&mut service, 4, "search", json!({"name": "old_name"}));
-    assert!(after["result"]["contexts"].as_array().unwrap().is_empty());
+    assert!(after["result"]["candidates"].as_array().unwrap().is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -532,7 +517,7 @@ fn duplicate_sync_is_idempotent_and_out_of_order_preflight_stays_stale() {
     fs::write(&source_path, "pub fn item() -> u32 { 1 }\n").unwrap();
     let mut service = Service::new(&root).unwrap();
     let first = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
-    assert_eq!(first["result"]["snapshot"]["revision"], 1);
+    assert_eq!(first["result"]["revision"], 1);
     let duplicate = call(&mut service, 2, "sync", json!({"path": "src/lib.rs"}));
     assert_eq!(duplicate["result"]["changed"], false);
     assert_eq!(duplicate["result"]["snapshot"]["revision"], 1);
@@ -555,9 +540,9 @@ fn duplicate_sync_is_idempotent_and_out_of_order_preflight_stays_stale() {
 }
 
 #[test]
-fn focused_excerpt_offsets_are_utf8_boundaries_and_match_source_slice() {
+fn focused_source_window_is_utf8_safe_bounded_and_continuable() {
     let root = workspace();
-    let repeated = "é".repeat(400);
+    let repeated = "é".repeat(3_000);
     let source = format!(
         "pub fn long_function() {{\n    let text = \"{repeated}\";\n    println!(\"{{}}\", text);\n}}\n"
     );
@@ -572,18 +557,167 @@ fn focused_excerpt_offsets_are_utf8_boundaries_and_match_source_slice() {
     );
 
     assert_eq!(response["ok"], true);
-    let excerpt = response["result"]["focused_excerpt"]["text"]
-        .as_str()
-        .unwrap();
-    let start = response["result"]["focused_excerpt"]["range"]["start"]
-        .as_u64()
-        .unwrap() as usize;
-    let end = response["result"]["focused_excerpt"]["range"]["end"]
-        .as_u64()
-        .unwrap() as usize;
-    assert!(excerpt.len() <= 256);
+    assert_eq!(response["result"]["focus"]["name"], "long_function");
+    let source_window = &response["result"]["source"];
+    let excerpt = source_window["text"].as_str().unwrap();
+    let start = source_window["range"]["start"].as_u64().unwrap() as usize;
+    let end = source_window["range"]["end"].as_u64().unwrap() as usize;
+    assert!(excerpt.len() <= 3_072);
     assert!(source.is_char_boundary(start));
     assert!(source.is_char_boundary(end));
     assert_eq!(excerpt, &source[start..end]);
+    assert_eq!(source_window["truncated"], true);
+    assert_eq!(source_window["next_offset"].as_u64().unwrap() as usize, end);
+    assert_eq!(source_window["line_range"]["start"], 1);
+
+    let continuation = call(
+        &mut service,
+        2,
+        "context",
+        json!({"path": "src/lib.rs", "source_start": end, "max_bytes": 4_096}),
+    );
+    assert_eq!(continuation["ok"], true);
+    let continued = &continuation["result"]["source"];
+    assert!(continued["text"].as_str().unwrap().len() <= 4_096);
+    assert_eq!(continued["range"]["start"], end);
+    assert_eq!(continued["truncated"], false);
+    assert!(continued["text"].as_str().unwrap().contains("println!"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn focused_context_has_allowlisted_fields_and_focus_beyond_truncation() {
+    let root = workspace();
+    let mut source = String::from("// header\n");
+    for index in 0..40 {
+        source.push_str(&format!("pub fn item_{index}() -> u32 {{ {index} }}\n"));
+    }
+    let source_path = root.join("src/lib.rs");
+    fs::write(&source_path, &source).unwrap();
+    let offset = source.find("pub fn item_39").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let response = call(
+        &mut service,
+        1,
+        "context",
+        json!({"path": "src/lib.rs", "offset": offset}),
+    );
+    assert_eq!(response["ok"], true);
+    let result = &response["result"];
+    assert_eq!(result["focus"]["name"], "item_39");
+    assert_eq!(result["focus_selection"], "enclosing");
+    assert_eq!(result["declaration_count"], 40);
+    assert!(result.get("declarations").is_none());
+    assert!(result.get("document_id").is_none());
+    assert!(result.get("work").is_none());
+    assert!(result.get("edit_feedback").is_none());
+    assert!(result.get("index_outcome").is_none());
+    assert_eq!(result["focus"]["line_range"]["start"], 41);
+    assert_eq!(result["source"]["range"]["start"], offset as u64);
+
+    let outline = call(&mut service, 2, "outline", json!({"path": "src/lib.rs"}));
+    assert_eq!(outline["ok"], true);
+    assert_eq!(outline["result"]["declaration_count"], 40);
+    assert_eq!(
+        outline["result"]["declarations"].as_array().unwrap().len(),
+        32
+    );
+    assert_eq!(outline["result"]["declarations_truncated"], true);
+    assert_eq!(outline["result"]["declarations"][0]["name"], "item_0");
+    assert!(
+        outline["result"]["declarations"][0]
+            .get("document_id")
+            .is_none()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn offset_without_enclosing_declaration_does_not_fall_back_to_first() {
+    let root = workspace();
+    fs::write(
+        root.join("src/lib.rs"),
+        "// leading comment\npub fn only() {}\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let response = call(
+        &mut service,
+        1,
+        "context",
+        json!({"path": "src/lib.rs", "offset": 0}),
+    );
+    assert_eq!(response["ok"], true);
+    assert_eq!(response["result"]["focus"], Value::Null);
+    assert_eq!(response["result"]["focus_selection"], "none");
+    assert_eq!(response["result"]["source"]["range"]["start"], 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn search_returns_compact_candidates_with_line_ranges_and_no_internal_indices() {
+    let root = workspace();
+    fs::write(
+        root.join("src/lib.rs"),
+        "struct Holder {}\nimpl Holder {\n    pub fn target(&self) -> u32 { 1 }\n}\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/lib.rs"]}),
+    );
+    assert_eq!(registered["ok"], true);
+    let result = call(&mut service, 2, "search", json!({"name": "target"}));
+    assert_eq!(result["ok"], true);
+    let candidate = &result["result"]["candidates"][0];
+    assert_eq!(candidate["name"], "target");
+    assert_eq!(candidate["path"], "src/lib.rs");
+    assert_eq!(candidate["line_range"]["start"], 3);
+    assert_eq!(candidate["enclosing_scopes"][0]["name"], "Holder");
+    assert_eq!(candidate["enclosing_scopes"][0]["line_range"]["start"], 2);
+    assert!(candidate.get("symbol_index").is_none());
+    assert!(candidate.get("file_id").is_none());
+    assert!(candidate.get("own_scope_index").is_none());
+    assert!(candidate.get("parent_scope_index").is_none());
+    assert!(result["result"].get("refresh").is_none());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn explicit_source_ranges_and_max_bytes_are_bounded_and_validated() {
+    let root = workspace();
+    let source = "pub fn add() -> i32 {\n    1 + 2\n}\n";
+    fs::write(root.join("src/lib.rs"), source).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let window = call(
+        &mut service,
+        1,
+        "context",
+        json!({"path": "src/lib.rs", "source_start": 0, "source_end": 10, "max_bytes": 4}),
+    );
+    assert_eq!(window["ok"], true);
+    assert_eq!(window["result"]["source"]["text"], "pub ");
+    assert_eq!(window["result"]["source"]["truncated"], true);
+    assert_eq!(window["result"]["source"]["next_offset"], 4);
+
+    let too_large = call(
+        &mut service,
+        2,
+        "context",
+        json!({"path": "src/lib.rs", "max_bytes": 4_097}),
+    );
+    assert_eq!(too_large["ok"], false);
+    assert_eq!(too_large["error"]["code"], "invalid_request");
+    let invalid_range = call(
+        &mut service,
+        3,
+        "context",
+        json!({"path": "src/lib.rs", "source_start": 100}),
+    );
+    assert_eq!(invalid_range["ok"], false);
+    assert_eq!(invalid_range["error"]["code"], "invalid_request");
     fs::remove_dir_all(root).unwrap();
 }

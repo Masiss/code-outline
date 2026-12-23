@@ -67,7 +67,7 @@ workspace, resource, regression and documentation gates. M16 is **PARTIAL**:
 Tasks 2–4 passed, but the one matched Task 1 comparison missed its token and
 task-success gates; the memory-targeted workflow was unavailable. The qualified
 M15 closeout is committed and pushed under annotated tag `m15-pi-integration`;
-M16 has no completion tag. See [`docs/M15-M16-SCOPE.md`](docs/M15-M16-SCOPE.md)
+M16 has no completion tag. M16-B interface correction (focused context, allowlisted compact rendering, explicit outline, native-tool augmentation, feedback economy) is recorded in [`docs/M16B-INTERFACE-CORRECTION.md`](docs/M16B-INTERFACE-CORRECTION.md); its deterministic interface gates passed and the one prospective corrected-protocol pair still failed the token gate, so M16 remains PARTIAL and M16-B awaits owner disposition. See [`docs/M15-M16-SCOPE.md`](docs/M15-M16-SCOPE.md)
 for exact results and limitations; M14's measurement-sequencing deviation
 remains disclosed without an unqualified process-compliance claim.
 

@@ -12,6 +12,8 @@ pub(super) const MAX_FILES: usize = 256;
 pub(super) const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 pub(super) const MAX_BATCH_SOURCE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const MAX_ITEMS: usize = 32;
+pub(super) const DEFAULT_SOURCE_WINDOW: usize = 3_072;
+pub(super) const MAX_SOURCE_WINDOW: usize = 4_096;
 
 #[derive(Clone, Copy)]
 pub(super) struct ServiceError {
@@ -137,43 +139,60 @@ pub(super) fn excluded_component(part: &str, is_file: bool) -> bool {
         )
 }
 
-pub(super) fn bounded_source_excerpt(
+pub(super) fn line_at(source: &str, byte: usize) -> usize {
+    let byte = byte.min(source.len());
+    1 + source.as_bytes()[..byte]
+        .iter()
+        .filter(|value| **value == b'\n')
+        .count()
+}
+
+pub(super) fn line_range_json(source: &str, start: usize, end: usize) -> Value {
+    let end = end.min(source.len());
+    let start_line = line_at(source, start);
+    let end_line = if end > start {
+        line_at(source, end - 1)
+    } else {
+        start_line
+    };
+    json!({ "start": start_line, "end": end_line })
+}
+
+/// Return a UTF-8-safe bounded source window with explicit truncation and continuation.
+pub(super) fn source_window(
     source: &str,
-    start: u64,
-    end: u64,
-    requested_offset: Option<u64>,
+    requested_start: usize,
+    requested_end: usize,
+    max_bytes: usize,
 ) -> Option<Value> {
-    let range_start = usize::try_from(start).ok()?;
-    let range_end = usize::try_from(end).ok()?;
-    if range_start > range_end
-        || range_end > source.len()
-        || !source.is_char_boundary(range_start)
-        || !source.is_char_boundary(range_end)
-    {
+    if requested_start > requested_end || requested_end > source.len() {
         return None;
     }
-    let focus = requested_offset
-        .and_then(|offset| usize::try_from(offset).ok())
-        .unwrap_or(range_start)
-        .clamp(range_start, range_end);
-    let mut excerpt_start = focus.saturating_sub(128).max(range_start);
-    while excerpt_start > range_start && !source.is_char_boundary(excerpt_start) {
-        excerpt_start -= 1;
+    let mut start = requested_start;
+    while start < source.len() && !source.is_char_boundary(start) {
+        start += 1;
     }
-    let mut excerpt_end = excerpt_start.saturating_add(256).min(range_end);
-    while excerpt_end > excerpt_start && !source.is_char_boundary(excerpt_end) {
-        excerpt_end -= 1;
+    let mut end = requested_end.min(source.len());
+    while end > start && !source.is_char_boundary(end) {
+        end -= 1;
     }
-    if excerpt_end - excerpt_start < 256 && excerpt_start > range_start {
-        let missing = 256 - (excerpt_end - excerpt_start);
-        excerpt_start = excerpt_start.saturating_sub(missing).max(range_start);
-        while excerpt_start > range_start && !source.is_char_boundary(excerpt_start) {
-            excerpt_start -= 1;
+    if start > end {
+        return None;
+    }
+    let mut truncated = false;
+    if end.saturating_sub(start) > max_bytes {
+        end = start.saturating_add(max_bytes);
+        while end > start && !source.is_char_boundary(end) {
+            end -= 1;
         }
+        truncated = true;
     }
     Some(json!({
-        "range": { "start": excerpt_start, "end": excerpt_end },
-        "text": &source[excerpt_start..excerpt_end],
+        "range": { "start": start, "end": end },
+        "line_range": line_range_json(source, start, end),
+        "text": &source[start..end],
+        "truncated": truncated,
+        "next_offset": if truncated { Some(end) } else { None },
     }))
 }
 

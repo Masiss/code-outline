@@ -2,16 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use code_outline::application::{
-    ApplicationRuntime, RuntimeLimits, WorkspaceIndex, WorkspaceRoot, diagnostic_delta,
-    structural_delta,
+    ApplicationRuntime, DeclarationView, RuntimeLimits, SessionBackend, WorkspaceIndex,
+    WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::{Language, parse_outline};
 use serde_json::{Value, json};
 
 use crate::protocol::{
-    MAX_BATCH_SOURCE_BYTES, MAX_FILES, MAX_ITEMS, MAX_PATHS_PER_REQUEST, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES, PROTOCOL_VERSION, ServiceError, bounded_source_excerpt,
-    compact_snapshot, failure, minimal_edit, required_path, string_array, success, valid_id,
+    DEFAULT_SOURCE_WINDOW, MAX_BATCH_SOURCE_BYTES, MAX_FILES, MAX_ITEMS, MAX_PATHS_PER_REQUEST,
+    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES, MAX_SOURCE_WINDOW, PROTOCOL_VERSION,
+    ServiceError, compact_snapshot, failure, line_range_json, minimal_edit, required_path,
+    source_window, string_array, success, valid_id,
 };
 use crate::workspace::{ContentIdentity, DocumentState};
 
@@ -89,17 +90,19 @@ impl Service {
             "hello" => Ok(json!({
                 "protocol": PROTOCOL_VERSION,
                 "server": "code-outline-pi-helper",
-                "capabilities": ["context", "search", "verify", "verify_index", "sync", "sync_paths", "register_paths", "invalidate_workspace"],
+                "capabilities": ["context", "outline", "search", "verify", "verify_index", "sync", "sync_paths", "register_paths", "invalidate_workspace"],
                 "limits": {
                     "max_request_bytes": MAX_REQUEST_BYTES,
                     "max_response_bytes": MAX_RESPONSE_BYTES,
                     "max_files": MAX_FILES,
                     "max_source_bytes_per_file": MAX_SOURCE_BYTES,
                     "max_results": MAX_ITEMS,
-                    "max_context_bytes": 256,
+                    "default_source_window_bytes": DEFAULT_SOURCE_WINDOW,
+                    "max_source_window_bytes": MAX_SOURCE_WINDOW,
                 }
             })),
             "context" => self.context(&request),
+            "outline" => self.outline(&request),
             "verify" => self.verify(&request),
             "verify_index" => self.verify_index(&request),
             "invalidate_workspace" => self.invalidate_workspace(),
@@ -131,12 +134,20 @@ impl Service {
 
     fn context(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
+        let max_bytes = source_window_limit(request)?;
         let (language, source) = self.load_source(relative)?;
-        let index_outcome = self.index_source(relative, language, &source)?;
-        let feedback = self.update_document(relative, language, source)?;
-        let state = self.documents.get(relative).ok_or_else(|| {
-            ServiceError::new("document_unavailable", "document session was not opened")
-        })?;
+        let _ = self.index_source(relative, language, &source)?;
+        let _ = self.update_document(relative, language, source)?;
+        let source = self
+            .documents
+            .get(relative)
+            .expect("context document opened above")
+            .source
+            .clone();
+        let state = self
+            .documents
+            .get(relative)
+            .ok_or_else(|| ServiceError::new("document_unavailable", "document was not opened"))?;
         let snapshot = self
             .runtime
             .snapshot(state.id)
@@ -146,48 +157,107 @@ impl Service {
             .declarations(state.id, state.revision)
             .map_err(|_| ServiceError::new("runtime_error", "declaration extraction failed"))?;
         let declaration_count = declarations.len();
-        let declarations: Vec<_> = declarations
-            .into_iter()
-            .take(MAX_ITEMS)
-            .map(|declaration| serde_json::to_value(declaration).unwrap_or(Value::Null))
-            .collect();
-        let requested_offset = request.get("offset").and_then(Value::as_u64);
-        let focus = requested_offset
-            .and_then(|offset| u32::try_from(offset).ok())
-            .and_then(|offset| {
-                declarations
+        let offset = request
+            .get("offset")
+            .and_then(Value::as_u64)
+            .and_then(|value| usize::try_from(value).ok());
+        let (focus_index, focus_selection) = match offset {
+            Some(offset) => {
+                let index = declarations
                     .iter()
-                    .filter(|declaration| {
-                        declaration["range"]["start"].as_u64().unwrap_or(u64::MAX)
-                            <= u64::from(offset)
-                            && declaration["range"]["end"].as_u64().unwrap_or(0)
-                                >= u64::from(offset)
+                    .enumerate()
+                    .filter(|(_, declaration)| {
+                        let start = declaration.range.start as usize;
+                        let end = declaration.range.end as usize;
+                        start <= offset && offset < end
                     })
-                    .min_by_key(|declaration| {
-                        declaration["range"]["end"]
-                            .as_u64()
-                            .unwrap_or(u64::MAX)
-                            .saturating_sub(declaration["range"]["start"].as_u64().unwrap_or(0))
+                    .min_by_key(|(_, declaration)| {
+                        declaration
+                            .range
+                            .end
+                            .saturating_sub(declaration.range.start)
                     })
-                    .cloned()
-            })
-            .or_else(|| declarations.first().cloned());
-        let focused_excerpt = focus.as_ref().and_then(|declaration| {
-            let start = declaration["range"]["start"].as_u64()?;
-            let end = declaration["range"]["end"].as_u64()?;
-            let current_source = &self.documents.get(relative)?.source;
-            bounded_source_excerpt(current_source, start, end, requested_offset)
+                    .map(|(index, _)| index);
+                (index, if index.is_some() { "enclosing" } else { "none" })
+            }
+            None if declarations.is_empty() => (None, "none"),
+            None => (Some(0), "first"),
+        };
+        let focus = focus_index.map(|index| compact_declaration(&declarations[index], &source));
+        let source_range = requested_source_range(
+            request,
+            offset,
+            focus_index.as_ref().map(|index| &declarations[*index]),
+            &source,
+            max_bytes,
+        )?;
+        let source_result =
+            source_range.and_then(|(start, end)| source_window(&source, start, end, max_bytes));
+        let diagnostics = bounded_items(&snapshot.diagnostics, |item| {
+            serde_json::to_value(item).unwrap_or(Value::Null)
         });
+        let opaque = bounded_opaque_regions(&snapshot);
         Ok(json!({
             "path": relative,
-            "snapshot": compact_snapshot(snapshot),
-            "declarations": declarations,
-            "declarations_truncated": declaration_count > MAX_ITEMS,
+            "revision": snapshot.revision.0,
+            "language_id": snapshot.language_id,
+            "backend": backend_label(snapshot.backend),
+            "status": snapshot.status,
+            "diagnostics": diagnostics.0,
+            "diagnostics_truncated": diagnostics.1,
+            "opaque_regions": opaque.0,
+            "opaque_regions_truncated": opaque.1,
+            "source_bytes": snapshot.source_bytes,
+            "declaration_count": declaration_count,
+            "focus_selection": focus_selection,
             "focus": focus,
-            "focused_excerpt": focused_excerpt,
-            "index_outcome": index_outcome,
+            "source": source_result,
             "index_file_revision": self.index.file_revision(relative).map(|revision| revision.0),
-            "edit_feedback": feedback,
+        }))
+    }
+
+    fn outline(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        let relative = required_path(request)?;
+        let (language, source) = self.load_source(relative)?;
+        let _ = self.index_source(relative, language, &source)?;
+        let _ = self.update_document(relative, language, source)?;
+        let state = self
+            .documents
+            .get(relative)
+            .ok_or_else(|| ServiceError::new("document_unavailable", "document was not opened"))?;
+        let source = state.source.clone();
+        let snapshot = self
+            .runtime
+            .snapshot(state.id)
+            .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
+        let declarations = self
+            .runtime
+            .declarations(state.id, state.revision)
+            .map_err(|_| ServiceError::new("runtime_error", "declaration extraction failed"))?;
+        let declaration_count = declarations.len();
+        let items: Vec<_> = declarations
+            .iter()
+            .take(MAX_ITEMS)
+            .map(|declaration| compact_declaration(declaration, &source))
+            .collect();
+        let diagnostics = bounded_items(&snapshot.diagnostics, |item| {
+            serde_json::to_value(item).unwrap_or(Value::Null)
+        });
+        let opaque = bounded_opaque_regions(&snapshot);
+        Ok(json!({
+            "path": relative,
+            "revision": snapshot.revision.0,
+            "language_id": snapshot.language_id,
+            "backend": backend_label(snapshot.backend),
+            "status": snapshot.status,
+            "diagnostics": diagnostics.0,
+            "diagnostics_truncated": diagnostics.1,
+            "opaque_regions": opaque.0,
+            "opaque_regions_truncated": opaque.1,
+            "source_bytes": snapshot.source_bytes,
+            "declaration_count": declaration_count,
+            "declarations": items,
+            "declarations_truncated": declaration_count > MAX_ITEMS,
         }))
     }
 
@@ -408,7 +478,7 @@ impl Service {
             if stale {
                 continue;
             }
-            let mut contexts = Vec::with_capacity(lookup.candidates.len());
+            let mut candidates = Vec::with_capacity(lookup.candidates.len());
             for candidate in lookup.candidates {
                 let relative = candidate.path.as_str();
                 let (_, source) = self.load_source(relative)?;
@@ -418,15 +488,46 @@ impl Service {
                         "candidate failed source identity validation",
                     )
                 })?;
-                contexts.push(serde_json::to_value(context).unwrap_or(Value::Null));
+                let scopes: Vec<_> = context
+                    .enclosing_scopes
+                    .iter()
+                    .map(|scope| {
+                        json!({
+                            "kind": scope.kind,
+                            "name": scope.name,
+                            "range": scope.range,
+                            "line_range": line_range_json(
+                                &source,
+                                scope.range.start as usize,
+                                scope.range.end as usize,
+                            ),
+                        })
+                    })
+                    .collect();
+                candidates.push(json!({
+                    "name": candidate.name,
+                    "kind": candidate.kind,
+                    "path": candidate.path.as_str(),
+                    "evidence": candidate.evidence,
+                    "range": candidate.declaration_range,
+                    "line_range": line_range_json(
+                        &source,
+                        candidate.declaration_range.start as usize,
+                        candidate.declaration_range.end as usize,
+                    ),
+                    "signature_excerpt": context.signature_excerpt,
+                    "signature_truncated": context.signature_truncated,
+                    "enclosing_scopes": scopes,
+                    "scope_path_truncated": context.scope_path_truncated,
+                    "file_revision": candidate.file_revision.0,
+                }));
             }
+            let _ = refresh;
             return Ok(json!({
                 "query": lookup.query,
-                "contexts": contexts,
+                "candidates": candidates,
                 "truncated": lookup.truncated,
                 "coverage": lookup.coverage,
-                "workspace_revision": lookup.workspace_revision.0,
-                "refresh": refresh,
                 "registration_truncated": self.registration_truncated,
             }));
         }
@@ -492,4 +593,119 @@ impl Service {
         let result = self.sync_paths_inner(&changed, &deleted)?;
         Ok(json!({ "refresh": result, "stats": self.stats_json() }))
     }
+}
+
+fn backend_label(backend: SessionBackend) -> &'static str {
+    match backend {
+        SessionBackend::IncrementalCore => "incremental_core",
+        SessionBackend::LegacyOutline => "outline_only",
+    }
+}
+
+fn source_window_limit(request: &Value) -> Result<usize, ServiceError> {
+    let Some(value) = request.get("max_bytes") else {
+        return Ok(DEFAULT_SOURCE_WINDOW);
+    };
+    let max_bytes = value.as_u64().and_then(|value| usize::try_from(value).ok());
+    match max_bytes {
+        Some(1..=MAX_SOURCE_WINDOW) => Ok(max_bytes.expect("range checked")),
+        _ => Err(ServiceError::new(
+            "invalid_request",
+            "max_bytes must be a positive integer within the source-window limit",
+        )),
+    }
+}
+
+fn bounded_byte(request: &Value, field: &str) -> Result<Option<usize>, ServiceError> {
+    let Some(value) = request.get(field) else {
+        return Ok(None);
+    };
+    value
+        .as_u64()
+        .and_then(|value| usize::try_from(value).ok())
+        .map(Some)
+        .ok_or_else(|| {
+            ServiceError::new("invalid_request", "source byte offset must be non-negative")
+        })
+}
+
+fn requested_source_range(
+    request: &Value,
+    offset: Option<usize>,
+    focus: Option<&DeclarationView>,
+    source: &str,
+    max_bytes: usize,
+) -> Result<Option<(usize, usize)>, ServiceError> {
+    let start = bounded_byte(request, "source_start")?;
+    let end = bounded_byte(request, "source_end")?;
+    if let Some(start) = start {
+        if start > source.len() {
+            return Err(ServiceError::new(
+                "invalid_request",
+                "source_start is outside the file",
+            ));
+        }
+        let end = end.unwrap_or_else(|| source.len().min(start.saturating_add(max_bytes)));
+        if end < start || end > source.len() {
+            return Err(ServiceError::new(
+                "invalid_request",
+                "source range is outside the file",
+            ));
+        }
+        return Ok(Some((start, end)));
+    }
+    if end.is_some() {
+        return Err(ServiceError::new(
+            "invalid_request",
+            "source_end requires source_start",
+        ));
+    }
+    if let Some(declaration) = focus {
+        return Ok(Some((
+            declaration.range.start as usize,
+            declaration.range.end as usize,
+        )));
+    }
+    Ok(offset.map(|offset| {
+        let start = offset.min(source.len());
+        (start, source.len().min(start.saturating_add(max_bytes)))
+    }))
+}
+
+fn compact_declaration(declaration: &DeclarationView, source: &str) -> Value {
+    json!({
+        "name": declaration.name,
+        "kind": declaration.kind,
+        "evidence": declaration.evidence,
+        "range": declaration.range,
+        "line_range": line_range_json(
+            source,
+            declaration.range.start as usize,
+            declaration.range.end as usize,
+        ),
+        "signature_excerpt": declaration.signature_excerpt,
+        "signature_truncated": declaration.signature_truncated,
+    })
+}
+
+fn bounded_items<T: Clone>(
+    items: &[T],
+    mut convert: impl FnMut(&T) -> Value,
+) -> (Vec<Value>, bool) {
+    let truncated = items.len() > MAX_ITEMS;
+    let values = items.iter().take(MAX_ITEMS).map(&mut convert).collect();
+    (values, truncated)
+}
+
+fn bounded_opaque_regions(
+    snapshot: &code_outline::application::ApplicationSnapshot,
+) -> (Vec<Value>, bool) {
+    let truncated = snapshot.opaque_regions.len() > MAX_ITEMS;
+    let values = snapshot
+        .opaque_regions
+        .iter()
+        .take(MAX_ITEMS)
+        .map(|region| json!({ "range": region.range, "reason": region.reason }))
+        .collect();
+    (values, truncated)
 }

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { HelperClient, parseGitStatus } from "./extension.ts";
+import { HelperClient, parseGitStatus, registerCodeOutline } from "./extension.ts";
 
 const root = path.resolve(new URL("../..", import.meta.url).pathname);
 const helper = path.join(root, "target", "debug", "code-outline-pi-helper");
@@ -139,7 +139,9 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     const renamedFile = path.join(workspace, "src", "renamed.js");
     await (await import("node:fs/promises")).rename(file, renamedFile);
     const shellNotice = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "shell-1", toolName: "bash", input: { command: "mv src/edit.js src/renamed.js" }, content: [{ type: "text", text: "renamed" }], isError: false }, context);
-    assert.match(shellNotice.content.at(-1).text, /invalidated workspace evidence/);
+    assert.equal(shellNotice, undefined);
+    const noChangePostEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-same", toolName: "edit", input: { path: "src/renamed.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+    assert.equal(noChangePostEdit, undefined);
     assert.equal(await (await import("node:fs/promises")).readFile(renamedFile, "utf8"), "export const stable = () => 2;\nexport function extra() {}\n");
     const oldPathBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-5", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(oldPathBlock.block, true);
@@ -156,6 +158,68 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     assert.equal(nextSessionContext.isError, undefined);
   } finally {
     await handlers.get("session_shutdown")!({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("focused context returns one declaration and bounded source; outline is explicit and bounded", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-economy-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: workspace });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  let source = "// header\n";
+  for (let index = 0; index < 40; index++) source += `pub fn item_${index}() -> u32 { ${index} }\n`;
+  source += `pub fn huge() {\n  let text = "${"é".repeat(2000)}";\n  let end = 1;\n}\n`;
+  const file = path.join(workspace, "src", "lib.rs");
+  await writeFile(file, source, "utf8");
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  registerCodeOutline({ registerTool(tool: any) { tools.set(tool.name, tool); }, on(name: string, handler: any) { handlers.set(name, handler); return () => {}; } } as any);
+  const context = { cwd: workspace };
+  try {
+    assert.deepEqual([...tools.keys()].sort(), ["code_outline_context", "code_outline_outline", "code_outline_symbol_search", "code_outline_verify"]);
+    const targetOffset = source.indexOf("pub fn item_39");
+    const focused = await tools.get("code_outline_context").execute("ctx-1", { path: "src/lib.rs", offset: targetOffset }, undefined, () => {}, context);
+    assert.equal(focused.isError, undefined);
+    const focusedText = focused.content[0].text;
+    assert.match(focusedText, /focused declaration: function item_39/);
+    assert.match(focusedText, /line 41/);
+    assert.doesNotMatch(focusedText, /item_0/);
+    assert.doesNotMatch(focusedText, /"document_id"|"declarations":|"edit_feedback"/);
+    assert.ok(focusedText.length < 6000);
+
+    const hugeOffset = source.indexOf("pub fn huge");
+    const huge = await tools.get("code_outline_context").execute("ctx-2", { path: "src/lib.rs", offset: hugeOffset }, undefined, () => {}, context);
+    const hugeText = huge.content[0].text;
+    assert.match(hugeText, /source truncated at byte/);
+    assert.match(hugeText, /source_start=/);
+    assert.match(hugeText, /focused declaration: function huge/);
+    assert.ok(Buffer.byteLength(hugeText, "utf8") <= 6000);
+
+    const outlined = await tools.get("code_outline_outline").execute("outline-1", { path: "src/lib.rs" }, undefined, () => {}, context);
+    const outlineText = outlined.content[0].text;
+    assert.match(outlineText, /declarations: 32 shown of 41 \(truncated\)/);
+    assert.match(outlineText, /item_31/);
+    assert.doesNotMatch(outlineText, /item_32/);
+    assert.match(outlineText, /outline truncated: 32 of 41/);
+    assert.ok(outlineText.length <= 14000);
+
+    const searched = await tools.get("code_outline_symbol_search").execute("search-1", { name: "item_39" }, undefined, () => {}, context);
+    const searchText = searched.content[0].text;
+    assert.match(searchText, /function item_39 — src\/lib\.rs/);
+    assert.match(searchText, /line 41/);
+    assert.match(searchText, /evidence: unresolved declaration candidates/);
+    assert.ok(searchText.length <= 12000);
+    const oldPostEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-none", toolName: "edit", input: { path: "src/lib.rs" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+    assert.equal(oldPostEdit, undefined);
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await rm(workspace, { recursive: true, force: true });
   }
 });
