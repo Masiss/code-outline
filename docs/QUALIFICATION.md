@@ -894,3 +894,16 @@ tests 7 passed. Paired release probe evidence is under
 `.cache/m18-m20-20261223/receipts/m19/`. E1 was rejected and reverted; E2/E3
 accepted with no material regression. See
 [M19-INCREMENTAL-INTELLIGENCE-EFFICIENCY.md](M19-INCREMENTAL-INTELLIGENCE-EFFICIENCY.md).
+
+
+## M20 live coding qualification record (2026-12-23)
+
+Frozen 6-task finite matrix completed across native Pi, accepted M17 baseline
+and final candidate: 18/18 task verifications passed; candidate produced 6
+automatic cross-file notes (T1–T4/T6) with T5 silent and T4 shadow file
+unreported; all trials ran with retrieval tool inactive and deterministic
+stale-guard coverage asserts automatic Code Guard without tool calls.
+Metrics and limits are recorded in
+[M20-LIVE-CODING-QUALIFICATION.md](M20-LIVE-CODING-QUALIFICATION.md) and
+`.cache/m18-m20-20261223/m20/summary.json`. Bounded dogfooding readiness
+only; no LSP comparator, broad claim, or historical M5/M16 gate pass.

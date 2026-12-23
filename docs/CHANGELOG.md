@@ -441,3 +441,15 @@ are in [EVIDENCE.md](EVIDENCE.md).
   changed update) and shared parsed-outline reuse (27% helper sync reduction);
   rejected and reverted E1 after its quadratic hypothesis was disproven.
   Memory retained bytes unchanged; no parser/grammar/default changes.
+
+
+## 2026-12-23 — M20 live coding qualification
+
+- **M20 COMPLETE within frozen finite scope:** 6 representative Rust/JS tasks
+  (cross-file signature, rename/repair, removal, shadow/import, unrelated edit,
+  mixed multi-turn session) verified under native Pi, M17 baseline and final
+  candidate: 18/18 correctness. Candidate automatic feedback surfaced 6
+  cross-file candidate notes, stayed silent on unrelated edits and did not
+  report the shadowed file; retrieval tool remained inactive and stale Code
+  Guard was verified. Metrics include tool calls/turns/tokens/latency/RSS;
+  bounded dogfooding readiness only, no LSP comparator or broad claim.

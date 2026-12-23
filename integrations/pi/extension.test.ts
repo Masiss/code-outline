@@ -487,6 +487,12 @@ test("automatic cross-file feedback works with retrieval tool inactive on first 
     assert.match(note, /cross_file_candidates=2/);
     assert.match(note, /src\/b\.js:helper@/);
     assert.ok(note.length <= 400);
+
+    // Automatic stale Code Guard remains active without any retrieval tool call.
+    await writeFile(a, "export function external() { return 2; }\n", "utf8");
+    const stale = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "cross-stale", toolName: "edit", input: { path: "src/a.js" } }, context);
+    assert.equal(stale.block, true);
+    assert.match(stale.reason, /blocked this edit because tracked source evidence no longer matches disk/);
   } finally {
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await rm(workspace, { recursive: true, force: true });
