@@ -754,3 +754,52 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
 - **Reconsider if:** Matched stable-host measurements justify optimization,
   template/style syntax or additional frontend syntax is needed, or a future
   mandate changes the 11-language boundary.
+
+## E-M13 — Incremental tail-splice work avoidance (M13, 2026-12-23 accepted)
+
+- **Status:** H1 **accepted** and M13 **COMPLETE** within the frozen bounded Core
+  Improvement scope (project-owner accepted Gate A PASS in frozen scope
+  2026-12-23 after finite closeout audit; annotated tag
+  `m13-core-evolution-qualified`). Mandatory Stop Policy active: remaining 5/6
+  experiment budget unused, no further optimization/benchmark campaign. H2
+  deferred (Gate A reached); H3/H4 evidence-only; H5 not reopened; no formal
+  Gate C batch attempted (0/1 used).
+- **Hypothesis (H1):** Per-edit incremental lexing copies and shifts every tail
+  token, checkpoint and state byte, and rebuilds the checkpoint state arena
+  checkpoint-by-checkpoint even when the edit delta is zero; this is O(tokens)
+  avoidable work matching the M5 Go incremental root-cause evidence.
+- **Mechanism:** In `lex_incremental.rs`, zero-delta tail tokens are
+  bulk-copied (`extend_from_slice`); tail checkpoint states are copied in one
+  bulk state-arena extension with a constant `state_start` rebase; the
+  per-checkpoint copy helper was removed. Non-zero-delta edits retain the
+  existing span-shifting path. No parser/tree/query semantics changed.
+- **Baseline / candidate (paired, release, pinned CPU 19, 5 alternating pairs
+  per workload, 100 samples after 16 warmups):** incremental edit median
+  ratios: javascript-generated 0.761 (244,168→185,783 ns), python-generated
+  0.795 (240,574→191,317 ns), go-generated 0.675 (120,440→81,269 ns);
+  procedural javascript 0.784, python 0.763. p95 ratios 0.742/0.817/0.678 on
+  the three generated frontends; per-edit allocation bytes and peak unchanged.
+  Fresh full/outline paired ratios 0.987–1.016 (noise), deterministic
+  allocation calls/bytes identical and peak ratios 1.000. Thresholds
+  (>=15% median reduction on all three generated workloads, no p95/alloc/peak
+  regression) met. Allocation bytes/peak are counting-allocator accounting,
+  **not physical RSS**; no physical-RSS reduction is claimed.
+- **Correctness:** targeted incremental lexer/session/checkpoint and
+  M7/M9/M11 qualification tests pass; final full verification (check.sh/full
+  grammar-dev/no-default/deslop/oracles) and closeout audit (14/14 targeted
+  tests) passed and are recorded in the M13 closeout/evidence registers.
+  Closeout audit found no concrete blocker in zero/non-zero delta token
+  handling, state-arena rebasing, or EOF/no-tail checkpoint behavior. The
+  provenance limitation (one exploratory H1 diagnostic preceded the consolidated
+  scope record) is retained in `docs/M13-SCOPE.md`.
+- **Decision/rationale:** Keep the change; it targets shared generated
+  execution (JS/Python/Go) and the exact root cause identified by M5
+  remediation without new speculative machinery. Remaining Gate C debt is
+  memory-dominated and was not changed; H1 latency evidence is not a formal
+  Gate C PASS and M5 Gate C/F2/F3 remain OPEN/NOT PASS.
+- **Evidence:** `docs/M13-SCOPE.md`, `.cache/m13-20261223/exp1/` (raw paired
+  samples, host trace, fresh non-regression, patch, binaries), campaign state
+  `.cache/m13-20261223/CAMPAIGN-STATE.md`.
+- **Reconsider if:** A future memory mechanism addresses JS/Go peak-memory
+  blockers under a separately authorized formal Gate C batch, or incremental
+  allocation bytes (unchanged by H1) become the target workload.

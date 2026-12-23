@@ -2,11 +2,43 @@
 
 This is the consolidated milestone history from the pre-campaign outline/Phase
 12 baseline through M3 stabilization, committed M4 (`6ea9bd3`, tag
-`m4-generalized-framework`), the post-M4 hardening audit increment, and the
-bounded M5 capability increment. Raw
+`m4-generalized-framework`), the post-M4 hardening audit increment, the
+bounded M5 capability increment, M6/M7 checkpoints, M8–M12 scale closeout, and
+M13 core-evolution closeout. Raw
 details and measurements remain in the frozen reports linked under
 [archive/](archive/README.md) and are not rewritten here; evidence identities
 are in [EVIDENCE.md](EVIDENCE.md).
+
+## 2026-12-23 — M13 core-evolution closeout (bounded Core Improvement scope)
+
+- **Status:** M13 **COMPLETE** within the frozen bounded Core Improvement scope;
+  project owner accepted Gate A PASS in frozen scope 2026-12-23 after finite
+  closeout audit (annotated tag `m13-core-evolution-qualified`). M5 remains
+  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; M14 not opened;
+  production defaults and 11-language portfolio unchanged.
+- **Accepted H1:** `src/engine/lex_incremental.rs` bulk-copies unchanged tail
+  lossless tokens for zero-delta edits and bulk-copies the tail checkpoint
+  state arena once with checked per-checkpoint `state_start` rebasing; the
+  previous per-checkpoint state copy helper was removed. Non-zero-delta edits
+  retain shifted-token/checkpoint/diagnostic handling; no parser/tree/query/
+  semantics change.
+- **Evidence:** paired A/B (release, pinned CPU 19, 5 alternating pairs per
+  generated JS/Python/Go incremental workload) edit median ratios
+  0.761/0.795/0.675, p95 0.742/0.817/0.678; allocator bytes/peak unchanged
+  (counting-allocator accounting, **not physical RSS**). Fresh full/outline
+  paired ratios 0.987–1.016 with deterministic allocation counters identical.
+  Gate A threshold met; final verification PASS (check.sh, full grammar-dev
+  335 passed/0 failed/25 ignored, no-default, deslop, independent oracles,
+  corpus hashes); targeted closeout audit 14/14.
+- **Audits and non-claims:** M13.3 multi-language resource probe (lazy shared
+  artifacts, 0 leak after session drop); M13.4 application readiness gaps and
+  recommended (not authorized) M14 priorities in `APPLICATION-INTEGRATION.md`.
+  Provenance limitation and allocation-vs-RSS caveat retained in
+  `M13-SCOPE.md`. No formal M5 Gate C batch (0/1 used); H1 does not resolve
+  peak-memory debt or constitute a Gate C pass. Mandatory stop policy active:
+  remaining 5/6 experiment budget unused, no further benchmark/optimization.
+- Verification/evidence: `QUALIFICATION.md`, `EVIDENCE.md`, `EXPERIMENTS.md`,
+  `M13-SCOPE.md`; reproducible probe `examples/m13_probe.rs`.
 
 ## 2026-12-22 — M8–M12 overnight scale closeout (11-language bounded portfolio)
 

@@ -1,15 +1,17 @@
-# Qualification — Current Matrix and M3/M4 Record
+# Qualification — Current Matrix and Historical Records (through M13)
 
 Status: living qualification summary for the stabilized M3 source
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`),
 committed/tagged M4 (`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, tag
 `m4-generalized-framework`; language packages and Go third language, stateful
-continuation/retention, allocation attribution, and closeout audit), and the
-post-M4 core-hardening audit increment on `main` (no new milestone tag). Dated detailed logs
+continuation/retention, allocation attribution, and closeout audit), the
+post-M4 core-hardening audit increment, and later checkpoint/scale/core-evolution
+closeouts on `main` (M6/M7/M8–M12/M13; M13 annotated tag
+`m13-core-evolution-qualified`). Dated detailed logs
 remain frozen in [archive/](archive/README.md) and evidence identities are
 mapped in [EVIDENCE.md](EVIDENCE.md).
 
-Current bounded status (2026-12-22): the frozen M6 global coverage/reuse gate
+Current bounded status (2026-12-23): the frozen M6 global coverage/reuse gate
 is **PASS** for the frozen 60-file corpus (11/60 FullSyntax Complete; eight
 newly Complete files including one per language; no baseline-Complete
 regression; all lossless/schema/range invariants). M6 is **COMPLETE** within
@@ -20,7 +22,14 @@ READY with Gate C **OPEN / NOT PASS** and F2/F3 **OPEN**. The M7 first checkpoin
 is **COMPLETE** within its frozen six-language scope (project-owner accepted
 2026-12-22 after closeout audit; annotated tag `m7-six-language-checkpoint`),
 distinguishing five generated frontends (JavaScript, Python, Go, Rust, C#) from
-the shared procedural TypeScript frontend; M8 is not opened.
+the shared procedural TypeScript frontend. M8–M12 are **COMPLETE** within their
+frozen bounded scale scope (project-owner accepted 2026-12-22; annotated tag
+`m8-m12-eleven-language-scale`): 11-language portfolio and mixed-region routing.
+M13 is **COMPLETE** within the frozen bounded Core Improvement scope
+(project-owner accepted Gate A PASS in frozen scope 2026-12-23 after finite
+closeout audit; annotated tag `m13-core-evolution-qualified`); H1 meets Gate A
+with paired incremental edit-latency evidence. M5 remains IMPLEMENTATION READY
+with Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**; M14 is not opened.
 
 ## Required commands
 
@@ -666,3 +675,81 @@ or performance claim.
 - **Unchanged debt:** M5 remains IMPLEMENTATION READY, Gate C OPEN/NOT PASS,
   F2/F3 OPEN; no performance benchmark or optimization was evaluated; M6
   practical corpus coverage and M7 subset limitations remain as recorded.
+
+## M13 core evolution — verification and closeout record (2026-12-23; COMPLETE in bounded Core Improvement scope)
+
+Scope, baseline, measurements, hypothesis disposition and non-claims:
+[M13-SCOPE.md](M13-SCOPE.md). Baseline is `f406298`; the only runtime change is
+H1 in `src/engine/lex_incremental.rs` plus the reproducible `examples/m13_probe.rs`
+and docs. Project owner accepted Gate A PASS in frozen scope on 2026-12-23
+after finite closeout audit; closeout commit is tagged
+`m13-core-evolution-qualified`. M5 remains IMPLEMENTATION READY, Gate C OPEN /
+NOT PASS, F2/F3 OPEN; M14 not opened; production defaults unchanged.
+
+- **Gate A (M13 Core Improvement): PASS in frozen scope** (project-owner
+  accepted 2026-12-23 after finite closeout audit). H1 paired A/B (release, CPU 19, 5 alternating pairs per
+  workload, 100 samples after 16 warmups): incremental edit median ratios
+  javascript-generated 0.761, python-generated 0.795, go-generated 0.675;
+  p95 ratios 0.742/0.817/0.678; per-edit allocation calls/bytes/peak unchanged.
+  Fresh full/outline paired ratios 0.987–1.016 (noise), deterministic
+  allocation counters identical, peak ratio 1.000. Threshold (>=15% median
+  reduction on all three generated workloads) met with no p95/alloc/peak
+  regression. Targeted incremental lexer/session/checkpoint and
+  M7/M9/M11 qualification tests pass.
+- **Gate B (M5 Gate C): OPEN / NOT PASS; F2/F3 OPEN.** No formal Gate C batch
+  was run in the single-batch budget (0/1 used): H1 improves the shared
+  Go-generated incremental path, but the JS peak-memory (1.562x formal) and Go
+  peak-memory (1.1105x formal) blockers are unchanged and a formal batch could
+  not satisfy the frozen worst-case rule without selective reporting. No
+  threshold/comparator/workload was changed and no M5 debt is claimed resolved.
+- **M13.3 multi-language resource audit:** lazy process-shared artifacts
+  (13 initialized frontends total live growth 2,613,478 B; generated table
+  shared=true and second instance 0 artifact bytes in the existing lifecycle
+  probe), 13 concurrent sessions held 13,031,907 B with 0 B leaked vs artifacts
+  after drop; no cross-language isolation/budget blocker found. Per-session
+  retained checkpoints are large for Python/JS; documented as M14 application
+  trimming candidate; no eviction framework added.
+- **Application readiness:** capability matrix and concrete M14 gaps added to
+  `docs/APPLICATION-INTEGRATION.md` (mixed incremental session missing,
+  serialization DTO missing, embedded diagnostic mapping manual, lex checkpoint
+  trim missing, semantic analysis out of scope).
+- **Verification matrix:**
+  - `tools/check.sh`: **PASS** (receipt `.cache/m13-20261223/final_receipts/check.log`
+    SHA-256 `1c5727f9bc86403762cdeeae1140a2b0073c24d540c891e1c089c15530b41823`):
+    rustfmt, architecture 5/5, Clippy default/analysis/grammar-dev `-D warnings`,
+    default tests 184 passed/2 ignored, analysis tests 203 passed/2 ignored,
+    grammar qualification 7/7, package list hygiene.
+  - Full `cargo test --features grammar-dev -- --test-threads=1`: 335 passed / 0 failed / 25 ignored
+    (receipt `86be74ba86636e69799442b19c963b9409861983f6f95589aa2279701af6e114`).
+  - `cargo check --no-default-features`: PASS (receipt `db96a7b00a1a6e1bd4587653dcc2451d74608c6e678b3c2769c39a4e01c9c0ec`).
+  - `deslop-please --allow .deslop-allow --lang rust --features grammar-dev --json`:
+    PASS, 0 diagnostics (SHA-256 `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`).
+  - Independent oracles: Java `java_parse_oracle` PASS (all 12 corpus +
+    conformance); C/C++ compiler syntax oracle PASS (12 C + 12 C++ + conformance,
+    include paths for zimg/OpenEXR examples); Vue `@vue/compiler-sfc` oracle PASS
+    (12 corpus + conformance); Svelte TypeScript/region oracle PASS (12 corpus +
+    conformance); M9/M11 frozen corpus `SHA256SUMS` verification PASS.
+  - M6/M7/M9/M11 qualification suites, recovery/reachability, mixed source
+    mapping/embedded queries, resource contracts, generated freshness and
+    architecture/deslop checks are included in the full grammar-dev suite/check
+    above.
+  - Closeout audit tests (serial): `core_incremental_lex` 5,
+    `core_grammar_session_checkpoint` 3, `core_grammar_stage6_checkpoint` 4,
+    `m4_stateful_convergence` 2 = **14 passed / 0 failed**; receipt
+    `.cache/m13-20261223/final_receipts/closeout_audit_tests.log` SHA-256
+    `b7b4c8062ee4365c1f41a970b4d7e18f250639e07d5b4cb92b89332645eb52e2`.
+- **Closeout audit / caveats:** no concrete blocker found in H1 tail-token
+  bulk-copy, checked state-arena rebasing, EOF/no-tail handling or zero/
+  non-zero delta behavior; non-zero-delta/diagnostic/checkpoint paths retained.
+  Paired A/B methodology: 5 alternating baseline/candidate pairs/workload,
+  pinned CPU 19, release, 100 samples after 16 warmups; Gate A threshold and
+  acceptance rule were fixed before formal paired measurement and accept
+  decision; provenance limitation (one exploratory H1 diagnostic preceded the
+  consolidated scope record) is retained in M13-SCOPE.md. Allocation bytes/peak
+  are counting-allocator accounting, **not physical RSS**; no physical-RSS
+  reduction is claimed and H1 does not resolve Gate C peak-memory debt or
+  constitute a Gate C pass.
+- **Experiment budget:** used 1/6 substantive (H1 accepted); remaining 5/6
+  unused under Mandatory Stop Policy; H2 deferred; H3/H4 evidence-only; H5 not
+  reopened; Gate C batch 0/1 used. No further benchmark/optimization campaign,
+  default change, 12th frontend or M14 work was authorized/performed.

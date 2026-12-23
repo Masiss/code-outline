@@ -38,3 +38,40 @@ incremental code intelligence:
   frontends or opaque template/style regions as fully parsed languages.
 - Treat `mcp`/tool integration as transport outside this crate; the engine has
   no dependency on Pi or MCP.
+
+## M13 application readiness audit (2026-12-23; M13 COMPLETE in bounded Core Improvement scope)
+
+Scope: assessment only; no Pi-specific logic, workspace database, full resolver
+or semantic analyzer was added. Classification reflects public engine APIs and
+frozen evidence as of `f406298` + accepted M13 H1 (closeout tag `m13-core-evolution-qualified`).
+
+| Capability | Status | Evidence / concrete gap |
+|---|---|---|
+| Open document | Existing and usable | `Engine::parse`/`open_session`, `IncrementalSession::open`, `engine::mixed::parse_mixed` for Vue/Svelte. |
+| Incremental document update | Existing and usable (single language) | `IncrementalSession::apply_edit` validates edits, preserves old snapshots, returns new `CoreParseResult`, revision increments. H1 improves small-edit latency 20–32% on generated JS/Python/Go. |
+| Mixed-language incremental update | Missing / requires layer | `parse_mixed` is one-shot over a `&str`; `IncrementalSession` has no embedded-region session wrapper, so live Vue/Svelte edits require re-running document + embedded parse and cannot reuse embedded script sessions. M14 candidate. |
+| Close / release document | Existing and usable (manual) | Dropping `IncrementalSession`/`DocumentSnapshot` releases trees, lexer checkpoints and parser state; M13 13-session lifecycle probe returns to artifact baseline with 0 leak bytes. `reset_incremental_state()` drops parser checkpoints only; no API to drop lexer checkpoints while keeping a live session (close/reopen is the current path). |
+| Diagnostics | Existing and usable | Public `CoreDiagnostic { kind, span }`, `ParseStatus`, `diagnostics()`; spans are source/selected-document coordinates and must be mapped through `source_map` for embedded/selected ranges. No message text or richer diagnostic payload. |
+| Structural outline | Existing and usable (tree/query), no unified DTO | `ParsePlan::Outline` + typed/text queries or `SyntaxFact`; legacy `parse_outline` is range-only and not unified across all 11 engine frontends. Application must format its own compact outline. |
+| Structural queries | Existing and usable | Typed `SyntaxQuery` and compiled `CompiledQuery` with `QueryLimits` + optional range; query allocates `Capture` names/spans per match. |
+| Embedded-region queries | Existing and usable (one-shot) | `MixedDocument::query_embedded` returns `RoutedCapture` with original spans; `query_document` queries component structure; unsupported regions are explicit. No incremental mixed query cache. |
+| Source-range translation | Existing and usable | `SourceMap`/`SourceSegment`, `map_selected_span`, `RoutedCapture.original_span`; application must call it explicitly for embedded diagnostics/selections (diagnostics are not auto-routed). |
+| Explicit unsupported syntax | Existing and usable | `ParseStatus::Partial(reason)`, `OpaqueRegion` descriptors, `EmbeddedParse.unsupported`, `ParsePlan::FullSyntax` opaque-token downgrade. Cannot be mistaken for Complete; do not infer semantics from unsupported regions. |
+| Resource budgets | Existing and usable | `ParseLimits` on parse/session/mixed; `WorkCounters`, `ParseStatus::ResourceExceeded`, explicit `SourceTooLarge`/edit validation errors; limit checks are per parse/session and propagated to embedded region parses. |
+| Compact result serialization | Missing | Engine result/diagnostic/query types intentionally do not derive Serde in the default build (Serde is optional under `analysis`); application adapter must own a versioned DTO/JSON conversion. M14 candidate for adapter-facing schema. |
+| Stale document detection | Existing (immutable snapshot semantics) / no workspace layer | `DocumentSnapshot` carries `revision`, `source` Arc and matching tree; old snapshots remain valid for their source by design. No workspace file watch/version or stale path cache; application must track file identity/edits. |
+| Semantic analysis / LSP replacement | Missing by design | Syntax-only engine: no resolver/type/CFG/rename; requires compiler/LSP fallback or M14+ semantic layer. |
+| Deep frontend completeness | Requires frontend depth | Subset frontends and Vue/Svelte template/style opaque regions are explicit; do not use current results as full-language/semantic truth. |
+
+### M14 preparation priorities (recommended, not authorized here)
+
+1. Application DTO/serialization contract (outline, diagnostics, captures,
+   unsupported regions, source maps) without pulling Serde into the default
+   parser core.
+2. Mixed-language incremental session (embedded-region invalidation/reuse)
+   and automatic diagnostic span mapping.
+3. Optional session resource trimming API (drop lex checkpoints while keeping
+   tree/source) for long-lived agent documents, guided by M13 retained-byte
+   evidence.
+4. Compact outline/facts query recipes and Pi adapter lifecycle benchmarks on
+   the existing API before adding any workspace/semantic layer.

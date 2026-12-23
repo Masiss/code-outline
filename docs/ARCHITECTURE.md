@@ -2,7 +2,9 @@
 
 Status: living architecture description through the M8–M12 bounded 11-language
 scale closeout (`docs/M8-M12-SCOPE.md`; C/C++/Java/Vue/Svelte added, mixed-region
-routing, shared declaration lexing/package validation) on top of M4
+routing, shared declaration lexing/package validation) and M13 bounded core
+evolution closeout (`docs/M13-SCOPE.md`; incremental lex tail-splice work
+avoidance, Gate A PASS, M5 Gate C/F2/F3 still OPEN/NOT PASS) on top of M4
 (`6ea9bd3`, tag `m4-generalized-framework`: language-package artifacts, shared
 generated token/artifact plumbing, third opt-in Go subset, stateful checkpoint
 continuation/retention, and audited allocation-attribution fixes), the
@@ -283,6 +285,13 @@ inner context while preserving outer restartable checkpoints.
   rejects unbound syntax token kinds unless a fallback binds them. No template/
   style full syntax, full-language parity, performance promotion or public
   plugin ABI is claimed.
+- M13 is COMPLETE in the bounded Core Improvement scope: the shared
+  `lex_incremental.rs` edit path bulk-copies unchanged tail tokens for
+  zero-delta edits and bulk-copies the tail checkpoint state arena once with
+  checked `state_start` rebasing; non-zero-delta shifted-token/checkpoint/
+  diagnostic handling is unchanged. Parser/tree/query/recovery/semantics
+  contracts and production defaults are unchanged, allocator accounting is not
+  physical RSS, and the result is not an M5 Gate C pass.
 
 ## 7. Public surface and compatibility
 

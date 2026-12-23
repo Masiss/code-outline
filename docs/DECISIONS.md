@@ -369,3 +369,38 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   bounded subset completeness and explicit unsupported-region reporting.
   Full-language parity, performance promotion, M5 requalification and M13
   expansion remain deferred.
+
+
+## ADR-020 — M13 bounded core evolution: H1 incremental tail-splice work avoidance
+
+- **Status:** Accepted and **M13 COMPLETE** within the frozen bounded Core
+  Improvement scope (project-owner accepted Gate A PASS in frozen scope
+  2026-12-23 after finite closeout audit; annotated tag
+  `m13-core-evolution-qualified`; `docs/M13-SCOPE.md`). M5 remains
+  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; M14 not opened.
+- **Context:** M5 remediation evidence identified O(tokens) avoidable copying/
+  shifting of tail tokens, checkpoints and state bytes during incremental
+  lexical edits, even for zero-delta edits. M13 authorized one bounded core
+  improvement experiment with evidence gates, without changing parser/tree/
+  query/semantics contracts or production defaults.
+- **Decision:**
+  - Accept H1 in `src/engine/lex_incremental.rs`: bulk-copy unchanged tail
+    tokens for zero-delta edits; bulk-copy the tail checkpoint state arena once
+    and rebase each tail checkpoint `state_start` with checked relative/base
+    arithmetic; retain the existing shifted path for non-zero-delta edits.
+  - Keep Gate A acceptance tied to paired A/B evidence: >=15% median reduce on
+    all three generated JS/Python/Go incremental workloads, no p95 or
+    allocation-byte/peak increase, no fresh-parse regression >5%, and full
+    correctness verification.
+  - Record provenance accurately: one exploratory H1 diagnostic preceded the
+    consolidated M13-SCOPE record; thresholds/acceptance were fixed before
+    formal paired measurement and accept decision. Allocation accounting is not
+    physical RSS.
+  - Respect Mandatory Stop Policy after owner acceptance: no use of remaining
+    experiment budget for further optimization/benchmark, no production-default
+    or 12th-frontend change, no automatic M14.
+- **Consequences:** Shared generated incremental edit latency improves 20–32%
+  in paired probe evidence with no allocator/peak or fresh-parse regression;
+  H1 does not resolve M5's JS/Go peak-memory Gate C blockers and is not a Gate
+  C pass. Application integration gaps and recommended M14 priorities remain
+  tracked in `docs/APPLICATION-INTEGRATION.md`; M5/F2/F3 stay open.

@@ -644,3 +644,57 @@ patches are archival evidence; failed M5 optimizations are not current code.
 - **Non-claims / open debt:** No performance measurement or optimization
   claim was made; M5 Gate C/F2/F3 remain OPEN/NOT PASS; incomplete embedded
   scripts and template/style opaque regions remain explicit limitations.
+
+## M13 core evolution register (2026-12-23; COMPLETE in bounded Core Improvement scope)
+
+- **Baseline:** `f406298ebb135bfd999d12b8debda06a9fbbb60f` (implementation
+  `9e0f451`, tag `m8-m12-eleven-language-scale`), preserved preexisting
+  untracked `docs/archive/HANDOFF-20261220.md`.
+- **H1 candidate patch:** `src/engine/lex_incremental.rs` change SHA-256
+  `71ab4996df5dbf72fc17532c1b639b397cf55b9a4b61bbd9c0722593eea69ecd`;
+  baseline/candidate probe binaries SHA-256 `fc43e69250edbebb8a3bf9fd2f6c29e3b31305601ab912ab5dd1a55ff5588cb5`
+  / `9c2c204775d92b6cd6ab8a4be2aa15d576530df4abbba2e010228c4d4b4f431e`.
+- **Paired evidence (ignored):** `.cache/m13-20261223/exp1/paired_results.json`
+  SHA-256 `41fd1eacac1befa7c24a2a12eb08753f5abf12165265f04d1005767a7c74fab1`;
+  fresh non-regression `fresh_results.json` SHA-256
+  `16016810a686ed23f96a5ff19dc1701b5a89c5786fc45277f13cb85c14627ab6`;
+  raw samples in `exp1/pairs/` and `exp1/fresh_pairs/`; host trace
+  `pairs/host_trace.jsonl` SHA-256
+  `5544cf44ba3ecde8c518da7892db624469c79f3029f6aeb02d48820ca228ba5c`.
+- **Baseline/audit evidence (ignored):** parse TSV SHA-256
+  `1da9bcd5c7907d1761a6c5e4b28d7d8946f517b4cc7268f8818797438c285961`;
+  edit TSV `816c95926d191f225e262647cc701269ae8af80c4af1bfc9bf9f45fa2bd374cb`;
+  lifecycle `f5e09b3d86722b32af2ec6d9a566df4d01a24641445569ccb5562f1a98b5dcfe`;
+  multi-frontend lifecycle `8f8ad2c5f296329ae49ffa45641c230fc6081d5d604ccb172712459d416161da`;
+  mixed `43d1007adc2c1de368b9bbf913e4c6dc016c3dd14b10322915a772d5cc6b520e`;
+  query `db86bab98190a1883f578ceff21b3591bfffa26742c57d271eea9c7db4c4e161`.
+- **Final verification receipts (ignored):**
+  `.cache/m13-20261223/final_receipts/check.log` SHA-256
+  `1c5727f9bc86403762cdeeae1140a2b0073c24d540c891e1c089c15530b41823`
+  (`tools/check.sh` PASS: default 184/2 ignored, analysis 203/2 ignored,
+  architecture 5, grammar qualification 7);
+  full grammar-dev log `86be74ba86636e69799442b19c963b9409861983f6f95589aa2279701af6e114` (335 passed / 0 failed / 25 ignored);
+  no-default log `db96a7b00a1a6e1bd4587653dcc2451d74608c6e678b3c2769c39a4e01c9c0ec` (PASS);
+  deslop SHA-256
+  `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`
+  (0 diagnostics). Oracle logs: Vue `826aa556dac87ee6699c46c0bc3f27deee2c53903cad38240e0034741f3e0b14`,
+  Svelte `c6fd99fdee9b79e92099df8894003552ebf6a8719594ca4028206b111edf2fe7`,
+  Java `f0430c75c1a38d3c842324aad2497a2003ae5e25baa70895c7e13af326c617de`,
+  C/C++ `d1c58e333be6175a97996330a680162f534fb6b808473a803d808f992f8209ef`.
+- **Closeout audit receipt (ignored):**
+  `.cache/m13-20261223/final_receipts/closeout_audit_tests.log` SHA-256
+  `b7b4c8062ee4365c1f41a970b4d7e18f250639e07d5b4cb92b89332645eb52e2`
+  (targeted `core_incremental_lex` 5 + `core_grammar_session_checkpoint` 3 +
+  `core_grammar_stage6_checkpoint` 4 + `m4_stateful_convergence` 2 = 14 passed
+  / 0 failed, serial). H1 implementation/state-rebase audit found no concrete
+  blocker.
+- **Gate/closeout status:** M13 **COMPLETE** in the frozen bounded Core
+  Improvement scope; project owner accepted Gate A PASS in frozen scope
+  2026-12-23 after finite closeout audit; annotated closeout tag
+  `m13-core-evolution-qualified`. M5 remains IMPLEMENTATION READY, Gate C OPEN
+  / NOT PASS (no formal M13 batch), F2/F3 OPEN; M14 not opened; no production
+  default or language-count change. Provenance limitation (one exploratory H1
+  diagnostic preceded the consolidated scope record) retained in
+  `docs/M13-SCOPE.md`. Allocation bytes/peak are counting-allocator accounting,
+  not physical RSS; H1 diagnostic latency improvements are not a formal Gate C
+  PASS.

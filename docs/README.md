@@ -1,4 +1,4 @@
-# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6 bounded frontend expansion, M7 six-language checkpoint complete)
+# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6/M7 checkpoints, M8–M12 scale closeout, M13 core-evolution closeout complete)
 
 Status: living documentation hierarchy established after the M3 stabilization
 commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
@@ -22,9 +22,15 @@ languages (practical M6 corpus 15/60 Complete; Rust 12/12, C# 4/4, TypeScript
 9/12 real-world Complete). M8–M12 are **COMPLETE within the frozen bounded
 scale scope** (`M8-M12-SCOPE.md`): the 11-language portfolio adds C, C++, Java,
 Vue and Svelte, with shared package validation/declaration lexing and
-`engine::mixed` embedded-region routing/source mapping. No full-language or
-comprehensive Tree-sitter parity claim is made, and M5 Gate C/F2/F3 remain
-OPEN/NOT PASS. See qualification and roadmap.
+`engine::mixed` embedded-region routing/source mapping. M13 is **COMPLETE
+within the bounded Core Improvement scope** (`M13-SCOPE.md`; project-owner
+accepted Gate A PASS in frozen scope 2026-12-23; annotated tag
+`m13-core-evolution-qualified`): H1 removes avoidable incremental lexical
+tail-splice work in the shared generated edit path, with no allocation-byte/
+peak or fresh-parse regression and no formal Gate C pass claim. No
+full-language or comprehensive Tree-sitter parity claim is made; M5 remains
+IMPLEMENTATION READY with Gate C/F2/F3 OPEN/NOT PASS, and M14 is not opened.
+See qualification and roadmap.
 
 ## Reading order
 
@@ -49,12 +55,13 @@ OPEN/NOT PASS. See qualification and roadmap.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module ownership, dependency rules, dataflow, feature gates, architectural debt | Living; must match source |
 | [CORE-CONTRACTS.md](CORE-CONTRACTS.md) | Normative MUST/SHOULD contracts and explicit qualification/experimental status of extensions | Normative; contract changes require source/tests |
 | [DEVELOPER-GUIDE.md](DEVELOPER-GUIDE.md) | Build/test, frontend integration, debugging, grammar generation, recording findings | Living |
-| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, M3/M4 and M5–M12 verification summaries | Living snapshot + dated verification record |
+| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, and verification summaries through M13 | Living snapshot + dated verification record |
 | [M8-M12-SCOPE.md](M8-M12-SCOPE.md) | Frozen bounded M8–M12 scale gates, corpora/oracles, closeout results and non-claims | Dated scope/closeout report |
-| [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | Bounded application adapter direction using engine/mixed APIs | Living API design note |
+| [M13-SCOPE.md](M13-SCOPE.md) | Frozen M13 core-evolution scope, H1 experiment evidence, resource/application audits, closeout and non-claims | Dated scope/closeout report |
+| [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | Bounded application adapter direction using engine/mixed APIs, plus M13 readiness audit and recommended (not authorized) M14 priorities | Living API design note |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
-| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, and M5 implementation increment | Append-only history |
+| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, and M13 closeout | Append-only history |
 | [DECISIONS.md](DECISIONS.md) | Consolidated architecture decision records and rationale | Living ADR log; superseded decisions marked |
 | [EXPERIMENTS.md](EXPERIMENTS.md) | Failed/rejected/superseded/inconclusive/deferred experiment ledger | Append-only ledger; entries immutable except links/status clarification |
 | [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report hashes, receipts, benchmark/qualification register | Living register for historical facts; historical measurements not rewritten |
@@ -114,6 +121,21 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
 - Qualification suite: `tests/m7_frontend_qualification.rs`; results:
   [ROADMAP](ROADMAP.md), [QUALIFICATION](QUALIFICATION.md),
   [EXPERIMENTS](EXPERIMENTS.md), and [EVIDENCE](EVIDENCE.md).
+
+## M13 records
+
+- Status: **COMPLETE** in the frozen bounded Core Improvement scope
+  (project-owner accepted Gate A PASS 2026-12-23 after finite closeout audit;
+  annotated tag `m13-core-evolution-qualified`). M5 Gate C/F2/F3 remain
+  OPEN/NOT PASS; M14 is not opened.
+- Scope, H1 tail-splice evidence, resource/application audits, provenance
+  limitation and non-claims: [M13-SCOPE.md](M13-SCOPE.md).
+- Reproducible diagnostic probe: `examples/m13_probe.rs`; H1 runtime change:
+  `src/engine/lex_incremental.rs`.
+- Qualification/evidence summaries: [QUALIFICATION](QUALIFICATION.md),
+  [EXPERIMENTS](EXPERIMENTS.md), [EVIDENCE](EVIDENCE.md),
+  [DECISIONS](DECISIONS.md), [ROADMAP](ROADMAP.md), and
+  [APPLICATION-INTEGRATION](APPLICATION-INTEGRATION.md).
 
 ## Maintenance rules
 

@@ -39,8 +39,15 @@ frontend. M8–M12 are **COMPLETE within the frozen bounded scale scope**
 Java, Vue, Svelte), mixed-language component routing/source mapping is in
 `engine::mixed`, and generated package validation/shared declaration lexing are
 hardened. No full-language/Tree-sitter-parity or performance claim is made.
-M5 remains **IMPLEMENTATION READY**, Gate C **OPEN / NOT PASS**, and F2/F3
-**OPEN**; production defaults are unchanged.
+M13 is **COMPLETE within the bounded Core Improvement scope**
+(`docs/M13-SCOPE.md`; project-owner accepted 2026-12-23; annotated tag
+`m13-core-evolution-qualified`): H1 removes avoidable incremental lexical
+tail-splice work (paired incremental edit median ratios 0.761 JS-generated,
+0.795 Python-generated, 0.675 Go-generated; allocation bytes/peak and fresh-parse
+parity unchanged). Those are counting-allocator/wall-clock probe results, not
+physical RSS and not a formal Gate C PASS. M5 remains **IMPLEMENTATION READY**,
+Gate C **OPEN / NOT PASS**, and F2/F3 **OPEN**; production defaults are
+unchanged and M14 is not opened.
 
 **Current source state:** M3 remains the earlier release baseline
 (`m3-stabilized-framework` pointing to
@@ -57,7 +64,7 @@ and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 The final Gate C remediation result is in
 [`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
-M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md` and the application adapter direction is in `docs/APPLICATION-INTEGRATION.md`.
+M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md`; M13 scope/closeout is in `docs/M13-SCOPE.md` (annotated tag `m13-core-evolution-qualified`), and the application adapter direction/gaps are in `docs/APPLICATION-INTEGRATION.md`.
 
 ## Documentation map
 
@@ -67,10 +74,10 @@ M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Current module ownership, dependency rules, dataflow, feature gates, and known architectural debt |
 | [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md) | Normative engine contracts and explicit qualification status of extensions |
 | [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) | Build/test workflows, frontend integration, debugging, and where to record findings |
-| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and M3/M4 working-tree verification records |
+| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and verification records through M13 |
 | [docs/PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) | Measurement protocol, host capture, and evidence rules |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed scope, remaining backlog, and entry conditions for future work |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3, M4, and the post-M4 hardening audit |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3, M4, M5–M12, and M13 closeout |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Consolidated architecture decisions and rationale |
 | [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | Failed, rejected, superseded, inconclusive, and deferred experiment ledger |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Source checkpoint, report, receipt, and benchmark evidence register |

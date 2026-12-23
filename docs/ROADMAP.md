@@ -24,8 +24,16 @@ accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`). M8–M12 are
 11-language portfolio (C/C++/Java/Vue/Svelte added), shared package validation
 and declaration lexer, `engine::mixed` embedded routing/source mapping, and
 reconciled docs/verification; no full-language/parity or performance claim.
-No further M8–M12 work package is active; M5 Gate C/F2/F3 remain OPEN/NOT PASS.
-Items
+No further M8–M12 work package is active. M13 is **COMPLETE within the frozen
+bounded Core Improvement scope** (`docs/M13-SCOPE.md`; project-owner accepted
+Gate A PASS in frozen scope 2026-12-23 after finite closeout audit; annotated
+tag `m13-core-evolution-qualified`): H1 removes avoidable incremental lexical
+tail-splice work with paired edit-latency evidence and no allocation-byte/peak
+or fresh-parse regression; its latency results do not resolve M5 Gate C.
+Mandatory stop policy is in effect: the remaining experiment budget is unused,
+no further optimization/benchmark is authorized, M14 is not opened, and
+production defaults/language count are unchanged. M5 Gate C/F2/F3 remain
+OPEN/NOT PASS. Items
 outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
@@ -90,6 +98,39 @@ entry/reconsideration conditions in
 The M3 scope, verification, and deliberate trade-offs are in
 [archive/STABILIZATION-20261219.md](archive/STABILIZATION-20261219.md) and
 [archive/ARCHITECTURE-REVIEW-AND-STABILIZATION-20261219.md](archive/ARCHITECTURE-REVIEW-AND-STABILIZATION-20261219.md).
+
+## M13 bounded Core Improvement closeout (2026-12-23)
+
+- **Status:** **COMPLETE** within the frozen bounded Core Improvement scope;
+  project owner accepted Gate A PASS in frozen scope on 2026-12-23 after finite
+  closeout audit (annotated tag `m13-core-evolution-qualified`). Mandatory stop
+  policy is in effect; no further optimization/benchmark/experiment, default
+  change, 12th frontend or M14 work is authorized.
+- **Accepted change:** H1 in `src/engine/lex_incremental.rs` bulk-copies
+  unchanged tail tokens when edit delta is zero and bulk-copies the tail
+  checkpoint state arena once with checked per-checkpoint `state_start`
+  rebasing; non-zero-delta edits retain the existing shifted path. No parser/
+  tree/query/recovery/semantics change.
+- **Evidence:** paired release A/B on pinned CPU 19 (5 alternating pairs per
+  frozen generated JS/Python/Go incremental workload) met the predeclared
+  >=15% median improvement threshold (ratios 0.761/0.795/0.675; p95
+  0.742/0.817/0.678) with unchanged allocator bytes/peak (counting-allocator
+  accounting, not physical RSS) and fresh full/outline parity ratios
+  0.987–1.016 with identical deterministic allocation counters.
+- **Provenance limitation retained:** one exploratory H1 diagnostic preceded
+  consolidation of `docs/M13-SCOPE.md`; the Gate A threshold/acceptance rule
+  was fixed before formal paired measurement and accept decision. No historical
+  criterion was rewritten.
+- **Audits:** M13.3 multi-language lifecycle/resource probe found lazy shared
+  artifacts and zero retained leak after session drop; M13.4 application
+  readiness matrix and recommended (not authorized) M14 priorities are in
+  `docs/APPLICATION-INTEGRATION.md`.
+- **Non-claims / open debt:** M5 remains IMPLEMENTATION READY, Gate C OPEN /
+  NOT PASS, F2/F3 OPEN. No formal Gate C batch was run (budget 0/1 used; JS/Go
+  peak-memory blockers unchanged), and H1 incremental latency is not a Gate C
+  pass. Full-language completeness, physical RSS improvement, semantic analysis
+  and workspace-layer support are not claimed. Experiments used: 1/6; H2
+  deferred, H3/H4 evidence-only, H5 not reopened.
 
 ## Remaining backlog
 
