@@ -75,6 +75,7 @@ with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 | [M15-M16-SCOPE.md](M15-M16-SCOPE.md) | Frozen Pi integration/dogfooding gates and evidence dispositions | M15 complete; M16 partial; frozen scope + append-only results |
 | [M16B-INTERFACE-CORRECTION.md](M16B-INTERFACE-CORRECTION.md) | Frozen M16-B context-economy/tool-interface correction scope, deterministic targets, corrected prospective pair and results | Implementation + interface gates qualified; prospective token gate failed, M16 partial; owner disposition pending |
 | [M16B-INTERFACE-NOTES.md](M16B-INTERFACE-NOTES.md) | Independent audit evidence for the historical M16 interface defects | Dated evidence notes; historical M16 claims unchanged |
+| [M16C-INTERACTION-ARCHITECTURE.md](M16C-INTERACTION-ARCHITECTURE.md) | Frozen M16-C interaction-architecture scope (R1–R8 dispositions, unified tool, task suite, thresholds) + results | Frozen scope + appended results; uncommitted, owner disposition pending |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
 | [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A/M13-B and M14 application-runtime closeouts | Append-only history |

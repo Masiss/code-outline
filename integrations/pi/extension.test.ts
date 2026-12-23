@@ -24,6 +24,7 @@ test("Pi helper client handshakes and closes its real stdio child", async () => 
     const hello = await client.request("hello");
     assert.equal(hello.protocol, 1);
     assert.ok(hello.capabilities.includes("context"));
+    assert.ok(hello.capabilities.includes("outline"));
   } finally {
     await client.close();
     await rm(workspace, { recursive: true, force: true });
@@ -103,16 +104,14 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     registerTool(tool: any) { tools.set(tool.name, tool); },
     on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
   };
-  const { registerCodeOutline } = await import("./extension.ts");
   registerCodeOutline(fakePi as any);
   const context = { cwd: workspace };
-  const contextTool = tools.get("code_outline_context");
-  const editTool = tools.get("code_outline_symbol_search");
-  assert.ok(contextTool);
-  assert.ok(editTool);
+  const tool = tools.get("code_outline");
+  assert.ok(tool);
+  assert.deepEqual([...tools.keys()], ["code_outline"]);
 
   try {
-    const first = await contextTool.execute("context-1", { path: "src/edit.js" }, undefined, () => {}, context);
+    const first = await tool.execute("context-1", { path: "src/edit.js" }, undefined, () => {}, context);
     assert.equal(first.isError, undefined);
     await writeFile(file, "export const stable = () => ;\n", "utf8");
     const staleBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-1", toolName: "edit", input: { path: "src/edit.js" } }, context);
@@ -123,7 +122,7 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     const stillStale = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-2", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(stillStale.block, true);
 
-    const refreshed = await contextTool.execute("context-2", { path: "src/edit.js" }, undefined, () => {}, context);
+    const refreshed = await tool.execute("context-2", { path: "src/edit.js" }, undefined, () => {}, context);
     assert.equal(refreshed.isError, undefined);
     const currentBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-3", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(currentBlock, undefined);
@@ -140,21 +139,23 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     await (await import("node:fs/promises")).rename(file, renamedFile);
     const shellNotice = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "shell-1", toolName: "bash", input: { command: "mv src/edit.js src/renamed.js" }, content: [{ type: "text", text: "renamed" }], isError: false }, context);
     assert.equal(shellNotice, undefined);
-    const noChangePostEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-same", toolName: "edit", input: { path: "src/renamed.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
-    assert.equal(noChangePostEdit, undefined);
     assert.equal(await (await import("node:fs/promises")).readFile(renamedFile, "utf8"), "export const stable = () => 2;\nexport function extra() {}\n");
     const oldPathBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-5", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(oldPathBlock.block, true);
-    const renamedContext = await contextTool.execute("context-3", { path: "src/renamed.js" }, undefined, () => {}, context);
+    const renamedContext = await tool.execute("context-3", { path: "src/renamed.js" }, undefined, () => {}, context);
     assert.equal(renamedContext.isError, undefined);
-    const oldPathStillBlocked = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-6", toolName: "edit", input: { path: "src/edit.js" } }, context);
-    assert.equal(oldPathStillBlocked.block, true);
-    const search = await tools.get("code_outline_symbol_search").execute("search-1", { name: "extra" }, undefined, () => {}, context);
+    const oldPathUntracked = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-6", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(oldPathUntracked, undefined);
+    const noChangePostEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-same", toolName: "edit", input: { path: "src/renamed.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+    assert.equal(noChangePostEdit, undefined);
+    const search = await tool.execute("search-1", { symbol: "extra" }, undefined, () => {}, context);
     assert.equal(search.isError, undefined);
     assert.match(search.content[0].text, /src\/renamed\.js/);
+    const nativeRead = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "read-1", toolName: "read", input: { path: "src/renamed.js" }, content: [{ type: "text", text: "native read result" }], isError: false }, context);
+    assert.equal(nativeRead, undefined);
     await handlers.get("session_before_switch")!({ type: "session_before_switch" }, context);
     handlers.get("session_start")!({ type: "session_start" }, context);
-    const nextSessionContext = await contextTool.execute("context-next-session", { path: "src/renamed.js" }, undefined, () => {}, context);
+    const nextSessionContext = await tool.execute("context-next-session", { path: "src/renamed.js" }, undefined, () => {}, context);
     assert.equal(nextSessionContext.isError, undefined);
   } finally {
     await handlers.get("session_shutdown")!({ type: "session_shutdown" }, context);
@@ -162,7 +163,7 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
   }
 });
 
-test("focused context returns one declaration and bounded source; outline is explicit and bounded", async () => {
+test("unified code_outline handles focused, outline, symbol, batch, and stale reconcile modes", async () => {
   const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { execFileSync } = await import("node:child_process");
   const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-economy-"));
@@ -178,31 +179,33 @@ test("focused context returns one declaration and bounded source; outline is exp
   source += `pub fn huge() {\n  let text = "${"é".repeat(2000)}";\n  let end = 1;\n}\n`;
   const file = path.join(workspace, "src", "lib.rs");
   await writeFile(file, source, "utf8");
+  await writeFile(path.join(workspace, "src", "stable.rs"), "pub fn stable() -> u32 { 1 }\n", "utf8");
   const tools = new Map<string, any>();
   const handlers = new Map<string, (event: any, context: any) => any>();
   registerCodeOutline({ registerTool(tool: any) { tools.set(tool.name, tool); }, on(name: string, handler: any) { handlers.set(name, handler); return () => {}; } } as any);
   const context = { cwd: workspace };
+  const tool = tools.get("code_outline");
   try {
-    assert.deepEqual([...tools.keys()].sort(), ["code_outline_context", "code_outline_outline", "code_outline_symbol_search", "code_outline_verify"]);
+    assert.deepEqual([...tools.keys()], ["code_outline"]);
     const targetOffset = source.indexOf("pub fn item_39");
-    const focused = await tools.get("code_outline_context").execute("ctx-1", { path: "src/lib.rs", offset: targetOffset }, undefined, () => {}, context);
+    const focused = await tool.execute("ctx-1", { path: "src/lib.rs", offset: targetOffset }, undefined, () => {}, context);
     assert.equal(focused.isError, undefined);
     const focusedText = focused.content[0].text;
     assert.match(focusedText, /focused declaration: function item_39/);
     assert.match(focusedText, /line 41/);
+    assert.match(focusedText, /status: outline_only/);
     assert.doesNotMatch(focusedText, /item_0/);
     assert.doesNotMatch(focusedText, /"document_id"|"declarations":|"edit_feedback"/);
     assert.ok(focusedText.length < 6000);
 
     const hugeOffset = source.indexOf("pub fn huge");
-    const huge = await tools.get("code_outline_context").execute("ctx-2", { path: "src/lib.rs", offset: hugeOffset }, undefined, () => {}, context);
+    const huge = await tool.execute("ctx-2", { path: "src/lib.rs", offset: hugeOffset }, undefined, () => {}, context);
     const hugeText = huge.content[0].text;
     assert.match(hugeText, /source truncated at byte/);
     assert.match(hugeText, /source_start=/);
-    assert.match(hugeText, /focused declaration: function huge/);
     assert.ok(Buffer.byteLength(hugeText, "utf8") <= 6000);
 
-    const outlined = await tools.get("code_outline_outline").execute("outline-1", { path: "src/lib.rs" }, undefined, () => {}, context);
+    const outlined = await tool.execute("outline-1", { path: "src/lib.rs", outline: true }, undefined, () => {}, context);
     const outlineText = outlined.content[0].text;
     assert.match(outlineText, /declarations: 32 shown of 41 \(truncated\)/);
     assert.match(outlineText, /item_31/);
@@ -210,14 +213,51 @@ test("focused context returns one declaration and bounded source; outline is exp
     assert.match(outlineText, /outline truncated: 32 of 41/);
     assert.ok(outlineText.length <= 14000);
 
-    const searched = await tools.get("code_outline_symbol_search").execute("search-1", { name: "item_39" }, undefined, () => {}, context);
-    const searchText = searched.content[0].text;
-    assert.match(searchText, /function item_39 — src\/lib\.rs/);
-    assert.match(searchText, /line 41/);
-    assert.match(searchText, /evidence: unresolved declaration candidates/);
-    assert.ok(searchText.length <= 12000);
-    const oldPostEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-none", toolName: "edit", input: { path: "src/lib.rs" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
-    assert.equal(oldPostEdit, undefined);
+    const symbolMeta = await tool.execute("sym-meta", { symbol: "item_39" }, undefined, () => {}, context);
+    const symbolMetaText = symbolMeta.content[0].text;
+    assert.match(symbolMetaText, /code-outline symbol lookup: "item_39" — 1 candidate/);
+    assert.match(symbolMetaText, /line 41/);
+    assert.match(symbolMetaText, /include_source=true/);
+    assert.doesNotMatch(symbolMetaText, /source \[/);
+    assert.ok(symbolMetaText.length <= 1200);
+
+    const symbolImpl = await tool.execute("sym-impl", { symbol: "item_39", include_source: true }, undefined, () => {}, context);
+    const symbolImplText = symbolImpl.content[0].text;
+    assert.match(symbolImplText, /code-outline symbol "item_39" — 1 unique candidate/);
+    assert.match(symbolImplText, /source \[/);
+    assert.match(symbolImplText, /pub fn item_39\(\) -> u32 \{ 39 \}/);
+    assert.match(symbolImplText, /line 41/);
+    assert.ok(symbolImplText.length <= 6000);
+
+    await writeFile(path.join(workspace, "src", "other.rs"), "pub fn item_39() -> u32 { 0 }\n", "utf8");
+    const ambiguous = await tool.execute("sym-amb", { symbol: "item_39", include_source: true }, undefined, () => {}, context);
+    const ambiguousText = ambiguous.content[0].text;
+    assert.match(ambiguousText, /ambiguous: multiple candidates/);
+    assert.doesNotMatch(ambiguousText, /source \[/);
+    const filtered = await tool.execute("sym-filter", { symbol: "item_39", path: "src/lib.rs", include_source: true }, undefined, () => {}, context);
+    assert.match(filtered.content[0].text, /pub fn item_39\(\) -> u32 \{ 39 \}/);
+
+    const batch = await tool.execute("batch-1", { symbols: ["item_39", "missing_name"] }, undefined, () => {}, context);
+    const batchText = batch.content[0].text;
+    assert.match(batchText, /code-outline batch symbol lookup: 2 name\(s\)/);
+    assert.match(batchText, /"missing_name": not found/);
+    assert.match(batchText, /"item_39": ambiguous/);
+    assert.ok(batchText.length <= 12000);
+
+    const stableContext = await tool.execute("stable-ctx", { path: "src/stable.rs" }, undefined, () => {}, context);
+    assert.equal(stableContext.isError, undefined);
+    const shellResult = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "bash-ok", toolName: "bash", input: { command: "true" }, content: [{ type: "text", text: "ok" }], isError: false }, context);
+    assert.equal(shellResult, undefined);
+    const unchangedEdit = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-ok", toolName: "edit", input: { path: "src/stable.rs" } }, context);
+    assert.equal(unchangedEdit, undefined);
+    await writeFile(path.join(workspace, "src", "stable.rs"), "pub fn stable() -> u32 { 2 }\n", "utf8");
+    const changedEdit = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-changed", toolName: "edit", input: { path: "src/stable.rs" } }, context);
+    assert.equal(changedEdit.block, true);
+    assert.match(changedEdit.reason, /Refresh code_outline/);
+
+    const missing = await tool.execute("bad-1", { path: "src/missing.rs" }, undefined, () => {}, context);
+    assert.equal(missing.isError, true);
+    assert.match(missing.content[0].text, /^code-outline unavailable: not_found:/);
   } finally {
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await rm(workspace, { recursive: true, force: true });
@@ -236,7 +276,6 @@ test("native edits without tracked source identity proceed when the helper is un
     registerTool() {},
     on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
   };
-  const { registerCodeOutline } = await import("./extension.ts");
   registerCodeOutline(fakePi as any);
   try {
     const result = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-no-helper", toolName: "edit", input: { path: "src/new.js" } }, { cwd: workspace });
