@@ -708,3 +708,82 @@ patches are archival evidence; failed M5 optimizations are not current code.
 - **H5:** `lr1_not_lalr1` diagnostic contract requires both rule IDs, `lhs -> rhs`, source lines 10 and 11, a nonzero `GrammarDiagnostic.line`, and existing state/action summary. H5 changes no grammar/table source; valid table freshness/digests remain.
 - **Final verification receipts (ignored local files):** `check4.log` SHA-256 `1a5987503c63bdb4209ab75dbfb2f454b07f135e79f42952948bbbea95050085`; `.cache/m13b-20261223/final/full-grammar-dev-corrective.log` SHA-256 `22d7d3c7d8fb4e2fbf43cb7dbf0434777d7b71142fe042cdc567e25858a3939a`; `.cache/m13b-20261223/final/no-default-corrective.log` SHA-256 `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`; deslop JSON `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`. H4 table/paired trace/result/oracle hashes are catalogued in the consolidated handoff in `M13-B-SCOPE.md`.
 - **Non-claims:** M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS; F2/F3 OPEN. No formal Gate C requalification, physical-RSS improvement, semantic/workspace layer, new default, 12th frontend, M13-C or M14 is claimed. No unqualified process-compliance or campaign-budget PASS is claimed.
+
+## M14 — application runtime/workspace final evidence (2026-12-23)
+
+**Status:** M14 COMPLETE in the owner-accepted frozen bounded scope; annotated
+milestone tag `m14-workspace-intelligence`. Gate G carries the disclosed
+measurement-sequencing deviation; no unqualified process-compliance claim.
+
+Frozen acceptance-body SHA-256:
+`a1e87e92ed2f9a125626aa76f57a80958ea4aa57a9d3bca2392ae40e73f22a76`. This was
+recomputed from the original pre-append byte prefix (excluding its append
+separator newline); the frozen gates, workload and thresholds were not edited.
+Baseline Git identity: commit `7e4dc38dd176fb85c587479ad1d2b1144fc88002`, tag
+`m13b-architectural-evolution`. Final appended scope file SHA-256:
+`b62290e220affd5bd1dc142b88bc1d0b0fa5d642760b6f096d7b30f42a18f256`.
+
+- **Final source identity:** `.cache/m14-20261223/final/source-inputs-disposition.sha256`
+  SHA-256 `4b0516b4d56bfcd2ebb87e77bf68d50dd2f18aad1deeab697d069899f16d3d42`;
+  all 15 implementation, test and probe inputs verify (verification log SHA-256
+  `829e6315779d633c160ea4fe39041af47982ce31a2a8d32d422c28d6515066d3`).
+- **Final verification:** `tools/check.sh` exit 0, log SHA-256
+  `214d5ef731f6fad9685b0a3f9443c045173c38bcb4b7c00e1e92b812ae9a2c5f`;
+  full serial `application,grammar-dev` suite exit 0, **355 passed / 0 failed /
+  25 ignored**, log SHA-256
+  `bfb3109aaa3647c3844fb790e26b5af5b175eb96155c88385820c5e370c2da2e`; final
+  `cargo check --no-default-features` exit 0, log SHA-256
+  `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`.
+  Application runtime/workspace/mixed targets are 16/16; analysis 7/7; Serde
+  workspace 10/10.
+- **Final corrected release build:** `cargo build --release --features
+  application --example m14_probe` exit 0. Binary SHA-256
+  `57b3f12d7a073a603f78408e06c1b93b314f17bd74c78c8d2ca9b26a03682064`;
+  build log SHA-256
+  `b0c59ebb0a2449b9dbd3c9193e228524bab5e3467da9f98fa010eee3d5979935`.
+  Exactly one process-sampled run on this corrected source returned 0 (five
+  `/proc` samples): 148 files, 2,374,855 source bytes, 5,629 declarations,
+  757,972 estimated logical retained bytes; cold index 91,639,897 ns, 1,000
+  lookups p50/p95 1,685/1,711 ns, and 100 1-KiB edits p50/p95 7,326/8,669 ns.
+  The bounded 32-candidate serialized response is 9,278 bytes. Run started and
+  ended `2026-12-23T08:30:02Z`; summary SHA-256
+  `4cb71846f1cb35de911d03a061487f171018a5e217acdea8a612af9bf421bccf`; probe
+  output SHA-256
+  `9f3792f2f01e3f4aa8a4b5240867f23bc065d45e4c642ee4daa5b4b8564bc02b`.
+- **Memory distinction:** deterministic estimated logical retained bytes are
+  not allocator-accounted bytes. No allocator instrumentation was collected.
+  The separate process samples show maximum RSS / `VmHWM` 6,996 KiB, maximum
+  sampled PSS 5,112 KiB, and swap 0. Process-sample SHA-256
+  `33ef09d8409845e5c9de8e2d735b3bedc02a47cb7d13fd74b1a4abe6e388facb`; host
+  before/after SHA-256 `abb5a66af95645a8e5d5f39e0e2bd7f9b4fada3d6f429c4cbb5ea4f817f97cdc` /
+  `ea3f3f306efe4e448eedd0d3314443544833b729a78ca1b528051d995b3cc682`.
+  These are local measurements, not an LSP or M13 memory comparison.
+- **Sequencing deviation:** Three physical probe executions occurred. The first
+  intermediate binary identity `2cb200de50bf1a7482162e14e09b48148b22c9f4cb4326b27bb1211bb85e845b`
+  and output/host/process receipts remain under
+  `.cache/m14-20261223/measurements/preliminary/`; the second, pre-correction
+  binary `6d4cccefc82da75c8c870bf9abf72b5d991ee5384af2931cb172fb2924ad222c` and
+  receipts are preserved under `pre-closeout-fix/`. Both are excluded from
+  Gate E. The third is the single qualifying corrected-source run above. No
+  A/B, repeated condition on the corrected candidate, threshold or comparator
+  change occurred.
+- **Other evidence:** M6/M7/M9/M11 corpus manifests verify; their verification
+  log SHA-256 values are M6 `18dd832c3b36cafd616cb001cb3c9338eceafa1903b8585899be280367fae230`,
+  M7 `0101de9325d52b53500a9e2ee4c9d21f46544bcd057d76e043b9f4d7bc86c716`,
+  M9 `4fb4915322df6734b7e97a6696ca2e30a56665c6d9d80a0ee76b20e1681b4a5c`,
+  M11 `2aba36e89e141e6592969a61ea36dd8c469771045faa56aea268e8fdf7b68a5b`.
+  Independent oracles pass: Go 1/1 test (two fixtures), Java 12/12, Vue 12/12,
+  Svelte 12/12. Oracle-log SHA-256: Go
+  `da51735ee0aaf7aeb27012ac2e1deec94243574bf93c30deb825fccaedf91571`, Java
+  `ba964d53a007bf3e6792df35606a4f59760bef7e7efca662166e99bd0a8a24ac`, Vue
+  `45e8760c76fc69779ae895006956c6ee3c7e9233b85dd607882ac6c67d612a34`, Svelte
+  `d105cd299cc1a423ab807c367293c857d8c54cc4c32651ab876ab6516a515216`.
+  Final-source deslop reports 0 diagnostics; JSON SHA-256
+  `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`. Final
+  link/path check: 14 changed Markdown files, 231 local links, 0 broken; log
+  SHA-256 `15e916d6703bb1ca3508f85f0cebb87558716bc22810c3ab8aca527f5eb690f2`;
+  `git diff --check` exit 0.
+
+M5 remains IMPLEMENTATION READY, Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**.
+No formal M5 Gate C batch, 12th language, Pi extension, LSP parity, full
+semantic resolution or M15 implementation is claimed.

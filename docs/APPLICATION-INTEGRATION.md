@@ -1,7 +1,62 @@
-# Application integration note (Pi extension adapter direction)
+# Application integration and Pi adapter direction
 
-Status: API design note for the lightweight code-intelligence direction
-(2026-12-22). This is not an application implementation.
+Status: living M14 application-integration contract and evidence note. The
+M14 section below documents the delivered opt-in runtime/workspace layer;
+subsequent M13 readiness sections are historical audits and pre-M14 design
+notes, superseded where they conflict with the current implementation.
+
+
+## Current M14 application layer (2026-12-23)
+
+M14 delivers an opt-in Rust application boundary, not a Pi extension or LSP.
+The public API is `code_outline::application`, enabled with `application`
+(which implies `outline`); `application-serde` independently enables
+serialization, and neither feature changes defaults. `ApplicationRuntime`
+owns application document IDs/revisions and bounded active sessions, forwards
+incremental edits/replacements to the existing core or explicitly labeled
+legacy-outline fallback, and returns compact DTOs carrying the current application revision,
+structural-query captures and diagnostic/structural deltas. Under `analysis`,
+`RevisionedAnalysis` passes the existing JS/TS analyzer through without
+reinterpreting or duplicating its facts.
+
+`WorkspaceIndex` explicitly registers normalized relative paths and source.
+It indexes bounded declaration candidates for all 11 languages and does not
+retain source, trees or incremental sessions. It does not discover files, watch
+the filesystem, resolve imports or cross-file bindings, or claim a candidate is
+resolved. A successful coverage flag applies only to explicitly registered
+inputs, never to the entire filesystem workspace. Source mismatch protection
+uses a fast 64-bit FNV-1a fingerprint plus byte length, not a cryptographic
+identity; callers needing adversarial collision resistance must verify source
+externally. Context retrieval revalidates the complete candidate DTO against
+the current canonical index record, so caller-mutated public fields cannot
+upgrade evidence or change the reported declaration. The caller owns file
+discovery, symlink and actual root-boundary policy.
+
+Mixed Vue/Svelte diagnostic and query mapping reuses `engine::mixed` source
+maps behind `application,grammar-dev`; opaque template/style regions remain
+coverage limitations, not syntax-error claims. This helper is a one-shot
+mapping path, not an incremental embedded-session manager. There is no
+Pi-specific logic, background service, persistent database, LSP protocol,
+semantic resolver, type inference, or compiler fallback implementation.
+
+Default runtime caps are eight active documents, 4 MiB total live document
+source, 1 MiB per source, and the explicit core parse budget (5M steps, 250K
+tokens, 250K nodes, 128 diagnostics, depth 128, 4 MiB inspected bytes, 10K
+recovery attempts, 8 GLR branches). Workspace caps are 256 registered files,
+256-byte normalized paths, 1 MiB per file, 50,000 declarations, 512-byte
+names, 16 MiB estimated retained logical bytes, 32 lookup candidates, 256-byte
+source excerpts, and 32 scope frames. The workspace retained-byte counter is
+logical accounting, not allocator accounting or physical RSS. The corrected
+final release probe indexed 148 files / 2,374,855 source bytes / 5,629
+declarations; cold index took 91.640 ms, lookup p95 was 1.711 µs, and 1 KiB
+edit p95 was 8.669 µs. Its 32-candidate serialized response was 9,278 bytes.
+Five `/proc` samples recorded max RSS/`VmHWM` 6,996 KiB and max sampled PSS
+5,112 KiB, with 0 swap; no allocator-byte instrumentation was present. These
+are bounded local measurements, not an LSP comparison or a claim of lower
+physical memory. Two earlier process runs on superseded binaries are preserved
+and excluded; exactly one post-correction run qualifies the final source. The
+full gate results and limitations are in [`M14-SCOPE.md`](M14-SCOPE.md) and
+[`QUALIFICATION.md`](QUALIFICATION.md).
 
 ## Available engine path
 
@@ -32,12 +87,29 @@ incremental code intelligence:
 - Keep the adapter thin: snapshot/selection extraction, plan/limits selection,
   query composition and result formatting; syntax/recovery semantics stay in
   the engine.
-- Prefer bounded queries and explicit parse limits; do not start always-on
-  language servers or background daemons.
+- Prefer bounded queries and explicit parse limits; do not start a system-wide
+  always-on language server or daemon. A separately authorized M15 may test a
+  supervised helper whose lifetime is limited to the active Pi session.
 - Surface `ParseStatus` and diagnostics honestly; do not present subset
   frontends or opaque template/style regions as fully parsed languages.
 - Treat `mcp`/tool integration as transport outside this crate; the engine has
   no dependency on Pi or MCP.
+
+## Recommended first Pi adapter slice (M15; not authorized by M14)
+
+Start with a Pi-session-scoped supervised helper over private stdio, not a
+system-wide service or an LSP protocol. The Pi extension owns file discovery
+and sends explicit open/change/close and workspace upsert/remove messages to
+one bounded runtime/index per project session. Carry document/file revisions
+on every request; serialize messages and reject stale replies. Return compact
+snapshots, diagnostics/deltas, bounded declaration candidates/context, explicit
+coverage and truncation, and Unsupported/OutlineOnly status without promoting
+syntax candidates to semantic resolution. Scope an initial vertical slice to
+lifecycle plus edit/query/context; leave full workspace crawling, persistence,
+background watchers, compiler semantics and network listeners out. Measure
+startup, request latency, process memory, shutdown and stale-event behavior on
+real Pi workloads before considering a Node native binding or another packaging
+model. This is a recommendation only; M15 requires separate authorization.
 
 ## M13-A application readiness audit (2026-12-23; M13-A COMPLETE in bounded Core Improvement scope)
 

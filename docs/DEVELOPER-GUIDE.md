@@ -1,6 +1,7 @@
 # Developer Guide — code-outline
 
-Status: living guide for committed M4 (language packages, generated JS/Python/Go subsets, stateful checkpoint continuation, audited retained accounting/allocation fixes, and static artifact metadata) plus the post-M4 hardening audit increment, with M3 still the earlier release baseline. Read
+Status: living guide reconciled with M14's **COMPLETE** opt-in application
+runtime and workspace index. M3 remains the earlier release baseline. Read
 [ARCHITECTURE.md](ARCHITECTURE.md) for ownership and
 [CORE-CONTRACTS.md](CORE-CONTRACTS.md) before changing public behavior.
 Verification status and evidence are in [QUALIFICATION.md](QUALIFICATION.md)
@@ -15,6 +16,9 @@ cargo build
 cargo test
 cargo test --features analysis
 cargo test --features grammar-dev -- --test-threads=1
+cargo test --features application --test application_runtime --test application_workspace -- --test-threads=1
+cargo test --features application,analysis --test application_runtime -- --test-threads=1
+cargo test --features application,grammar-dev --test application_mixed -- --test-threads=1
 cargo check --no-default-features
 tools/check.sh
 ```
@@ -25,9 +29,12 @@ Feature combinations:
 |---|---|
 | `cargo test` | Legacy outline facade + default core engine tests (procedural `javascript`, `python`, `typescript` registry) |
 | `cargo test --features analysis` | Adds analysis fact engine, deep JS/TS grammar, and unified profiles |
+| `cargo test --features application --test application_runtime --test application_workspace -- --test-threads=1` | Revisioned runtime, feedback, bounded workspace index, and corpus tests |
+| `cargo test --features application,analysis --test application_runtime -- --test-threads=1` | Exact passthrough parity with the existing JS/TS analysis layer |
+| `cargo test --features application,grammar-dev --test application_mixed -- --test-threads=1` | Vue/Svelte source-mapped diagnostics/query captures and opaque-region handling |
 | `cargo test --features grammar-dev -- --test-threads=1` | Full grammar-dev suite, including generated JS/Python/Go/Rust/C#/C/C++/Java frontends, Vue/Svelte component/mixed-region tests, language-package freshness, contextual terminals/GLR, fused tables, recovery/checkpoint parity, qualification smoke, and architecture rules |
 | `cargo check --no-default-features` | Featureless leaf build |
-| `tools/check.sh` | rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev, default/analysis tests, grammar qualification, and package-list hygiene |
+| `tools/check.sh` | rustfmt, architecture rules, strict Clippy across default/analysis/grammar-dev and application combinations, default/analysis tests, focused application suites, grammar qualification, and package-list hygiene |
 
 `tools/check.sh` does not run the full grammar-dev suite or
 `--no-default-features` check; run those separately when relevant. Long-running
@@ -65,6 +72,10 @@ default.
   mapping in `src/engine/frontends/shared/generated.rs`, shared C-family declaration
   lexing in `decl_common.rs`, and `grammars/*_subset.{gr,pkg}` manifests
   (including Rust/C# via `simple_generated`).
+- Application lifecycle, feedback and workspace intelligence:
+  `src/application/{runtime,feedback,workspace}/`; `ApplicationRuntime` is
+  revisioned and request-driven, while `WorkspaceIndex` requires explicit file
+  registration and retains only bounded declaration candidates.
 - Mixed-language components and embedded routing:
   `src/engine/frontends/{component,vue,svelte}/` and `src/engine/mixed.rs`;
   run `tests/m9_frontend_qualification.rs` and

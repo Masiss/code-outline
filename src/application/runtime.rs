@@ -1,0 +1,435 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crate::engine::api::Engine;
+use crate::engine::frontend::ParsePlan;
+use crate::engine::query::SyntaxQuery;
+use crate::engine::session::IncrementalSession;
+use crate::engine::source::Edit;
+use crate::language::Language;
+use crate::outline::ParseResult;
+
+use super::types::{
+    AppDiagnostic, AppParseStatus, ApplicationError, ApplicationSnapshot, DeclarationView,
+    DocumentId, DocumentRevision, QueryCapture, RuntimeLimits, RuntimeStats, RuntimeWork,
+    SessionBackend, core_language_id, language_id,
+};
+
+struct DocumentEntry {
+    language: Language,
+    revision: DocumentRevision,
+    backend: Backend,
+}
+
+enum Backend {
+    Core(Box<IncrementalSession>),
+    Outline {
+        source: Arc<str>,
+        parsed: ParseResult,
+    },
+}
+
+impl DocumentEntry {
+    #[cfg(feature = "analysis")]
+    fn status(&self) -> AppParseStatus {
+        match &self.backend {
+            Backend::Core(session) => session.status().into(),
+            Backend::Outline { .. } => AppParseStatus::OutlineOnly,
+        }
+    }
+
+    fn source(&self) -> Arc<str> {
+        match &self.backend {
+            Backend::Core(session) => session.source(),
+            Backend::Outline { source, .. } => Arc::clone(source),
+        }
+    }
+}
+
+/// A bounded, request-driven owner of active documents. All mutations require
+/// the caller's expected revision; snapshots and query results are detached DTOs.
+pub struct ApplicationRuntime {
+    limits: RuntimeLimits,
+    next_id: u64,
+    live_source_bytes: usize,
+    documents: BTreeMap<DocumentId, DocumentEntry>,
+}
+
+impl ApplicationRuntime {
+    #[must_use]
+    pub fn new(limits: RuntimeLimits) -> Self {
+        Self {
+            limits,
+            next_id: 1,
+            live_source_bytes: 0,
+            documents: BTreeMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_defaults() -> Self {
+        Self::new(RuntimeLimits::default())
+    }
+
+    pub fn open(
+        &mut self,
+        language: Language,
+        source: impl Into<String>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        if self.documents.len() >= self.limits.max_open_documents {
+            return Err(ApplicationError::DocumentLimit);
+        }
+        let source = source.into();
+        self.check_source_limits(source.len(), self.live_source_bytes)?;
+        let id = DocumentId(self.next_id);
+        let next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or(ApplicationError::RevisionExhausted(id))?;
+        let backend = Self::open_backend(language, source, self.limits)?;
+        let source_bytes = backend_source_len(&backend);
+        let entry = DocumentEntry {
+            language,
+            revision: DocumentRevision(1),
+            backend,
+        };
+        self.live_source_bytes += source_bytes;
+        self.documents.insert(id, entry);
+        self.next_id = next_id;
+        self.snapshot(id)
+    }
+
+    /// Replace the current source with a fresh parser session/outline.
+    pub fn replace(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        source: impl Into<String>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        let revision = next_revision(id, entry.revision)?;
+        let source = source.into();
+        let old_len = entry.source().len();
+        let requested_total = self
+            .live_source_bytes
+            .saturating_sub(old_len)
+            .saturating_add(source.len());
+        self.check_source_limits(source.len(), requested_total.saturating_sub(source.len()))?;
+        if requested_total > self.limits.max_total_source_bytes {
+            return Err(ApplicationError::TotalSourceByteLimit {
+                requested: requested_total,
+                limit: self.limits.max_total_source_bytes,
+            });
+        }
+        let backend = Self::open_backend(entry.language, source, self.limits)?;
+        let new_len = backend_source_len(&backend);
+        let entry = self.documents.get_mut(&id).expect("entry checked above");
+        entry.backend = backend;
+        entry.revision = revision;
+        self.live_source_bytes = self.live_source_bytes - old_len + new_len;
+        self.snapshot(id)
+    }
+
+    /// Apply an edit against an exact current revision. Failed validation or
+    /// parsing does not advance the application revision.
+    pub fn apply_edit(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        let revision = next_revision(id, entry.revision)?;
+        let old_source = entry.source();
+        edit.validate(&old_source)
+            .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
+        let new_len = old_source
+            .len()
+            .saturating_sub((edit.end - edit.start) as usize)
+            .saturating_add(edit.replacement.len());
+        self.check_source_limits(new_len, self.live_source_bytes - old_source.len())?;
+        let requested_total = self.live_source_bytes - old_source.len() + new_len;
+        if requested_total > self.limits.max_total_source_bytes {
+            return Err(ApplicationError::TotalSourceByteLimit {
+                requested: requested_total,
+                limit: self.limits.max_total_source_bytes,
+            });
+        }
+        let entry = self.documents.get_mut(&id).expect("entry checked above");
+        match &mut entry.backend {
+            Backend::Core(session) => {
+                session.apply_edit(edit)?;
+            }
+            Backend::Outline { source, parsed } => {
+                let new_source = edit
+                    .apply(source)
+                    .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
+                let new_parsed = crate::parse_outline(&new_source, entry.language)?;
+                *source = Arc::from(new_source);
+                *parsed = new_parsed;
+            }
+        }
+        entry.revision = revision;
+        self.live_source_bytes = requested_total;
+        self.snapshot(id)
+    }
+
+    /// Return a compact immutable snapshot without transferring tree/source ownership.
+    pub fn snapshot(&self, id: DocumentId) -> Result<ApplicationSnapshot, ApplicationError> {
+        let entry = self.entry(id)?;
+        let language = language_id(entry.language);
+        match &entry.backend {
+            Backend::Core(session) => {
+                let snapshot = session.snapshot();
+                Ok(ApplicationSnapshot {
+                    document_id: id,
+                    revision: entry.revision,
+                    language_id: language,
+                    source_bytes: u32::try_from(snapshot.source.len()).unwrap_or(u32::MAX),
+                    backend: SessionBackend::IncrementalCore,
+                    status: snapshot.status.into(),
+                    diagnostics: snapshot
+                        .diagnostics
+                        .into_iter()
+                        .map(AppDiagnostic::from)
+                        .collect(),
+                    opaque_regions: snapshot
+                        .opaque_regions
+                        .into_iter()
+                        .map(Into::into)
+                        .collect(),
+                    work: Some(RuntimeWork::from(&snapshot.work)),
+                })
+            }
+            Backend::Outline { source, parsed } => Ok(ApplicationSnapshot {
+                document_id: id,
+                revision: entry.revision,
+                language_id: language,
+                source_bytes: u32::try_from(source.len()).unwrap_or(u32::MAX),
+                backend: SessionBackend::LegacyOutline,
+                status: AppParseStatus::OutlineOnly,
+                diagnostics: parsed
+                    .diagnostics
+                    .iter()
+                    .copied()
+                    .map(AppDiagnostic::from)
+                    .collect(),
+                opaque_regions: Vec::new(),
+                work: None,
+            }),
+        }
+    }
+
+    /// Extract compact declaration candidates from the current source on demand.
+    pub fn declarations(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<Vec<DeclarationView>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        let source = entry.source();
+        let parsed = match &entry.backend {
+            Backend::Outline { parsed, .. } => parsed.clone(),
+            Backend::Core(_) => crate::parse_outline(&source, entry.language)?,
+        };
+        Ok(parsed
+            .declarations
+            .iter()
+            .filter_map(|declaration| {
+                DeclarationView::from_outline(
+                    id,
+                    entry.revision,
+                    entry.language,
+                    &source,
+                    *declaration,
+                    256,
+                )
+            })
+            .collect())
+    }
+
+    /// Query a core syntax tree. Outline-only languages return Unsupported rather
+    /// than an empty result that could be mistaken for no matches.
+    pub fn query(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        syntax: &SyntaxQuery,
+    ) -> Result<Vec<QueryCapture>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        let Backend::Core(session) = &entry.backend else {
+            return Err(ApplicationError::UnsupportedCapability {
+                language_id: language_id(entry.language),
+                capability: "structural_query",
+            });
+        };
+        let snapshot = session.snapshot();
+        let opaque = !snapshot.opaque_regions.is_empty();
+        Ok(session
+            .query(syntax)
+            .into_iter()
+            .map(|capture| {
+                QueryCapture::from_core(
+                    id,
+                    entry.revision,
+                    language_id(entry.language),
+                    capture,
+                    snapshot.status,
+                    opaque,
+                )
+            })
+            .collect())
+    }
+
+    /// Drop an active document only when the caller names its current revision.
+    pub fn close(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<(), ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        let entry = self.documents.remove(&id).expect("entry checked above");
+        self.live_source_bytes -= entry.source().len();
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn stats(&self) -> RuntimeStats {
+        RuntimeStats {
+            open_documents: self.documents.len(),
+            live_source_bytes: self.live_source_bytes,
+        }
+    }
+
+    #[cfg(feature = "analysis")]
+    pub fn analyze(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        options: crate::analysis::AnalysisOptions,
+    ) -> Result<RevisionedAnalysis, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        if !matches!(entry.language, Language::JavaScript | Language::TypeScript) {
+            return Err(ApplicationError::UnsupportedCapability {
+                language_id: language_id(entry.language),
+                capability: "bounded_semantic_analysis",
+            });
+        }
+        let source = entry.source();
+        let analysis = crate::analysis::analyze(&source, options);
+        Ok(RevisionedAnalysis {
+            document_id: id,
+            revision: entry.revision,
+            language_id: language_id(entry.language),
+            parse_status: entry.status(),
+            result: analysis,
+        })
+    }
+
+    fn open_backend(
+        language: Language,
+        source: String,
+        limits: RuntimeLimits,
+    ) -> Result<Backend, ApplicationError> {
+        if source.len() > limits.max_source_bytes {
+            return Err(ApplicationError::SourceByteLimit {
+                requested: source.len(),
+                limit: limits.max_source_bytes,
+            });
+        }
+        if let Some(language_id) = core_language_id(language) {
+            let session = Engine::new().open_session(
+                language_id,
+                ParsePlan::FullSyntax,
+                source,
+                limits.parse_limits,
+            )?;
+            Ok(Backend::Core(Box::new(session)))
+        } else {
+            let parsed = crate::parse_outline(&source, language)?;
+            Ok(Backend::Outline {
+                source: Arc::from(source),
+                parsed,
+            })
+        }
+    }
+
+    fn check_source_limits(
+        &self,
+        source_len: usize,
+        other_live_source_bytes: usize,
+    ) -> Result<(), ApplicationError> {
+        if source_len > self.limits.max_source_bytes {
+            return Err(ApplicationError::SourceByteLimit {
+                requested: source_len,
+                limit: self.limits.max_source_bytes,
+            });
+        }
+        let total = source_len.saturating_add(other_live_source_bytes);
+        if total > self.limits.max_total_source_bytes {
+            return Err(ApplicationError::TotalSourceByteLimit {
+                requested: total,
+                limit: self.limits.max_total_source_bytes,
+            });
+        }
+        Ok(())
+    }
+
+    fn entry(&self, id: DocumentId) -> Result<&DocumentEntry, ApplicationError> {
+        self.documents
+            .get(&id)
+            .ok_or(ApplicationError::UnknownDocument(id))
+    }
+
+    fn check_revision(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        current: DocumentRevision,
+    ) -> Result<(), ApplicationError> {
+        if expected != current {
+            Err(ApplicationError::StaleRevision {
+                document_id: id,
+                expected,
+                current,
+            })
+        } else {
+            Ok(())
+        }
+    }
+}
+
+fn next_revision(
+    id: DocumentId,
+    current: DocumentRevision,
+) -> Result<DocumentRevision, ApplicationError> {
+    current
+        .0
+        .checked_add(1)
+        .map(DocumentRevision)
+        .ok_or(ApplicationError::RevisionExhausted(id))
+}
+
+fn backend_source_len(backend: &Backend) -> usize {
+    match backend {
+        Backend::Core(session) => session.source().len(),
+        Backend::Outline { source, .. } => source.len(),
+    }
+}
+
+#[cfg(feature = "analysis")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RevisionedAnalysis {
+    pub document_id: DocumentId,
+    pub revision: DocumentRevision,
+    pub language_id: &'static str,
+    pub parse_status: AppParseStatus,
+    pub result: crate::analysis::AnalysisResult,
+}

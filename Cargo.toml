@@ -23,6 +23,8 @@ include = [
 [features]
 default = ["outline"]
 outline = []
+application = ["outline"]
+application-serde = ["application", "dep:serde"]
 analysis = ["outline", "dep:serde"]
 grammar-dev = []
 
@@ -147,3 +149,22 @@ required-features = ["grammar-dev"]
 name = "m13b_research_probe"
 path = "examples/m13b_research_probe.rs"
 required-features = ["grammar-dev"]
+
+[[test]]
+name = "application_runtime"
+path = "tests/application_runtime.rs"
+required-features = ["application"]
+[[test]]
+name = "application_workspace"
+path = "tests/application_workspace.rs"
+required-features = ["application"]
+
+[[test]]
+name = "application_mixed"
+path = "tests/application_mixed.rs"
+required-features = ["application", "grammar-dev"]
+
+[[example]]
+name = "m14_probe"
+path = "examples/m14_probe.rs"
+required-features = ["application"]

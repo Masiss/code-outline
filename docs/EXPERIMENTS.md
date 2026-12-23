@@ -812,3 +812,23 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
 - **H4 v1 rejected; v2 accepted by owner (R1/R4/R5):** v1 delivered a Complete/0 lossless/schema-valid Go `function_literal` but introduced a GLR branch that made the existing method-body session test record/resume no checkpoints. The assertion was not weakened. V2 separates file-level declarations from block statements, keeps methods deterministic and preserves the Complete/0 literal plus explicit generic gap. Go table: 477 LALR states, 261,396 action+goto bytes (+3.76% vs H3, below the frozen 5% cap), one pre-existing GLR cell, zero unresolved conflicts. The existing Go session checkpoint test resumes. Corrected five-pair median/p95 ratios are 0.966/1.033; allocation calls/bytes/allocator peak and logical checkpoint bytes are unchanged, zero fallbacks. No literal-specific latency or RSS claim.
 - **H5 (R8):** unresolved LR errors now include production IDs, readable rule text, source lines and a nonzero primary diagnostic line. Existing valid table outputs are unchanged; qualification asserts both conflicting rules.
 - **Final verification:** `tools/check.sh` PASS; full serial grammar-dev suite 339 passed/0 failed/25 ignored; no-default PASS; deslop 0 diagnostics; 11 Markdown files/0 broken links. Raw commands, paired traces, host/process telemetry and oracle logs remain ignored under `.cache/m13b-20261223/`. M5 Gate C remains OPEN / NOT PASS and F2/F3 remain OPEN; no formal Gate C batch was run.
+
+## M14 — Application runtime and workspace qualification (2026-12-23)
+
+- The frozen application contract, 148-file workload, uncertainty labels,
+  resource thresholds, seven gates and stop/accounting rules are in
+  [`M14-SCOPE.md`](M14-SCOPE.md). It was frozen before the first implementation
+  package; its identity is recorded in `.cache/m14-20261223/CAMPAIGN-STATE.md`.
+- Work-package and experiment accounting are distinct: five planned vertical
+  work packages; zero speculative implementation experiments, compile-only
+  sketches or candidate A/B variants. Two earlier process runs were superseded:
+  one preceded final runtime/index source, and one preceded a closeout candidate
+  metadata-integrity fix. The first binary identity and receipts, and the second
+  binary and receipts, are preserved and excluded. The corrected source received
+  one qualifying run on the predeclared workload.
+  There was no A/B or repeated condition on the corrected final candidate; the
+  physical probe count and sequencing deviation are recorded in `M14-SCOPE.md`.
+- No gate, comparator, workload denominator, default or uncertainty contract
+  was changed after freeze. M14 makes no M5/F2/F3, LSP-memory, full-language or
+  compiler-semantic claim. See the M14 scope's final gate record for measured
+  results and oracle dispositions.

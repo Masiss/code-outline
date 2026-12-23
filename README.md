@@ -47,7 +47,12 @@ tail-splice work (paired incremental edit median ratios 0.761 JS-generated,
 parity unchanged). Those are counting-allocator/wall-clock probe results, not
 physical RSS and not a formal Gate C PASS. M5 remains **IMPLEMENTATION READY**,
 Gate C **OPEN / NOT PASS**, and F2/F3 **OPEN**; production defaults are
-unchanged and M14 is not opened. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED
+unchanged at M13 closeout; M14 is **COMPLETE within its frozen bounded
+application-runtime/workspace scope** (`docs/M14-SCOPE.md`; annotated tag
+`m14-workspace-intelligence`). Two earlier probes on superseded binaries are
+preserved and excluded; exactly one post-correction run qualifies the final
+candidate. The sequencing deviation remains disclosed; no unqualified process
+compliance is claimed. M5 Gate C/F2/F3 remain open. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED
 WITH OWNER-APPROVED SCOPE EXCEPTION** (H3 checkpoint representation, H4 Go
 function-literal pressure case, H5 grammar-conflict diagnostics). The frozen
 H4 implementation limit and ambiguous classification of two compile-only
@@ -71,7 +76,7 @@ and its qualification results are in
 [`docs/archive/M5-QUALIFICATION-REPORT-20261220.md`](docs/archive/M5-QUALIFICATION-REPORT-20261220.md).
 The final Gate C remediation result is in
 [`docs/archive/M5-GATE-C-REMEDIATION-20261222.md`](docs/archive/M5-GATE-C-REMEDIATION-20261222.md);
-M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md`; M13-A scope/closeout is in `docs/M13-SCOPE.md` (annotated tag `m13-core-evolution-qualified`); the M13-B technically qualified closeout and owner-approved H4 scope exception are in `docs/M13-B-SCOPE.md` (tag `m13b-architectural-evolution`). Application adapter direction/gaps are in `docs/APPLICATION-INTEGRATION.md`.
+M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M7-SCOPE.md`; M8–M12 scope/gates/results are in `docs/M8-M12-SCOPE.md`; M13-A scope/closeout is in `docs/M13-SCOPE.md` (annotated tag `m13-core-evolution-qualified`); the M13-B technically qualified closeout and owner-approved H4 scope exception are in `docs/M13-B-SCOPE.md` (tag `m13b-architectural-evolution`). M14 application APIs and boundaries are in `docs/APPLICATION-INTEGRATION.md`; its frozen scope and gate results are in `docs/M14-SCOPE.md`.
 
 ## Documentation map
 
@@ -81,7 +86,7 @@ M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Current module ownership, dependency rules, dataflow, feature gates, and known architectural debt |
 | [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md) | Normative engine contracts and explicit qualification status of extensions |
 | [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) | Build/test workflows, frontend integration, debugging, and where to record findings |
-| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and verification records through the M13-B owner-approved scope exception |
+| [docs/QUALIFICATION.md](docs/QUALIFICATION.md) | Current commands, gates, ignored probes, and verification records through M14 |
 | [docs/PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) | Measurement protocol, host capture, and evidence rules |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Completed scope, remaining backlog, and entry conditions for future work |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Milestone history from the pre-campaign baseline through M3, M4, M5–M12, M13-A closeout, and M13-B owner-approved scope exception |
@@ -97,6 +102,8 @@ M6/M7 scopes, results, and acceptance gates are in `docs/ROADMAP.md` and `docs/M
 | default (`outline`) | Legacy range-only outline API (`parse_outline`, `Language`, `ParseResult`) and the always-compiled core engine modules | No Serde dependency; no generated grammar frontends |
 | `--no-default-features` | Engine/frontend leaves and shared scan/span code required for a featureless library build (`cargo check --no-default-features`) | No legacy outline facade and no analysis facade |
 | `analysis` (implies `outline`) | Optional Serde-backed fact engine, deep JS/TS fact grammar, and unified analysis profiles | Generated grammar frontends remain opt-in under `grammar-dev` |
+| `application` (implies `outline`) | Opt-in revisioned document lifecycle, compact feedback DTOs, and bounded explicit-registration workspace declaration candidates across 11 languages | No default change, filesystem watcher/crawler, persistent database, cross-file resolver, Pi logic, or LSP |
+| `application-serde` (implies `application`) | Opt-in `Serialize` implementations for compact application DTOs | Serde remains absent from the default build |
 | `grammar-dev` | Declarative grammar tooling, language-package manifests, generated tables, generated JS/Python/Go frontends (`javascript-generated`, `python-generated`, `go-generated`), differential/qualification harnesses, and archived research APIs | Does not promote generated frontends to production defaults; ordinary default build stays unchanged |
 
 With the default feature enabled, `--features grammar-dev` compiles the default
@@ -140,6 +147,18 @@ frontends; the procedural built-ins remain the shipping registry implementations
 The detailed normative requirements, including experimental or qualification
 gates, are in [docs/CORE-CONTRACTS.md](docs/CORE-CONTRACTS.md). Architecture
 and dependency direction are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Application adapter foundation
+
+Enable `application` for a caller-owned, resource-bounded `ApplicationRuntime`
+and explicit-registration `WorkspaceIndex`. The runtime routes JS/TS/Python
+through incremental core sessions and labels legacy-outline results as
+`OutlineOnly`/`Candidate`; the workspace stores declaration facts, not source,
+trees or sessions. The optional `analysis` integration passes through existing
+JS/TS facts unchanged. Mixed Vue/Svelte source-map helpers require
+`application,grammar-dev`. See [`docs/APPLICATION-INTEGRATION.md`](docs/APPLICATION-INTEGRATION.md)
+and [`docs/M14-SCOPE.md`](docs/M14-SCOPE.md). This is not a full LSP or semantic
+compiler engine; M5 Gate C and F2/F3 remain OPEN / NOT PASS.
 
 ## Language coverage
 

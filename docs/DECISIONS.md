@@ -377,7 +377,7 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   Improvement scope (project-owner accepted Gate A PASS in frozen scope
   2026-12-23 after finite closeout audit; annotated tag
   `m13-core-evolution-qualified`; `docs/M13-SCOPE.md`). M5 remains
-  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; M14 not opened.
+  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; at the M13-A closeout, M14 had not opened.
 - **Context:** M5 remediation evidence identified O(tokens) avoidable copying/
   shifting of tail tokens, checkpoints and state bytes during incremental
   lexical edits, even for zero-delta edits. M13 authorized one bounded core
@@ -404,3 +404,35 @@ reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in
   H1 does not resolve M5's JS/Go peak-memory Gate C blockers and is not a Gate
   C pass. Application integration gaps and recommended M14 priorities remain
   tracked in `docs/APPLICATION-INTEGRATION.md`; M5/F2/F3 stay open.
+
+## ADR-021 — M14 application runtime composes existing language layers
+
+**Status:** Accepted for the frozen M14 bounded scope (2026-12-23).
+
+- Keep application APIs behind the opt-in `application` feature; add
+  `application-serde` separately, with no default-feature or language-count
+  change.
+- Let `ApplicationRuntime` own application document identity/revision and
+  active parser sessions. Use the existing incremental core for built-in
+  JS/TypeScript/Python and the legacy range-only API for the other outline
+  frontends; surface `OutlineOnly` and `Candidate` rather than inventing
+  completion or semantic confidence.
+- Reuse the existing JS/TS analysis layer through a revisioned pass-through
+  adapter. Do not add another resolver or reinterpret unresolved facts.
+- Keep the workspace index explicit-registration and in-memory. Store bounded
+  declaration facts/candidate locations, not source, trees or sessions. Query
+  names produce sorted candidates, never cross-file resolution.
+- Use the existing mixed-document source maps for one-shot Vue/Svelte feedback
+  helpers; do not imply incremental embedded-session reuse.
+- Defer filesystem discovery/watchers, persistence, Pi integration, an LSP
+  protocol and compiler semantics. The caller remains responsible for discovery
+  and actual filesystem/symlink boundaries.
+
+The full trade-offs, finite defaults, and evidence are in
+[`M14-SCOPE.md`](M14-SCOPE.md) and
+[`APPLICATION-INTEGRATION.md`](APPLICATION-INTEGRATION.md). **M14 is COMPLETE**
+within the frozen technical scope. Two earlier probe runs on superseded
+binaries are preserved and excluded from Gate E; the corrected final candidate
+has one qualifying run after the closeout integrity fix. The measurement-
+sequencing deviation remains disclosed. No unqualified process-compliance or
+comparative LSP claim is made. M5 Gate C and F2/F3 remain OPEN / NOT PASS.

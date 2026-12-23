@@ -2,12 +2,12 @@
 
 ## Project Structure
 
-`code-outline` is a Rust 2024 library (Rust 1.98+) with two layers:
+`code-outline` is a Rust 2024 library (Rust 1.98+) with distinct default, analysis, and optional application layers:
 
 - Legacy range-only outline API (`parse_outline`, `src/outline.rs` value types, legacy language modules such as `src/python/`, `src/rust.rs`, `src/frontends/js_ts/outline/`, and `src/component/`) gated by the default `outline` feature.
 - Stabilized core engine under `src/engine/` (schema, lossless lexing, incremental lexing, events, persistent `CoreTree`, query/facts, document/session orchestration, recovery, projection, registry, procedural JS/TS/Python frontends, and opt-in grammar tooling). The shared dependency-free JS/TS scanner is `src/engine/js_lex/`; `src/frontends/js_ts/lex/engine.rs` is a compatibility re-export. Generated JS/Python frontends and grammar tables are opt-in under `grammar-dev`.
 
-The analysis fact engine, deep JS/TS fact grammar (`src/analysis/js_deep/`), and unified profiles live behind the `analysis` feature (which implies `outline`). The default `outline` build must stay independent of Serde; `serde_json` is dev-only; `serde` is optional and enabled only by `analysis`.
+The analysis fact engine, deep JS/TS fact grammar (`src/analysis/js_deep/`), and unified profiles live behind the `analysis` feature (which implies `outline`). The opt-in application adapter (`src/application/`) adds revisioned document lifecycle, bounded explicit-registration workspace candidates, and edit feedback; `application` implies `outline`, while `application-serde` separately enables serialized application DTOs. The default `outline` build must stay independent of Serde; `serde_json` is dev-only; `serde` is optional for `analysis` or `application-serde`.
 
 Normative contracts are in `docs/CORE-CONTRACTS.md`; living architecture and allowed dependency edges are in `docs/ARCHITECTURE.md`; workflows are in `docs/DEVELOPER-GUIDE.md`; verification state/commands are in `docs/QUALIFICATION.md`; measurement rules are in `docs/PERFORMANCE-METHODOLOGY.md`; backlog is in `docs/ROADMAP.md`. Dated reports under `docs/archive/` are historical evidence, not current state.
 
@@ -21,7 +21,7 @@ Run from the repository root.
 - `cargo test --features analysis` also runs analysis, deep grammar, and unified profile suites.
 - `cargo test --features grammar-dev -- --test-threads=1` runs the complete grammar-dev suite, including generated frontend, recovered/checkpoint, and qualification tests.
 - `cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1` runs the grammar/E1 qualification smoke matrix.
-- `tools/check.sh` runs rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev, default/analysis tests, grammar qualification, and package-list hygiene.
+- `tools/check.sh` runs rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev and application/analysis-adapter/mixed/serde combinations, default/analysis tests, application runtime/workspace/adapter suites, grammar qualification, and package-list hygiene.
 
 Core/architecture rules enforced by `tests/architecture_rules.rs`: library source must contain no `unsafe`; production `.rs` files have a hard 800-line limit (only `@generated` `src/engine/grammar/generated_tables.rs` exempt) and files >600 lines require an explicit reviewed allowlist entry; engine code must not import legacy `analysis`/`frontends`/`component`/`lexer`/`outline`; frontends must not import legacy `analysis`; `src/outline.rs` is a leaf types module. Do not weaken these guardrails.
 
@@ -34,6 +34,10 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo clippy --all-targets --features analysis -- -D warnings
 cargo clippy --all-targets --features grammar-dev -- -D warnings
+cargo clippy --all-targets --features application -- -D warnings
+cargo clippy --all-targets --features application,analysis -- -D warnings
+cargo clippy --all-targets --features application,grammar-dev -- -D warnings
+cargo clippy --all-targets --features application-serde -- -D warnings
 ```
 
 Split files by responsibility rather than mechanical line count. Preserve immutable-tree, schema, request/plan, budget/accounting, projection, lossless, and fallback contracts. Do not change feature defaults, weaken gates, or rewrite historical receipts to match a change.

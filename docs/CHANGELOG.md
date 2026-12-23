@@ -14,8 +14,8 @@ are in [EVIDENCE.md](EVIDENCE.md).
 - **Status:** M13 **COMPLETE** within the frozen bounded Core Improvement scope;
   project owner accepted Gate A PASS in frozen scope 2026-12-23 after finite
   closeout audit (annotated tag `m13-core-evolution-qualified`). M5 remains
-  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; M14 not opened;
-  production defaults and 11-language portfolio unchanged.
+  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN; M14 had not opened
+  at the M13-A closeout; production defaults and 11-language portfolio unchanged.
 - **Accepted H1:** `src/engine/lex_incremental.rs` bulk-copies unchanged tail
   lossless tokens for zero-delta edits and bulk-copies the tail checkpoint
   state arena once with checked per-checkpoint `state_start` rebasing; the
@@ -379,3 +379,31 @@ are in [EVIDENCE.md](EVIDENCE.md).
 - H3 removes the duplicated checkpoint byte offset and adds checked `LexDocument::checkpoint_byte_offset`. H4 v2 enables one schema-bound Go function-literal pressure case through a file-item/block-statement split, with no added GLR cell and restored parser checkpoints. H5 adds production/source-line context to unresolved grammar-build diagnostics.
 - Final verification: `tools/check.sh` and the full serial grammar-dev suite pass; no-default and deslop checks pass. M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. No formal Gate C requalification, physical-RSS improvement, semantic/workspace layer, new default, or 12th frontend is claimed.
 - Consolidated R1–R9/H1–H5 handoff and evidence: [`M13-B-SCOPE.md`](M13-B-SCOPE.md).
+
+## 2026-12-23 — M14 application runtime/workspace (COMPLETE)
+
+- **Status:** M14 is COMPLETE within the owner-accepted frozen bounded scope;
+  annotated tag `m14-workspace-intelligence`. The measurement-sequencing
+  deviation remains disclosed; this is not unqualified process compliance.
+- Added opt-in `application`/`application-serde`: revisioned document lifecycle
+  with existing Incremental Core for JavaScript/TypeScript/Python and explicitly
+  `OutlineOnly` legacy fallback for the other eight portfolio languages.
+- Added explicit 11-language workspace declaration candidates with bounded
+  paths/files/names/results/context. Duplicate names remain candidates, not a
+  resolution. Context retrieval revalidates the complete caller-visible
+  candidate against the canonical index record, rejecting caller-tampered name,
+  range or evidence fields; rejected updates invalidate old path facts.
+- Reused revision-tagged JS/TS analysis and one-shot Vue/Svelte source-map
+  mapping. No new resolver, filesystem watcher, persistent store, Pi extension,
+  LSP protocol, default-feature change or 12th language.
+- Corrected final probe: 148 files / 2,374,855 bytes / 5,629 declarations;
+  757,972 estimated logical retained bytes; 91.640 ms cold index, 1.711 µs
+  lookup p95, 8.669 µs 1 KiB edit p95, and 9,278-byte 32-candidate response.
+  Process samples: max RSS/`VmHWM` 6,996 KiB, max sampled PSS 5,112 KiB; no
+  allocator-byte accounting was collected. These are not LSP comparisons.
+- Verification on the final source: `tools/check.sh`, full serial
+  application+grammar-dev suite (**355 passed, 0 failed, 25 ignored**),
+  no-default check, corpus manifests, independent oracles and zero-diagnostic
+  deslop all pass. Two earlier process runs on superseded binaries are preserved
+  and excluded; exactly one post-correction release run qualifies. M5 remains
+  IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. M15 was not opened.

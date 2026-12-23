@@ -1,19 +1,20 @@
 # code-outline Architecture
 
-Status: living architecture description through the M8–M12 bounded 11-language
-scale closeout (`docs/M8-M12-SCOPE.md`; C/C++/Java/Vue/Svelte added, mixed-region
-routing, shared declaration lexing/package validation) and M13 bounded core
-evolution closeout (`docs/M13-SCOPE.md`; incremental lex tail-splice work
-avoidance, Gate A PASS, M5 Gate C/F2/F3 still OPEN/NOT PASS) on top of M4
-(`6ea9bd3`, tag `m4-generalized-framework`: language-package artifacts, shared
-generated token/artifact plumbing, third opt-in Go subset, stateful checkpoint
-continuation/retention, and audited allocation-attribution fixes), the
-post-M4 hardening audit increment, and M7, with M3
+Status: living architecture description reconciled with the **M14 COMPLETE**
+application runtime/workspace scope and final evidence (`docs/M14-SCOPE.md`). The
+11-language bounded portfolio and mixed-region/source-map routing remain as
+closed in M8–M12 (`docs/M8-M12-SCOPE.md`); M13-A is complete in its bounded
+Core Improvement scope (`docs/M13-SCOPE.md`), and M13-B is technically qualified
+with its owner-approved scope exception (`docs/M13-B-SCOPE.md`). M14 is
+COMPLETE in the frozen bounded application/workspace scope (tag
+`m14-workspace-intelligence`), with its measurement-sequencing deviation
+explicitly disclosed. M14 adds only an opt-in application layer. M5 Gate
+C/F2/F3 remain OPEN / NOT PASS; M14 does not close them. M4 (`6ea9bd3`, tag
+`m4-generalized-framework`) and M3
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`)
-as the earlier release baseline.
-Normative requirements are in [CORE-CONTRACTS.md](CORE-CONTRACTS.md); verified
-state and measurement caveats are in [QUALIFICATION.md](QUALIFICATION.md) and
-[EVIDENCE.md](EVIDENCE.md).
+remain earlier release baselines. Normative requirements are in
+[CORE-CONTRACTS.md](CORE-CONTRACTS.md); verified state and measurement caveats
+are in [QUALIFICATION.md](QUALIFICATION.md) and [EVIDENCE.md](EVIDENCE.md).
 
 ## 1. System identity and product stacks
 
@@ -28,12 +29,15 @@ state and measurement caveats are in [QUALIFICATION.md](QUALIFICATION.md) and
    recovery, projection, and generated-language tooling. The engine's own
    module graph is independent of the legacy modules.
 
-Four build stacks must remain distinguishable:
+Five build stacks must remain distinguishable:
 
 - Default `outline`: legacy outline facade plus engine core and procedural
   registry frontends; no Serde dependency.
 - `analysis`: implies `outline`, adds Serde-backed analysis facts, deep JS/TS
   fact grammar, and unified profiles.
+- `application`: implies `outline`, adds a revisioned request-driven runtime and
+  bounded explicit-registration workspace index; it does not enable Serde.
+  `application-serde` is a separate opt-in serialization feature.
 - Featureless (`--no-default-features`): engine/frontend and shared scan/span
   leaves compile; legacy outline and analysis facades are absent.
 - `grammar-dev`: opt-in grammar tooling, language-package manifests, generated
@@ -42,7 +46,7 @@ Four build stacks must remain distinguishable:
 
 The feature defaults, package payload, and core dependencies are declared in
 `Cargo.toml` (runtime dependencies are `memchr`, `unicode-ident`, and optional
-Serde for `analysis`; `serde_json` is dev-only).
+Serde for `analysis` or `application-serde`; `serde_json` is dev-only).
 
 ## 2. Ownership and module map
 
@@ -52,6 +56,7 @@ Serde for `analysis`; `serde_json` is dev-only).
 | `src/outline.rs`, `src/language.rs`, `src/span.rs`, `src/scan.rs`, `src/component/` | Legacy outline public values and shared leaf types; `outline.rs` is a leaf module |
 | `src/frontends/`; `src/c/`, `src/cpp/`, `src/csharp/`, `src/go/`, `src/java/`, `src/python/`, `src/rust.rs`, `src/lexer/` | Legacy outline scanners and compatibility dispatch; not dependencies of `engine` |
 | `src/analysis/`, `src/unified.rs` | Optional analysis facts/deep grammar/profiles (`analysis` only) |
+| `src/application/` | Opt-in revisioned document lifecycle, compact feedback DTOs, and bounded explicit-registration workspace declaration index (`application`) |
 | `src/engine/source.rs`, `span`-based coordinates | Source revisions, edit validation, UTF-8 byte mapping |
 | `src/engine/schema.rs`, `parse_plan.rs`, `budget.rs`, `diagnostics.rs` | Language schema IDs/capabilities, request/plan contract, budgets/limits, statuses and diagnostics |
 | `src/engine/lex.rs`, `lex_incremental.rs`, `parser_cursor.rs`, `parser_support.rs`, `events.rs` | Lossless tokenization, incremental lexical convergence, cursor/event-buffer utilities |
@@ -84,6 +89,9 @@ Enforced by `tests/architecture_rules.rs` and `tools/check.sh`:
   `lexer`, or `outline` modules.
 - Frontends must not import `analysis`; `src/outline.rs` remains a leaf value
   module.
+- `src/engine/**` must not depend on the application adapter. `src/application/**`
+  may compose the engine, the legacy outline API, and (only under `analysis`) the
+  existing JS/TS analysis layer; no second resolver or parser core is introduced.
 - Generated tables must retain the `@generated` provenance header and are
   produced by `grammar_codegen`, never hand-edited.
 - The package list must not include `.cache/` or stale `frontends/**` paths.
@@ -336,4 +344,21 @@ in [EXPERIMENTS.md](EXPERIMENTS.md), accepted trade-offs in
 | Generated JS/Python/Go/Rust/C#/C/C++/Java frontends | `src/engine/frontends/*`, `grammars/*.{gr,pkg}` | generated/real-world coverage, table freshness, projection/session suites, language oracles |
 | Mixed-language components and embedded routing | `src/engine/mixed.rs`, `src/engine/frontends/{vue,svelte,component}/` | `m11_frontend_qualification` |
 | Legacy outline/facts compatibility | `src/frontends/`, language modules, `src/analysis/` | `outline_compat`, `analysis_engine`, unified profile tests |
+| Application runtime/workspace lifecycle and feedback | `src/application/` | `application_runtime`, `application_workspace`, `application_mixed` and feature-combination Clippy via `tools/check.sh` |
 | Architecture/package/format constraints | `tests/architecture_rules.rs`, `tools/check.sh`, `Cargo.toml` | `tools/check.sh`, package-list hygiene |
+
+
+### M14 application boundary
+
+`ApplicationRuntime` owns active document sessions and application revisions;
+returned snapshots/captures are compact DTOs rather than tree/source ownership.
+Only the built-in JS, TypeScript and Python frontends use the incremental core
+in the default application build; other supported languages use explicitly
+labeled legacy-outline candidates. `WorkspaceIndex` is request-driven and stores
+bounded declaration candidates, not source, trees or sessions. Callers explicitly
+register files and remain responsible for filesystem discovery, symlink and
+workspace-boundary policy. Candidate results are not cross-file resolution.
+The existing JS/TS analysis layer is passed through as `RevisionedAnalysis`
+without adding a competing semantic engine. M14 did not add a background worker,
+persistent index, LSP, Pi dependency, or production-default feature.
+See [`M14-SCOPE.md`](M14-SCOPE.md) for the complete gate/evidence record.

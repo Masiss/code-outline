@@ -1,4 +1,4 @@
-# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6/M7 checkpoints, M8–M12 scale closeout, M13 core-evolution closeout complete)
+# Documentation Map — code-outline (M3 baseline, M4 milestone, post-M4 hardening, M5 capability increment, M6/M7 checkpoints, M8–M12 scale closeout, M13 core evolution, M14 application runtime/workspace)
 
 Status: living documentation hierarchy established after the M3 stabilization
 commit `cd13f40d7be22c52e44bc34a3bd9be775abeaef5`. M3 remains the earlier
@@ -32,9 +32,10 @@ peak or fresh-parse regression and no formal Gate C pass claim. M13-B is
 (`M13-B-SCOPE.md`; annotated tag `m13b-architectural-evolution`). The H4
 implementation-limit deviation and ambiguous compile-only sketch accounting
 remain explicit; campaign-level budget compliance is not declared PASS. No full-language or
-comprehensive Tree-sitter parity claim is made; M5 remains
-IMPLEMENTATION READY with Gate C/F2/F3 OPEN/NOT PASS, and M14 is not opened.
-See qualification and roadmap.
+comprehensive Tree-sitter parity claim is made. M14 is **COMPLETE within its
+frozen bounded application-runtime/workspace scope** (`M14-SCOPE.md`); its
+measurement sequencing caveat is recorded there. M5 remains IMPLEMENTATION
+READY with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 
 ## Reading order
 
@@ -59,14 +60,15 @@ See qualification and roadmap.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Module ownership, dependency rules, dataflow, feature gates, architectural debt | Living; must match source |
 | [CORE-CONTRACTS.md](CORE-CONTRACTS.md) | Normative MUST/SHOULD contracts and explicit qualification/experimental status of extensions | Normative; contract changes require source/tests |
 | [DEVELOPER-GUIDE.md](DEVELOPER-GUIDE.md) | Build/test, frontend integration, debugging, grammar generation, recording findings | Living |
-| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, and verification summaries through M13-B owner-approved exception | Living snapshot + dated verification record |
+| [QUALIFICATION.md](QUALIFICATION.md) | Current test matrix, gate state, ignored probes, and verification summaries through M14 | Living snapshot + dated verification record |
 | [M8-M12-SCOPE.md](M8-M12-SCOPE.md) | Frozen bounded M8–M12 scale gates, corpora/oracles, closeout results and non-claims | Dated scope/closeout report |
 | [M13-SCOPE.md](M13-SCOPE.md) | Frozen M13 core-evolution scope, H1 experiment evidence, resource/application audits, closeout and non-claims | Dated scope/closeout report |
 | [M13-B-SCOPE.md](M13-B-SCOPE.md) | Frozen M13-B research gates, R1–R9 dispositions, H1–H5 findings, pressure cases, owner exception and consolidated handoff | Dated technical qualification; accepted with owner-approved scope exception |
-| [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | Bounded application adapter direction using engine/mixed APIs, plus M13 readiness audit and recommended (not authorized) M14 priorities | Living API design note |
+| [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md) | M14 application runtime/workspace API, ownership boundaries, limits, evidence, plus historical M13 readiness audits | Living API design note |
+| [M14-SCOPE.md](M14-SCOPE.md) | Frozen M14 acceptance gates, application workload, final evidence and limitations | Frozen scope + appended results; do not rewrite gates |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
-| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A closeout, and M13-B owner-approved scope exception | Append-only history |
+| [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A/M13-B and M14 application-runtime closeouts | Append-only history |
 | [DECISIONS.md](DECISIONS.md) | Consolidated architecture decision records and rationale | Living ADR log; superseded decisions marked |
 | [EXPERIMENTS.md](EXPERIMENTS.md) | Failed/rejected/superseded/inconclusive/deferred experiment ledger | Append-only ledger; entries immutable except links/status clarification |
 | [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report hashes, receipts, benchmark/qualification register | Living register for historical facts; historical measurements not rewritten |
@@ -132,7 +134,7 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
 - Status: **COMPLETE** in the frozen bounded Core Improvement scope
   (project-owner accepted Gate A PASS 2026-12-23 after finite closeout audit;
   annotated tag `m13-core-evolution-qualified`). M5 Gate C/F2/F3 remain
-  OPEN/NOT PASS; M14 is not opened.
+  OPEN/NOT PASS; M14 had not opened at the M13-A milestone closeout. The separately authorized M14 application campaign is recorded below.
 - M13-A scope, H1 tail-splice evidence, resource/application audits and
   non-claims: [M13-SCOPE.md](M13-SCOPE.md).
 - M13-B final technical qualification and consolidated R1–R9/H1–H5 handoff:
@@ -144,6 +146,16 @@ the ignored workspace cache described in [EVIDENCE.md](EVIDENCE.md).
   [EXPERIMENTS](EXPERIMENTS.md), [EVIDENCE](EVIDENCE.md),
   [DECISIONS](DECISIONS.md), [ROADMAP](ROADMAP.md), and
   [APPLICATION-INTEGRATION](APPLICATION-INTEGRATION.md).
+
+## M14 application records
+
+M14 is COMPLETE within the frozen bounded application/runtime scope; annotated
+milestone tag: `m14-workspace-intelligence`. The measurement-sequencing
+deviation is disclosed in the final gate record.
+
+- Frozen gates and final M14 evidence: [M14-SCOPE.md](M14-SCOPE.md).
+- User-facing API/ownership boundaries: [APPLICATION-INTEGRATION.md](APPLICATION-INTEGRATION.md).
+- Current verification receipts/hashes: [QUALIFICATION.md](QUALIFICATION.md) and [EVIDENCE.md](EVIDENCE.md).
 
 ## Maintenance rules
 

@@ -704,3 +704,70 @@ is not a claim of complete ECMAScript ASI: special grammar cases such as the
 same-line `do ... while (...)` insertion rule and unsupported syntax remain
 outside this WP5 contract. See `docs/DEVELOPER-GUIDE.md` for manifest syntax
 and `docs/EXPERIMENTS.md` for corpus evidence.
+
+## C18. Opt-in application runtime and workspace intelligence (M14)
+
+The `application` feature is opt-in and implies `outline`; it MUST NOT change
+production defaults or make the engine depend on application code. The separate
+`application-serde` feature adds serialization and MUST NOT introduce Serde into
+the default `outline` build. The application layer composes existing frontends,
+`IncrementalSession`, legacy `parse_outline`, and (only under `analysis`) the
+existing JS/TS fact analyzer; it MUST NOT create a competing parser or resolver.
+
+`ApplicationRuntime` owns document identities, monotonically increasing
+per-document revisions, current parser sessions and live-source accounting.
+Every edit, replace, query and close request MUST identify the current revision;
+stale requests MUST fail before mutating current source/revision. A rejected
+edit or replacement MUST leave the current document content and revision
+unchanged. Successful edits/replacements advance exactly once. A returned
+`ApplicationSnapshot` is a detached DTO and MUST NOT expose or retain a
+`GreenTree`, parser session or source buffer. Closing a document releases its
+runtime accounting and parser session. The default runtime caps are eight open
+documents, 4 MiB total live source, 1 MiB per source, plus the explicit core
+`ParseLimits` in `RuntimeLimits`.
+
+The default application runtime uses incremental core sessions for JavaScript,
+TypeScript and Python; other languages use the legacy outline backend. A
+legacy-outline result MUST remain `OutlineOnly`, never synthetic `Complete`.
+Declarations from the outline API and workspace index are `Candidate` evidence.
+Structural query captures can be `ConfirmedSyntax` only for a `Complete` parse,
+its exact current revision, and syntax within the selected frontend's declared
+support; recovered, partial, resource-exceeded, unsupported or opaque coverage
+MUST remain uncertain. No syntax fact is a type, module-reachability or compiler
+semantic claim. The optional JS/TS analysis adapter MUST return the existing
+analysis result without upgrading `Syntactic`/`Unresolved` references or
+inventing undefined-variable diagnostics.
+
+`WorkspaceIndex` is an explicitly registered in-memory declaration index. It
+MUST NOT crawl/watch a filesystem or imply that its caller registered every
+file. `complete_for_registered_inputs` describes only the explicitly registered
+set; rejected/oversized updates invalidate previous facts for the affected path
+and make coverage incomplete. A name lookup returns bounded, path-sorted
+candidates, not a winner or cross-file resolution. A candidate is usable only
+for its current file identity/revision and matching supplied source; an
+unrelated file update MUST NOT stale it. Before returning context, the index
+MUST compare caller-visible candidate metadata with the canonical indexed
+record, so a mutated DTO cannot alter name/ranges or upgrade evidence. The fast
+source fingerprint is
+FNV-1a-64 plus byte length and is not a cryptographic collision guarantee.
+Callers with adversarial source identity requirements MUST perform stronger
+validation outside this index. The index MUST NOT own source, trees or parser
+sessions. File discovery, symlink policy and actual filesystem root checks are
+caller responsibilities.
+
+Default workspace caps are 256 registered files; 256 UTF-8 bytes per
+normalized relative path; 1 MiB per source; 50,000 declarations; 512 bytes per
+name; 16 MiB estimated retained logical bytes; 32 candidates per lookup; 256
+bytes per source excerpt; and 32 enclosing scope frames. These counters are
+application limits/logical accounting, not a promise about physical RSS or
+allocator overhead. Rejected registrations and truncated query/context results
+MUST be observable.
+
+Vue/Svelte source-map helpers are available only with `application,grammar-dev`.
+Embedded diagnostic/query spans are mapped only when one source-map segment
+contains the entire span; otherwise they remain explicitly unmappable. Opaque
+template/style regions are coverage uncertainty, not syntax errors. These
+helpers are one-shot routing, not an incremental embedded-session manager. The
+application feature does not implement a filesystem indexer, background worker,
+persistent database, Pi adapter, LSP protocol, general semantic resolver,
+type inference or compiler fallback.

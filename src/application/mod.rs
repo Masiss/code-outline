@@ -1,0 +1,31 @@
+//! Request-driven application runtime and compact workspace intelligence.
+//!
+//! This module owns document revisions and bounded in-memory indexing; it does
+//! not crawl a filesystem, run background work, or replace language-specific
+//! frontends or the optional analysis layer.
+
+mod feedback;
+mod runtime;
+mod types;
+mod workspace;
+
+pub use feedback::{
+    DiagnosticDelta, DiagnosticDeltaItem, DiagnosticDeltaKind, StructuralChange,
+    StructuralChangeKind, StructuralDelta, diagnostic_delta, mixed_diagnostics, mixed_queries,
+    structural_delta,
+};
+pub use runtime::ApplicationRuntime;
+pub use types::{
+    AppDiagnostic, AppDiagnosticKind, AppParseStatus, AppSymbolKind, ApplicationError,
+    ApplicationSnapshot, ByteRange, DeclarationView, DocumentId, DocumentRevision, EvidenceLevel,
+    OpaqueRegionView, QueryCapture, RuntimeLimits, RuntimeStats, RuntimeWork, SessionBackend,
+};
+pub use workspace::detect_language;
+pub use workspace::{
+    FileRevision, IndexLimits, IndexOutcome, IndexRejection, IndexStats, LookupCoverage,
+    LookupResult, ScopeFrame, SymbolCandidate, WorkspaceContext, WorkspaceError, WorkspaceIndex,
+    WorkspacePath, WorkspaceRevision, WorkspaceRoot,
+};
+
+#[cfg(feature = "analysis")]
+pub use runtime::RevisionedAnalysis;

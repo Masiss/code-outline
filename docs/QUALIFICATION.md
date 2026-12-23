@@ -1,4 +1,4 @@
-# Qualification — Current Matrix and Historical Records (through M13-B owner-approved scope exception)
+# Qualification — Current Matrix and Historical Records (through M14 COMPLETE)
 
 Status: living qualification summary for the stabilized M3 source
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`),
@@ -7,7 +7,8 @@ committed/tagged M4 (`6ea9bd301dc87da1c6b6a8fefa1c67f4d971b9a0`, tag
 continuation/retention, allocation attribution, and closeout audit), the
 post-M4 core-hardening audit increment, and later checkpoint/scale/core-evolution
 closeouts on `main` (M6/M7/M8–M12/M13; M13 annotated tag
-`m13-core-evolution-qualified`). Dated detailed logs
+`m13-core-evolution-qualified`) and M14 COMPLETE within its frozen bounded
+application/workspace scope (`M14-SCOPE.md`). Dated detailed logs
 remain frozen in [archive/](archive/README.md) and evidence identities are
 mapped in [EVIDENCE.md](EVIDENCE.md).
 
@@ -29,13 +30,15 @@ M13-A is **COMPLETE** within the frozen bounded Core Improvement scope
 (project-owner accepted Gate A PASS in frozen scope 2026-12-23 after finite
 closeout audit; annotated tag `m13-core-evolution-qualified`); H1 meets Gate A
 with paired incremental edit-latency evidence. M5 remains IMPLEMENTATION READY
-with Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**; M14 is not opened.
+with Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**. M14 is **COMPLETE within its
+frozen bounded application/workspace scope**; its application resource evidence
+does not replace M5 Gate C/F2/F3 qualification.
 
 ## Required commands
 
 | Command | Requirement | What it covers |
 |---|---|---|
-| `tools/check.sh` | Mandatory for source changes | `cargo fmt --check`; architecture rules; Clippy `-D warnings` for default, `analysis`, and `grammar-dev`; default tests; `analysis` tests; `core_grammar_qualification` (7 tests); package-list hygiene |
+| `tools/check.sh` | Mandatory for source changes | `cargo fmt --check`; architecture rules; Clippy `-D warnings` across default, `analysis`, `grammar-dev`, application/analysis/mixed/serde combinations; default/analysis tests; focused application runtime/workspace/analysis/mixed/serde tests; `core_grammar_qualification` (7 tests); package-list hygiene |
 | `cargo test --features grammar-dev -- --test-threads=1` | Required when changing core engine, generated frontends, grammar/table code, sessions, recovery, or shared contracts | Full grammar-dev suite: generated/real-world coverage, contextual terminals, projection/session parity, recovery/depth, fused/runtime contracts, stress/cross-language and architecture rules |
 | `cargo check --no-default-features` | Required when changing features/module gates or engine leaves | Featureless library compilation |
 | `cargo test --features analysis` | Covered inside `tools/check.sh`; run when touching analysis/unified surfaces | Analysis fact engine, deep JS/TS grammar, unified profiles |
@@ -684,7 +687,7 @@ H1 in `src/engine/lex_incremental.rs` plus the reproducible `examples/m13_probe.
 and docs. Project owner accepted Gate A PASS in frozen scope on 2026-12-23
 after finite closeout audit; closeout commit is tagged
 `m13-core-evolution-qualified`. M5 remains IMPLEMENTATION READY, Gate C OPEN /
-NOT PASS, F2/F3 OPEN; M14 not opened; production defaults unchanged.
+NOT PASS, F2/F3 OPEN; M14 had not opened at this dated M13-A closeout; production defaults unchanged.
 
 - **Gate A (M13 Core Improvement): PASS in frozen scope** (project-owner
   accepted 2026-12-23 after finite closeout audit). H1 paired A/B (release, CPU 19, 5 alternating pairs per
@@ -761,5 +764,74 @@ NOT PASS, F2/F3 OPEN; M14 not opened; production defaults unchanged.
 - `tools/check.sh` (`check4`) exit 0: rustfmt, architecture rules, Clippy default/analysis/grammar-dev, default and analysis tests, grammar-dev qualification 7/7 (209.27s), package-list hygiene. Full serial `cargo test --features grammar-dev -- --test-threads=1`: 339 passed, 0 failed, 25 ignored. `cargo check --no-default-features` exit 0. The ignored tests include manual measurements; `go_oracle_qualification` was ignored by the harness, while the separate exact-source Go standard-library parser oracle passed.
 - Focused H4 tests: `m13b_pressure` 3/3; `go_generated_frontend` 6/6, including `go_incremental_session_matches_fresh_parse_across_plans` (checkpoint resume and fresh equivalence). Go function literal Complete/0, lossless/schema-valid; generic instantiation remains Recovered/1; other pressure cases retain their recorded results.
 - H4-v2 Go LALR: 477 states, 131,652 action bytes + 129,744 goto bytes = 261,396 (+3.76% vs H3's 251,920; frozen cap 5%); one pre-existing GLR cell, zero unresolved, branch cap unchanged. Five paired runs on CPU 19/frozen M5 Go edit workload: median 0.966, p95 1.033; allocator calls/bytes/peak and logical checkpoint bytes unchanged; zero fallbacks. These are table-size and allocator-accounting results, not physical RSS or literal-specific latency.
-- `deslop` exit 0/0 diagnostics; 11 Markdown files/0 broken links; `git diff --check` passes. Frozen M5/M6/M7/M9/M11 corpus hashes verified; no corpus/oracle fixture changed during the correction. No formal M5 Gate C batch was run. M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. No default change, 12th frontend, M13-C, M14 or unsupported application-readiness claim.
+- `deslop` exit 0/0 diagnostics; 11 Markdown files/0 broken links; `git diff --check` passes. Frozen M5/M6/M7/M9/M11 corpus hashes verified; no corpus/oracle fixture changed during the correction. No formal M5 Gate C batch was run. M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. No default change, 12th frontend, M13-C, or unsupported application-readiness claim was made at this M13-B closeout; the separately authorized M14 campaign is recorded below.
 - Raw logs and traces remain under ignored `.cache/m13b-20261223/`; see `docs/M13-B-SCOPE.md` and `docs/EVIDENCE.md` for evidence identities. The annotated milestone tag is `m13b-architectural-evolution`.
+
+## M14 application runtime/workspace qualification (2026-12-23 — COMPLETE)
+
+**Status:** COMPLETE in the owner-accepted frozen bounded application/workspace
+scope; annotated tag `m14-workspace-intelligence`. Gate G retains the disclosed
+measurement-sequencing deviation; this is not unqualified process compliance.
+**Frozen body SHA-256:**
+`a1e87e92ed2f9a125626aa76f57a80958ea4aa57a9d3bca2392ae40e73f22a76`.
+
+- **Gate A:** PASS. Runtime tests 6/6 and analysis-adapter combination 7/7.
+  JavaScript, TypeScript and Python use Incremental Core; other eight
+  languages expose legacy fallback as `OutlineOnly`. Revision lifecycle,
+  stale-request rejection, failure atomicity, detached snapshots and close
+  accounting are covered.
+- **Gate B:** PASS. Workspace target 9/9 and application-serde workspace target
+  10/10. All 148/148 frozen files and all 11 language cases index; path/name,
+  file/declaration/logical-byte/result/context/scope limits, UTF-8 ranges,
+  rejected-update invalidation, duplicate ambiguity, unrelated-file stability,
+  nested scope and candidate tampering are tested. Context rejects a caller-
+  mutated candidate rather than allowing altered name/range/evidence metadata.
+- **Gate C:** PASS for finite adapter parity only. The revision-tagged JS/TS
+  adapter matches direct `analysis::analyze` field-for-field on the three frozen
+  fixtures. No semantic resolution, LSP parity or cross-language analysis is
+  claimed.
+- **Gate D:** PASS. Diagnostic and structural edit deltas preserve shifted,
+  introduced, resolved and uncertainty states; Vue/Svelte one-shot mapped
+  diagnostics/queries pass 1/1. Opaque template/style coverage is not inferred.
+- **Gate E:** PASS on the corrected final source. One release-probe run indexed
+  148 files / 2,374,855 bytes / 5,629 declarations / 757,972 estimated logical
+  retained bytes; cold index 91.640 ms; lookup p95 1.711 µs; 1 KiB edit p95
+  8.669 µs; serialized 32-candidate response 9,278 bytes. Five `/proc` samples
+  show max RSS/`VmHWM` 6,996 KiB, max sampled PSS 5,112 KiB and swap 0. No
+  allocator-byte instrumentation was collected; these measures are distinct
+  and are not an LSP or M13 comparison.
+- **Gate F:** PASS. Final-source
+  `cargo test --features application,grammar-dev -- --test-threads=1`:
+  **355 passed, 0 failed, 25 ignored**, including the workspace and
+  caller-tampering regressions. App runtime/workspace/mixed targets total 16/16;
+  analysis adapter 7/7; Serde workspace 10/10. Four corpus manifests and Go,
+  Java, Vue and Svelte independent oracles pass. Ignored/manual tests remain
+  explicitly unrun.
+- **Gate G:** PASS with the measurement-sequencing deviation. Final-source
+  `tools/check.sh` exit 0, `cargo check --no-default-features` exit 0,
+  deslop 0 diagnostics, documentation link/path check and `git diff --check`
+  pass. Production default remains `outline`; application features are opt-in.
+
+**Receipt identities** (all raw receipts are ignored under `.cache/m14-20261223/`):
+
+- Release probe binary SHA-256:
+  `57b3f12d7a073a603f78408e06c1b93b314f17bd74c78c8d2ca9b26a03682064`.
+- Final full serial grammar-dev log SHA-256:
+  `bfb3109aaa3647c3844fb790e26b5af5b175eb96155c88385820c5e370c2da2e`.
+- Final `tools/check.sh` log SHA-256:
+  `214d5ef731f6fad9685b0a3f9443c045173c38bcb4b7c00e1e92b812ae9a2c5f`.
+- Final no-default log SHA-256:
+  `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`.
+  The post-fix source-input manifest SHA-256 is
+  `4b0516b4d56bfcd2ebb87e77bf68d50dd2f18aad1deeab697d069899f16d3d42`;
+  all 15 listed inputs verify. More receipt hashes and prior probe identities
+  are catalogued in `docs/EVIDENCE.md`.
+
+Two earlier probes were on superseded binaries and remain preserved/excluded:
+the first binary identity and outputs/host/process receipts are in
+`measurements/preliminary/`; the second binary and receipts are in
+`measurements/pre-closeout-fix/`. Exactly one post-correction run qualifies the
+final source. No A/B, repeated corrected-final condition, threshold change or
+unqualified process-compliance claim. M5 remains IMPLEMENTATION READY, Gate C
+**OPEN / NOT PASS**, F2/F3 **OPEN**. No M5 Gate C batch, 12th language or M15
+implementation was started.

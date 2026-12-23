@@ -17,11 +17,35 @@ cargo clippy --all-targets --features analysis -- -D warnings
 echo "== clippy (grammar-dev) =="
 cargo clippy --all-targets --features grammar-dev -- -D warnings
 
+echo "== clippy (application) =="
+cargo clippy --all-targets --features application -- -D warnings
+
+echo "== clippy (application + analysis) =="
+cargo clippy --all-targets --features application,analysis -- -D warnings
+
+echo "== clippy (application + grammar-dev) =="
+cargo clippy --all-targets --features application,grammar-dev -- -D warnings
+
+echo "== clippy (application-serde) =="
+cargo clippy --all-targets --features application-serde -- -D warnings
+
 echo "== tests (default) =="
 cargo test -- --test-threads=1
 
 echo "== tests (analysis) =="
 cargo test --features analysis -- --test-threads=1
+
+echo "== tests (application runtime + workspace) =="
+cargo test --features application --test application_runtime --test application_workspace -- --test-threads=1
+
+echo "== tests (application + analysis adapter) =="
+cargo test --features application,analysis --test application_runtime -- --test-threads=1
+
+echo "== tests (application + mixed language source maps) =="
+cargo test --features application,grammar-dev --test application_mixed -- --test-threads=1
+
+echo "== tests (application-serde response bounds) =="
+cargo test --features application-serde --test application_workspace -- --test-threads=1
 
 echo "== tests (grammar-dev qualification) =="
 cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1

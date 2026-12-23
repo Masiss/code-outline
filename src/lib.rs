@@ -1,11 +1,14 @@
-//! Lightweight, source-range-based code outline parsing.
+//! Lightweight, source-range-based code parsing and code intelligence.
 //!
-//! This crate is intentionally independent of the indexing engine. The first
-//! experimental frontend is Rust; other languages fail explicitly until their
-//! own lexer and grammar frontend are implemented.
+//! The default `outline` feature provides compact declarations for the
+//! supported language portfolio. The opt-in `application` feature adds a
+//! bounded revisioned document runtime and explicit-registration workspace
+//! declaration index; it does not enable an LSP or semantic compiler engine.
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
+#[cfg(feature = "application")]
+pub mod application;
 pub mod engine;
 pub mod frontends;
 #[cfg(feature = "analysis")]

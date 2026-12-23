@@ -30,14 +30,35 @@ Gate A PASS in frozen scope 2026-12-23 after finite closeout audit; annotated
 tag `m13-core-evolution-qualified`): H1 removes avoidable incremental lexical
 tail-splice work with paired edit-latency evidence and no allocation-byte/peak
 or fresh-parse regression; its latency results do not resolve M5 Gate C.
-Mandatory stop policy is in effect: the remaining experiment budget is unused,
-no further optimization/benchmark is authorized, M14 is not opened, and
-production defaults/language count are unchanged. M5 Gate C/F2/F3 remain
+At the M13-A closeout, the mandatory stop policy left the remaining experiment
+budget unused and did not open M14; M14 was later authorized as a separate
+application/runtime campaign. Production defaults and the 11-language cap
+remain unchanged. M5 Gate C/F2/F3 remain
 OPEN/NOT PASS. Items
 outside an explicitly authorized scope remain deferred,
 preserve production defaults and contracts, and retain their
 entry/reconsideration conditions in
 [DECISIONS.md](DECISIONS.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
+
+## M14 application runtime and workspace intelligence (2026-12-23)
+
+**M14 is COMPLETE within the frozen bounded application-runtime/workspace
+scope** ([`M14-SCOPE.md`](M14-SCOPE.md)); the full lifecycle, workspace, analysis,
+feedback, source-map, resource and portfolio gates pass. It adds the opt-in
+`application` runtime and `application-serde` DTO support, an explicitly
+registered bounded workspace index, revision-aware edit feedback, exact
+pass-through of existing JS/TS analysis, and one-shot Vue/Svelte source-map
+helpers. Two earlier measurements on superseded binaries are preserved and
+excluded; exactly one post-correction release run qualifies the final source and
+meets the frozen thresholds. The sequencing deviation is disclosed, not treated
+as unqualified process compliance. No filesystem crawler/watcher, Pi code, LSP
+protocol, persistent store, semantic resolver, default-feature change or 12th
+language is introduced.
+
+M14 is COMPLETE within the frozen scope (annotated tag
+`m14-workspace-intelligence`). M5 remains IMPLEMENTATION READY, Gate C OPEN /
+NOT PASS, F2/F3 OPEN. M14 resource results do not requalify M5 or compare memory
+against an LSP. M15 was not opened.
 
 ## Completed baseline (do not redo without new evidence)
 
@@ -122,9 +143,9 @@ The M3 scope, verification, and deliberate trade-offs are in
   was fixed before formal paired measurement and accept decision. No historical
   criterion was rewritten.
 - **Audits:** M13.3 multi-language lifecycle/resource probe found lazy shared
-  artifacts and zero retained leak after session drop; M13.4 application
-  readiness matrix and recommended (not authorized) M14 priorities are in
-  `docs/APPLICATION-INTEGRATION.md`.
+  artifacts and zero retained leak after session drop. The M13.4 readiness
+  matrix and pre-M14 recommended priorities in `docs/APPLICATION-INTEGRATION.md`
+  are historical; M14 later delivered the separately authorized bounded adapter.
 - **Non-claims / open debt:** M5 remains IMPLEMENTATION READY, Gate C OPEN /
   NOT PASS, F2/F3 OPEN. No formal Gate C batch was run (budget 0/1 used; JS/Go
   peak-memory blockers unchanged), and H1 incremental latency is not a Gate C
@@ -623,4 +644,4 @@ explicit non-claims: [M8-M12-SCOPE.md](M8-M12-SCOPE.md). Summary:
 
 ## M13-B architectural evolution (2026-12-23; owner-approved scope exception)
 
-M13-A remains COMPLETE in its bounded scope. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**, with annotated tag `m13b-architectural-evolution`. H3 removes redundant checkpoint-offset storage; H4 v2 qualifies one Go function-literal capability, factors file items from block statements and restores parser checkpoint resumes; H5 adds source-aware unresolved-conflict diagnostics. The final serial suite passes 339 tests (25 ignored, 0 failed). The frozen one-implementation H4 cap was exceeded; two earlier compile-only sketches have unpredeclared experiment classification. Campaign-level budget compliance is not declared PASS. M5 Gate C remains OPEN / NOT PASS, F2/F3 remain OPEN; no formal Gate C batch, 12th frontend, default change, M13-C or M14 was opened.
+M13-A remains COMPLETE in its bounded scope. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**, with annotated tag `m13b-architectural-evolution`. H3 removes redundant checkpoint-offset storage; H4 v2 qualifies one Go function-literal capability, factors file items from block statements and restores parser checkpoint resumes; H5 adds source-aware unresolved-conflict diagnostics. The final serial suite passes 339 tests (25 ignored, 0 failed). The frozen one-implementation H4 cap was exceeded; two earlier compile-only sketches have unpredeclared experiment classification. Campaign-level budget compliance is not declared PASS. M5 Gate C remains OPEN / NOT PASS, F2/F3 remain OPEN; no formal Gate C batch, 12th frontend, default change or M13-C was opened. M14 was not opened at this historical M13-B closeout; a separate M14 campaign followed.
