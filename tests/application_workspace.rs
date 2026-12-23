@@ -612,3 +612,169 @@ fn workspace_context_reports_nested_scope_and_path_depth_limits() {
     ));
     assert_eq!(index.stats().workspace_revision, revision);
 }
+
+#[test]
+fn qualified_lookup_uses_recorded_container_chain_and_preserves_uncertainty() {
+    let root = WorkspaceRoot::new("qualified-workspace").unwrap();
+    let mut index = WorkspaceIndex::with_defaults(root);
+    index
+        .upsert_path(
+            "src/rust.rs",
+            "struct Parser {}\nimpl Parser {\n    fn parse(&self) {}\n}\nstruct Other {}\nimpl Other {\n    fn parse(&self) {}\n}\n",
+        )
+        .unwrap();
+    index
+        .upsert_path(
+            "src/python.py",
+            "class Parser:\n    def parse(self):\n        pass\n",
+        )
+        .unwrap();
+    index
+        .upsert_path(
+            "src/nested.py",
+            "class Outer:\n    class Inner:\n        def method(self):\n            return 1\n",
+        )
+        .unwrap();
+
+    let exact = index.lookup_query("Parser::parse");
+    assert!(exact.qualified);
+    assert_eq!(exact.candidates.len(), 1);
+    assert_eq!(
+        exact.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Exact)
+    );
+    assert_eq!(exact.candidates[0].candidate.path.as_str(), "src/rust.rs");
+    assert_eq!(exact.candidates[0].candidate.name, "parse");
+
+    let wrong_container = index.lookup_query("Missing::parse");
+    assert_eq!(wrong_container.candidates.len(), 3);
+    assert!(
+        wrong_container
+            .candidates
+            .iter()
+            .all(|candidate| candidate.match_kind
+                == Some(code_outline::application::QualifiedMatchKind::BareFallback))
+    );
+    assert!(
+        !wrong_container
+            .candidates
+            .iter()
+            .any(|candidate| candidate.match_kind
+                == Some(code_outline::application::QualifiedMatchKind::Exact))
+    );
+
+    let nested_exact = index.lookup_query("Outer.Inner.method");
+    assert_eq!(nested_exact.candidates.len(), 1);
+    assert_eq!(
+        nested_exact.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Exact)
+    );
+    let nested_suffix = index.lookup_query("Inner.method");
+    assert_eq!(nested_suffix.candidates.len(), 1);
+    assert_eq!(
+        nested_suffix.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Suffix)
+    );
+    let python_exact = index.lookup_query("Parser.parse");
+    assert_eq!(python_exact.candidates.len(), 1);
+    assert_eq!(
+        python_exact.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Exact)
+    );
+    assert_eq!(
+        python_exact.candidates[0].candidate.path.as_str(),
+        "src/python.py"
+    );
+
+    let mixed = index.lookup_query("Outer::Inner.method");
+    assert_eq!(
+        mixed.syntax_issue,
+        Some(code_outline::application::QualifiedSyntaxIssue::MixedSeparators)
+    );
+    assert!(mixed.candidates.is_empty());
+    let empty = index.lookup_query("Outer..method");
+    assert_eq!(
+        empty.syntax_issue,
+        Some(code_outline::application::QualifiedSyntaxIssue::EmptySegment)
+    );
+    assert!(empty.candidates.is_empty());
+
+    let shallow_limits = IndexLimits {
+        max_scope_depth: 1,
+        ..IndexLimits::default()
+    };
+    let mut shallow = WorkspaceIndex::new(WorkspaceRoot::new("shallow").unwrap(), shallow_limits);
+    shallow
+        .upsert_path(
+            "src/nested.py",
+            "class Outer:\n    class Inner:\n        def method(self):\n            return 1\n",
+        )
+        .unwrap();
+    let truncated_exact = shallow.lookup_query("Outer.Inner.method");
+    assert!(truncated_exact.candidates.is_empty() || truncated_exact.candidates.iter().all(|c| c.match_kind != Some(code_outline::application::QualifiedMatchKind::Exact)));
+    let truncated_suffix = shallow.lookup_query("Inner.method");
+    assert_eq!(truncated_suffix.candidates.len(), 1);
+    assert_eq!(
+        truncated_suffix.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Suffix)
+    );
+}
+
+#[test]
+fn qualified_lookup_covers_supported_language_separators() {
+    let mut index =
+        WorkspaceIndex::with_defaults(WorkspaceRoot::new("qualified-languages").unwrap());
+    let fixtures = [
+        (
+            "src/parser.cpp",
+            "class Parser {\npublic:\n    void parse() {}\n};\n",
+            "Parser::parse",
+        ),
+        (
+            "src/parser.py",
+            "class Parser:\n    def parse(self):\n        pass\n",
+            "Parser.parse",
+        ),
+        (
+            "src/parser.js",
+            "class Parser {\n    parse() {}\n}\n",
+            "Parser.parse",
+        ),
+        (
+            "src/parser.ts",
+            "class Parser {\n    parse(): void {}\n}\n",
+            "Parser.parse",
+        ),
+        (
+            "src/Parser.java",
+            "class Parser {\n    void Parse() {}\n}\n",
+            "Parser.Parse",
+        ),
+        (
+            "src/Parser.cs",
+            "class Parser {\n    void Parse() {}\n}\n",
+            "Parser.Parse",
+        ),
+    ];
+    for (path, source, query) in fixtures {
+        index.upsert_path(path, source).unwrap();
+        let result = index.lookup_query(query);
+        assert!(
+            result.candidates.iter().any(|candidate| {
+                candidate.candidate.path.as_str() == path
+                    && candidate.match_kind
+                        == Some(code_outline::application::QualifiedMatchKind::Exact)
+            }),
+            "missing exact qualified candidate for {path} query {query}: {:?}",
+            result
+                .candidates
+                .iter()
+                .map(|c| (
+                    c.candidate.path.as_str(),
+                    c.candidate.name.clone(),
+                    c.match_kind
+                ))
+                .collect::<Vec<_>>()
+        );
+    }
+}

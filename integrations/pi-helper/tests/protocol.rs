@@ -721,3 +721,69 @@ fn explicit_source_ranges_and_max_bytes_are_bounded_and_validated() {
     assert_eq!(invalid_range["error"]["code"], "invalid_request");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn qualified_search_marks_exact_suffix_and_bare_fallback_candidates() {
+    let root = workspace();
+    fs::write(
+        root.join("src/lib.rs"),
+        "struct Parser {}\nimpl Parser {\n    fn parse(&self) {}\n}\nstruct Other {}\nimpl Other {\n    fn parse(&self) {}\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("src/nested.py"),
+        "class Outer:\n    class Inner:\n        def method(self):\n            return 1\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/lib.rs", "src/nested.py"]}),
+    );
+    assert_eq!(registered["ok"], true);
+
+    let exact = call(&mut service, 2, "search", json!({"name": "Parser::parse"}));
+    assert_eq!(exact["ok"], true);
+    assert_eq!(exact["result"]["qualified"]["exact_candidates"], 1);
+    assert_eq!(exact["result"]["candidates"][0]["qualified_match"], "exact");
+    assert_eq!(exact["result"]["candidates"][0]["name"], "parse");
+
+    let suffix = call(&mut service, 3, "search", json!({"name": "Inner.method"}));
+    assert_eq!(suffix["ok"], true);
+    assert_eq!(suffix["result"]["qualified"]["suffix_candidates"], 1);
+    assert_eq!(
+        suffix["result"]["candidates"][0]["qualified_match"],
+        "suffix"
+    );
+
+    let fallback = call(&mut service, 4, "search", json!({"name": "Missing::parse"}));
+    assert_eq!(fallback["ok"], true);
+    assert_eq!(fallback["result"]["qualified"]["exact_candidates"], 0);
+    assert_eq!(
+        fallback["result"]["qualified"]["bare_fallback_candidates"],
+        2
+    );
+    assert!(
+        fallback["result"]["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|candidate| candidate["qualified_match"] == "bare_fallback")
+    );
+
+    let invalid = call(
+        &mut service,
+        5,
+        "search",
+        json!({"name": "Outer::Inner.method"}),
+    );
+    assert_eq!(invalid["ok"], true);
+    assert_eq!(
+        invalid["result"]["qualified"]["syntax_issue"],
+        "mixed_separators"
+    );
+    assert_eq!(invalid["result"]["candidates"].as_array().unwrap().len(), 0);
+    fs::remove_dir_all(root).unwrap();
+}

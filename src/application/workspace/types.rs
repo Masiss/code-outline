@@ -168,6 +168,49 @@ pub struct LookupResult {
     pub coverage: LookupCoverage,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum QualifiedMatchKind {
+    /// Qualifier equals the complete recorded enclosing declaration chain.
+    Exact,
+    /// Qualifier equals a suffix of the recorded chain; outer scopes are omitted
+    /// or the chain was truncated, so this is an explicitly uncertain candidate.
+    Suffix,
+    /// Bare-name fallback when no qualified match exists or the language does
+    /// not support qualified declaration containers.
+    BareFallback,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum QualifiedSyntaxIssue {
+    MixedSeparators,
+    EmptySegment,
+    TooManySegments,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct QualifiedCandidate {
+    pub candidate: SymbolCandidate,
+    pub match_kind: Option<QualifiedMatchKind>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct QualifiedLookupResult {
+    pub query: String,
+    pub query_truncated: bool,
+    pub workspace_revision: WorkspaceRevision,
+    pub qualified: bool,
+    pub syntax_issue: Option<QualifiedSyntaxIssue>,
+    pub candidates: Vec<QualifiedCandidate>,
+    pub truncated: bool,
+    pub coverage: LookupCoverage,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct ScopeFrame {

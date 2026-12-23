@@ -880,3 +880,57 @@ unqualified process-compliance claim is made.
   or qualification claim is made.
 
 - M16-D final repository verification: `tools/check.sh` exit 0 (receipt `.cache/m16d-20261223/tools-check.log`, SHA-256 `2a8eb3b2d3b1f8a9936517f8ebc4e7bcc9ba568a7fd02c43b8e44d97e6a27095`).
+
+- M16-E final matched 15-cell matrix (A–E × N/D/E; no retries): receipts
+  `.cache/m16e-20261223/trials/aggregate.json` SHA-256
+  `8211bbd4c8fed92ed17a1f787f3d17a14abcffbcb8f0d4ec6f8da416e9ea36d3`;
+  runner log SHA-256
+  `aac1a6acc69c934024e757a8f7f6bb2196696bfc6b177d030cec0e6c641eccb5`;
+  final candidate extension SHA-256
+  `1292aac4fe3bb252f9260239ade1cf5c7732257771e992f7d60e77b869e00a05`;
+  helper SHA-256
+  `a329a72ded1ee3dd3e4f4045efcb019a0c53202b3dbf6375650e96fe4cd2fb2e`;
+  M16-D checkpoint extension SHA-256
+  `a5642bc2a6e9454b9ae67fb3fc3631cc41b026112684b9ba4f25024e7f542bbd`.
+  Superseded pre-gate-fix matrix retained as diagnostic at
+  `.cache/m16e-20261223/trials-superseded-gatebug/aggregate.json` SHA-256
+  `e634637b1e668b4f97f5efa59426c1adf5faa89cca6b8026d9fb366486344ba2`.
+  Preflight final log SHA-256
+  `10ff2db474f31c10e670cdc4311d7db05ea6397901167e60dee0d3d6c140f2e2`.
+- M16-E lifecycle/resource receipts: lifecycle summary
+  `.cache/m16e-20261223/lifecycle/summary.json` SHA-256
+  `a7bdda0394d33d9bab6af15842109ddfd47e81b830307f11adfac4671379522b`;
+  resource probe `.cache/m16e-20261223/resource_probe.json` SHA-256
+  `6a089da83b221d860279ec7b92341c47a07f370a75cae8a2c8a673ac4a550ff4`.
+  Extension tests 9/9 PASS (log SHA-256
+  `83fe512987a86cce1efe22be54fe5b92d833b97b508b08ec3b2a0f9c9436234a`);
+  helper tests 20/20 PASS (log SHA-256
+  `4d15435ab82bf748cc66d05ade908f69d7c6dbcc59092b60041c54bdf6f2e3ce`);
+  helper clippy/fmt PASS (log SHA-256
+  `027caa0878eaccced5629bfe117adcf8f8ed7048154471c87ac8e97c2bee691a`).
+- M16-E final verification (final candidate tree): `tools/check.sh` exit 0
+  (`.cache/m16e-20261223/tools-check-final.log` SHA-256
+  `5896525143531e2933cd286171b41b302e9169ca46488663a78a535aa79a2bfc`);
+  full serial `cargo test --features application,grammar-dev -- --test-threads=1`
+  pass 358/358, 25 ignored (log SHA-256
+  `d1f365798d6ce9cd3952ebcc6da9766e3f3b89f463a02d39ae6db5eb3c4cf996`);
+  `application-serde` pass 204/204, 2 ignored (log SHA-256
+  `842d7719a6a289f4398469b341e11d89ab93f93fd147c94c24ed80ad56089c3e`);
+  `cargo check --no-default-features` exit 0 (log SHA-256
+  `6d77f64dfc8c5325b90fdbe05d8be367bdd578bcccec24f275c5ffee7d03dd6e`);
+  Go reference oracle 1/1 pass (log SHA-256
+  `316279419fdf2a389e2c900efea957c1357696c8947e2dd1abc6d90e428a04be`);
+  deslop default/grammar-dev both `ok:true` 0 diagnostics (hashes
+  `106a278bcfe3767fdb915046bc3e7ae668bfcc79b628f301207ca76ac2fff050`,
+  `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`);
+  frozen M5/M6/M7/M9/M11 SHA256SUMS all OK; docs links 121/0 broken;
+  `git diff --check` clean. Pi Lens/LSP comparator unavailable (Pi Lens
+  package absent; standalone LSPs present without matched Pi workflow) —
+  Gate F comparison target OPEN.
+
+- M16-E owner-disposition closeout (no new model trials): verified partial
+  checkpoint committed/pushed, no M16-E or M16 tag; final 15-cell matrix
+  (`8211bbd4...`) and superseded gate-bug matrix (`e634637b...`) preserved;
+  Task B +159.7% regression retained; Pi Lens/LSP comparator unavailable and
+  Gate F OPEN; S5 switch/reload/compaction and tsc typecheck gaps recorded in
+  the M16-E closeout section. M16-E PARTIAL; M16 PARTIAL.

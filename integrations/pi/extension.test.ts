@@ -294,6 +294,7 @@ test("structural lookup activation policy is request-scoped, transparent, and na
     "Find the struct definition and its signature in src/lib.rs.",
     "Show the enclosing scope for ApplicationRuntime::open_backend with offsets.",
     "List declarations in src/application/runtime.rs.",
+    "Locate Parser.parse and report its line range.",
   ];
   const native = [
     "Fix the implementation in src/lib.rs so all tests pass and run cargo test.",
@@ -301,6 +302,7 @@ test("structural lookup activation policy is request-scoped, transparent, and na
     "Summarize the README and list the files in this directory.",
     "Run the formatter and explain any failure.",
     "Replace the string literal in config.toml with the new value.",
+    "Use grep to find SourceByteLimit in src/application/runtime.rs and reply with line number 120.",
   ];
   for (const prompt of structural) assert.equal(shouldActivateStructuralLookup(prompt), true, prompt);
   for (const prompt of native) assert.equal(shouldActivateStructuralLookup(prompt), false, prompt);
@@ -321,10 +323,103 @@ test("structural lookup activation policy is request-scoped, transparent, and na
   assert.deepEqual(active, ["grep", "read"]);
   before({ type: "before_agent_start", prompt: "Locate the declaration and report its line range." }, {});
   assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  // One-request grace lease keeps a keyword-free follow-up usable.
   before({ type: "before_agent_start", prompt: "Now explain the fallback." }, {});
   assert.deepEqual(active, ["grep", "read", "code_outline"]);
-  handlers.get("session_start")!({ type: "session_start" }, {});
-  active = ["grep", "read"];
+  // The next native-only user run deactivates before its model request.
   before({ type: "before_agent_start", prompt: "Summarize the README." }, {});
   assert.deepEqual(active, ["grep", "read"]);
+  // Custom/extension messages do not consume the lease.
+  before({ type: "before_agent_start", messageType: "custom", prompt: "List declarations." }, {});
+  assert.deepEqual(active, ["grep", "read"]);
+  before({ type: "before_agent_start", prompt: "Find the struct definition and its line range." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  before({ type: "before_agent_start", messageType: "custom", prompt: "Summarize the README." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  handlers.get("session_start")!({ type: "session_start" }, {});
+  // session_start resets policy state; explicit active opt-in is not removed.
+  active = ["grep", "read", "code_outline"];
+  before({ type: "before_agent_start", prompt: "Summarize the README." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  active = ["grep", "read"];
+  before({ type: "before_agent_start", prompt: "List declarations." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  before({ type: "before_agent_start", prompt: "Run the formatter." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  before({ type: "before_agent_start", prompt: "Run the formatter." }, {});
+  assert.deepEqual(active, ["grep", "read"]);
+});
+
+test("qualified symbol lookup returns one exact implementation and flags fallback", async () => {
+  const { copyFile, mkdtemp, rm, mkdir, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-qualified-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  await writeFile(
+    path.join(workspace, "src", "lib.rs"),
+    "pub struct ApplicationRuntime {}\nimpl ApplicationRuntime {\n    pub fn open_backend(&self) -> u32 { 7 }\n}\nimpl ApplicationRuntime {\n    pub fn open_backend(&self) -> u32 { 8 }\n}\npub struct Solo {}\nimpl Solo {\n    pub fn run(&self) -> u32 { 9 }\n}\n",
+  );
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  const fakePi = {
+    registerTool(tool: any) { tools.set(tool.name, tool); },
+    on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
+    getActiveTools() { return ["grep", "read"]; },
+    setActiveTools() {},
+  };
+  registerCodeOutline(fakePi as any);
+  const context = { cwd: workspace };
+  try {
+    const ambiguous = await tools.get("code_outline").execute(
+      "q-amb",
+      { symbol: "ApplicationRuntime::open_backend", include_source: true },
+      undefined,
+      () => {},
+      context,
+    );
+    const ambiguousText = ambiguous.content[0].text;
+    assert.match(ambiguousText, /qualified lookup: exact=2, suffix=0, bare_fallback=0/);
+    assert.match(ambiguousText, /qualified=exact/);
+    assert.doesNotMatch(ambiguousText, /source \[/);
+
+    const exactSource = await tools.get("code_outline").execute(
+      "q-exact",
+      { symbol: "Solo::run", include_source: true },
+      undefined,
+      () => {},
+      context,
+    );
+    const exactSourceText = exactSource.content[0].text;
+    assert.match(exactSourceText, /code-outline symbol "Solo::run" — 1 unique candidate/);
+    assert.match(exactSourceText, /qualified=exact/);
+    assert.match(exactSourceText, /pub fn run/);
+
+    const wrong = await tools.get("code_outline").execute(
+      "q-wrong",
+      { symbol: "Missing::open_backend", include_source: true },
+      undefined,
+      () => {},
+      context,
+    );
+    const wrongText = wrong.content[0].text;
+    assert.match(wrongText, /bare_fallback=2/);
+    assert.match(wrongText, /qualified=bare_fallback/);
+    assert.doesNotMatch(wrongText, /source \[/);
+
+    const malformed = await tools.get("code_outline").execute(
+      "q-bad",
+      { symbol: "ApplicationRuntime.open_backend" },
+      undefined,
+      () => {},
+      context,
+    );
+    assert.match(malformed.content[0].text, /qualified=bare_fallback|bare_fallback=/);
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
 });

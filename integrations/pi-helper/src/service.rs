@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
     ApplicationRuntime, DeclarationView, RuntimeLimits, SessionBackend, WorkspaceIndex,
     WorkspaceRoot, diagnostic_delta, structural_delta,
@@ -450,7 +451,7 @@ impl Service {
         }
 
         for _ in 0..3 {
-            let lookup = self.index.lookup(name);
+            let lookup = self.index.lookup_query(name);
             if lookup.query_truncated {
                 return Err(ServiceError::new(
                     "query_too_large",
@@ -458,7 +459,8 @@ impl Service {
                 ));
             }
             let mut stale = false;
-            for candidate in &lookup.candidates {
+            for qualified in &lookup.candidates {
+                let candidate = &qualified.candidate;
                 let relative = candidate.path.as_str();
                 match self.load_source(relative) {
                     Ok((language, source)) => {
@@ -478,8 +480,25 @@ impl Service {
             if stale {
                 continue;
             }
+            let exact_count = lookup
+                .candidates
+                .iter()
+                .filter(|qualified| qualified.match_kind == Some(QualifiedMatchKind::Exact))
+                .count();
+            let suffix_count = lookup
+                .candidates
+                .iter()
+                .filter(|qualified| qualified.match_kind == Some(QualifiedMatchKind::Suffix))
+                .count();
+            let fallback_count = lookup
+                .candidates
+                .iter()
+                .filter(|qualified| qualified.match_kind == Some(QualifiedMatchKind::BareFallback))
+                .count();
             let mut candidates = Vec::with_capacity(lookup.candidates.len());
-            for candidate in lookup.candidates {
+            for qualified in lookup.candidates {
+                let match_kind = qualified.match_kind;
+                let candidate = qualified.candidate;
                 let relative = candidate.path.as_str();
                 let (_, source) = self.load_source(relative)?;
                 let context = self.index.context(&candidate, &source).map_err(|_| {
@@ -504,7 +523,7 @@ impl Service {
                         })
                     })
                     .collect();
-                candidates.push(json!({
+                let mut item = json!({
                     "name": candidate.name,
                     "kind": candidate.kind,
                     "path": candidate.path.as_str(),
@@ -520,16 +539,30 @@ impl Service {
                     "enclosing_scopes": scopes,
                     "scope_path_truncated": context.scope_path_truncated,
                     "file_revision": candidate.file_revision.0,
-                }));
+                });
+                if let Some(kind) = match_kind {
+                    item["qualified_match"] = serde_json::to_value(kind).unwrap_or(Value::Null);
+                }
+                candidates.push(item);
             }
             let _ = refresh;
-            return Ok(json!({
+            let mut payload = json!({
                 "query": lookup.query,
                 "candidates": candidates,
                 "truncated": lookup.truncated,
                 "coverage": lookup.coverage,
                 "registration_truncated": self.registration_truncated,
-            }));
+            });
+            if lookup.qualified {
+                payload["qualified"] = json!({
+                    "requested": true,
+                    "syntax_issue": lookup.syntax_issue,
+                    "exact_candidates": exact_count,
+                    "suffix_candidates": suffix_count,
+                    "bare_fallback_candidates": fallback_count,
+                });
+            }
+            return Ok(payload);
         }
         Err(ServiceError::new(
             "stale_workspace",

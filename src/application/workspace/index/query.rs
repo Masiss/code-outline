@@ -1,4 +1,7 @@
 use super::*;
+use crate::application::workspace::types::{
+    QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind, QualifiedSyntaxIssue,
+};
 
 impl WorkspaceIndex {
     pub fn remove(&mut self, path: &str) -> Result<bool, WorkspaceError> {
@@ -61,6 +64,166 @@ impl WorkspaceIndex {
             query,
             query_truncated,
             workspace_revision: self.revision,
+            candidates,
+            truncated,
+            coverage: self.coverage(),
+        }
+    }
+
+    /// Canonical declaration query. Unqualified names preserve the existing
+    /// exact `lookup` behavior. Qualified names match the final segment against
+    /// the index and use recorded enclosing declaration chains as candidate
+    /// evidence; they never resolve modules, imports, or semantic symbols.
+    #[must_use]
+    pub fn lookup_query(&self, name: &str) -> QualifiedLookupResult {
+        let parsed = ParsedQuery::parse(name);
+        if !parsed.qualified {
+            let lookup = self.lookup(name);
+            return QualifiedLookupResult {
+                query: lookup.query,
+                query_truncated: lookup.query_truncated,
+                workspace_revision: lookup.workspace_revision,
+                qualified: false,
+                syntax_issue: None,
+                candidates: lookup
+                    .candidates
+                    .into_iter()
+                    .map(|candidate| QualifiedCandidate {
+                        candidate,
+                        match_kind: None,
+                    })
+                    .collect(),
+                truncated: lookup.truncated,
+                coverage: lookup.coverage,
+            };
+        }
+        let query_truncated = name.len() > self.limits.max_name_bytes;
+        let query = if query_truncated {
+            truncate_utf8(name, self.limits.max_name_bytes).0
+        } else {
+            name.to_owned()
+        };
+        if query_truncated {
+            return QualifiedLookupResult {
+                query,
+                query_truncated,
+                workspace_revision: self.revision,
+                qualified: true,
+                syntax_issue: None,
+                candidates: Vec::new(),
+                truncated: false,
+                coverage: self.coverage(),
+            };
+        }
+        if parsed.issue.is_some() {
+            return QualifiedLookupResult {
+                query,
+                query_truncated,
+                workspace_revision: self.revision,
+                qualified: true,
+                syntax_issue: parsed.issue,
+                candidates: Vec::new(),
+                truncated: false,
+                coverage: self.coverage(),
+            };
+        }
+        let Some(separator) = parsed.separator else {
+            return QualifiedLookupResult {
+                query,
+                query_truncated,
+                workspace_revision: self.revision,
+                qualified: true,
+                syntax_issue: Some(QualifiedSyntaxIssue::MixedSeparators),
+                candidates: Vec::new(),
+                truncated: false,
+                coverage: self.coverage(),
+            };
+        };
+        let Some(last) = parsed.segments.last() else {
+            return QualifiedLookupResult {
+                query,
+                query_truncated,
+                workspace_revision: self.revision,
+                qualified: true,
+                syntax_issue: Some(QualifiedSyntaxIssue::EmptySegment),
+                candidates: Vec::new(),
+                truncated: false,
+                coverage: self.coverage(),
+            };
+        };
+        let qualifier = &parsed.segments[..parsed.segments.len() - 1];
+        let mut refs = self.names.get(*last).cloned().unwrap_or_default();
+        refs.sort_by(|left, right| {
+            let left_path = self.paths_by_id.get(&left.file_id);
+            let right_path = self.paths_by_id.get(&right.file_id);
+            left_path
+                .cmp(&right_path)
+                .then_with(|| left.symbol_index.cmp(&right.symbol_index))
+        });
+        let mut matched: Vec<QualifiedCandidate> = Vec::new();
+        let mut fallback: Vec<QualifiedCandidate> = Vec::new();
+        let mut more_matches = false;
+        for reference in refs {
+            let Some(candidate) = self.candidate(reference) else {
+                continue;
+            };
+            let Some(entry) = self.files.get(&candidate.path) else {
+                continue;
+            };
+            let Some(symbol) = entry.symbols.get(candidate.symbol_index) else {
+                continue;
+            };
+            let (chain, chain_truncated) =
+                enclosing_chain_names(entry, symbol, self.limits.max_scope_depth);
+            if !supports_qualified_separator(entry.language, separator) {
+                fallback.push(QualifiedCandidate {
+                    candidate,
+                    match_kind: Some(QualifiedMatchKind::BareFallback),
+                });
+                continue;
+            }
+            if !chain_truncated && chain.len() == qualifier.len() && chain == qualifier {
+                if matched.len() >= self.limits.max_results {
+                    more_matches = true;
+                } else {
+                    matched.push(QualifiedCandidate {
+                        candidate,
+                        match_kind: Some(QualifiedMatchKind::Exact),
+                    });
+                }
+                continue;
+            }
+            let suffix_match = chain.len() >= qualifier.len()
+                && chain[chain.len() - qualifier.len()..] == *qualifier;
+            if suffix_match {
+                if matched.len() >= self.limits.max_results {
+                    more_matches = true;
+                } else {
+                    matched.push(QualifiedCandidate {
+                        candidate,
+                        match_kind: Some(QualifiedMatchKind::Suffix),
+                    });
+                }
+                continue;
+            }
+            fallback.push(QualifiedCandidate {
+                candidate,
+                match_kind: Some(QualifiedMatchKind::BareFallback),
+            });
+        }
+        let (candidates, truncated) = if matched.is_empty() {
+            let truncated = fallback.len() > self.limits.max_results;
+            fallback.truncate(self.limits.max_results);
+            (fallback, truncated)
+        } else {
+            (matched, more_matches)
+        };
+        QualifiedLookupResult {
+            query,
+            query_truncated,
+            workspace_revision: self.revision,
+            qualified: true,
+            syntax_issue: None,
             candidates,
             truncated,
             coverage: self.coverage(),
@@ -199,4 +362,105 @@ impl WorkspaceIndex {
             complete_for_registered_inputs: rejected_files == 0 && self.rejected_at_file_limit == 0,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum QualifiedSeparator {
+    DoubleColon,
+    Dot,
+}
+
+struct ParsedQuery<'a> {
+    qualified: bool,
+    separator: Option<QualifiedSeparator>,
+    segments: Vec<&'a str>,
+    issue: Option<QualifiedSyntaxIssue>,
+}
+
+impl<'a> ParsedQuery<'a> {
+    fn parse(name: &'a str) -> Self {
+        let has_double_colon = name.contains("::");
+        let has_dot = name.contains('.');
+        if !has_double_colon && !has_dot {
+            return Self {
+                qualified: false,
+                separator: None,
+                segments: vec![name],
+                issue: None,
+            };
+        }
+        if has_double_colon && has_dot {
+            return Self {
+                qualified: true,
+                separator: None,
+                segments: Vec::new(),
+                issue: Some(QualifiedSyntaxIssue::MixedSeparators),
+            };
+        }
+        let (separator, segments): (QualifiedSeparator, Vec<&str>) = if has_double_colon {
+            (
+                QualifiedSeparator::DoubleColon,
+                name.split("::").collect::<Vec<_>>(),
+            )
+        } else {
+            (QualifiedSeparator::Dot, name.split('.').collect::<Vec<_>>())
+        };
+        let issue = if segments.iter().any(|segment| segment.is_empty()) {
+            Some(QualifiedSyntaxIssue::EmptySegment)
+        } else if segments.len() > 32 {
+            Some(QualifiedSyntaxIssue::TooManySegments)
+        } else {
+            None
+        };
+        Self {
+            qualified: true,
+            separator: Some(separator),
+            segments,
+            issue,
+        }
+    }
+}
+
+fn supports_qualified_separator(
+    language: crate::language::Language,
+    separator: QualifiedSeparator,
+) -> bool {
+    use crate::language::Language;
+    matches!(
+        (language, separator),
+        (
+            Language::Rust | Language::Cpp,
+            QualifiedSeparator::DoubleColon
+        ) | (
+            Language::Python
+                | Language::JavaScript
+                | Language::TypeScript
+                | Language::Java
+                | Language::CSharp,
+            QualifiedSeparator::Dot
+        )
+    )
+}
+
+fn enclosing_chain_names(
+    entry: &FileEntry,
+    symbol: &IndexedDeclaration,
+    max_depth: usize,
+) -> (Vec<String>, bool) {
+    let mut chain = Vec::new();
+    let mut scope_index = symbol.parent_scope_index;
+    let mut truncated = false;
+    while let Some(index) = scope_index {
+        if chain.len() >= max_depth {
+            truncated = true;
+            break;
+        }
+        let Some(parent) = entry.symbols.get(index as usize) else {
+            break;
+        };
+        chain.push(parent.name.clone());
+        scope_index = parent.parent_scope_index;
+    }
+    chain.reverse();
+    (chain, truncated)
 }

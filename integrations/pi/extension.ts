@@ -209,12 +209,19 @@ function formatOutlineResult(result: any): string {
   return lines.join("\n");
 }
 
+function qualifiedLabel(candidate: any): string {
+  if (candidate.qualified_match === "exact") return "; qualified=exact";
+  if (candidate.qualified_match === "suffix") return "; qualified=suffix_candidate (outer scope omitted/truncated)";
+  if (candidate.qualified_match === "bare_fallback") return "; qualified=bare_fallback (qualifier not matched or unsupported)";
+  return "";
+}
+
 function candidateLine(candidate: any): string {
   const scope = Array.isArray(candidate.enclosing_scopes) && candidate.enclosing_scopes.length
     ? `; in ${candidate.enclosing_scopes.map((item: any) => item.name).join(" > ")}${candidate.scope_path_truncated ? "…" : ""}`
     : "";
   const signature = candidate.signature_excerpt ? `; sig: ${oneLine(candidate.signature_excerpt)}${candidate.signature_truncated ? "…" : ""}` : "";
-  return `- ${candidate.kind} ${candidate.name} — ${candidate.path} ${byteRange(candidate.range)} ${lineRange(candidate.line_range)}; evidence ${candidate.evidence}${scope}${signature}`;
+  return `- ${candidate.kind} ${candidate.name} — ${candidate.path} ${byteRange(candidate.range)} ${lineRange(candidate.line_range)}; evidence ${candidate.evidence}${scope}${qualifiedLabel(candidate)}${signature}`;
 }
 
 function formatSearchResult(result: any, options: { symbol?: string; pathFilter?: string; includeSourceRequested?: boolean } = {}): string {
@@ -224,6 +231,10 @@ function formatSearchResult(result: any, options: { symbol?: string; pathFilter?
   const header: string[] = [];
   header.push(`code-outline symbol lookup: "${query}"${options.pathFilter ? ` in ${options.pathFilter}` : ""} — ${candidates.length} candidate(s)${result.truncated ? " (truncated)" : ""}; evidence: unresolved declaration candidates, not resolved symbols`);
   header.push(`coverage: registered_files=${coverage.registered_files ?? "?"}, rejected_files=${coverage.rejected_files ?? "?"}, complete_for_registered_inputs=${Boolean(coverage.complete_for_registered_inputs)}${result.registration_truncated ? ", registration_truncated=true" : ""}`);
+  if (result.qualified?.requested) {
+    const issue = result.qualified.syntax_issue ? `; syntax_issue=${result.qualified.syntax_issue}` : "";
+    header.push(`qualified lookup: exact=${result.qualified.exact_candidates ?? 0}, suffix=${result.qualified.suffix_candidates ?? 0}, bare_fallback=${result.qualified.bare_fallback_candidates ?? 0}${issue}; declaration-chain candidates only, not resolved symbols`);
+  }
   if (result.truncated) header.push("search results truncated; narrow the exact declaration name or use native grep for text search");
   const lines = [...header];
   let used = header.join("\n").length;
@@ -236,9 +247,15 @@ function formatSearchResult(result: any, options: { symbol?: string; pathFilter?
     shown++;
   }
   if (candidates.length === 0) {
-    lines.push("- none found in the registered workspace index; check the exact declaration name or use native grep for text/partial-name search");
+    if (result.qualified?.syntax_issue) {
+      lines.push("- qualified syntax was not understood; use `Container::name` for Rust/C++ or `Container.name` for Python/JS/TS/Java/C#, or use native grep for text search");
+    } else {
+      lines.push("- none found in the registered workspace index; check the exact declaration name or use native grep for text/partial-name search");
+    }
   } else if (shown < candidates.length) {
     lines.push(`[search results truncated for display: ${shown} of ${candidates.length} candidates shown; narrow the name or use native grep]`);
+  } else if (candidates.length === 1 && candidates[0].qualified_match && candidates[0].qualified_match !== "exact") {
+    lines.push("qualified candidate is suffix/fallback, not an exact container match; use path or the bare declaration name before relying on it or requesting source.");
   } else if (candidates.length === 1 && !options.includeSourceRequested) {
     lines.push(`next: call code_outline with symbol="${query}" and include_source=true to retrieve this declaration's bounded source in one call, or use native read with path/line range.`);
   } else if (candidates.length > 1) {
@@ -251,7 +268,8 @@ function formatSymbolSourceResult(symbol: string, candidate: any, context: any):
   const scope = Array.isArray(candidate.enclosing_scopes) && candidate.enclosing_scopes.length
     ? `; in ${candidate.enclosing_scopes.map((item: any) => item.name).join(" > ")}${candidate.scope_path_truncated ? "…" : ""}`
     : "";
-  const prefix = `code-outline symbol "${symbol}" — 1 unique candidate (unresolved declaration candidate)${scope}`;
+  const qualifier = candidate.qualified_match ? `; qualified=${candidate.qualified_match}` : "";
+  const prefix = `code-outline symbol "${symbol}" — 1 unique candidate (unresolved declaration candidate)${scope}${qualifier}`;
   return `${prefix}\n${formatContextResult(context, { showFileCount: false })}`;
 }
 
@@ -267,7 +285,9 @@ function formatBatchSearch(entries: Array<{ name: string; result?: any; error?: 
     } else {
       const candidates: any[] = Array.isArray(entry.result?.candidates) ? entry.result.candidates : [];
       const truncated = entry.result?.truncated ? " (truncated)" : "";
-      if (candidates.length === 0) {
+      if (entry.result?.qualified?.syntax_issue) {
+        block.push(`- "${entry.name}": invalid qualified syntax (${entry.result.qualified.syntax_issue})`);
+      } else if (candidates.length === 0) {
         block.push(`- "${entry.name}": not found in registered workspace${truncated}`);
       } else if (candidates.length === 1) {
         block.push(`- "${entry.name}": 1 candidate: ${candidateLine(candidates[0]).slice(2)}`);
@@ -335,10 +355,12 @@ export function shouldActivateStructuralLookup(prompt: string): boolean {
   const text = prompt.replace(/\s+/g, " ").trim();
   if (!text) return false;
   const structuralNoun = /\b(?:declarations?|symbols?|signatures?|outlines?|syntax tree|\bast\b|enclosing (?:declaration|scope|block)|scope path)\b/i;
-  const spanRequest = /\b(?:byte|line|source)\s+(?:range|ranges|span|spans|offset|offsets|numbers?)\b|\b(?:start|end)\s+(?:line|byte)\b/i;
+  const spanRequest = /\b(?:byte|line|source)\s+(?:range|ranges|span|spans|offset|offsets)\b|\b(?:start|end)\s+(?:line|byte)\b/i;
   const locationRequest = /\b(?:locate|find|show|list|identify|report|where(?:'s| is| are)?|defined|declared|definition|declaration|implementation)\b/i;
   const codeEntity = /\b(?:function|method|fn|struct|enum|trait|class|interface|module|type|constant|const)\b/i;
-  const qualifiedSymbol = /\b[A-Za-z_][A-Za-z0-9_]*(?:::|\.)[A-Za-z_][A-Za-z0-9_]*\b/;
+  // `::` paths and CamelCase/Type.member selectors are code symbols; plain
+  // lowercase `file.ext` tokens are not treated as qualified symbols.
+  const qualifiedSymbol = /\b[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*\b|\b[A-Z][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\b/;
   const navVerb = /\b(?:locate|find|show|list|identify|report|where(?:'s| is| are)?|defined|declared|explain)\b/i;
   if (structuralNoun.test(text)) return true;
   if (spanRequest.test(text) && (locationRequest.test(text) || codeEntity.test(text) || qualifiedSymbol.test(text))) return true;
@@ -365,7 +387,8 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
   let workspaceDirty = false;
   const revisions = new Map<string, number>();
   const indexRevisions = new Map<string, number>();
-  let structuralActivated = false;
+  let policyActivated = false;
+  let structuralLeaseRemaining = 0;
 
   async function getClient(cwd: string): Promise<{ client: HelperClient; root: string }> {
     const root = repositoryRoot(cwd);
@@ -467,14 +490,15 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
           if (pathFilter) searchResult.candidates = (searchResult.candidates ?? []).filter((candidate: any) => candidate.path === pathFilter);
           trackSearchCandidates(searchResult);
           const candidates = searchResult.candidates ?? [];
-          if (params.include_source && candidates.length === 1) {
+          const exactForSource = !searchResult.qualified?.requested || candidates[0]?.qualified_match === "exact";
+          if (params.include_source && candidates.length === 1 && exactForSource) {
             const candidate = candidates[0];
             const request: Record<string, unknown> = { path: candidate.path, offset: candidate.range.start };
             if (params.max_bytes !== undefined) request.max_bytes = params.max_bytes;
             const context = await helper.request("context", request, signal);
             trackDocumentEvidence(candidate.path, context);
             if (
-              context.focus?.name !== params.symbol ||
+              context.focus?.name !== candidate.name ||
               context.focus?.range?.start !== candidate.range.start ||
               context.focus?.range?.end !== candidate.range.end
             ) {
@@ -521,23 +545,41 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", (event) => {
-    if (structuralActivated) return;
-    if (!shouldActivateStructuralLookup(String(event?.prompt ?? ""))) return;
+    // Only user-run boundaries advance the activation lease. Assistant/tool
+    // continuation turns and extension-injected custom messages do not.
+    if (event?.messageType === "custom") return;
     const active = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : [];
-    if (!active.includes("code_outline") && typeof pi.setActiveTools === "function") {
-      pi.setActiveTools([...active, "code_outline"]);
+    if (shouldActivateStructuralLookup(String(event?.prompt ?? ""))) {
+      structuralLeaseRemaining = 1;
+      if (!active.includes("code_outline") && typeof pi.setActiveTools === "function") {
+        pi.setActiveTools([...active, "code_outline"]);
+        policyActivated = true;
+      }
+      return;
     }
-    structuralActivated = true;
+    // Explicit user opt-in is never removed: only tools added by this policy
+    // are eligible for lease expiration.
+    if (!policyActivated) return;
+    if (structuralLeaseRemaining > 0) {
+      structuralLeaseRemaining--;
+      return;
+    }
+    if (active.includes("code_outline") && typeof pi.setActiveTools === "function") {
+      pi.setActiveTools(active.filter((name) => name !== "code_outline"));
+    }
+    policyActivated = false;
   });
   pi.on("session_start", () => {
-    structuralActivated = false;
+    policyActivated = false;
+    structuralLeaseRemaining = 0;
     revisions.clear();
     indexRevisions.clear();
     workspaceIndexed = false;
     workspaceDirty = false;
   });
   pi.on("session_before_switch", async () => {
-    structuralActivated = false;
+    policyActivated = false;
+    structuralLeaseRemaining = 0;
     await client?.close();
     client = undefined;
     activeRoot = undefined;
@@ -609,7 +651,8 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     }
   });
   pi.on("session_shutdown", async () => {
-    structuralActivated = false;
+    policyActivated = false;
+    structuralLeaseRemaining = 0;
     await client?.close();
     client = undefined;
     activeRoot = undefined;

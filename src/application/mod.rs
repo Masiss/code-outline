@@ -23,8 +23,9 @@ pub use types::{
 pub use workspace::detect_language;
 pub use workspace::{
     FileRevision, IndexLimits, IndexOutcome, IndexRejection, IndexStats, LookupCoverage,
-    LookupResult, ScopeFrame, SymbolCandidate, WorkspaceContext, WorkspaceError, WorkspaceIndex,
-    WorkspacePath, WorkspaceRevision, WorkspaceRoot,
+    LookupResult, QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind,
+    QualifiedSyntaxIssue, ScopeFrame, SymbolCandidate, WorkspaceContext, WorkspaceError,
+    WorkspaceIndex, WorkspacePath, WorkspaceRevision, WorkspaceRoot,
 };
 
 #[cfg(feature = "analysis")]

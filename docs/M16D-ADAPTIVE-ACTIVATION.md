@@ -133,4 +133,5 @@ future bounded work package (not implemented or retried here): exact-name
 `symbol` lookup rejects qualified names such as `Type::method` without a
 bare-name fallback hint, and a used batch lookup can still add a turn/context
 layer when call-site grep/read remains necessary. Final verification: `tools/check.sh` exit 0 (log sha256 `2a8eb3b2d3b1f8a9936517f8ebc4e7bcc9ba568a7fd02c43b8e44d97e6a27095`), extension tests 8/8, helper tests 19/19, documentation links 118/0 broken. No commit, tag, or milestone
-completion is claimed; M16-D changes remain uncommitted for owner disposition.
+completion is claimed. M16-D was subsequently committed and pushed as the
+verified partial checkpoint `1f14f61`; no M16-D completion tag was created.
