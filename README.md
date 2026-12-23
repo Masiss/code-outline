@@ -65,8 +65,9 @@ The consolidated findings and evidence are in
 scope**: the opt-in extension/helper passed its real-Pi, stale-edit, frozen
 workspace, resource, regression and documentation gates. M16 is **PARTIAL**:
 Tasks 2–4 passed, but the one matched Task 1 comparison missed its token and
-task-success gates; the memory-targeted workflow was unavailable. No
-M15/M16 commit, push, or tag was made. See [`docs/M15-M16-SCOPE.md`](docs/M15-M16-SCOPE.md)
+task-success gates; the memory-targeted workflow was unavailable. The qualified
+M15 closeout is committed and pushed under annotated tag `m15-pi-integration`;
+M16 has no completion tag. See [`docs/M15-M16-SCOPE.md`](docs/M15-M16-SCOPE.md)
 for exact results and limitations; M14's measurement-sequencing deviation
 remains disclosed without an unqualified process-compliance claim.
 

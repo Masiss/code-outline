@@ -37,8 +37,9 @@ frozen bounded application-runtime/workspace scope** (`M14-SCOPE.md`); its
 measurement sequencing caveat is recorded there. M15 is **COMPLETE within its
 frozen bounded Pi-integration scope** (`M15-M16-SCOPE.md`). M16 is **PARTIAL**:
 Tasks 2–4 pass, but the single matched Task 1 pair failed its token-reduction
-and task-success gates; the memory-targeted B workflow was unavailable. No
-M15/M16 completion tag or commit was created. M5 remains IMPLEMENTATION READY
+and task-success gates; the memory-targeted B workflow was unavailable. M15's
+qualified implementation/closeout is committed and pushed with annotated tag
+`m15-pi-integration`; M16 remains untagged. M5 remains IMPLEMENTATION READY
 with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 
 ## Reading order

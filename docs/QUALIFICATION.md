@@ -868,7 +868,8 @@ implementation was started.
   LSP-parity evidence exists.
 - The M14 measurement-sequencing deviation remains disclosed; no unqualified
   process-compliance claim is made. The preliminary M15 resource probe and
-  superseded pre-final result remain preserved but are excluded. No commit,
-  push, or M15/M16 tag was created. M5 Gate C/F2/F3 remain OPEN / NOT PASS.
+  superseded pre-final result remain preserved but are excluded. M15 is
+  committed and pushed under annotated tag `m15-pi-integration`; M16 remains
+  partial and has no completion tag. M5 Gate C/F2/F3 remain OPEN / NOT PASS.
   See [M15-M16-SCOPE.md](M15-M16-SCOPE.md) for per-gate results and
   [EVIDENCE.md](EVIDENCE.md) for receipt identities.

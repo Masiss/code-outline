@@ -125,7 +125,8 @@ excluded from qualifying evidence. The final receipt is
 `.cache/m15-m16-20261223/m16-task3-final/events.jsonl` and
 `process-tree.json`. The M14 measurement-sequencing deviation is preserved as
 published; no unqualified process-compliance claim is made. M15 is complete in
-its frozen scope, but this working tree is not committed, pushed, or tagged.
+its frozen scope and is committed/pushed under annotated tag
+`m15-pi-integration`; M16 remains partial and has no completion tag.
 
 ### 7.2 M16 disposition — PARTIAL; Task 1 gate not met
 

@@ -654,7 +654,8 @@ independent oracles, and docs passed; see [M15-M16-SCOPE.md](M15-M16-SCOPE.md).
 M16 is **PARTIAL**: Tasks 2–4 passed, but the one Task 1 matched pair did not
 meet its token-reduction or task-success gates, and the memory-targeted B
 workflow was unavailable. The M14 measurement-sequencing caveat remains
-explicit. No M15/M16 commit, push, or tag was created.
+explicit. The qualified M15 closeout is committed and pushed under annotated
+tag `m15-pi-integration`; M16 is partial and has no completion tag.
 
 Reopen M16 only with the required Pi Lens/memory target available and a new
 frozen, resource-sampled matched pair that can test the existing token and

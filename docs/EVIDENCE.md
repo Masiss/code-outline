@@ -854,9 +854,11 @@ identities:
   `rustc` `E0308` receipt SHA-256
   `2833ec0bc022b874a78cec0dc3908e9a221fb6b3d48985352b2728b747ccc52b`.
 
-M15 is complete in frozen scope; M16 is partial. The M14 measurement-sequencing
-deviation remains disclosed, and no unqualified process-compliance claim is
-made.
+M15 is complete in frozen scope; M16 is partial. The M15 closeout is committed
+and pushed under annotated tag `m15-pi-integration`; no M16 completion tag was
+created. The M14 measurement-sequencing deviation remains disclosed, and no
+unqualified process-compliance claim is made.
+
 - Final documentation consistency check: 10 changed living Markdown files,
   197 local links, zero broken; `git diff --check` passed. Receipt
   `docs-link-check-final.log` SHA-256

@@ -423,6 +423,7 @@ are in [EVIDENCE.md](EVIDENCE.md).
   Pi Lens workflow was unavailable. No second pair or LSP-parity claim is made.
 - The M14 measurement-sequencing deviation remains disclosed without an
   unqualified process-compliance claim. Preliminary M15 probe receipts remain
-  preserved and excluded. No M15/M16 commit, push, or tag was created. Full
+  preserved and excluded. The M15 closeout is committed and pushed under
+  annotated tag `m15-pi-integration`; M16 remains partial and untagged. Full
   gates and hashes: [M15-M16-SCOPE.md](M15-M16-SCOPE.md) and
   [EVIDENCE.md](EVIDENCE.md).
