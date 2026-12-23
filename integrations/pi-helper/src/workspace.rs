@@ -118,14 +118,26 @@ impl Service {
         language: Language,
         source: &str,
     ) -> Result<Value, ServiceError> {
+        self.index_source_parsed(relative, language, source, None)
+    }
+
+    pub(super) fn index_source_parsed(
+        &mut self,
+        relative: &str,
+        language: Language,
+        source: &str,
+        parsed: Option<&code_outline::ParseResult>,
+    ) -> Result<Value, ServiceError> {
         let identity = ContentIdentity::of(source);
         if self.indexed.get(relative).copied() == Some(identity) {
             return Ok(json!({ "unchanged": true }));
         }
-        let outcome = self
-            .index
-            .upsert(relative, language, source)
-            .map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
+        let indexed = match parsed {
+            Some(parsed) => self.index.upsert_parsed(relative, language, source, parsed),
+            None => self.index.upsert(relative, language, source),
+        };
+        let outcome =
+            indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
         let file_limit = matches!(
             outcome,
             IndexOutcome::Rejected {
@@ -140,11 +152,15 @@ impl Service {
                 .file_revision(relative)
                 .map(|revision| revision.0)
                 .unwrap_or(0);
-            if self
-                .relationship
-                .index_snapshot(relative, language, revision, source)
-                .is_err()
-            {
+            let stored = match parsed {
+                Some(parsed) => self.relationship.index_snapshot_parsed(
+                    relative, language, revision, source, parsed,
+                ),
+                None => self
+                    .relationship
+                    .index_snapshot(relative, language, revision, source),
+            };
+            if stored.is_err() {
                 self.relationship.remove(relative);
             }
         } else {

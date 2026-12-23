@@ -137,6 +137,55 @@ impl RelationshipWorkspace {
         Ok(())
     }
 
+    /// Passive snapshot refresh using an already parsed outline.
+    pub fn index_snapshot_parsed(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<(), RelationshipError> {
+        validate_path(path)?;
+        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+            return Err(RelationshipError::SourceTooLarge);
+        }
+        if let Some(cached) = self.snapshots.get(path) {
+            if cached.language == language && cached.snapshot.matches_source(source) {
+                if let Some(cached) = self.snapshots.get_mut(path) {
+                    cached.revision = revision;
+                }
+                return Ok(());
+            }
+        } else if self.snapshots.len() >= self.limits.max_workspace_files {
+            return Err(RelationshipError::FileLimit);
+        }
+        let after = extract::snapshot(source, language, parsed, self.limits);
+        let after_bytes = after.retained_bytes();
+        let previous_bytes = self
+            .snapshots
+            .get(path)
+            .map(|cached| cached.snapshot.retained_bytes())
+            .unwrap_or(0);
+        let projected = self
+            .retained_bytes
+            .saturating_sub(previous_bytes)
+            .saturating_add(after_bytes);
+        if projected > self.limits.max_retained_bytes {
+            return Err(RelationshipError::RetainedBytesLimit);
+        }
+        self.retained_bytes = projected;
+        self.snapshots.insert(
+            path.to_owned(),
+            Cached {
+                language,
+                revision,
+                snapshot: after,
+            },
+        );
+        Ok(())
+    }
+
     fn build_snapshot(
         language: Language,
         source: &str,

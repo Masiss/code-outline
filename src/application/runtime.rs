@@ -76,17 +76,36 @@ impl ApplicationRuntime {
         language: Language,
         source: impl Into<String>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.open_internal(language, source.into(), None)
+    }
+
+    /// Open a document using an already parsed outline for outline-only
+    /// backends; core backends still build their incremental session.
+    pub fn open_with_parsed(
+        &mut self,
+        language: Language,
+        source: impl Into<String>,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.open_internal(language, source.into(), Some(parsed))
+    }
+
+    fn open_internal(
+        &mut self,
+        language: Language,
+        source: String,
+        parsed: Option<&crate::outline::ParseResult>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
         if self.documents.len() >= self.limits.max_open_documents {
             return Err(ApplicationError::DocumentLimit);
         }
-        let source = source.into();
         self.check_source_limits(source.len(), self.live_source_bytes)?;
         let id = DocumentId(self.next_id);
         let next_id = self
             .next_id
             .checked_add(1)
             .ok_or(ApplicationError::RevisionExhausted(id))?;
-        let backend = Self::open_backend(language, source, self.limits)?;
+        let backend = Self::open_backend(language, source, self.limits, parsed)?;
         let source_bytes = backend_source_len(&backend);
         let entry = DocumentEntry {
             language,
@@ -122,7 +141,7 @@ impl ApplicationRuntime {
                 limit: self.limits.max_total_source_bytes,
             });
         }
-        let backend = Self::open_backend(entry.language, source, self.limits)?;
+        let backend = Self::open_backend(entry.language, source, self.limits, None)?;
         let new_len = backend_source_len(&backend);
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;
@@ -138,6 +157,28 @@ impl ApplicationRuntime {
         id: DocumentId,
         expected: DocumentRevision,
         edit: Edit,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, None)
+    }
+
+    /// Apply an edit using an already parsed replacement outline for
+    /// outline-only backends; core backends still apply incrementally.
+    pub fn apply_edit_with_parsed(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, Some(parsed))
+    }
+
+    fn apply_edit_internal(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        parsed_override: Option<&crate::outline::ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
@@ -166,7 +207,10 @@ impl ApplicationRuntime {
                 let new_source = edit
                     .apply(source)
                     .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
-                let new_parsed = crate::parse_outline(&new_source, entry.language)?;
+                let new_parsed = match parsed_override {
+                    Some(parsed) => parsed.clone(),
+                    None => crate::parse_outline(&new_source, entry.language)?,
+                };
                 *source = Arc::from(new_source);
                 *parsed = new_parsed;
             }
@@ -231,24 +275,39 @@ impl ApplicationRuntime {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
         let source = entry.source();
-        let parsed = match &entry.backend {
-            Backend::Outline { parsed, .. } => parsed.clone(),
-            Backend::Core(_) => crate::parse_outline(&source, entry.language)?,
-        };
-        Ok(parsed
-            .declarations
-            .iter()
-            .filter_map(|declaration| {
-                DeclarationView::from_outline(
-                    id,
-                    entry.revision,
-                    entry.language,
-                    &source,
-                    *declaration,
-                    256,
-                )
-            })
-            .collect())
+        match &entry.backend {
+            Backend::Outline { parsed, .. } => Ok(parsed
+                .declarations
+                .iter()
+                .filter_map(|declaration| {
+                    DeclarationView::from_outline(
+                        id,
+                        entry.revision,
+                        entry.language,
+                        &source,
+                        *declaration,
+                        256,
+                    )
+                })
+                .collect()),
+            Backend::Core(_) => {
+                let parsed = crate::parse_outline(&source, entry.language)?;
+                Ok(parsed
+                    .declarations
+                    .iter()
+                    .filter_map(|declaration| {
+                        DeclarationView::from_outline(
+                            id,
+                            entry.revision,
+                            entry.language,
+                            &source,
+                            *declaration,
+                            256,
+                        )
+                    })
+                    .collect())
+            }
+        }
     }
 
     /// Query a core syntax tree. Outline-only languages return Unsupported rather
@@ -336,6 +395,7 @@ impl ApplicationRuntime {
         language: Language,
         source: String,
         limits: RuntimeLimits,
+        parsed_override: Option<&crate::outline::ParseResult>,
     ) -> Result<Backend, ApplicationError> {
         if source.len() > limits.max_source_bytes {
             return Err(ApplicationError::SourceByteLimit {
@@ -352,7 +412,10 @@ impl ApplicationRuntime {
             )?;
             Ok(Backend::Core(Box::new(session)))
         } else {
-            let parsed = crate::parse_outline(&source, language)?;
+            let parsed = match parsed_override {
+                Some(parsed) => parsed.clone(),
+                None => crate::parse_outline(&source, language)?,
+            };
             Ok(Backend::Outline {
                 source: Arc::from(source),
                 parsed,

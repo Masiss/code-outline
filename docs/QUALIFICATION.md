@@ -883,3 +883,14 @@ deletion protocol tests, extension tests (12 passed) including compact
 cross-file feedback and inactive-tool cross-file automatic feedback, and new library relationship tests (7 passed). No parser,
 grammar, feature-default, or historical gate change. See
 [M18-CROSS-FILE-LIVE-INTELLIGENCE.md](M18-CROSS-FILE-LIVE-INTELLIGENCE.md).
+
+
+## M19 verification record (2026-12-23)
+
+M19 accepted efficiency changes (indexed extraction ranges; shared parsed
+outline reuse in helper/runtime/workspace) verified with `tools/check.sh`
+exit 0, helper tests 23 passed, extension tests 12 passed, and relationship
+tests 7 passed. Paired release probe evidence is under
+`.cache/m18-m20-20261223/receipts/m19/`. E1 was rejected and reverted; E2/E3
+accepted with no material regression. See
+[M19-INCREMENTAL-INTELLIGENCE-EFFICIENCY.md](M19-INCREMENTAL-INTELLIGENCE-EFFICIENCY.md).

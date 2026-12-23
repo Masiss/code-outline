@@ -7,7 +7,7 @@ use code_outline::application::{
     RelationshipLimits, RelationshipUpdate, RelationshipWorkspace, RuntimeLimits, SessionBackend,
     WorkspaceIndex, WorkspaceRoot, diagnostic_delta, structural_delta,
 };
-use code_outline::{Language, parse_outline};
+use code_outline::{Language, ParseResult, parse_outline};
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -205,8 +205,9 @@ impl Service {
         let relative = required_path(request)?;
         let max_bytes = source_window_limit(request)?;
         let (language, source) = self.load_source(relative)?;
-        let _ = self.index_source(relative, language, &source)?;
-        let _ = self.update_document(relative, language, source)?;
+        let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let _ = self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
+        let _ = self.update_document(relative, language, source, parsed.as_ref())?;
         let source = self
             .documents
             .get(relative)
@@ -288,8 +289,9 @@ impl Service {
     fn outline(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
-        let _ = self.index_source(relative, language, &source)?;
-        let _ = self.update_document(relative, language, source)?;
+        let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let _ = self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
+        let _ = self.update_document(relative, language, source, parsed.as_ref())?;
         let state = self
             .documents
             .get(relative)
@@ -399,8 +401,11 @@ impl Service {
     fn sync(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
-        let feedback = self.update_document(relative, language, source.clone())?;
-        let index_outcome = self.index_source(relative, language, &source)?;
+        let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let feedback =
+            self.update_document(relative, language, source.clone(), parsed.as_ref())?;
+        let index_outcome =
+            self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
         let state = self.documents.get(relative).ok_or_else(|| {
             ServiceError::new("document_unavailable", "document session was not opened")
         })?;
@@ -418,20 +423,53 @@ impl Service {
         }))
     }
 
+    fn optional_parse_for_refresh(
+        &self,
+        relative: &str,
+        language: Language,
+        source: &str,
+    ) -> Option<ParseResult> {
+        let document_current = self
+            .documents
+            .get(relative)
+            .is_some_and(|state| state.source == source);
+        if document_current {
+            None
+        } else {
+            parse_outline(source, language).ok()
+        }
+    }
+
     fn update_document(
         &mut self,
         relative: &str,
         language: Language,
         source: String,
+        parsed: Option<&ParseResult>,
     ) -> Result<Value, ServiceError> {
         let Some(state) = self.documents.get(relative) else {
-            let snapshot = self.runtime.open(language, source.clone()).map_err(|_| {
+            let opened = match parsed {
+                Some(parsed) => self
+                    .runtime
+                    .open_with_parsed(language, source.clone(), parsed),
+                None => self.runtime.open(language, source.clone()),
+            };
+            let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
-            let relationship = self
-                .relationship
-                .upsert(relative, language, snapshot.revision.0, &source)
-                .ok();
+            let relationship = match parsed {
+                Some(parsed) => self.relationship.upsert_parsed(
+                    relative,
+                    language,
+                    snapshot.revision.0,
+                    &source,
+                    parsed,
+                ),
+                None => self
+                    .relationship
+                    .upsert(relative, language, snapshot.revision.0, &source),
+            }
+            .ok();
             self.documents.insert(
                 relative.to_owned(),
                 DocumentState {
@@ -461,9 +499,21 @@ impl Service {
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
         let old_parse = parse_outline(&old_source, language).ok();
         let edit = minimal_edit(&old_source, &source)?;
-        let after = self
-            .runtime
-            .apply_edit(id, revision, edit.clone())
+        let parsed_owned;
+        let new_parse = match parsed {
+            Some(parsed) => Some(parsed),
+            None => {
+                parsed_owned = parse_outline(&source, language).ok();
+                parsed_owned.as_ref()
+            }
+        };
+        let applied = match new_parse {
+            Some(parsed) => self
+                .runtime
+                .apply_edit_with_parsed(id, revision, edit.clone(), parsed),
+            None => self.runtime.apply_edit(id, revision, edit.clone()),
+        };
+        let after = applied
             .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
         let diagnostic = diagnostic_delta(
             &before.diagnostics,
@@ -472,8 +522,7 @@ impl Service {
             before.status,
             after.status,
         );
-        let new_parse = parse_outline(&source, language).ok();
-        let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
+        let structural = match (old_parse.as_ref(), new_parse) {
             (Some(old), Some(new)) => structural_delta(&old_source, old, &source, new),
             _ => code_outline::application::StructuralDelta {
                 changes: Vec::new(),
@@ -487,7 +536,7 @@ impl Service {
             .take(MAX_ITEMS)
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
-        let relationship = match new_parse.as_ref() {
+        let relationship = match new_parse {
             Some(new) => self
                 .relationship
                 .upsert_parsed(relative, language, after.revision.0, &source, new)
@@ -497,7 +546,6 @@ impl Service {
                 None
             }
         };
-        let _ = old_parse;
         let relationship_json = compact_relationship(relationship.as_ref());
         let state = self
             .documents

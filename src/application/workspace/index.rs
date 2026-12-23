@@ -129,6 +129,27 @@ impl WorkspaceIndex {
         language: Language,
         source: &str,
     ) -> Result<IndexOutcome, WorkspaceError> {
+        self.upsert_internal(path, language, source, None)
+    }
+
+    /// Register/update one source using an already parsed outline.
+    pub fn upsert_parsed(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        self.upsert_internal(path, language, source, Some(parsed))
+    }
+
+    fn upsert_internal(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+        supplied_parse: Option<&crate::outline::ParseResult>,
+    ) -> Result<IndexOutcome, WorkspaceError> {
         let path = WorkspacePath::new(path)?;
         let workspace_revision = self.next_revision()?;
         let file_id = self.files.get(&path).map(|entry| entry.id);
@@ -174,22 +195,29 @@ impl WorkspaceIndex {
                 reason: IndexRejection::SourceLimit,
             });
         }
-        let parsed = match crate::parse_outline(source, language) {
-            Ok(parsed) => parsed,
-            Err(_) => {
-                self.install_rejected(
-                    path,
-                    new_id,
-                    language,
-                    revision,
-                    workspace_revision,
-                    IndexRejection::ParseFailure,
-                )?;
-                return Ok(IndexOutcome::Rejected {
-                    revision: Some(revision),
-                    reason: IndexRejection::ParseFailure,
-                });
-            }
+        let parsed_owned;
+        let parsed = match supplied_parse {
+            Some(parsed) => parsed,
+            None => match crate::parse_outline(source, language) {
+                Ok(parsed) => {
+                    parsed_owned = parsed;
+                    &parsed_owned
+                }
+                Err(_) => {
+                    self.install_rejected(
+                        path,
+                        new_id,
+                        language,
+                        revision,
+                        workspace_revision,
+                        IndexRejection::ParseFailure,
+                    )?;
+                    return Ok(IndexOutcome::Rejected {
+                        revision: Some(revision),
+                        reason: IndexRejection::ParseFailure,
+                    });
+                }
+            },
         };
         if parsed.declarations.len() > self.limits.max_declarations {
             self.install_rejected(

@@ -112,7 +112,23 @@ pub(super) fn snapshot(
             );
             qualified.entry(key).or_default().push(index);
         }
-        let name_ranges: Vec<ByteRange> = declarations.iter().map(|d| d.name_range).collect();
+        let mut name_ranges: Vec<ByteRange> = declarations.iter().map(|d| d.name_range).collect();
+        name_ranges.sort_by_key(|range| range.start);
+        let mut declaration_order: Vec<usize> = (0..declarations.len()).collect();
+        declaration_order.sort_by(|&left, &right| {
+            declarations[left]
+                .range
+                .start
+                .cmp(&declarations[right].range.start)
+                .then_with(|| {
+                    declarations[right]
+                        .range
+                        .end
+                        .cmp(&declarations[left].range.end)
+                })
+        });
+        let mut declaration_cursor = 0usize;
+        let mut active_declarations: Vec<usize> = Vec::new();
         let mut index = 0usize;
         while index < source.len() {
             if usages.len() >= limits.max_usages_per_file {
@@ -127,12 +143,47 @@ pub(super) fn snapshot(
             if raw.name.len() > limits.max_name_bytes {
                 continue;
             }
-            if name_ranges
-                .iter()
-                .any(|range| raw.start < range.end as usize && raw.end > range.start as usize)
-            {
-                continue;
+            let name_bound = u32::try_from(raw.end).unwrap_or(u32::MAX);
+            let name_candidates = name_ranges.partition_point(|range| range.start < name_bound);
+            if name_candidates > 0 {
+                let range = name_ranges[name_candidates - 1];
+                if raw.start < range.end as usize && raw.end > range.start as usize {
+                    continue;
+                }
             }
+            let raw_start = raw.start as u32;
+            while active_declarations
+                .last()
+                .is_some_and(|&declaration| declarations[declaration].range.end <= raw_start)
+            {
+                active_declarations.pop();
+            }
+            while declaration_cursor < declaration_order.len()
+                && declarations[declaration_order[declaration_cursor]]
+                    .range
+                    .start
+                    <= raw_start
+            {
+                let declaration_index = declaration_order[declaration_cursor];
+                declaration_cursor += 1;
+                if declarations[declaration_index].range.end <= raw_start {
+                    continue;
+                }
+                while active_declarations.last().is_some_and(|&active| {
+                    declarations[active].range.end <= declarations[declaration_index].range.start
+                }) {
+                    active_declarations.pop();
+                }
+                active_declarations.push(declaration_index);
+            }
+            let enclosing = active_declarations
+                .iter()
+                .rev()
+                .find(|&&declaration| {
+                    declarations[declaration].range.start as usize <= raw.start
+                        && raw.end <= declarations[declaration].range.end as usize
+                })
+                .map(|&declaration| declaration as u32);
             let candidates = if raw.qualified {
                 let key = format!("{}\u{1e}{}", raw.qualifier.join("\u{1f}"), raw.name);
                 qualified.get(&key).map(Vec::as_slice).unwrap_or(&[])
@@ -164,7 +215,7 @@ pub(super) fn snapshot(
                     end: raw.end as u32,
                 },
                 form,
-                enclosing: enclosing_declaration(&declarations, raw.start, raw.end),
+                enclosing,
                 target,
                 evidence,
             });
@@ -229,22 +280,4 @@ fn declaration_chain(declarations: &[RelationshipDeclaration], index: usize) -> 
     }
     chain.reverse();
     chain
-}
-
-fn enclosing_declaration(
-    declarations: &[RelationshipDeclaration],
-    start: usize,
-    end: usize,
-) -> Option<u32> {
-    let mut best: Option<(usize, u32)> = None;
-    for (index, declaration) in declarations.iter().enumerate() {
-        let range = declaration.range;
-        if range.start as usize <= start && end <= range.end as usize {
-            let len = (range.end - range.start) as usize;
-            if best.is_none_or(|(best_len, _)| len < best_len) {
-                best = Some((len, index as u32));
-            }
-        }
-    }
-    best.map(|(_, index)| index)
 }

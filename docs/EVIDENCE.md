@@ -1007,3 +1007,13 @@ unqualified process-compliance claim is made.
   within declared scope; M17 committed/pushed with annotated completion tag
   `m17-live-relationship-intelligence`; M16 remains PARTIAL and M5 Gate
   C/F2/F3 remain OPEN.
+
+
+## M19 efficiency evidence (2026-12-23)
+
+Accepted E2/E3 probe evidence: `.cache/m18-m20-20261223/receipts/m19/`
+(`final-vs-baseline-paired.json`, paired release medians: W1 repeat extraction
+0.214x baseline, delta 0.266x, workspace changed 0.364x; W3 sync 0.732x,
+register 0.780x, context 1.009x; retained bytes and RSS unchanged). Rejected
+E1 receipt `e1-paired.json` preserved; no optimization claim beyond measured
+workloads.

@@ -832,3 +832,15 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
   was changed after freeze. M14 makes no M5/F2/F3, LSP-memory, full-language or
   compiler-semantic claim. See the M14 scope's final gate record for measured
   results and oracle dispositions.
+
+
+## M19 — relationship extraction and parsed-outline reuse
+
+- **E1 rejected:** suspected quadratic `next_non_ws_byte` lookahead; paired
+  release probe showed no 5x gain (slice `skip` is O(1)) and was reverted.
+- **E2 accepted:** indexed declaration name-range exclusion and active span
+  tracking; W1 repeat extraction 4.7x faster, delta 3.8x faster, workspace
+  changed update 2.7x faster with unchanged retained bytes.
+- **E3 accepted:** shared parsed outlines across helper index/relationship/
+  runtime lifecycle with unchanged-document fast paths; W3 helper sync 17%
+  faster vs E2 (27% cumulative vs baseline), context within +1% noise.

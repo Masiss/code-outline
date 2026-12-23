@@ -783,6 +783,27 @@ fn workspace_cross_file_impact_is_local_target_aware_and_tracks_passive_refresh(
             .all(|usage| usage.path != "src/caller.rs")
     );
 
+    let passive_parsed = parse_outline("fn passive() {}\n", Language::Rust).unwrap();
+    workspace
+        .index_snapshot_parsed(
+            "src/passive.rs",
+            Language::Rust,
+            1,
+            "fn passive() {}\n",
+            &passive_parsed,
+        )
+        .unwrap();
+    assert_eq!(
+        workspace.snapshot("src/passive.rs").unwrap().declarations[0].name,
+        "passive"
+    );
+    assert!(
+        workspace
+            .snapshot("src/passive.rs")
+            .unwrap()
+            .usages
+            .is_empty()
+    );
     let parsed = parse_outline("fn parsed() {}\n", Language::Rust).unwrap();
     let parsed_update = workspace
         .upsert_parsed(

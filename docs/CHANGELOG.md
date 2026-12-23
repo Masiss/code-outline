@@ -427,3 +427,17 @@ are in [EVIDENCE.md](EVIDENCE.md).
   annotated tag `m15-pi-integration`; M16 remains partial and untagged. Full
   gates and hashes: [M15-M16-SCOPE.md](M15-M16-SCOPE.md) and
   [EVIDENCE.md](EVIDENCE.md).
+
+
+## 2026-12-23 — M18 cross-file live intelligence and M19 efficiency
+
+- **M18 COMPLETE:** wired the bounded relationship workspace into the Pi
+  helper index/edit/refresh/delete lifecycle, filtered cross-file candidates
+  to local-target-free usages, added added-file impact and compact cross-file
+  automatic feedback, and verified automatic Code Guard with the retrieval
+  tool inactive. Completion tag `m18-cross-file-live-intelligence`.
+- **M19 COMPLETE within frozen experiments:** accepted indexed relationship
+  extraction ranges (4.7x repeat extraction, 3.8x delta, 2.7x workspace
+  changed update) and shared parsed-outline reuse (27% helper sync reduction);
+  rejected and reverted E1 after its quadratic hypothesis was disproven.
+  Memory retained bytes unchanged; no parser/grammar/default changes.

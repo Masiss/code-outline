@@ -43,3 +43,35 @@ runtime and declaration extraction.
   application/helper/extension tests preserved.
 - No material regression on measured workloads.
 - Accepted and rejected experiments reported with measurements and host state.
+
+
+## Results — M19 COMPLETE within frozen scope (2026-12-23)
+
+Release probe binaries and paired medians are preserved in
+`.cache/m18-m20-20261223/receipts/m19/` (`baseline.log`, `e1-paired.json`,
+`e2-final-paired.json`, `e3-final-paired.json`,
+`final-vs-baseline-paired.json`, binaries `probe-baseline`,
+`probe-e2-final`, `probe-e3-final`). Host during measurements: Linux,
+loadavg ~3.4, MemAvailable ~11.5 GB, no probe competing process; one shared
+noisy host window per paired series.
+
+- **E1 — REJECTED (hypothesis disproven):** `Slice::Iter::skip` resolves via
+  O(1) `nth`, so the suspected quadratic lookahead did not exist. Paired
+  medians showed only ~9–19% noisy extraction change (criterion required 5x).
+  Reverted to baseline code; preserved receipt only.
+- **E2 — ACCEPTED:** indexed name-range exclusion and active declaration-span
+  tracking replaced per-usage linear scans. Paired median final/baseline:
+  W1 repeat extraction 3.62 ms -> 0.77 ms (4.7x), cold extraction 5.37 ->
+  1.19 ms (4.5x), fresh delta 7.68 -> 2.04 ms (3.8x), workspace changed
+  update 4.45 -> 1.62 ms (2.7x); W2 changed 0.205 -> 0.164 ms; W3 register
+  0.63 -> 0.49 ms. Retained bytes unchanged (319,254 B W1; 406,512 B W2).
+- **E3 — ACCEPTED:** shared already-parsed outlines through workspace index,
+  relationship snapshots and runtime open/edit, with unchanged-document
+  context/sync fast paths. Versus E2: W3 sync 1.017 ms -> 0.844 ms (17%);
+  cumulative baseline -> final W3 sync 0.975 -> 0.714 ms (27% faster),
+  register 0.629 -> 0.491 ms (22% faster); context 0.0525 -> 0.0530 ms
+  (+0.9%, no material regression). Memory ~5.32 MiB RSS unchanged.
+- Correctness: fresh-equivalence, relationship/workspace/runtime/helper tests
+  preserved; full canonical verification recorded in `QUALIFICATION.md`.
+  Memory representation was not compacted in M19 (retained bytes unchanged);
+  that remains a measured follow-up candidate only if profile justifies it.
