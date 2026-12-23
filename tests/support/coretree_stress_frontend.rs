@@ -398,7 +398,6 @@ impl Frontend for StressFrontend {
 fn checkpoint_document(lexed: LexedSource) -> LexDocument {
     let mut checkpoints = Vec::with_capacity(lexed.tokens.len() + 1);
     checkpoints.push(LexCheckpoint {
-        byte_offset: 0,
         horizon: 0,
         state_start: 0,
         state_len: 0,
@@ -406,7 +405,6 @@ fn checkpoint_document(lexed: LexedSource) -> LexDocument {
     });
     for token in &lexed.tokens {
         checkpoints.push(LexCheckpoint {
-            byte_offset: token.span.end,
             horizon: token.span.end,
             state_start: 0,
             state_len: 0,

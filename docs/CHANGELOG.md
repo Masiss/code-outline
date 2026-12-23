@@ -372,3 +372,10 @@ are in [EVIDENCE.md](EVIDENCE.md).
   M6 global gate remains OPEN / NOT PASS; M5 Gate C/F2/F3 remain open.
 - No benchmark, threshold change, or production-default change. Full ECMA-262
   ASI is not claimed; same-line nested do-while ASI remains deferred.
+
+## 2026-12-23 — M13-B architectural evolution (owner-approved scope exception)
+
+- **Status:** **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**; annotated tag `m13b-architectural-evolution`. H4 v1 remains rejected; H4 v2 is accepted technically despite exceeding the stricter frozen H4 implementation limit. Two compile-only sketch classifications remain unpredeclared; campaign-level budget compliance is not declared PASS.
+- H3 removes the duplicated checkpoint byte offset and adds checked `LexDocument::checkpoint_byte_offset`. H4 v2 enables one schema-bound Go function-literal pressure case through a file-item/block-statement split, with no added GLR cell and restored parser checkpoints. H5 adds production/source-line context to unresolved grammar-build diagnostics.
+- Final verification: `tools/check.sh` and the full serial grammar-dev suite pass; no-default and deslop checks pass. M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. No formal Gate C requalification, physical-RSS improvement, semantic/workspace layer, new default, or 12th frontend is claimed.
+- Consolidated R1–R9/H1–H5 handoff and evidence: [`M13-B-SCOPE.md`](M13-B-SCOPE.md).

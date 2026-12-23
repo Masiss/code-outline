@@ -343,6 +343,36 @@ fn action_has_glr(
     })
 }
 
+fn production_description(grammar: &Grammar, id: ProductionId) -> String {
+    let Some(production) = grammar.production(id) else {
+        return format!("p{id} <augmented production>");
+    };
+    let lhs = grammar
+        .nonterminals
+        .get(production.lhs as usize)
+        .map_or("<?>", String::as_str);
+    let rhs = if production.rhs.is_empty() {
+        "%empty".to_owned()
+    } else {
+        production
+            .rhs
+            .iter()
+            .map(|symbol| match symbol {
+                SymbolId::Terminal(terminal) => grammar
+                    .terminals
+                    .get(*terminal as usize)
+                    .map_or("<?>", String::as_str),
+                SymbolId::Nonterminal(nonterminal) => grammar
+                    .nonterminals
+                    .get(*nonterminal as usize)
+                    .map_or("<?>", String::as_str),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    format!("p{id} {lhs} -> {rhs} (line {})", production.source_line)
+}
+
 fn resolve_cell(
     grammar: &Grammar,
     state: StateId,
@@ -446,10 +476,21 @@ fn resolve_cell(
                 productions.extend(list.iter().copied());
             }
             if resolution == ConflictResolution::Unresolved {
+                let descriptions = productions
+                    .iter()
+                    .map(|production| production_description(grammar, *production))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                let line = productions
+                    .iter()
+                    .filter_map(|production| grammar.production(*production))
+                    .map(|production| production.source_line)
+                    .find(|line| *line > 0)
+                    .unwrap_or(0);
                 unresolved_errors.push(GrammarDiagnostic {
-                    line: 0,
+                    line,
                     message: format!(
-                        "unresolved {} conflict in state {state} on terminal '{}' ({:?})",
+                        "unresolved {} conflict in state {state} on terminal '{}' ({:?}); productions: {descriptions}",
                         kind.name(),
                         terminal_name(grammar, terminal),
                         vec![first, second]

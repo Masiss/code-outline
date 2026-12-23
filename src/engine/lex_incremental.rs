@@ -15,64 +15,8 @@ use crate::engine::lex::{LexedSource, LosslessToken, validate_lossless_tokens};
 use crate::engine::source::Edit;
 use crate::span::Span;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct LexCheckpoint {
-    pub byte_offset: u32,
-    /// Maximum source byte offset examined to compute this state. A restart is
-    /// safe only when `horizon <= edit.start`.
-    pub horizon: u32,
-    pub state_start: u32,
-    pub state_len: u32,
-    /// Number of diagnostics emitted strictly before this token boundary.
-    pub diagnostic_marker: u32,
-}
-
-impl LexCheckpoint {
-    #[must_use]
-    pub const fn is_restartable(&self) -> bool {
-        self.horizon == self.byte_offset
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct LexDocument {
-    pub lexed: LexedSource,
-    /// Checkpoints at token boundaries: checkpoint `i` is the state before
-    /// token `i`; the final checkpoint is the EOF boundary.
-    pub checkpoints: Vec<LexCheckpoint>,
-    /// Concatenated normalized lexical states (compact arena, no per-token
-    /// allocation).
-    pub states: Vec<u8>,
-}
-
-impl LexDocument {
-    #[must_use]
-    pub fn without_checkpoints(lexed: LexedSource) -> Self {
-        Self {
-            lexed,
-            checkpoints: Vec::new(),
-            states: Vec::new(),
-        }
-    }
-
-    #[must_use]
-    pub fn state_bytes(&self, checkpoint_index: usize) -> Option<&[u8]> {
-        let checkpoint = self.checkpoints.get(checkpoint_index)?;
-        let start = checkpoint.state_start as usize;
-        let end = start.checked_add(checkpoint.state_len as usize)?;
-        self.states.get(start..end)
-    }
-
-    #[must_use]
-    pub fn has_checkpoints(&self) -> bool {
-        !self.checkpoints.is_empty()
-    }
-
-    #[must_use]
-    pub fn checkpoint_storage_bytes(&self) -> usize {
-        self.checkpoints.len() * std::mem::size_of::<LexCheckpoint>() + self.states.len()
-    }
-}
+mod checkpoint;
+pub use checkpoint::{LexCheckpoint, LexDocument};
 
 #[derive(Clone, Debug)]
 pub struct LexStep {
@@ -129,7 +73,6 @@ pub struct IncrementalLex {
 fn append_checkpoint(
     checkpoints: &mut Vec<LexCheckpoint>,
     states: &mut Vec<u8>,
-    byte_offset: u32,
     horizon: u32,
     state: &[u8],
     diagnostic_marker: u32,
@@ -138,7 +81,6 @@ fn append_checkpoint(
     let state_len = u32::try_from(state.len()).map_err(|_| "state_arena_overflow")?;
     states.extend_from_slice(state);
     checkpoints.push(LexCheckpoint {
-        byte_offset,
         horizon,
         state_start,
         state_len,
@@ -165,10 +107,17 @@ pub fn build_lex_document<'a, L: IncrementalLexer<'a>>(
         state_buf.clear();
         match lexer.next_token_into(&mut state_buf) {
             Some(step) => {
+                if step.boundary != step.token.span.start
+                    || tokens
+                        .last()
+                        .is_some_and(|previous: &LosslessToken| previous.span.end != step.boundary)
+                    || (tokens.is_empty() && step.boundary != 0)
+                {
+                    return Err("checkpoint_boundary_mismatch");
+                }
                 append_checkpoint(
                     &mut checkpoints,
                     &mut states,
-                    step.boundary,
                     step.horizon,
                     &state_buf,
                     marker,
@@ -182,14 +131,14 @@ pub fn build_lex_document<'a, L: IncrementalLexer<'a>>(
                 state_buf.clear();
                 let eof_offset = source.len() as u32;
                 let horizon = lexer.final_state_into(&mut state_buf, eof_offset);
-                append_checkpoint(
-                    &mut checkpoints,
-                    &mut states,
-                    eof_offset,
-                    horizon,
-                    &state_buf,
-                    marker,
-                )?;
+                if tokens
+                    .last()
+                    .is_some_and(|token| token.span.end != eof_offset)
+                    || (tokens.is_empty() && eof_offset != 0)
+                {
+                    return Err("checkpoint_boundary_mismatch");
+                }
+                append_checkpoint(&mut checkpoints, &mut states, horizon, &state_buf, marker)?;
                 break;
             }
         }
@@ -243,10 +192,13 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
         let Some(checkpoint) = old.checkpoints.get(index) else {
             continue;
         };
-        if !checkpoint.is_restartable() || checkpoint.horizon > edit.start {
+        let Some(checkpoint_offset) = old.checkpoint_byte_offset(index) else {
+            return Err("checkpoint_offset_unavailable");
+        };
+        if !checkpoint.is_restartable_at(checkpoint_offset) || checkpoint.horizon > edit.start {
             continue;
         }
-        if checkpoint.byte_offset > edit.start {
+        if checkpoint_offset > edit.start {
             continue;
         }
         if index == 0 {
@@ -260,14 +212,16 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
         if last.span.end >= edit.start {
             continue;
         }
-        if checkpoint.byte_offset < last.span.end {
+        if checkpoint_offset < last.span.end {
             continue;
         }
         restart_index = Some(index);
         break;
     }
     let c = restart_index.ok_or("no_restart_checkpoint")?;
-    let resume_offset = old.checkpoints[c].byte_offset;
+    let resume_offset = old
+        .checkpoint_byte_offset(c)
+        .ok_or("checkpoint_offset_unavailable")?;
     let old_marker_c = old.checkpoints[c].diagnostic_marker;
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
@@ -342,6 +296,14 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
         match lexer.next_token_into(&mut state_buf) {
             Some(step) => {
                 let boundary = step.boundary;
+                if step.token.span.start != boundary
+                    || tokens
+                        .last()
+                        .is_some_and(|previous| previous.span.end != boundary)
+                    || (tokens.is_empty() && boundary != 0)
+                {
+                    return Err("checkpoint_boundary_mismatch");
+                }
                 let state_is_restartable = step.horizon == boundary;
                 if state_is_restartable
                     && step.horizon >= new_edit_end
@@ -360,11 +322,19 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                             .is_some_and(|(new_tail, old_tail)| new_tail == old_tail);
                         if suffix_equal {
                             let range_start = old
-                                .checkpoints
-                                .partition_point(|checkpoint| checkpoint.byte_offset < oldoff);
-                            let range_end = old
-                                .checkpoints
-                                .partition_point(|checkpoint| checkpoint.byte_offset <= oldoff);
+                                .lexed
+                                .tokens
+                                .partition_point(|token| token.span.start < oldoff);
+                            let mut range_end = old
+                                .lexed
+                                .tokens
+                                .partition_point(|token| token.span.start <= oldoff);
+                            let old_eof = old
+                                .checkpoint_byte_offset(old.lexed.tokens.len())
+                                .ok_or("checkpoint_offset_unavailable")?;
+                            if oldoff == old_eof {
+                                range_end += 1;
+                            }
                             for old_index in range_start..range_end {
                                 if old_index < c || old_index > old.lexed.tokens.len() {
                                     continue;
@@ -372,7 +342,12 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                                 let Some(old_checkpoint) = old.checkpoints.get(old_index) else {
                                     continue;
                                 };
-                                if !old_checkpoint.is_restartable() {
+                                let Some(old_checkpoint_offset) =
+                                    old.checkpoint_byte_offset(old_index)
+                                else {
+                                    continue;
+                                };
+                                if !old_checkpoint.is_restartable_at(old_checkpoint_offset) {
                                     continue;
                                 }
                                 if old_index < old.lexed.tokens.len()
@@ -392,7 +367,6 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                                 append_checkpoint(
                                     &mut checkpoints,
                                     &mut states,
-                                    boundary,
                                     step.horizon,
                                     &state_buf,
                                     marker_before_token,
@@ -436,9 +410,6 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                                     );
                                     for old_cp_index in first_tail_cp..=old.lexed.tokens.len() {
                                         let mut checkpoint = old.checkpoints[old_cp_index];
-                                        checkpoint.byte_offset =
-                                            shifted_offset(checkpoint.byte_offset, delta)
-                                                .ok_or("checkpoint_shift_overflow")?;
                                         checkpoint.horizon =
                                             shifted_offset(checkpoint.horizon, delta)
                                                 .ok_or("checkpoint_shift_overflow")?;
@@ -490,7 +461,6 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                 append_checkpoint(
                     &mut checkpoints,
                     &mut states,
-                    boundary,
                     step.horizon,
                     &state_buf,
                     marker_before_token,
@@ -509,14 +479,14 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                 state_buf.clear();
                 let eof_offset = new_source.len() as u32;
                 let horizon = lexer.final_state_into(&mut state_buf, eof_offset);
-                append_checkpoint(
-                    &mut checkpoints,
-                    &mut states,
-                    eof_offset,
-                    horizon,
-                    &state_buf,
-                    marker,
-                )?;
+                if tokens
+                    .last()
+                    .is_some_and(|token| token.span.end != eof_offset)
+                    || (tokens.is_empty() && eof_offset != 0)
+                {
+                    return Err("checkpoint_boundary_mismatch");
+                }
+                append_checkpoint(&mut checkpoints, &mut states, horizon, &state_buf, marker)?;
                 break;
             }
         }

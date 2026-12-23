@@ -24,7 +24,7 @@ accepted 2026-12-22; annotated tag `m7-six-language-checkpoint`). M8–M12 are
 11-language portfolio (C/C++/Java/Vue/Svelte added), shared package validation
 and declaration lexer, `engine::mixed` embedded routing/source mapping, and
 reconciled docs/verification; no full-language/parity or performance claim.
-No further M8–M12 work package is active. M13 is **COMPLETE within the frozen
+No further M8–M12 work package is active. M13-A is **COMPLETE within the frozen
 bounded Core Improvement scope** (`docs/M13-SCOPE.md`; project-owner accepted
 Gate A PASS in frozen scope 2026-12-23 after finite closeout audit; annotated
 tag `m13-core-evolution-qualified`): H1 removes avoidable incremental lexical
@@ -619,3 +619,8 @@ explicit non-claims: [M8-M12-SCOPE.md](M8-M12-SCOPE.md). Summary:
   Tree-sitter parity or Pi application readiness. Three TypeScript real-world
   files remain recovered with explicit diagnostics and 45/60 practical
   JS/Python/Go files remain incomplete.
+
+
+## M13-B architectural evolution (2026-12-23; owner-approved scope exception)
+
+M13-A remains COMPLETE in its bounded scope. M13-B is **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**, with annotated tag `m13b-architectural-evolution`. H3 removes redundant checkpoint-offset storage; H4 v2 qualifies one Go function-literal capability, factors file items from block statements and restores parser checkpoint resumes; H5 adds source-aware unresolved-conflict diagnostics. The final serial suite passes 339 tests (25 ignored, 0 failed). The frozen one-implementation H4 cap was exceeded; two earlier compile-only sketches have unpredeclared experiment classification. Campaign-level budget compliance is not declared PASS. M5 Gate C remains OPEN / NOT PASS, F2/F3 remain OPEN; no formal Gate C batch, 12th frontend, default change, M13-C or M14 was opened.

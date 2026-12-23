@@ -59,6 +59,28 @@ fn model_and_pathological_grammars_build_as_designed() {
         lr1.lalr.is_err(),
         "LALR merge must expose reduce/reduce conflict"
     );
+    let conflict_diagnostics = lr1.lalr.as_ref().expect_err("known LALR conflict");
+    let conflict_text = conflict_diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        conflict_text.contains("p4 x -> C (line 10)"),
+        "{conflict_text}"
+    );
+    assert!(
+        conflict_text.contains("p5 y -> C (line 11)"),
+        "{conflict_text}"
+    );
+    assert!(conflict_text.contains("state 4"), "{conflict_text}");
+    assert!(conflict_text.contains("Reduce"), "{conflict_text}");
+    assert!(
+        conflict_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.line > 0),
+        "source line must be retained: {conflict_diagnostics:?}"
+    );
     let canonical = lr1.canonical.as_ref().expect("canonical table");
     assert_eq!(conflict_counts(canonical), (0, 0, 0));
 

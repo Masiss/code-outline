@@ -1,4 +1,4 @@
-# Qualification — Current Matrix and Historical Records (through M13)
+# Qualification — Current Matrix and Historical Records (through M13-B owner-approved scope exception)
 
 Status: living qualification summary for the stabilized M3 source
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`),
@@ -25,7 +25,7 @@ distinguishing five generated frontends (JavaScript, Python, Go, Rust, C#) from
 the shared procedural TypeScript frontend. M8–M12 are **COMPLETE** within their
 frozen bounded scale scope (project-owner accepted 2026-12-22; annotated tag
 `m8-m12-eleven-language-scale`): 11-language portfolio and mixed-region routing.
-M13 is **COMPLETE** within the frozen bounded Core Improvement scope
+M13-A is **COMPLETE** within the frozen bounded Core Improvement scope
 (project-owner accepted Gate A PASS in frozen scope 2026-12-23 after finite
 closeout audit; annotated tag `m13-core-evolution-qualified`); H1 meets Gate A
 with paired incremental edit-latency evidence. M5 remains IMPLEMENTATION READY
@@ -753,3 +753,13 @@ NOT PASS, F2/F3 OPEN; M14 not opened; production defaults unchanged.
   unused under Mandatory Stop Policy; H2 deferred; H3/H4 evidence-only; H5 not
   reopened; Gate C batch 0/1 used. No further benchmark/optimization campaign,
   default change, 12th frontend or M14 work was authorized/performed.
+
+
+## M13-B final technical qualification — owner-approved scope exception (2026-12-23)
+
+- **Status:** **M13-B TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION.** The owner accepts H4 v2 while preserving the frozen one-implementation cap and recording that v2 exceeded it. Two earlier compile-only sketches failed codegen; their experiment classification was not predeclared, so campaign-level budget compliance is not declared PASS. H4 v1 remains rejected and is absent from final source; Gate F retains the recorded scope exception. No unqualified process-compliance claim is made.
+- `tools/check.sh` (`check4`) exit 0: rustfmt, architecture rules, Clippy default/analysis/grammar-dev, default and analysis tests, grammar-dev qualification 7/7 (209.27s), package-list hygiene. Full serial `cargo test --features grammar-dev -- --test-threads=1`: 339 passed, 0 failed, 25 ignored. `cargo check --no-default-features` exit 0. The ignored tests include manual measurements; `go_oracle_qualification` was ignored by the harness, while the separate exact-source Go standard-library parser oracle passed.
+- Focused H4 tests: `m13b_pressure` 3/3; `go_generated_frontend` 6/6, including `go_incremental_session_matches_fresh_parse_across_plans` (checkpoint resume and fresh equivalence). Go function literal Complete/0, lossless/schema-valid; generic instantiation remains Recovered/1; other pressure cases retain their recorded results.
+- H4-v2 Go LALR: 477 states, 131,652 action bytes + 129,744 goto bytes = 261,396 (+3.76% vs H3's 251,920; frozen cap 5%); one pre-existing GLR cell, zero unresolved, branch cap unchanged. Five paired runs on CPU 19/frozen M5 Go edit workload: median 0.966, p95 1.033; allocator calls/bytes/peak and logical checkpoint bytes unchanged; zero fallbacks. These are table-size and allocator-accounting results, not physical RSS or literal-specific latency.
+- `deslop` exit 0/0 diagnostics; 11 Markdown files/0 broken links; `git diff --check` passes. Frozen M5/M6/M7/M9/M11 corpus hashes verified; no corpus/oracle fixture changed during the correction. No formal M5 Gate C batch was run. M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS, F2/F3 OPEN. No default change, 12th frontend, M13-C, M14 or unsupported application-readiness claim.
+- Raw logs and traces remain under ignored `.cache/m13b-20261223/`; see `docs/M13-B-SCOPE.md` and `docs/EVIDENCE.md` for evidence identities. The annotated milestone tag is `m13b-architectural-evolution`.

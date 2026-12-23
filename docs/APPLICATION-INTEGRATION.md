@@ -39,7 +39,7 @@ incremental code intelligence:
 - Treat `mcp`/tool integration as transport outside this crate; the engine has
   no dependency on Pi or MCP.
 
-## M13 application readiness audit (2026-12-23; M13 COMPLETE in bounded Core Improvement scope)
+## M13-A application readiness audit (2026-12-23; M13-A COMPLETE in bounded Core Improvement scope)
 
 Scope: assessment only; no Pi-specific logic, workspace database, full resolver
 or semantic analyzer was added. Classification reflects public engine APIs and
@@ -75,3 +75,19 @@ frozen evidence as of `f406298` + accepted M13 H1 (closeout tag `m13-core-evolut
    evidence.
 4. Compact outline/facts query recipes and Pi adapter lifecycle benchmarks on
    the existing API before adding any workspace/semantic layer.
+
+
+## M13-B application-facing delta (technically qualified; owner-approved scope exception)
+
+H3 changes the pre-1.0 lexical checkpoint surface: direct
+`LexCheckpoint.byte_offset` access is replaced by the checked
+`LexDocument::checkpoint_byte_offset(index)` accessor. An adapter should use
+that accessor and keep offsets coupled to the matching lossless token stream;
+it should not persist a parallel offset vector. H4 adds one Go syntax capability
+without changing the 11-language registry or defaults. H5 adds source rule
+context to unresolved grammar diagnostics. These candidate changes do not close
+the previously recorded adapter gaps: no versioned result DTO, mixed-language
+incremental session, or automatic embedded-diagnostic mapping was added. No
+workspace database, Pi dependency, or always-on service was introduced. M13-B
+is technically qualified with the explicit H4 scope exception; it does not
+close these application-adapter gaps or claim unqualified campaign compliance.

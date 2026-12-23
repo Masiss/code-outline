@@ -142,3 +142,8 @@ required-features = ["grammar-dev"]
 name = "e1_coretree_feasibility"
 path = "examples/e1_coretree_feasibility.rs"
 required-features = ["grammar-dev"]
+
+[[example]]
+name = "m13b_research_probe"
+path = "examples/m13b_research_probe.rs"
+required-features = ["grammar-dev"]

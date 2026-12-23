@@ -250,6 +250,14 @@ Requirements:
   boundary fragility/contextual dependence; error/ambiguity/recovery flags. Reuse requires
   matching all relevant dependencies, no error/recovery/ambiguity contamination unless proven
   safe, and verified exit. Non-comparable scanner/state disables reuse/widens.
+- Lexical checkpoint byte offsets are derived from the start byte of their same-index lossless
+  token; the EOF checkpoint resolves to source/token end. Do not store duplicate offsets or a
+  parallel offset vector. `LexDocument::checkpoint_byte_offset(index)` is the checked accessor and
+  returns `None` for an invalid index or when checkpoint count is not token count plus one.
+  Callers must not infer offsets
+  from state-arena positions. This M13-B technically qualified contract removes
+  the pre-1.0 direct `LexCheckpoint.byte_offset` field surface; see
+  `M13-B-SCOPE.md` for the owner-approved H4 scope exception.
 - Contract: incremental result MUST equal fresh full parse under defined equivalence (lossless
   yield, node kinds/fields/spans, trivia/missing/error structure, diagnostics modulo documented
   ordering/ID normalization, requested syntax projections). Zero unexplained mismatches;

@@ -645,7 +645,7 @@ patches are archival evidence; failed M5 optimizations are not current code.
   claim was made; M5 Gate C/F2/F3 remain OPEN/NOT PASS; incomplete embedded
   scripts and template/style opaque regions remain explicit limitations.
 
-## M13 core evolution register (2026-12-23; COMPLETE in bounded Core Improvement scope)
+## M13-A core evolution register (2026-12-23; COMPLETE in bounded Core Improvement scope)
 
 - **Baseline:** `f406298ebb135bfd999d12b8debda06a9fbbb60f` (implementation
   `9e0f451`, tag `m8-m12-eleven-language-scale`), preserved preexisting
@@ -698,3 +698,13 @@ patches are archival evidence; failed M5 optimizations are not current code.
   `docs/M13-SCOPE.md`. Allocation bytes/peak are counting-allocator accounting,
   not physical RSS; H1 diagnostic latency improvements are not a formal Gate C
   PASS.
+
+## M13-B final evidence register (2026-12-23; owner-approved scope exception)
+
+- **Status/baseline:** **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE EXCEPTION**. Baseline is accepted M13-A commit `1ef0bdc12f78bc03e1e249dcc301fdb3d555b55e`, tag `m13-core-evolution-qualified`. The frozen H4 one-implementation cap remains exceeded; two earlier compile-only sketches have unpredeclared experiment classification. Campaign-level budget compliance is not declared PASS. This does not alter the frozen criteria or historical M13-A record.
+- **H3:** checkpoint-offset invariant preflight: zero mismatches across 476,334 checkpoints. H1 baseline binary starts `9c2c2047`; H3 candidate SHA-256 `8733e601643f05ab0041756aa2df90835367f642c03d7d570b11ba152a93c644`. Frozen JS/Python/Go workload hashes and raw host/process trace are under ignored `.cache/m13b-20261223/measurements/`; reproducible probe: `examples/m13b_research_probe.rs`. Logical bytes and allocator counters are not physical RSS.
+- **H4 v1 rejected:** H3 baseline SHA-256 `8733e601643f05ab0041756aa2df90835367f642c03d7d570b11ba152a93c644`; v1 candidate `e2496ae9a3f7dc9e8691c7341f77e9cd0e203cd506e2287141fc362da11accd2`. Five pairs gave median/p95 0.978/0.988 with allocation/fallback counters unchanged, but the full portfolio test showed checkpoint loss after a method-body edit.
+- **H4 v2 owner-accepted technically:** corrected candidate SHA-256 `38bb3b4193a129dbc441c4b9b80eeb28f90e80814eb596293781008ef65d258f`. The top-level/block grammar split preserves the exact Complete/0 schema-valid literal and restores `go_incremental_session_matches_fresh_parse_across_plans` without changing its assertion. Go LALR action+goto is 261,396 B vs H3 251,920 B (+3.76%); one pre-existing GLR cell, zero unresolved. Five alternating pairs on CPU 19/frozen M5 Go edit workload give median/p95 0.966/1.033; allocator calls/bytes/peak and logical checkpoint bytes are unchanged; zero fallbacks. The exact function-literal and generic fixtures parse with standard-library `go/parser`; focused syntax evidence only.
+- **H5:** `lr1_not_lalr1` diagnostic contract requires both rule IDs, `lhs -> rhs`, source lines 10 and 11, a nonzero `GrammarDiagnostic.line`, and existing state/action summary. H5 changes no grammar/table source; valid table freshness/digests remain.
+- **Final verification receipts (ignored local files):** `check4.log` SHA-256 `1a5987503c63bdb4209ab75dbfb2f454b07f135e79f42952948bbbea95050085`; `.cache/m13b-20261223/final/full-grammar-dev-corrective.log` SHA-256 `22d7d3c7d8fb4e2fbf43cb7dbf0434777d7b71142fe042cdc567e25858a3939a`; `.cache/m13b-20261223/final/no-default-corrective.log` SHA-256 `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`; deslop JSON `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`. H4 table/paired trace/result/oracle hashes are catalogued in the consolidated handoff in `M13-B-SCOPE.md`.
+- **Non-claims:** M5 remains IMPLEMENTATION READY, Gate C OPEN / NOT PASS; F2/F3 OPEN. No formal Gate C requalification, physical-RSS improvement, semantic/workspace layer, new default, 12th frontend, M13-C or M14 is claimed. No unqualified process-compliance or campaign-budget PASS is claimed.

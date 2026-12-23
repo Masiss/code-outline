@@ -285,13 +285,23 @@ inner context while preserving outer restartable checkpoints.
   rejects unbound syntax token kinds unless a fallback binds them. No template/
   style full syntax, full-language parity, performance promotion or public
   plugin ABI is claimed.
-- M13 is COMPLETE in the bounded Core Improvement scope: the shared
+- M13-A is COMPLETE in the bounded Core Improvement scope: the shared
   `lex_incremental.rs` edit path bulk-copies unchanged tail tokens for
   zero-delta edits and bulk-copies the tail checkpoint state arena once with
   checked `state_start` rebasing; non-zero-delta shifted-token/checkpoint/
   diagnostic handling is unchanged. Parser/tree/query/recovery/semantics
   contracts and production defaults are unchanged, allocator accounting is not
   physical RSS, and the result is not an M5 Gate C pass.
+- M13-B is **TECHNICALLY QUALIFIED — ACCEPTED WITH OWNER-APPROVED SCOPE
+  EXCEPTION**. H3 removes redundant checkpoint-offset storage and derives
+  offsets from lossless tokens; H4 adds one schema-bound Go function-literal
+  capability through existing function-type/block rules and separates top-level
+  items from block statements, preserving checkpoint resumes without a new GLR
+  cell; H5 enriches unresolved grammar-build diagnostics with source productions
+  and lines. The frozen H4 implementation cap is exceeded and two compile-only
+  sketches have unpredeclared experiment classification; campaign budget
+  compliance is not declared PASS. No new frontend, default-feature change, or
+  application adapter is included. See `M13-B-SCOPE.md` for the complete handoff.
 
 ## 7. Public surface and compatibility
 

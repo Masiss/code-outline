@@ -2,6 +2,7 @@ use code_outline::engine::budget::{ParseBudget, ParseLimits};
 use code_outline::engine::frontend::{Frontend, ItemParse, ParsePlan, parse};
 use code_outline::engine::frontends::{javascript, python};
 use code_outline::engine::lex::{LexedSource, LosslessToken};
+use code_outline::engine::lex_incremental::{LexCheckpoint, LexDocument};
 use code_outline::engine::schema::LanguageSpec;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
@@ -56,6 +57,106 @@ fn token_mismatch(
         }
     }
     String::new()
+}
+
+fn assert_checkpoint_state_parity(incremental: &LexDocument, fresh: &LexDocument, label: &str) {
+    assert_eq!(
+        incremental.checkpoints.len(),
+        fresh.checkpoints.len(),
+        "{label}: checkpoint count"
+    );
+    for index in 0..fresh.checkpoints.len() {
+        assert_eq!(
+            incremental.state_bytes(index),
+            fresh.state_bytes(index),
+            "{label}: normalized state at checkpoint {index}"
+        );
+        assert_eq!(
+            incremental.checkpoints[index].horizon, fresh.checkpoints[index].horizon,
+            "{label}: state horizon at checkpoint {index}"
+        );
+        assert_eq!(
+            incremental.checkpoints[index].diagnostic_marker,
+            fresh.checkpoints[index].diagnostic_marker,
+            "{label}: diagnostic marker at checkpoint {index}"
+        );
+    }
+}
+
+fn assert_checkpoint_offsets(document: &LexDocument, source: &str, label: &str) {
+    assert_eq!(
+        document.checkpoints.len(),
+        document.lexed.tokens.len() + 1,
+        "{label}: checkpoint count"
+    );
+    for (index, token) in document.lexed.tokens.iter().enumerate() {
+        assert_eq!(
+            document.checkpoint_byte_offset(index),
+            Some(token.span.start),
+            "{label}: token boundary {index}"
+        );
+    }
+    let eof = document
+        .lexed
+        .tokens
+        .last()
+        .map_or(0, |token| token.span.end);
+    assert_eq!(
+        document.checkpoint_byte_offset(document.lexed.tokens.len()),
+        Some(eof)
+    );
+    assert_eq!(eof as usize, source.len(), "{label}: EOF coverage");
+}
+
+#[test]
+fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() {
+    assert_eq!(
+        std::mem::size_of::<LexCheckpoint>(),
+        4 * std::mem::size_of::<u32>()
+    );
+    for frontend in [js_frontend(), py_frontend()] {
+        for source in ["", "é中  ", "x = 1\n\n", "/* tail */\n"] {
+            let document = frontend.tokenize_document(source);
+            assert_checkpoint_offsets(&document, source, "fresh");
+            for (index, token) in document.lexed.tokens.iter().enumerate() {
+                assert_eq!(
+                    document.checkpoint_byte_offset(index),
+                    Some(token.span.start)
+                );
+                assert_eq!(
+                    document.checkpoint_is_restartable(index),
+                    Some(document.checkpoints[index].is_restartable_at(token.span.start))
+                );
+            }
+            let eof_offset = document
+                .lexed
+                .tokens
+                .last()
+                .map_or(0, |token| token.span.end);
+            assert_eq!(
+                document.checkpoint_byte_offset(document.lexed.tokens.len()),
+                Some(eof_offset)
+            );
+            assert_eq!(eof_offset as usize, source.len());
+            assert_eq!(
+                document.checkpoint_storage_bytes(),
+                document.checkpoints.len() * std::mem::size_of::<LexCheckpoint>()
+                    + document.states.len()
+            );
+        }
+    }
+    let invalid = LexDocument {
+        lexed: LexedSource::default(),
+        checkpoints: vec![LexCheckpoint {
+            horizon: 0,
+            state_start: 0,
+            state_len: 0,
+            diagnostic_marker: 0,
+        }],
+        states: Vec::new(),
+    };
+    assert_eq!(invalid.checkpoint_byte_offset(0), Some(0));
+    assert_eq!(invalid.checkpoint_byte_offset(1), None);
 }
 
 #[test]
@@ -121,10 +222,15 @@ fn incremental_lex_matches_fresh_tokens_and_diagnostics_across_edit_matrix() {
                 "{label} edit#{index}: diagnostic mismatch {:?}",
                 edit
             );
-            assert_eq!(
-                result.document.checkpoints.len(),
-                result.document.lexed.tokens.len() + 1,
-                "{label} edit#{index}: checkpoint count"
+            assert_checkpoint_offsets(
+                &result.document,
+                &new_source,
+                &format!("{label} edit#{index}"),
+            );
+            assert_checkpoint_state_parity(
+                &result.document,
+                &fresh,
+                &format!("{label} edit#{index}"),
             );
             assert!(
                 result.bytes_scanned <= new_source.len() as u64,
@@ -241,6 +347,7 @@ fn incremental_lex_deterministic_fuzz_matches_fresh() {
     ] {
         let mut source = initial;
         let mut doc = frontend.tokenize_document(&source);
+        assert_checkpoint_offsets(&doc, &source, &format!("{label} initial"));
         let mut seed = 0x1234_5678_9abc_def0u64;
         for step in 0..80 {
             seed = seed
@@ -276,7 +383,8 @@ fn incremental_lex_deterministic_fuzz_matches_fresh() {
             let result = frontend
                 .lex_incremental(&source, &doc, &edit, &new_source)
                 .unwrap_or_else(|error| panic!("{label} fuzz#{step}: {error} edit={edit:?}"));
-            let fresh = frontend.tokenize(&new_source);
+            let fresh_document = frontend.tokenize_document(&new_source);
+            let fresh = &fresh_document.lexed;
             let mismatch = token_mismatch(&result.document.lexed.tokens, &fresh.tokens);
             assert!(
                 mismatch.is_empty(),
@@ -285,6 +393,16 @@ fn incremental_lex_deterministic_fuzz_matches_fresh() {
             assert_eq!(
                 result.document.lexed.diagnostics, fresh.diagnostics,
                 "{label} fuzz#{step}: diagnostic mismatch edit={edit:?}"
+            );
+            assert_checkpoint_offsets(
+                &result.document,
+                &new_source,
+                &format!("{label} fuzz#{step}"),
+            );
+            assert_checkpoint_state_parity(
+                &result.document,
+                &fresh_document,
+                &format!("{label} fuzz#{step}"),
             );
             doc = result.document;
             source = new_source;
