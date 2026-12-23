@@ -321,6 +321,32 @@ export function postEditFeedback(result: any): string | undefined {
   return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${action} Use compiler/tests for semantic verification.`.slice(0, 400);
 }
 
+/**
+ * Deterministic, transparent request-level gate for structural lookup.
+ *
+ * The tool is registered inactive. It is activated for the current session when
+ * the user's prompt asks for code structure, a declaration/signature, or an
+ * exact source span. Native-only tasks keep the native tool set and pay no
+ * code_outline schema or prompt overhead. Activation is sticky within the
+ * session so multi-turn structural work keeps the capability; native tools
+ * remain available and are the fallback when this gate does not fire.
+ */
+export function shouldActivateStructuralLookup(prompt: string): boolean {
+  const text = prompt.replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  const structuralNoun = /\b(?:declarations?|symbols?|signatures?|outlines?|syntax tree|\bast\b|enclosing (?:declaration|scope|block)|scope path)\b/i;
+  const spanRequest = /\b(?:byte|line|source)\s+(?:range|ranges|span|spans|offset|offsets|numbers?)\b|\b(?:start|end)\s+(?:line|byte)\b/i;
+  const locationRequest = /\b(?:locate|find|show|list|identify|report|where(?:'s| is| are)?|defined|declared|definition|declaration|implementation)\b/i;
+  const codeEntity = /\b(?:function|method|fn|struct|enum|trait|class|interface|module|type|constant|const)\b/i;
+  const qualifiedSymbol = /\b[A-Za-z_][A-Za-z0-9_]*(?:::|\.)[A-Za-z_][A-Za-z0-9_]*\b/;
+  const navVerb = /\b(?:locate|find|show|list|identify|report|where(?:'s| is| are)?|defined|declared|explain)\b/i;
+  if (structuralNoun.test(text)) return true;
+  if (spanRequest.test(text) && (locationRequest.test(text) || codeEntity.test(text) || qualifiedSymbol.test(text))) return true;
+  if (qualifiedSymbol.test(text) && navVerb.test(text) && /\b(?:range|line|byte|offset|implementation|declaration|definition|signature)\b/i.test(text)) return true;
+  if (locationRequest.test(text) && codeEntity.test(text) && /\b(?:range|line|byte|offset|signature|declaration|definition)\b/i.test(text)) return true;
+  return false;
+}
+
 const CodeOutlineParams = Type.Object({
   symbol: Type.Optional(Type.String({ minLength: 1, description: "Exact declaration name." })),
   symbols: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: MAX_BATCH_SYMBOLS, description: "Up to 8 exact names (metadata only)." })),
@@ -339,6 +365,7 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
   let workspaceDirty = false;
   const revisions = new Map<string, number>();
   const indexRevisions = new Map<string, number>();
+  let structuralActivated = false;
 
   async function getClient(cwd: string): Promise<{ client: HelperClient; root: string }> {
     const root = repositoryRoot(cwd);
@@ -397,6 +424,7 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
   pi.registerTool({
     name: "code_outline",
     label: "Code outline structured lookup",
+    defaultActive: false,
     description: "Structural lookup: exact declarations (symbol/symbols; unresolved candidates; include_source=true adds one unambiguous match's bounded source), focused source (path+offset/source_start), or explicit file outline (path+outline=true). Returns exact byte and 1-based line ranges, signature, status/diagnostics, revision and source. Use native grep for text, native read for large files, compiler/LSP/tests for semantics.",
     promptSnippet: "Use code_outline for exact declarations/ranges and bounded source; native grep/read suit text and large files.",
     parameters: CodeOutlineParams,
@@ -492,13 +520,24 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     },
   });
 
+  pi.on("before_agent_start", (event) => {
+    if (structuralActivated) return;
+    if (!shouldActivateStructuralLookup(String(event?.prompt ?? ""))) return;
+    const active = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : [];
+    if (!active.includes("code_outline") && typeof pi.setActiveTools === "function") {
+      pi.setActiveTools([...active, "code_outline"]);
+    }
+    structuralActivated = true;
+  });
   pi.on("session_start", () => {
+    structuralActivated = false;
     revisions.clear();
     indexRevisions.clear();
     workspaceIndexed = false;
     workspaceDirty = false;
   });
   pi.on("session_before_switch", async () => {
+    structuralActivated = false;
     await client?.close();
     client = undefined;
     activeRoot = undefined;
@@ -570,6 +609,7 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     }
   });
   pi.on("session_shutdown", async () => {
+    structuralActivated = false;
     await client?.close();
     client = undefined;
     activeRoot = undefined;

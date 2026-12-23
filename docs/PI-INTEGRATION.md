@@ -14,7 +14,9 @@ pi -e ./integrations/pi/extension.ts
 
 `-e` explicitly loads the local extension. Omit it to disable this integration; no global Pi configuration is changed. `--no-extensions` disables all extensions and is intended only for isolated runs, not the normal opt-in command. The helper is built in Rust and launched lazily from `target/{debug,release}` or `integrations/pi-helper/target/{debug,release}` under the repository root. Its JSONL stdio protocol uses versioned request IDs; it opens no listener and has no command-execution API. Pi shuts down the session-owned helper on session shutdown or switch.
 
-Once enabled, ordinary native `edit`/`write` feedback is automatic. The extension exposes **one** model-facing tool, `code_outline`, while native `read`, `grep`, `edit` and other Pi tools keep their normal behavior:
+Once enabled, ordinary native `edit`/`write` feedback is automatic. Code Guard (`tool_call` stale-edit checks and `tool_result` post-edit feedback) is registered independently of model-facing tool activation. The extension exposes **one** model-facing tool, `code_outline`, while native `read`, `grep`, `edit` and other Pi tools keep their normal behavior.
+
+`code_outline` is registered **inactive by default**. A deterministic, transparent `before_agent_start` gate activates it for the current session when the user prompt requests code structure, a declaration/signature, or an exact source span; activation applies to that same run and is sticky for follow-up turns, then resets on session start/switch/shutdown. Native-only tasks therefore keep the native tool set with no `code_outline` schema or prompt overhead (measured 0% total-token delta on a bounded edit and +0.5% provider noise on native grep in M16-D). Native tools are never removed and remain the fallback when the gate does not fire. Explicit opt-in (`--tools code_outline` or settings) still activates the tool from the start. See [M16-D adaptive activation](M16D-ADAPTIVE-ACTIVATION.md) for the exact policy, limits, and one-cell evidence.
 
 - `code_outline` — intent-oriented structural lookup with four modes selected by parameters:
   - **Exact declaration lookup:** `symbol` (or `symbols` batch of up to 8 exact names). Returns compact candidates (name, kind, path, exact byte range, 1-based inclusive line range, evidence, signature, enclosing scopes) with coverage/ambiguity; metadata/signature only by default. For one unambiguous `symbol`, `include_source=true` returns that declaration's bounded source in the same call. Ambiguous matches return candidates without bodies; add `path` to disambiguate. Batch returns metadata only.
@@ -42,7 +44,7 @@ Workspace discovery uses Git-tracked and non-ignored untracked paths with suppor
 
 ## Tool-selection guidance
 
-- Use `code_outline` with `symbol`/`symbols` for exact declaration names and locations; add `include_source=true` for one unambiguous implementation's complete bounded source in the same call.
+- Use `code_outline` with `symbol`/`symbols` for exact declaration names and locations; add `include_source=true` for one unambiguous implementation's complete bounded source in the same call. Pass the bare declaration name: qualified paths such as `Type::method` currently return 0 candidates (use native grep or retry with the bare name).
 - Use native `grep` for text search, partial names, comments, strings, or non-declaration content.
 - Use `code_outline` with `path` + `offset`/`source_start` for bounded source of one declaration or range; use native `read` for whole files or large bodies.
 - Use `code_outline` with `path` + `outline=true` only when you explicitly need a file's declaration list.
@@ -57,4 +59,4 @@ Workspace discovery uses Git-tracked and non-ignored untracked paths with suppor
 - **An edit is blocked after a shell tool:** the tracked file's disk source changed (or the helper could not verify it); refresh `code_outline` for the intended file. A benign shell command does not force a refresh when disk identity is unchanged; no repeated shell notice is emitted.
 - **Need semantic certainty:** use `rustc`, `cargo`, an LSP, or another compiler tool on demand. Code-outline feedback is not semantic validation.
 
-The frozen implementation and qualification status are recorded in [M15–M16 scope](M15-M16-SCOPE.md), [M16-B interface correction](M16B-INTERFACE-CORRECTION.md), and [M16-C interaction architecture](M16C-INTERACTION-ARCHITECTURE.md). Passing a component test does not by itself qualify a milestone.
+The frozen implementation and qualification status are recorded in [M15–M16 scope](M15-M16-SCOPE.md), [M16-B interface correction](M16B-INTERFACE-CORRECTION.md), [M16-C interaction architecture](M16C-INTERACTION-ARCHITECTURE.md), and [M16-D adaptive activation](M16D-ADAPTIVE-ACTIVATION.md). Passing a component test does not by itself qualify a milestone.

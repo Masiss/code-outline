@@ -863,3 +863,20 @@ unqualified process-compliance claim is made.
   197 local links, zero broken; `git diff --check` passed. Receipt
   `docs-link-check-final.log` SHA-256
   `59554b7af08fac5bcbc55e74c44d422944daaa3b6c415510138ba5785db6633d`.
+
+- M16-D adaptive activation frozen 5-cell suite (no retries, baseline reused
+  from M16-C native A cells): `.cache/m16d-20261223/trials/aggregate.json`
+  SHA-256 `43208a0f666baa28f461ed1f8e6cc2a0a7ce19e301a3dfcb9387ad9ec722fb51`;
+  candidate extension SHA-256
+  `a5642bc2a6e9454b9ae67fb3fc3631cc41b026112684b9ba4f25024e7f542bbd`;
+  helper binary SHA-256
+  `4cc4df2dd6e25ebde325f3fc9c986cb950dca76330a37cd53386ba645758d943`.
+  Candidate activation probe receipts: `.cache/m16d-20261223/probe/`.
+  Extension tests 8/8 passed (log SHA-256
+  `de33140fe9abac3640e2c504ee0e7aaf62c94126ab502b3a92c54b0437607dd3`);
+  helper tests 19/19 passed (log SHA-256
+  `f78cea2a366a69b233a76de2330b40278560dd2724c60c4aab0df333e9ec0338`).
+  M16-D is partial; H2 token conditions were not met, and no completion tag
+  or qualification claim is made.
+
+- M16-D final repository verification: `tools/check.sh` exit 0 (receipt `.cache/m16d-20261223/tools-check.log`, SHA-256 `2a8eb3b2d3b1f8a9936517f8ebc4e7bcc9ba568a7fd02c43b8e44d97e6a27095`).

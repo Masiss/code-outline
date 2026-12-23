@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { HelperClient, parseGitStatus, registerCodeOutline } from "./extension.ts";
+import { HelperClient, parseGitStatus, registerCodeOutline, shouldActivateStructuralLookup } from "./extension.ts";
 
 const root = path.resolve(new URL("../..", import.meta.url).pathname);
 const helper = path.join(root, "target", "debug", "code-outline-pi-helper");
@@ -285,4 +285,46 @@ test("native edits without tracked source identity proceed when the helper is un
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
+});
+
+test("structural lookup activation policy is request-scoped, transparent, and native-safe", () => {
+  const structural = [
+    "Locate the exact implementation and report its half-open byte range and line range.",
+    "Identify every declaration inside the module and give each line range.",
+    "Find the struct definition and its signature in src/lib.rs.",
+    "Show the enclosing scope for ApplicationRuntime::open_backend with offsets.",
+    "List declarations in src/application/runtime.rs.",
+  ];
+  const native = [
+    "Fix the implementation in src/lib.rs so all tests pass and run cargo test.",
+    "Find every line containing the exact string SourceByteLimit and report path:line.",
+    "Summarize the README and list the files in this directory.",
+    "Run the formatter and explain any failure.",
+    "Replace the string literal in config.toml with the new value.",
+  ];
+  for (const prompt of structural) assert.equal(shouldActivateStructuralLookup(prompt), true, prompt);
+  for (const prompt of native) assert.equal(shouldActivateStructuralLookup(prompt), false, prompt);
+
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  let active = ["grep", "read"];
+  const fakePi = {
+    registerTool(tool: any) { tools.set(tool.name, tool); },
+    on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
+    getActiveTools() { return [...active]; },
+    setActiveTools(names: string[]) { active = [...names]; },
+  };
+  registerCodeOutline(fakePi as any);
+  assert.equal(tools.get("code_outline").defaultActive, false);
+  const before = handlers.get("before_agent_start")!;
+  before({ type: "before_agent_start", prompt: "Run cargo test and fix the implementation." }, {});
+  assert.deepEqual(active, ["grep", "read"]);
+  before({ type: "before_agent_start", prompt: "Locate the declaration and report its line range." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  before({ type: "before_agent_start", prompt: "Now explain the fallback." }, {});
+  assert.deepEqual(active, ["grep", "read", "code_outline"]);
+  handlers.get("session_start")!({ type: "session_start" }, {});
+  active = ["grep", "read"];
+  before({ type: "before_agent_start", prompt: "Summarize the README." }, {});
+  assert.deepEqual(active, ["grep", "read"]);
 });
