@@ -844,3 +844,12 @@ accepted M6 **COMPLETE** within this frozen bounded coverage/reuse scope
 - **E3 accepted:** shared parsed outlines across helper index/relationship/
   runtime lifecycle with unchanged-document fast paths; W3 helper sync 17%
   faster vs E2 (27% cumulative vs baseline), context within +1% noise.
+
+
+## Bonus E4 — background indexing parsed reuse (rejected, reverted)
+
+Frozen acceptance required >=20% faster 148-file corpus registration. Paired
+release median improvement was 10.3% (135.74 -> 121.77 ms; W3 register 11.9%)
+with identical counts/declarations and neutral RSS, so E4 was rejected and
+reverted per frozen criteria. Receipt:
+`.cache/m18-m20-20261223/receipts/m19/e4-paired.json`.

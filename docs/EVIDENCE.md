@@ -1028,3 +1028,11 @@ aggregate `.cache/m18-m20-20261223/m20/summary.json` (candidate 6 cross-file
 notes, 0 false positives observed, T5 silent; baseline 3 same-file notes; same
 29 tool calls/10 turns across conditions). No matched LSP comparator was
 available (recorded blocker); bounded-scope readiness only.
+
+
+## Bonus E4 rejected evidence (2026-12-23)
+
+148-file frozen corpus `register_paths` paired release median 135.74 ->
+121.77 ms (0.897x, below frozen >=20% criterion; counts/bytes/declarations
+identical); reverted, no source effect. Receipt
+`.cache/m18-m20-20261223/receipts/m19/e4-paired.json`.
