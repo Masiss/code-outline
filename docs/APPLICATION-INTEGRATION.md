@@ -192,3 +192,16 @@ rather than semantic resolution. Pi's helper/extension consumes it only for
 compact automatic edit feedback; native tools and Code Guard remain
 independent. Details, supported languages/forms, limitations and evidence are
 in [M17 live relationship intelligence](M17-LIVE-RELATIONSHIP-INTELLIGENCE.md).
+
+
+## M18 cross-file live integration (application feature)
+
+`RelationshipWorkspace` now exposes passive `index_snapshot` (background index
+refresh without impact work), active `upsert`/`upsert_parsed`, bounded
+added-file impact, and local-target-aware cross-file candidates. The Pi helper
+owns one bounded workspace (matching its 256-file registration cap), refreshes
+it on `register_paths`/`search changed`/`sync_paths`, removes snapshots on
+deletion, clears it on invalidation, and returns bounded
+`cross_file_affected`/`cross_file_truncated` evidence in automatic edit
+feedback. Cross-file links remain lexical candidates and never claim semantic
+binding. See [M18 cross-file live intelligence](M18-CROSS-FILE-LIVE-INTELLIGENCE.md).

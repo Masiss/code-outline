@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { HelperClient, parseGitStatus, registerCodeOutline, shouldActivateStructuralLookup } from "./extension.ts";
+import { HelperClient, parseGitStatus, postEditFeedback, registerCodeOutline, shouldActivateStructuralLookup } from "./extension.ts";
 
 const root = path.resolve(new URL("../..", import.meta.url).pathname);
 const helper = path.join(root, "target", "debug", "code-outline-pi-helper");
@@ -459,4 +459,73 @@ test("live relationship feedback reports affected usage candidates and stays sil
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await rm(workspace, { recursive: true, force: true });
   }
+});
+
+test("automatic cross-file feedback works with retrieval tool inactive on first native edit", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-crossfile-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  const a = path.join(workspace, "src", "a.js");
+  const b = path.join(workspace, "src", "b.js");
+  await writeFile(a, "export function helper() { return 1; }\n", "utf8");
+  await writeFile(b, "import { helper } from './a.js';\nexport function caller() { return helper(); }\n", "utf8");
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  registerCodeOutline({ registerTool(tool: any) { tools.set(tool.name, tool); }, on(name: string, handler: any) { handlers.set(name, handler); return () => {}; } } as any);
+  const context = { cwd: workspace };
+  try {
+    const beforeEdit = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "cross-before", toolName: "edit", input: { path: "src/a.js" } }, context);
+    assert.equal(beforeEdit, undefined);
+    await writeFile(a, "export function assist() { return 1; }\n", "utf8");
+    const result = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "cross-edit", toolName: "edit", input: { path: "src/a.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+    const note = result.content.at(-1).text;
+    assert.match(note, /cross_file_candidates=2/);
+    assert.match(note, /src\/b\.js:helper@/);
+    assert.ok(note.length <= 400);
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
+});
+
+test("post-edit feedback renders compact cross-file candidates when present", () => {
+  const note = postEditFeedback({
+    snapshot: { revision: 3, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], coverage_uncertain: false },
+      relationship_delta: {
+        changes: [],
+        affected_usages: [],
+        cross_file_affected: [
+          { path: "src/caller.rs", name: "helper", range: { start: 12, end: 18 }, form: "call", evidence: "lexical_candidate", change_kind: "renamed" },
+        ],
+        cross_file_truncated: false,
+      },
+    },
+  });
+  assert.ok(note);
+  assert.match(note, /cross_file_candidates=1/);
+  assert.match(note, /src\/caller\.rs:helper@12/);
+  assert.ok(note!.length <= 400);
+
+  const silent = postEditFeedback({
+    snapshot: { revision: 4, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], coverage_uncertain: false },
+      relationship_delta: {
+        changes: [],
+        affected_usages: [],
+        cross_file_affected: [],
+        cross_file_truncated: false,
+      },
+    },
+  });
+  assert.equal(silent, undefined);
 });

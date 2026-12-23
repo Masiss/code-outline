@@ -87,9 +87,71 @@ impl RelationshipWorkspace {
         self.retained_bytes = 0;
     }
 
+    /// Store or refresh a snapshot during background indexing without
+    /// computing a delta or scanning other cached files for impact. Returns
+    /// `Ok(())` without recomputation when language and source already match.
+    pub fn index_snapshot(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+    ) -> Result<(), RelationshipError> {
+        validate_path(path)?;
+        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+            return Err(RelationshipError::SourceTooLarge);
+        }
+        if let Some(cached) = self.snapshots.get(path) {
+            if cached.language == language && cached.snapshot.matches_source(source) {
+                if let Some(cached) = self.snapshots.get_mut(path) {
+                    cached.revision = revision;
+                }
+                return Ok(());
+            }
+        } else if self.snapshots.len() >= self.limits.max_workspace_files {
+            return Err(RelationshipError::FileLimit);
+        }
+        let after = Self::build_snapshot(language, source, self.limits)?;
+        let after_bytes = after.retained_bytes();
+        let previous_bytes = self
+            .snapshots
+            .get(path)
+            .map(|cached| cached.snapshot.retained_bytes())
+            .unwrap_or(0);
+        let projected = self
+            .retained_bytes
+            .saturating_sub(previous_bytes)
+            .saturating_add(after_bytes);
+        if projected > self.limits.max_retained_bytes {
+            return Err(RelationshipError::RetainedBytesLimit);
+        }
+        self.retained_bytes = projected;
+        self.snapshots.insert(
+            path.to_owned(),
+            Cached {
+                language,
+                revision,
+                snapshot: after,
+            },
+        );
+        Ok(())
+    }
+
+    fn build_snapshot(
+        language: Language,
+        source: &str,
+        limits: RelationshipLimits,
+    ) -> Result<RelationshipSnapshot, RelationshipError> {
+        let parsed =
+            parse_outline(source, language).map_err(|_| RelationshipError::ParseFailure)?;
+        Ok(extract::snapshot(source, language, &parsed, limits))
+    }
+
     /// Recompute only this source. Unchanged cached source is reused; a
     /// changed source compares against the cached prior snapshot and consults
-    /// other cached snapshots for bounded cross-file usage candidates.
+    /// other cached snapshots for bounded cross-file usage candidates. A new
+    /// source is compared against an empty prior snapshot so added
+    /// declarations can impact unresolved usages in already cached files.
     pub fn upsert(
         &mut self,
         path: &str,
@@ -101,8 +163,7 @@ impl RelationshipWorkspace {
         if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
             return Err(RelationshipError::SourceTooLarge);
         }
-        let existing = self.snapshots.get(path);
-        if let Some(cached) = existing {
+        if let Some(cached) = self.snapshots.get(path) {
             if cached.language == language && cached.snapshot.matches_source(source) {
                 let cached_other_files = self.snapshots.len().saturating_sub(1);
                 if let Some(cached) = self.snapshots.get_mut(path) {
@@ -124,9 +185,58 @@ impl RelationshipWorkspace {
         }
         let parsed =
             parse_outline(source, language).map_err(|_| RelationshipError::ParseFailure)?;
-        let after = extract::snapshot(source, language, &parsed, self.limits);
+        self.upsert_parsed_checked(path, language, revision, source, &parsed)
+    }
+
+    /// Recompute using an already parsed outline to avoid redundant parsing.
+    pub fn upsert_parsed(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        validate_path(path)?;
+        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+            return Err(RelationshipError::SourceTooLarge);
+        }
+        if let Some(cached) = self.snapshots.get(path) {
+            if cached.language == language && cached.snapshot.matches_source(source) {
+                let cached_other_files = self.snapshots.len().saturating_sub(1);
+                if let Some(cached) = self.snapshots.get_mut(path) {
+                    cached.revision = revision;
+                }
+                return Ok(RelationshipUpdate {
+                    path: path.to_owned(),
+                    revision,
+                    changed: false,
+                    recomputed: false,
+                    delta: RelationshipDelta::default(),
+                    cross_file_affected: Vec::new(),
+                    cross_file_truncated: false,
+                    cached_other_files,
+                });
+            }
+        } else if self.snapshots.len() >= self.limits.max_workspace_files {
+            return Err(RelationshipError::FileLimit);
+        }
+        self.upsert_parsed_checked(path, language, revision, source, parsed)
+    }
+
+    fn upsert_parsed_checked(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        let after = extract::snapshot(source, language, parsed, self.limits);
         let after_bytes = after.retained_bytes();
-        let previous_bytes = existing
+        let previous_bytes = self
+            .snapshots
+            .get(path)
             .map(|cached| cached.snapshot.retained_bytes())
             .unwrap_or(0);
         let projected = self
@@ -136,50 +246,57 @@ impl RelationshipWorkspace {
         if projected > self.limits.max_retained_bytes {
             return Err(RelationshipError::RetainedBytesLimit);
         }
+        let existing = self.snapshots.get(path);
+        let is_new = existing.is_none();
         let delta = existing
             .map(|cached| delta_between(&cached.snapshot, &after, self.limits))
             .unwrap_or_default();
         let mut cross_file_affected = Vec::new();
         let mut cross_file_truncated = false;
-        if !delta.is_empty() {
-            let names: Vec<(&str, bool)> = delta
-                .changes
+        let added_names: Vec<(&str, bool)> = if is_new {
+            after
+                .declarations
                 .iter()
-                .filter(|change| {
-                    matches!(
-                        change.kind,
-                        super::types::RelationshipChangeKind::Added
-                            | super::types::RelationshipChangeKind::Removed
-                            | super::types::RelationshipChangeKind::Renamed
-                            | super::types::RelationshipChangeKind::SignatureChanged
-                            | super::types::RelationshipChangeKind::ContainerChanged
-                            | super::types::RelationshipChangeKind::Ambiguous
-                    )
-                })
-                .map(|change| {
-                    (
-                        change.name.as_str(),
-                        change.kind == super::types::RelationshipChangeKind::Added,
-                    )
-                })
-                .collect();
+                .map(|declaration| (declaration.name.as_str(), true))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if !delta.is_empty() || !added_names.is_empty() {
+            let names: Vec<(&str, bool)> = if delta.is_empty() {
+                added_names
+            } else {
+                delta
+                    .changes
+                    .iter()
+                    .map(|change| {
+                        (
+                            change.name.as_str(),
+                            change.kind == super::types::RelationshipChangeKind::Added,
+                        )
+                    })
+                    .collect()
+            };
             for (other_path, cached) in &self.snapshots {
                 if other_path == path {
                     continue;
                 }
                 for usage in &cached.snapshot.usages {
-                    let Some((_, is_added)) =
+                    // A same-document candidate target is local evidence, not a
+                    // cross-file candidate for another file's change.
+                    if usage.target.is_some() {
+                        continue;
+                    }
+                    let Some((_, _is_added)) =
                         names.iter().find(|(name, _)| *name == usage.name.as_str())
                     else {
                         continue;
                     };
-                    if *is_added
-                        && !matches!(
-                            usage.evidence,
-                            super::types::RelationshipEvidence::Unresolved
-                                | super::types::RelationshipEvidence::Ambiguous
-                        )
-                    {
+                    if matches!(
+                        usage.evidence,
+                        super::types::RelationshipEvidence::SyntaxFact
+                            | super::types::RelationshipEvidence::QualifiedCandidate
+                    ) {
                         continue;
                     }
                     if cross_file_affected.len() >= self.limits.max_affected_usages {
@@ -191,7 +308,11 @@ impl RelationshipWorkspace {
                         .iter()
                         .find(|change| change.name == usage.name)
                         .map(|change| change.kind)
-                        .unwrap_or(super::types::RelationshipChangeKind::Removed);
+                        .unwrap_or(if delta.is_empty() {
+                            super::types::RelationshipChangeKind::Added
+                        } else {
+                            super::types::RelationshipChangeKind::Removed
+                        });
                     cross_file_affected.push(CrossFileAffectedUsage {
                         path: other_path.clone(),
                         name: usage.name.clone(),

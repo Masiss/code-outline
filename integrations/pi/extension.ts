@@ -317,7 +317,9 @@ export function postEditFeedback(result: any): string | undefined {
   const relationship = feedback.relationship_delta ?? {};
   const relationshipChanges: any[] = Array.isArray(relationship.changes) ? relationship.changes : [];
   const affectedUsages: any[] = Array.isArray(relationship.affected_usages) ? relationship.affected_usages : [];
+  const crossFileUsages: any[] = Array.isArray(relationship.cross_file_affected) ? relationship.cross_file_affected : [];
   const relationshipRelevant = affectedUsages.length > 0
+    || crossFileUsages.length > 0
     || relationshipChanges.some((item: any) => item.kind === "renamed" || item.kind === "ambiguous");
   const coverageUncertain = Boolean(feedback.diagnostic_delta?.coverage_uncertain || feedback.structural_delta?.coverage_uncertain);
   const status = statusText(result?.snapshot?.status);
@@ -342,8 +344,11 @@ export function postEditFeedback(result: any): string | undefined {
     .slice(0, 3)
     .map((item) => `${item.kind}:${oneLine(item.name, 40)}`)
     .join("; ") || "none";
+  const crossFileSummary = crossFileUsages.length
+    ? `; cross_file_candidates=${crossFileUsages.length}${` [${crossFileUsages.slice(0, 2).map((item: any) => `${oneLine(item.path, 28)}:${oneLine(item.name, 24)}@${item.range?.start ?? "?"}`).join("; ")}]`}${relationship.cross_file_truncated ? " (truncated)" : ""}`
+    : "";
   const relationshipSummary = relationshipRelevant
-    ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""} (lexical candidates, not semantic resolution)` : "";
+    ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""}${crossFileSummary} (lexical candidates, not semantic resolution)` : "";
   const action = coverageUncertain || statusNeedsAttention ? " Refresh context before relying on this file." : "";
   return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for semantic verification.`.slice(0, 400);
 }
@@ -629,7 +634,8 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
       // Native read/grep still never starts the helper; failure to capture
       // must never block an untracked edit.
       try {
-        const { client: helper } = await getClient(ctx.cwd);
+        const { client: helper, root: helperRoot } = await getClient(ctx.cwd);
+        await ensureWorkspace(helper, helperRoot);
         const before = await helper.request("context", { path: sourcePath });
         trackDocumentEvidence(sourcePath, before);
       } catch {}

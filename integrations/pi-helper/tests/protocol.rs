@@ -848,3 +848,78 @@ fn live_edit_feedback_bounds_relationship_items_and_marks_truncation() {
     assert_eq!(relationship["affected_usages"].as_array().unwrap().len(), 0);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn live_cross_file_edits_report_affected_cached_usages_and_suppress_unrelated_edits() {
+    let root = workspace();
+    let helper_path = root.join("src/helper.rs");
+    let caller_path = root.join("src/caller.rs");
+    fs::write(&helper_path, "pub fn helper(x: i32) -> i32 { x }\n").unwrap();
+    fs::write(&caller_path, "fn caller() { helper(1); }\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/helper.rs", "src/caller.rs"]}),
+    );
+    assert_eq!(registered["ok"], true);
+    let opened = call(&mut service, 2, "context", json!({"path": "src/helper.rs"}));
+    assert_eq!(opened["ok"], true);
+
+    fs::write(&helper_path, "pub fn assist(x: i32) -> i32 { x }\n").unwrap();
+    let synced = call(&mut service, 3, "sync", json!({"path": "src/helper.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert_eq!(relationship["changes"][0]["kind"], "renamed");
+    let cross = relationship["cross_file_affected"].as_array().unwrap();
+    assert_eq!(cross.len(), 1);
+    assert_eq!(cross[0]["path"], "src/caller.rs");
+    assert_eq!(cross[0]["name"], "helper");
+    assert_eq!(cross[0]["change_kind"], "renamed");
+    assert_eq!(cross[0]["evidence"], "unresolved");
+    assert_eq!(relationship["cross_file_truncated"], false);
+
+    let unrelated = "pub fn assist(x: i32) -> i32 { x }\n// note\n";
+    fs::write(&helper_path, unrelated).unwrap();
+    let synced = call(&mut service, 4, "sync", json!({"path": "src/helper.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert!(relationship["changes"].as_array().unwrap().is_empty());
+    assert!(
+        relationship["cross_file_affected"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // Externally updated caller source is refreshed before the next edit and
+    // deleted paths stop contributing cached candidates.
+    fs::write(&caller_path, "fn caller() { assist(1); }\n").unwrap();
+    let refresh = call(
+        &mut service,
+        5,
+        "sync_paths",
+        json!({"changed": ["src/caller.rs"], "deleted": []}),
+    );
+    assert_eq!(refresh["ok"], true);
+    let removed = call(
+        &mut service,
+        6,
+        "sync_paths",
+        json!({"changed": [], "deleted": ["src/caller.rs"]}),
+    );
+    assert_eq!(removed["ok"], true);
+    assert_eq!(removed["result"]["refresh"]["removed"], 1);
+    fs::write(&helper_path, "pub fn renamed(x: i32) -> i32 { x }\n").unwrap();
+    let synced = call(&mut service, 7, "sync", json!({"path": "src/helper.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert!(
+        relationship["cross_file_affected"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    fs::remove_dir_all(root).unwrap();
+}

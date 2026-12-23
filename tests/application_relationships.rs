@@ -683,7 +683,12 @@ fn relationship_delta_and_cross_file_candidates_are_bounded() {
         ..RelationshipLimits::default()
     });
     limited_workspace
-        .upsert("src/caller.rs", Language::Rust, 1, before)
+        .upsert(
+            "src/caller.rs",
+            Language::Rust,
+            1,
+            "fn caller() { helper(); helper(); }\n",
+        )
         .unwrap();
     limited_workspace
         .upsert("src/helper.rs", Language::Rust, 1, "fn helper() {}\n")
@@ -693,4 +698,111 @@ fn relationship_delta_and_cross_file_candidates_are_bounded() {
         .unwrap();
     assert_eq!(update.cross_file_affected.len(), 1);
     assert!(update.cross_file_truncated);
+}
+
+#[test]
+fn workspace_cross_file_impact_is_local_target_aware_and_tracks_passive_refresh() {
+    let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    workspace
+        .index_snapshot(
+            "src/caller.rs",
+            Language::Rust,
+            1,
+            "fn caller() { helper(1); }\n",
+        )
+        .unwrap();
+    workspace
+        .index_snapshot(
+            "src/local.rs",
+            Language::Rust,
+            1,
+            "fn helper() {}\nfn caller() { helper(); }\n",
+        )
+        .unwrap();
+    let added = workspace
+        .upsert("src/helper.rs", Language::Rust, 1, "fn helper(x: i32) {}\n")
+        .unwrap();
+    assert!(added.delta.is_empty());
+    assert_eq!(added.cross_file_affected.len(), 1);
+    assert_eq!(added.cross_file_affected[0].path, "src/caller.rs");
+    assert_eq!(added.cross_file_affected[0].name, "helper");
+    assert_eq!(
+        added.cross_file_affected[0].change_kind,
+        RelationshipChangeKind::Added
+    );
+    assert!(
+        added
+            .cross_file_affected
+            .iter()
+            .all(|usage| usage.path != "src/local.rs")
+    );
+
+    let signature = workspace
+        .upsert("src/helper.rs", Language::Rust, 2, "fn helper(x: i64) {}\n")
+        .unwrap();
+    assert!(
+        signature
+            .delta
+            .changes
+            .iter()
+            .any(|change| change.kind == RelationshipChangeKind::SignatureChanged)
+    );
+    assert_eq!(signature.cross_file_affected.len(), 1);
+    assert_eq!(signature.cross_file_affected[0].path, "src/caller.rs");
+
+    // Passive refresh reflects an external mutation without emitting impact.
+    workspace
+        .index_snapshot(
+            "src/caller.rs",
+            Language::Rust,
+            2,
+            "fn caller() { assist(1); }\n",
+        )
+        .unwrap();
+    assert!(workspace.matches_source("src/caller.rs", "fn caller() { assist(1); }\n"));
+    assert!(
+        workspace
+            .upsert("src/helper.rs", Language::Rust, 3, "fn assist(x: i64) {}\n")
+            .unwrap()
+            .cross_file_affected
+            .iter()
+            .all(|usage| usage.name == "assist")
+    );
+    assert!(workspace.remove("src/caller.rs"));
+    assert!(
+        workspace
+            .upsert(
+                "src/helper.rs",
+                Language::Rust,
+                4,
+                "fn renamed(x: i64) {}\n"
+            )
+            .unwrap()
+            .cross_file_affected
+            .iter()
+            .all(|usage| usage.path != "src/caller.rs")
+    );
+
+    let parsed = parse_outline("fn parsed() {}\n", Language::Rust).unwrap();
+    let parsed_update = workspace
+        .upsert_parsed(
+            "src/parsed.rs",
+            Language::Rust,
+            1,
+            "fn parsed() {}\n",
+            &parsed,
+        )
+        .unwrap();
+    assert!(parsed_update.changed);
+    let same = workspace
+        .upsert_parsed(
+            "src/parsed.rs",
+            Language::Rust,
+            2,
+            "fn parsed() {}\n",
+            &parsed,
+        )
+        .unwrap();
+    assert!(!same.changed && !same.recomputed);
+    assert_eq!(same.revision, 2);
 }

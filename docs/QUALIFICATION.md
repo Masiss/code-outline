@@ -873,3 +873,13 @@ implementation was started.
   partial and has no completion tag. M5 Gate C/F2/F3 remain OPEN / NOT PASS.
   See [M15-M16-SCOPE.md](M15-M16-SCOPE.md) for per-gate results and
   [EVIDENCE.md](EVIDENCE.md) for receipt identities.
+
+
+## M18 verification record (2026-12-23)
+
+M18 cross-file live integration verification: `tools/check.sh`,
+`integrations/pi-helper` tests (23 passed) including cross-file edit/refresh/
+deletion protocol tests, extension tests (12 passed) including compact
+cross-file feedback and inactive-tool cross-file automatic feedback, and new library relationship tests (7 passed). No parser,
+grammar, feature-default, or historical gate change. See
+[M18-CROSS-FILE-LIVE-INTELLIGENCE.md](M18-CROSS-FILE-LIVE-INTELLIGENCE.md).

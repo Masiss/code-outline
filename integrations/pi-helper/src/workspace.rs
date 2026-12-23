@@ -108,6 +108,7 @@ impl Service {
         if let Some(state) = self.documents.remove(relative) {
             let _ = self.runtime.close(state.id, state.revision);
         }
+        self.relationship.remove(relative);
         Ok(removed_index)
     }
 
@@ -134,6 +135,20 @@ impl Service {
         );
         if !file_limit {
             self.indexed.insert(relative.to_owned(), identity);
+            let revision = self
+                .index
+                .file_revision(relative)
+                .map(|revision| revision.0)
+                .unwrap_or(0);
+            if self
+                .relationship
+                .index_snapshot(relative, language, revision, source)
+                .is_err()
+            {
+                self.relationship.remove(relative);
+            }
+        } else {
+            self.relationship.remove(relative);
         }
         Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))
     }

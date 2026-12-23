@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
-    ApplicationRuntime, DeclarationView, RelationshipDelta, RelationshipLimits, RuntimeLimits,
-    SessionBackend, WorkspaceIndex, WorkspaceRoot, diagnostic_delta, relationship_delta,
-    structural_delta,
+    ApplicationRuntime, CrossFileAffectedUsage, DeclarationView, RelationshipDelta,
+    RelationshipLimits, RelationshipUpdate, RelationshipWorkspace, RuntimeLimits, SessionBackend,
+    WorkspaceIndex, WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::{Language, parse_outline};
 use serde_json::{Value, json};
@@ -20,7 +20,9 @@ use crate::workspace::{ContentIdentity, DocumentState};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 
-fn compact_relationship(delta: &RelationshipDelta) -> Value {
+fn compact_relationship(update: Option<&RelationshipUpdate>) -> Value {
+    let empty_delta = RelationshipDelta::default();
+    let delta = update.map(|update| &update.delta).unwrap_or(&empty_delta);
     let changes: Vec<Value> = delta
         .changes
         .iter()
@@ -50,12 +52,31 @@ fn compact_relationship(delta: &RelationshipDelta) -> Value {
             })
         })
         .collect();
+    let cross: Vec<Value> = update
+        .map(|update| update.cross_file_affected.as_slice())
+        .unwrap_or(&[])
+        .iter()
+        .take(MAX_RELATIONSHIP_ITEMS)
+        .map(|usage: &CrossFileAffectedUsage| {
+            json!({
+                "path": usage.path,
+                "name": usage.name,
+                "range": usage.range,
+                "form": usage.form,
+                "evidence": usage.evidence,
+                "change_kind": usage.change_kind,
+            })
+        })
+        .collect();
+    let cross_total = update.map_or(0, |update| update.cross_file_affected.len());
     json!({
         "changes": changes,
         "affected_usages": affected,
         "changes_truncated": delta.changes_truncated || delta.changes.len() > MAX_RELATIONSHIP_ITEMS,
         "affected_truncated": delta.affected_truncated || delta.affected_usages.len() > MAX_RELATIONSHIP_ITEMS,
         "coverage_uncertain": delta.coverage_uncertain,
+        "cross_file_affected": cross,
+        "cross_file_truncated": update.is_some_and(|update| update.cross_file_truncated) || cross_total > MAX_RELATIONSHIP_ITEMS,
     })
 }
 
@@ -64,6 +85,7 @@ pub struct Service {
     pub(super) root: PathBuf,
     pub(super) runtime: ApplicationRuntime,
     pub(super) index: WorkspaceIndex,
+    pub(super) relationship: RelationshipWorkspace,
     pub(super) indexed: BTreeMap<String, ContentIdentity>,
     pub(super) documents: BTreeMap<String, DocumentState>,
     shutdown_requested: bool,
@@ -82,6 +104,10 @@ impl Service {
             root,
             runtime: ApplicationRuntime::new(RuntimeLimits::default()),
             index: WorkspaceIndex::with_defaults(workspace_root),
+            relationship: RelationshipWorkspace::new(RelationshipLimits {
+                max_workspace_files: MAX_FILES,
+                ..RelationshipLimits::default()
+            }),
             indexed: BTreeMap::new(),
             documents: BTreeMap::new(),
             shutdown_requested: false,
@@ -365,6 +391,7 @@ impl Service {
             .clear()
             .map_err(|_| ServiceError::new("runtime_error", "workspace invalidation failed"))?;
         self.indexed.clear();
+        self.relationship.clear();
         self.registration_truncated = false;
         Ok(json!({ "invalidated": true, "stats": self.stats_json() }))
     }
@@ -372,8 +399,8 @@ impl Service {
     fn sync(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
+        let feedback = self.update_document(relative, language, source.clone())?;
         let index_outcome = self.index_source(relative, language, &source)?;
-        let feedback = self.update_document(relative, language, source)?;
         let state = self.documents.get(relative).ok_or_else(|| {
             ServiceError::new("document_unavailable", "document session was not opened")
         })?;
@@ -401,6 +428,10 @@ impl Service {
             let snapshot = self.runtime.open(language, source.clone()).map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
+            let relationship = self
+                .relationship
+                .upsert(relative, language, snapshot.revision.0, &source)
+                .ok();
             self.documents.insert(
                 relative.to_owned(),
                 DocumentState {
@@ -410,7 +441,11 @@ impl Service {
                     source,
                 },
             );
-            return Ok(json!({ "changed": false, "opened": true }));
+            return Ok(json!({
+                "changed": false,
+                "opened": true,
+                "relationship_delta": compact_relationship(relationship.as_ref()),
+            }));
         };
         if state.source == source {
             return Ok(json!({ "changed": false, "opened": false }));
@@ -452,18 +487,18 @@ impl Service {
             .take(MAX_ITEMS)
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
-        let relationship = match (old_parse.as_ref(), new_parse.as_ref()) {
-            (Some(old), Some(new)) => relationship_delta(
-                &old_source,
-                old,
-                &source,
-                new,
-                language,
-                RelationshipLimits::default(),
-            ),
-            _ => RelationshipDelta::default(),
+        let relationship = match new_parse.as_ref() {
+            Some(new) => self
+                .relationship
+                .upsert_parsed(relative, language, after.revision.0, &source, new)
+                .ok(),
+            None => {
+                self.relationship.remove(relative);
+                None
+            }
         };
-        let relationship_json = compact_relationship(&relationship);
+        let _ = old_parse;
+        let relationship_json = compact_relationship(relationship.as_ref());
         let state = self
             .documents
             .get_mut(relative)
