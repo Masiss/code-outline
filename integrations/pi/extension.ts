@@ -314,10 +314,15 @@ export function postEditFeedback(result: any): string | undefined {
   const diagnosticItems: any[] = Array.isArray(feedback.diagnostic_delta?.items) ? feedback.diagnostic_delta.items : [];
   const actionableDiagnostics = diagnosticItems.filter((item) => item.kind !== "existing" || item.uncertain === true);
   const structuralChanges: any[] = Array.isArray(feedback.structural_delta?.changes) ? feedback.structural_delta.changes : [];
+  const relationship = feedback.relationship_delta ?? {};
+  const relationshipChanges: any[] = Array.isArray(relationship.changes) ? relationship.changes : [];
+  const affectedUsages: any[] = Array.isArray(relationship.affected_usages) ? relationship.affected_usages : [];
+  const relationshipRelevant = affectedUsages.length > 0
+    || relationshipChanges.some((item: any) => item.kind === "renamed" || item.kind === "ambiguous");
   const coverageUncertain = Boolean(feedback.diagnostic_delta?.coverage_uncertain || feedback.structural_delta?.coverage_uncertain);
   const status = statusText(result?.snapshot?.status);
   const statusNeedsAttention = !["complete", "outline_only"].includes(String(result?.snapshot?.status?.status));
-  if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention) {
+  if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention && !relationshipRelevant) {
     return undefined;
   }
   const counts = new Map<string, number>();
@@ -337,8 +342,10 @@ export function postEditFeedback(result: any): string | undefined {
     .slice(0, 3)
     .map((item) => `${item.kind}:${oneLine(item.name, 40)}`)
     .join("; ") || "none";
+  const relationshipSummary = relationshipRelevant
+    ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""} (lexical candidates, not semantic resolution)` : "";
   const action = coverageUncertain || statusNeedsAttention ? " Refresh context before relying on this file." : "";
-  return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${action} Use compiler/tests for semantic verification.`.slice(0, 400);
+  return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for semantic verification.`.slice(0, 400);
 }
 
 /**
@@ -616,7 +623,18 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     }
     const revision = revisions.get(sourcePath);
     const fileRevision = indexRevisions.get(sourcePath);
-    if (revision === undefined && fileRevision === undefined) return;
+    if (revision === undefined && fileRevision === undefined) {
+      // Live M17 feedback: capture the pre-edit source lazily on the first
+      // native edit so the helper can compare before/after relationship facts.
+      // Native read/grep still never starts the helper; failure to capture
+      // must never block an untracked edit.
+      try {
+        const { client: helper } = await getClient(ctx.cwd);
+        const before = await helper.request("context", { path: sourcePath });
+        trackDocumentEvidence(sourcePath, before);
+      } catch {}
+      return;
+    }
     try {
       const { client: helper } = await getClient(ctx.cwd);
       if (revision !== undefined) await helper.request("verify", { path: sourcePath, revision });

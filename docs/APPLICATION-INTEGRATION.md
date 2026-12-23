@@ -177,3 +177,18 @@ incremental session, or automatic embedded-diagnostic mapping was added. No
 workspace database, Pi dependency, or always-on service was introduced. M13-B
 is technically qualified with the explicit H4 scope exception; it does not
 close these application-adapter gaps or claim unqualified campaign compliance.
+
+
+## M17 standalone live relationship API (application feature)
+
+`code_outline::application::{relationship_snapshot, relationship_delta,
+RelationshipWorkspace}` provides shared, Pi-independent relationship facts and
+change-impact candidates over existing outline declarations/scopes and a
+conservative lexical scan. It retains no source text or trees, is bounded by
+`RelationshipLimits`, supports per-document recomputation with fingerprint-
+aware reuse and cached cross-file impact, and labels every usage as a lexical
+candidate (with exact/suffix/qualified/ambiguous/unresolved/unsupported states)
+rather than semantic resolution. Pi's helper/extension consumes it only for
+compact automatic edit feedback; native tools and Code Guard remain
+independent. Details, supported languages/forms, limitations and evidence are
+in [M17 live relationship intelligence](M17-LIVE-RELATIONSHIP-INTELLIGENCE.md).

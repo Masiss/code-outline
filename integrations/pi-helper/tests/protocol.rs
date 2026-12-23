@@ -787,3 +787,64 @@ fn qualified_search_marks_exact_suffix_and_bare_fallback_candidates() {
     assert_eq!(invalid["result"]["candidates"].as_array().unwrap().len(), 0);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn live_edit_feedback_reports_relationship_candidates_and_suppresses_unrelated_edit() {
+    let root = workspace();
+    let file = root.join("src/lib.rs");
+    let initial = "fn helper() {}\nfn caller() { helper(); }\n";
+    fs::write(&file, initial).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
+    assert_eq!(opened["ok"], true);
+    assert_eq!(opened["result"]["focus"]["name"], "helper");
+
+    let renamed = "fn assist() {}\nfn caller() { helper(); }\n";
+    fs::write(&file, renamed).unwrap();
+    let synced = call(&mut service, 2, "sync", json!({"path": "src/lib.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert_eq!(relationship["changes"][0]["kind"], "renamed");
+    assert_eq!(relationship["changes"][0]["name"], "helper");
+    assert_eq!(relationship["changes"][0]["new_name"], "assist");
+    assert_eq!(relationship["affected_usages"][0]["name"], "helper");
+    assert_eq!(relationship["affected_usages"][0]["form"], "call");
+    assert_eq!(
+        relationship["affected_usages"][0]["evidence"],
+        "lexical_candidate"
+    );
+    assert_eq!(relationship["coverage_uncertain"], false);
+
+    let unrelated = format!("{renamed}// unrelated note\n");
+    fs::write(&file, &unrelated).unwrap();
+    let synced = call(&mut service, 3, "sync", json!({"path": "src/lib.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert_eq!(relationship["changes"].as_array().unwrap().len(), 0);
+    assert_eq!(relationship["affected_usages"].as_array().unwrap().len(), 0);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn live_edit_feedback_bounds_relationship_items_and_marks_truncation() {
+    let root = workspace();
+    let file = root.join("src/lib.rs");
+    let before: String = (0..10)
+        .map(|index| format!("fn helper{index}(p{index}: i32) {{}}\n"))
+        .collect();
+    let after: String = (0..10)
+        .map(|index| format!("fn assist{index}(p{index}: i32) {{}}\n"))
+        .collect();
+    fs::write(&file, &before).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
+    assert_eq!(opened["ok"], true);
+    fs::write(&file, &after).unwrap();
+    let synced = call(&mut service, 2, "sync", json!({"path": "src/lib.rs"}));
+    assert_eq!(synced["ok"], true);
+    let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+    assert_eq!(relationship["changes"].as_array().unwrap().len(), 8);
+    assert_eq!(relationship["changes_truncated"], true);
+    assert_eq!(relationship["affected_usages"].as_array().unwrap().len(), 0);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,0 +1,316 @@
+//! Conservative change-impact derivation from immutable relationship snapshots.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::super::types::AppSymbolKind;
+use super::types::{
+    AffectedUsage, RelationshipChange, RelationshipChangeKind, RelationshipDelta,
+    RelationshipEvidence, RelationshipLimits, RelationshipSnapshot,
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ChangeInternal {
+    change: RelationshipChange,
+    before_index: Option<usize>,
+    affected_name: String,
+}
+
+fn declaration_chain(
+    snapshot: &RelationshipSnapshot,
+    index: usize,
+) -> Vec<(AppSymbolKind, String)> {
+    let mut chain = Vec::new();
+    let mut parent = snapshot
+        .declarations
+        .get(index)
+        .and_then(|declaration| declaration.parent);
+    while let Some(parent_index) = parent {
+        let Some(declaration) = snapshot.declarations.get(parent_index as usize) else {
+            break;
+        };
+        chain.push((declaration.kind, declaration.name.clone()));
+        parent = declaration.parent;
+    }
+    chain.reverse();
+    chain
+}
+
+type DeclarationKey = (AppSymbolKind, String, Vec<(AppSymbolKind, String)>);
+
+fn keys(snapshot: &RelationshipSnapshot) -> BTreeMap<DeclarationKey, Vec<usize>> {
+    let mut map = BTreeMap::new();
+    for index in 0..snapshot.declarations.len() {
+        let declaration = &snapshot.declarations[index];
+        map.entry((
+            declaration.kind,
+            declaration.name.clone(),
+            declaration_chain(snapshot, index),
+        ))
+        .or_insert_with(Vec::new)
+        .push(index);
+    }
+    map
+}
+
+pub(super) fn delta_between(
+    before: &RelationshipSnapshot,
+    after: &RelationshipSnapshot,
+    limits: RelationshipLimits,
+) -> RelationshipDelta {
+    let old_by_key = keys(before);
+    let new_by_key = keys(after);
+    let mut consumed_old = vec![false; before.declarations.len()];
+    let mut consumed_new = vec![false; after.declarations.len()];
+    let mut pending: Vec<ChangeInternal> = Vec::new();
+
+    for (key, old_indices) in &old_by_key {
+        let new_indices = new_by_key.get(key).map(Vec::as_slice).unwrap_or(&[]);
+        if old_indices.len() > 1 || new_indices.len() > 1 {
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::Ambiguous,
+                    name: key.1.clone(),
+                    new_name: None,
+                    before: old_indices
+                        .first()
+                        .map(|index| before.declarations[*index].range),
+                    after: new_indices
+                        .first()
+                        .map(|index| after.declarations[*index].range),
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: old_indices.first().copied(),
+                affected_name: key.1.clone(),
+            });
+            for index in old_indices {
+                consumed_old[*index] = true;
+            }
+            for index in new_indices {
+                consumed_new[*index] = true;
+            }
+        } else if let Some(new_index) = new_indices.first() {
+            let old_index = old_indices[0];
+            consumed_old[old_index] = true;
+            consumed_new[*new_index] = true;
+            let old = &before.declarations[old_index];
+            let new = &after.declarations[*new_index];
+            if old.signature_fingerprint != new.signature_fingerprint
+                || old.signature_len != new.signature_len
+            {
+                pending.push(ChangeInternal {
+                    change: RelationshipChange {
+                        kind: RelationshipChangeKind::SignatureChanged,
+                        name: old.name.clone(),
+                        new_name: None,
+                        before: Some(old.range),
+                        after: Some(new.range),
+                        evidence: RelationshipEvidence::SyntaxFact,
+                    },
+                    before_index: Some(old_index),
+                    affected_name: old.name.clone(),
+                });
+            }
+        }
+    }
+
+    // Conservative rename candidate: same scope chain, kind, and signature
+    // template (name excluded) with a different declaration name.
+    let old_unmatched: Vec<usize> = (0..before.declarations.len())
+        .filter(|index| !consumed_old[*index])
+        .collect();
+    let new_unmatched: Vec<usize> = (0..after.declarations.len())
+        .filter(|index| !consumed_new[*index])
+        .collect();
+    for &old_index in &old_unmatched {
+        if consumed_old[old_index] {
+            continue;
+        }
+        let old = &before.declarations[old_index];
+        let old_chain = declaration_chain(before, old_index);
+        let candidates: Vec<usize> = new_unmatched
+            .iter()
+            .copied()
+            .filter(|new_index| {
+                !consumed_new[*new_index] && {
+                    let new = &after.declarations[*new_index];
+                    new.kind == old.kind
+                        && new.name != old.name
+                        && new.signature_fingerprint == old.signature_fingerprint
+                        && new.signature_len == old.signature_len
+                        && declaration_chain(after, *new_index) == old_chain
+                }
+            })
+            .collect();
+        if candidates.len() != 1 {
+            continue;
+        }
+        let new_index = candidates[0];
+        let reverse_matches = old_unmatched
+            .iter()
+            .filter(|candidate_old| {
+                !consumed_old[**candidate_old] && {
+                    let candidate = &before.declarations[**candidate_old];
+                    let old = &before.declarations[old_index];
+                    candidate.kind == old.kind
+                        && candidate.name != after.declarations[new_index].name
+                        && candidate.signature_fingerprint
+                            == after.declarations[new_index].signature_fingerprint
+                        && candidate.signature_len == after.declarations[new_index].signature_len
+                        && declaration_chain(before, **candidate_old) == old_chain
+                }
+            })
+            .count();
+        if reverse_matches != 1 {
+            continue;
+        }
+        consumed_old[old_index] = true;
+        consumed_new[new_index] = true;
+        let new = &after.declarations[new_index];
+        pending.push(ChangeInternal {
+            change: RelationshipChange {
+                kind: RelationshipChangeKind::Renamed,
+                name: old.name.clone(),
+                new_name: Some(new.name.clone()),
+                before: Some(old.range),
+                after: Some(new.range),
+                evidence: RelationshipEvidence::SyntaxFact,
+            },
+            before_index: Some(old_index),
+            affected_name: old.name.clone(),
+        });
+    }
+
+    // Remaining same kind/name with a changed container chain.
+    for (old_index, old) in before.declarations.iter().enumerate() {
+        if consumed_old[old_index] {
+            continue;
+        }
+        let matches: Vec<usize> = (0..after.declarations.len())
+            .filter(|new_index| {
+                !consumed_new[*new_index] && {
+                    let new = &after.declarations[*new_index];
+                    new.kind == old.kind && new.name == old.name
+                }
+            })
+            .collect();
+        if matches.len() != 1 {
+            continue;
+        }
+        let new_index = matches[0];
+        consumed_old[old_index] = true;
+        consumed_new[new_index] = true;
+        pending.push(ChangeInternal {
+            change: RelationshipChange {
+                kind: RelationshipChangeKind::ContainerChanged,
+                name: old.name.clone(),
+                new_name: None,
+                before: Some(old.range),
+                after: Some(after.declarations[new_index].range),
+                evidence: RelationshipEvidence::SyntaxFact,
+            },
+            before_index: Some(old_index),
+            affected_name: old.name.clone(),
+        });
+    }
+
+    for (index, declaration) in before.declarations.iter().enumerate() {
+        if !consumed_old[index] {
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::Removed,
+                    name: declaration.name.clone(),
+                    new_name: None,
+                    before: Some(declaration.range),
+                    after: None,
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: Some(index),
+                affected_name: declaration.name.clone(),
+            });
+        }
+    }
+    for (index, declaration) in after.declarations.iter().enumerate() {
+        if !consumed_new[index] {
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::Added,
+                    name: declaration.name.clone(),
+                    new_name: None,
+                    before: None,
+                    after: Some(declaration.range),
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: None,
+                affected_name: declaration.name.clone(),
+            });
+        }
+    }
+
+    let changes_truncated = pending.len() > limits.max_changes;
+    pending.truncate(limits.max_changes);
+    let mut changes = Vec::with_capacity(pending.len());
+    let mut affected_usages = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut affected_truncated = false;
+    for internal in &pending {
+        changes.push(internal.change.clone());
+        for usage in &before.usages {
+            let selected = match internal.change.kind {
+                RelationshipChangeKind::Added => {
+                    usage.name == internal.affected_name
+                        && usage.target.is_none()
+                        && matches!(
+                            usage.evidence,
+                            RelationshipEvidence::Unresolved | RelationshipEvidence::Ambiguous
+                        )
+                }
+                RelationshipChangeKind::Ambiguous => {
+                    usage.name == internal.affected_name && usage.target.is_none()
+                }
+                _ => {
+                    usage.name == internal.affected_name
+                        && (usage.target.is_none()
+                            || usage.target.is_some_and(|target| {
+                                internal.before_index == Some(target as usize)
+                            }))
+                }
+            };
+            if !selected {
+                continue;
+            }
+            let key = (
+                usage.name.clone(),
+                usage.range.start,
+                usage.range.end,
+                usage.form as u8,
+                internal.change.kind as u8,
+            );
+            if !seen.insert(key) {
+                continue;
+            }
+            if affected_usages.len() >= limits.max_affected_usages {
+                affected_truncated = true;
+                continue;
+            }
+            affected_usages.push(AffectedUsage {
+                name: usage.name.clone(),
+                range: usage.range,
+                form: usage.form,
+                enclosing: usage.enclosing,
+                evidence: usage.evidence,
+                change_kind: internal.change.kind,
+            });
+        }
+    }
+    let coverage_uncertain = before.coverage.truncated()
+        || after.coverage.truncated()
+        || !before.coverage.lexical_usages
+        || !after.coverage.lexical_usages;
+    RelationshipDelta {
+        changes,
+        affected_usages,
+        changes_truncated,
+        affected_truncated,
+        coverage_uncertain,
+    }
+}

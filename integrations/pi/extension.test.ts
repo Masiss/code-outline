@@ -423,3 +423,40 @@ test("qualified symbol lookup returns one exact implementation and flags fallbac
     await rm(workspace, { recursive: true, force: true });
   }
 });
+
+test("live relationship feedback reports affected usage candidates and stays silent on unrelated edits", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-relationship-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  const file = path.join(workspace, "src", "rel.js");
+  await writeFile(file, "function helper() {}\nfunction caller() { helper(); }\n", "utf8");
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  registerCodeOutline({ registerTool(tool: any) { tools.set(tool.name, tool); }, on(name: string, handler: any) { handlers.set(name, handler); return () => {}; } } as any);
+  const context = { cwd: workspace };
+  const postEdit = async (id: string) => handlers.get("tool_result")!({ type: "tool_result", toolCallId: id, toolName: "edit", input: { path: "src/rel.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
+  try {
+    const beforeEdit = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "rel-before", toolName: "edit", input: { path: "src/rel.js" } }, context);
+    assert.equal(beforeEdit, undefined);
+    await writeFile(file, "function assist() {}\nfunction caller() { helper(); }\n", "utf8");
+    const renamed = await postEdit("rel-rename");
+    const note = renamed.content.at(-1).text;
+    assert.match(note, /post-edit \(syntax\/outline only\)/);
+    assert.match(note, /relationship: renamed:helper->assist/);
+    assert.match(note, /affected_usage_candidates=1/);
+    assert.match(note, /helper@\d+/);
+    assert.ok(note.length <= 400);
+
+    await writeFile(file, "function assist() {}\nfunction caller() { helper(); }\n// unrelated note\n", "utf8");
+    const unrelated = await postEdit("rel-unrelated");
+    assert.equal(unrelated, undefined);
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

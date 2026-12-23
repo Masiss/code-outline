@@ -5,6 +5,7 @@
 //! frontends or the optional analysis layer.
 
 mod feedback;
+mod relationship;
 mod runtime;
 mod types;
 mod workspace;
@@ -13,6 +14,13 @@ pub use feedback::{
     DiagnosticDelta, DiagnosticDeltaItem, DiagnosticDeltaKind, StructuralChange,
     StructuralChangeKind, StructuralDelta, diagnostic_delta, mixed_diagnostics, mixed_queries,
     structural_delta,
+};
+pub use relationship::{
+    AffectedUsage, CrossFileAffectedUsage, MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipChange,
+    RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
+    RelationshipError, RelationshipEvidence, RelationshipLimits, RelationshipSnapshot,
+    RelationshipUpdate, RelationshipUsage, RelationshipWorkspace, UsageForm, relationship_delta,
+    relationship_snapshot,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

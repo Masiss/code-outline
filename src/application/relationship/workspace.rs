@@ -1,0 +1,249 @@
+//! Bounded per-document relationship cache with revision-aware reuse.
+//! One document's snapshot is recomputed on change; unchanged snapshots are
+//! reused and cross-file impact is limited to cached other snapshots.
+
+use std::collections::BTreeMap;
+
+use crate::language::Language;
+use crate::parse_outline;
+
+use super::delta::delta_between;
+use super::extract;
+use super::types::{
+    CrossFileAffectedUsage, RelationshipDelta, RelationshipError, RelationshipLimits,
+    RelationshipSnapshot, RelationshipUpdate,
+};
+
+pub const MAX_RELATIONSHIP_SOURCE_BYTES: usize = 1024 * 1024;
+
+struct Cached {
+    language: Language,
+    revision: u64,
+    snapshot: RelationshipSnapshot,
+}
+
+/// Request-driven relationship workspace. No source text, syntax trees or
+/// workspace-wide persistent relationship graph are stored.
+pub struct RelationshipWorkspace {
+    limits: RelationshipLimits,
+    snapshots: BTreeMap<String, Cached>,
+    retained_bytes: usize,
+}
+
+impl RelationshipWorkspace {
+    #[must_use]
+    pub fn new(limits: RelationshipLimits) -> Self {
+        Self {
+            limits,
+            snapshots: BTreeMap::new(),
+            retained_bytes: 0,
+        }
+    }
+
+    #[must_use]
+    pub const fn limits(&self) -> RelationshipLimits {
+        self.limits
+    }
+
+    #[must_use]
+    pub fn file_count(&self) -> usize {
+        self.snapshots.len()
+    }
+
+    #[must_use]
+    pub const fn retained_bytes(&self) -> usize {
+        self.retained_bytes
+    }
+
+    #[must_use]
+    pub fn snapshot(&self, path: &str) -> Option<&RelationshipSnapshot> {
+        self.snapshots.get(path).map(|cached| &cached.snapshot)
+    }
+
+    #[must_use]
+    pub fn revision(&self, path: &str) -> Option<u64> {
+        self.snapshots.get(path).map(|cached| cached.revision)
+    }
+
+    #[must_use]
+    pub fn matches_source(&self, path: &str, source: &str) -> bool {
+        self.snapshots
+            .get(path)
+            .is_some_and(|cached| cached.snapshot.matches_source(source))
+    }
+
+    pub fn remove(&mut self, path: &str) -> bool {
+        let Some(cached) = self.snapshots.remove(path) else {
+            return false;
+        };
+        self.retained_bytes = self
+            .retained_bytes
+            .saturating_sub(cached.snapshot.retained_bytes());
+        true
+    }
+
+    pub fn clear(&mut self) {
+        self.snapshots.clear();
+        self.retained_bytes = 0;
+    }
+
+    /// Recompute only this source. Unchanged cached source is reused; a
+    /// changed source compares against the cached prior snapshot and consults
+    /// other cached snapshots for bounded cross-file usage candidates.
+    pub fn upsert(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        validate_path(path)?;
+        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+            return Err(RelationshipError::SourceTooLarge);
+        }
+        let existing = self.snapshots.get(path);
+        if let Some(cached) = existing {
+            if cached.language == language && cached.snapshot.matches_source(source) {
+                let cached_other_files = self.snapshots.len().saturating_sub(1);
+                if let Some(cached) = self.snapshots.get_mut(path) {
+                    cached.revision = revision;
+                }
+                return Ok(RelationshipUpdate {
+                    path: path.to_owned(),
+                    revision,
+                    changed: false,
+                    recomputed: false,
+                    delta: RelationshipDelta::default(),
+                    cross_file_affected: Vec::new(),
+                    cross_file_truncated: false,
+                    cached_other_files,
+                });
+            }
+        } else if self.snapshots.len() >= self.limits.max_workspace_files {
+            return Err(RelationshipError::FileLimit);
+        }
+        let parsed =
+            parse_outline(source, language).map_err(|_| RelationshipError::ParseFailure)?;
+        let after = extract::snapshot(source, language, &parsed, self.limits);
+        let after_bytes = after.retained_bytes();
+        let previous_bytes = existing
+            .map(|cached| cached.snapshot.retained_bytes())
+            .unwrap_or(0);
+        let projected = self
+            .retained_bytes
+            .saturating_sub(previous_bytes)
+            .saturating_add(after_bytes);
+        if projected > self.limits.max_retained_bytes {
+            return Err(RelationshipError::RetainedBytesLimit);
+        }
+        let delta = existing
+            .map(|cached| delta_between(&cached.snapshot, &after, self.limits))
+            .unwrap_or_default();
+        let mut cross_file_affected = Vec::new();
+        let mut cross_file_truncated = false;
+        if !delta.is_empty() {
+            let names: Vec<(&str, bool)> = delta
+                .changes
+                .iter()
+                .filter(|change| {
+                    matches!(
+                        change.kind,
+                        super::types::RelationshipChangeKind::Added
+                            | super::types::RelationshipChangeKind::Removed
+                            | super::types::RelationshipChangeKind::Renamed
+                            | super::types::RelationshipChangeKind::SignatureChanged
+                            | super::types::RelationshipChangeKind::ContainerChanged
+                            | super::types::RelationshipChangeKind::Ambiguous
+                    )
+                })
+                .map(|change| {
+                    (
+                        change.name.as_str(),
+                        change.kind == super::types::RelationshipChangeKind::Added,
+                    )
+                })
+                .collect();
+            for (other_path, cached) in &self.snapshots {
+                if other_path == path {
+                    continue;
+                }
+                for usage in &cached.snapshot.usages {
+                    let Some((_, is_added)) =
+                        names.iter().find(|(name, _)| *name == usage.name.as_str())
+                    else {
+                        continue;
+                    };
+                    if *is_added
+                        && !matches!(
+                            usage.evidence,
+                            super::types::RelationshipEvidence::Unresolved
+                                | super::types::RelationshipEvidence::Ambiguous
+                        )
+                    {
+                        continue;
+                    }
+                    if cross_file_affected.len() >= self.limits.max_affected_usages {
+                        cross_file_truncated = true;
+                        break;
+                    }
+                    let change_kind = delta
+                        .changes
+                        .iter()
+                        .find(|change| change.name == usage.name)
+                        .map(|change| change.kind)
+                        .unwrap_or(super::types::RelationshipChangeKind::Removed);
+                    cross_file_affected.push(CrossFileAffectedUsage {
+                        path: other_path.clone(),
+                        name: usage.name.clone(),
+                        range: usage.range,
+                        form: usage.form,
+                        evidence: usage.evidence,
+                        change_kind,
+                    });
+                }
+                if cross_file_truncated {
+                    break;
+                }
+            }
+        }
+        let cached_other_files = self
+            .snapshots
+            .len()
+            .saturating_sub(usize::from(existing.is_some()));
+        self.retained_bytes = projected;
+        self.snapshots.insert(
+            path.to_owned(),
+            Cached {
+                language,
+                revision,
+                snapshot: after,
+            },
+        );
+        Ok(RelationshipUpdate {
+            path: path.to_owned(),
+            revision,
+            changed: true,
+            recomputed: true,
+            delta,
+            cross_file_affected,
+            cross_file_truncated,
+            cached_other_files,
+        })
+    }
+}
+
+fn validate_path(path: &str) -> Result<(), RelationshipError> {
+    if path.is_empty()
+        || path.len() > 256
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.chars().any(char::is_control)
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(RelationshipError::InvalidPath);
+    }
+    Ok(())
+}

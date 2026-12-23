@@ -934,3 +934,76 @@ unqualified process-compliance claim is made.
   Task B +159.7% regression retained; Pi Lens/LSP comparator unavailable and
   Gate F OPEN; S5 switch/reload/compaction and tsc typecheck gaps recorded in
   the M16-E closeout section. M16-E PARTIAL; M16 PARTIAL.
+
+- M17 standalone live relationship intelligence (pre-closeout candidate tree;
+  owner-disposition closeout follows; no model comparison):
+  `tools/check.sh` exit 0 (`.cache/m17-20261223/tools-check-final.log`
+  SHA-256 `e2c3e183da2f2e3597c0b93b30308a0dfa7070f794d2a116d90eab393c94d330`;
+  default/analysis/application/application+analysis/application+grammar-dev/
+  application-serde/mixed tests all pass, 440 individual tests passed/0
+  failed/4 ignored across 111 test-result groups including architecture 5 and
+  grammar qualification 7); full serial
+  `cargo test --features application,grammar-dev -- --test-threads=1` pass
+  362/0 fail/25 ignored (log SHA-256
+  `084103b53f12f9bec94dcb263315ab168b2c7a01125855aa64c54783d8c312f0`);
+  `cargo check --no-default-features` exit 0 and no-default serial tests
+  pass/0 fail (log hashes `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`,
+  `ba7a0302859633e2d5d46a943ae31d708bc221558daec2f562a1e0fd22bb47e6`);
+  helper tests 21/21 pass, helper clippy/fmt pass (log hashes
+  `6414c255a9ca3b6b3d0bcdbeea9fdf945ea58e49ea9af224df2b60ba91c45639`,
+  `7a6a38043b09c2d8a7e55bc4c135393fd2124a8a43952cdf2ba1c8ae2de3a6d8`);
+  Pi extension node tests 10/10 pass (log SHA-256
+  `e8e89a4f5de8310115fcf84082b7f0ed670abbb7825f9c35cf383b826bbc7353`);
+  actual pinned Pi 1.10.0 native-edit smoke exit 0, tools `read,edit`,
+  edit feedback 394 chars with `relationship: renamed:helper->assist;
+  affected_usage_candidates=1 [helper@41]` (log SHA-256
+  `eaefcc35f6e12574c4d867bf76ce92311dc14ca5810352b2fb82f8c4ab7c8b02`);
+  standalone resource probe receipt `.cache/m17-20261223/resource_probe.json`
+  SHA-256 `873091eb31fd250466600238da653d4e095599542ae4a93b7e52842fe7a3cb1a`
+  and host-state receipt `.cache/m17-20261223/resource_probe_host.log`
+  SHA-256 `709695f6bb2a63c0b6315a88c7e9704bf397fbd1dd4dcfbbdd59e5cffa5e6afa`
+  (single-run noisy shared host; no external speedup/memory claim); doc
+  links 0 broken; `git diff --check` clean; frozen historical evidence,
+  production defaults, 11-language cap and M5 Gate C/F2/F3 OPEN preserved.
+  M17 gate status and explicit lexical/semantic/Pi/cross-file limitations are
+  recorded in `docs/M17-LIVE-RELATIONSHIP-INTELLIGENCE.md`; no LSP/Pi Lens
+  comparator was available or claimed.
+
+- M17 owner-disposition closeout (final audited tree; accepted within frozen
+  scope): missing deterministic fixture coverage and mandatory closeout
+  checks were added before final verification — relationship suite now 6/6
+  tests pass (`.cache/m17-20261223/relationship-tests.log` SHA-256
+  `9c1d0e74addebe344a9f10847796cc79b18a68a8982df3e5a0446d984a8fb21b`),
+  application-serde relationship suite 6/6
+  (`5fbb4623a9960d97a7d13608cdaa54318d1ed5aa2a5f6fa2ab04c29bf61a90de`),
+  full serial `cargo test --features application,grammar-dev --
+  --test-threads=1` pass 364/0 failed/25 ignored (log SHA-256
+  `37361844aecf5bee9862fca613e54fa0fbdf1971db6023270c8436d654e6fc7a`);
+  `tools/check.sh` exit 0, 440 passed/0 failed/4 ignored across test-result
+  groups (log SHA-256
+  `74cc1653d6ad4838a8c2786a7b02f046d2dee6c0b26f5c8cf7586352c4b51b39`);
+  `cargo check --no-default-features` exit 0 and no-default serial tests
+  exit 0 (hashes `a13905646e2aed93ec6ea9ed6ac91490a4e01f91af0215c3965279a910612149`,
+  `323ff26dff76e32a8a65efca99e74116c8b429d0d69f227d8191de8cb9bb6c38`);
+  helper fmt/clippy pass and helper tests 25/25 pass (protocol 22/22; hashes
+  `082dfffd3ef834a0504a0e4f4bb8610fde75ca85db5615a0041d339eb1ea2d70`,
+  `58400be54362f01ddc2898dee38e96660358f9da774f993f8e22d8735f4b8e34`);
+  extension node tests 10/10 (log SHA-256
+  `814368e9c5edbf89e3e2c749decca59ceda67134ae01b7de7e83e3bbd71bcb4e`);
+  actual pinned Pi 1.10.0 native-edit smoke remains final-production receipt
+  (`eaefcc35f6e12574c4d867bf76ce92311dc14ca5810352b2fb82f8c4ab7c8b02`);
+  frozen fixture manifests 204 files OK (log SHA-256
+  `ef7e26bb1a20abd20959a89c44a900c0269360ff9a06b0a7835d25ddf2b87ce6`);
+  deslop default and grammar-dev both `ok:true`/0 diagnostics (hashes
+  `106a278bcfe3767fdb915046bc3e7ae668bfcc79b628f301207ca76ac2fff050`,
+  `a59a97bd1db3973cb7a7060cacb77ed8426aa53062f92ac57d7a8f51ebd41d77`);
+  docs links 0 broken; `git diff --check` clean; guarded production defaults,
+  new-frontend absence, 11-language cap, `.deslop-allow`, historical evidence
+  and preexisting untracked `docs/archive/HANDOFF-20261220.md` unchanged; no
+  zg dependency/invocation. Final audit confirms lexical candidates are not
+  semantic bindings, incremental state is per-file recomputation with cached
+  reuse, Pi feedback is same-file only, and no comparative agent qualification
+  or full cross-file/LSP claim is made. M17 frozen mandatory gates A–H PASS
+  within declared scope; M17 committed/pushed with annotated completion tag
+  `m17-live-relationship-intelligence`; M16 remains PARTIAL and M5 Gate
+  C/F2/F3 remain OPEN.

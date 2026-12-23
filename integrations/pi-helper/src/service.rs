@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
-    ApplicationRuntime, DeclarationView, RuntimeLimits, SessionBackend, WorkspaceIndex,
-    WorkspaceRoot, diagnostic_delta, structural_delta,
+    ApplicationRuntime, DeclarationView, RelationshipDelta, RelationshipLimits, RuntimeLimits,
+    SessionBackend, WorkspaceIndex, WorkspaceRoot, diagnostic_delta, relationship_delta,
+    structural_delta,
 };
 use code_outline::{Language, parse_outline};
 use serde_json::{Value, json};
@@ -16,6 +17,47 @@ use crate::protocol::{
     source_window, string_array, success, valid_id,
 };
 use crate::workspace::{ContentIdentity, DocumentState};
+
+const MAX_RELATIONSHIP_ITEMS: usize = 8;
+
+fn compact_relationship(delta: &RelationshipDelta) -> Value {
+    let changes: Vec<Value> = delta
+        .changes
+        .iter()
+        .take(MAX_RELATIONSHIP_ITEMS)
+        .map(|change| {
+            json!({
+                "kind": change.kind,
+                "name": change.name,
+                "new_name": change.new_name,
+                "before": change.before,
+                "after": change.after,
+                "evidence": change.evidence,
+            })
+        })
+        .collect();
+    let affected: Vec<Value> = delta
+        .affected_usages
+        .iter()
+        .take(MAX_RELATIONSHIP_ITEMS)
+        .map(|usage| {
+            json!({
+                "name": usage.name,
+                "range": usage.range,
+                "form": usage.form,
+                "evidence": usage.evidence,
+                "change_kind": usage.change_kind,
+            })
+        })
+        .collect();
+    json!({
+        "changes": changes,
+        "affected_usages": affected,
+        "changes_truncated": delta.changes_truncated || delta.changes.len() > MAX_RELATIONSHIP_ITEMS,
+        "affected_truncated": delta.affected_truncated || delta.affected_usages.len() > MAX_RELATIONSHIP_ITEMS,
+        "coverage_uncertain": delta.coverage_uncertain,
+    })
+}
 
 /// Owns one bounded runtime, workspace index, and at most eight live documents.
 pub struct Service {
@@ -410,6 +452,18 @@ impl Service {
             .take(MAX_ITEMS)
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
+        let relationship = match (old_parse.as_ref(), new_parse.as_ref()) {
+            (Some(old), Some(new)) => relationship_delta(
+                &old_source,
+                old,
+                &source,
+                new,
+                language,
+                RelationshipLimits::default(),
+            ),
+            _ => RelationshipDelta::default(),
+        };
+        let relationship_json = compact_relationship(&relationship);
         let state = self
             .documents
             .get_mut(relative)
@@ -426,6 +480,7 @@ impl Service {
                 "truncated": structural_total > MAX_ITEMS,
                 "coverage_uncertain": structural.coverage_uncertain,
             },
+            "relationship_delta": relationship_json,
         }))
     }
 

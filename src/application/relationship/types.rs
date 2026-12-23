@@ -1,0 +1,279 @@
+//! Shared, standalone relationship facts and change-impact contracts.
+//!
+//! Facts are bounded syntactic observations or lexical candidates. They are
+//! never semantic resolution, type checking, or compiler correctness claims.
+
+use std::fmt;
+
+use crate::language::Language;
+
+use super::super::types::{AppSymbolKind, ByteRange};
+
+/// Explicit evidence state; numeric confidence is intentionally not used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum RelationshipEvidence {
+    /// Parsed outline declaration/container fact (syntactic, not semantic).
+    SyntaxFact,
+    /// Unique same-document declaration-name candidate (binding unverified).
+    LexicalCandidate,
+    /// Qualified usage candidate matching recorded container-chain evidence.
+    QualifiedCandidate,
+    /// More than one same-name/container candidate exists.
+    Ambiguous,
+    /// No declaration candidate; may be external, local, or unsupported.
+    Unresolved,
+    /// Language/syntax is outside lexical relationship support.
+    Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum UsageForm {
+    Identifier,
+    Call,
+    Qualified,
+    QualifiedCall,
+}
+
+impl UsageForm {
+    #[must_use]
+    pub const fn is_call(self) -> bool {
+        matches!(self, Self::Call | Self::QualifiedCall)
+    }
+
+    #[must_use]
+    pub const fn is_qualified(self) -> bool {
+        matches!(self, Self::Qualified | Self::QualifiedCall)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipDeclaration {
+    pub name: String,
+    pub kind: AppSymbolKind,
+    pub name_range: ByteRange,
+    pub range: ByteRange,
+    pub signature_range: ByteRange,
+    /// FNV-1a fingerprint of the signature with the declaration name removed.
+    pub signature_fingerprint: u64,
+    pub signature_len: u32,
+    /// Declares/contains edge: index of the enclosing declaration snapshot.
+    pub parent: Option<u32>,
+    pub evidence: RelationshipEvidence,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipUsage {
+    pub name: String,
+    pub range: ByteRange,
+    pub form: UsageForm,
+    /// Innermost containing declaration index, if any.
+    pub enclosing: Option<u32>,
+    /// Same-document candidate target; binding/scope remains unverified.
+    pub target: Option<u32>,
+    pub evidence: RelationshipEvidence,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipCoverage {
+    /// Whether lexical usage scanning is supported for this document.
+    pub lexical_usages: bool,
+    pub declarations_truncated: bool,
+    pub usages_truncated: bool,
+    /// Outline parser reported diagnostics/recovery for this source.
+    pub parse_uncertain: bool,
+}
+
+impl RelationshipCoverage {
+    #[must_use]
+    pub const fn truncated(self) -> bool {
+        self.declarations_truncated || self.usages_truncated || self.parse_uncertain
+    }
+}
+
+/// Immutable per-document relationship facts. No source text, syntax tree or
+/// mutable pointer is retained.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipSnapshot {
+    pub language_id: &'static str,
+    pub source_bytes: u32,
+    pub source_fingerprint: u64,
+    pub declarations: Vec<RelationshipDeclaration>,
+    pub usages: Vec<RelationshipUsage>,
+    pub coverage: RelationshipCoverage,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipLimits {
+    pub max_declarations_per_file: usize,
+    pub max_usages_per_file: usize,
+    pub max_name_bytes: usize,
+    pub max_workspace_files: usize,
+    pub max_retained_bytes: usize,
+    pub max_changes: usize,
+    pub max_affected_usages: usize,
+}
+
+impl Default for RelationshipLimits {
+    fn default() -> Self {
+        Self {
+            max_declarations_per_file: 8_192,
+            max_usages_per_file: 4_096,
+            max_name_bytes: 256,
+            max_workspace_files: 64,
+            max_retained_bytes: 8 * 1024 * 1024,
+            max_changes: 32,
+            max_affected_usages: 64,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum RelationshipChangeKind {
+    Added,
+    Removed,
+    Renamed,
+    SignatureChanged,
+    ContainerChanged,
+    Ambiguous,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipChange {
+    pub kind: RelationshipChangeKind,
+    pub name: String,
+    pub new_name: Option<String>,
+    pub before: Option<ByteRange>,
+    pub after: Option<ByteRange>,
+    pub evidence: RelationshipEvidence,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct AffectedUsage {
+    pub name: String,
+    pub range: ByteRange,
+    pub form: UsageForm,
+    pub enclosing: Option<u32>,
+    pub evidence: RelationshipEvidence,
+    pub change_kind: RelationshipChangeKind,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipDelta {
+    pub changes: Vec<RelationshipChange>,
+    pub affected_usages: Vec<AffectedUsage>,
+    pub changes_truncated: bool,
+    pub affected_truncated: bool,
+    pub coverage_uncertain: bool,
+}
+
+impl RelationshipDelta {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.changes.is_empty() && self.affected_usages.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CrossFileAffectedUsage {
+    pub path: String,
+    pub name: String,
+    pub range: ByteRange,
+    pub form: UsageForm,
+    pub evidence: RelationshipEvidence,
+    pub change_kind: RelationshipChangeKind,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipUpdate {
+    pub path: String,
+    pub revision: u64,
+    pub changed: bool,
+    pub recomputed: bool,
+    pub delta: RelationshipDelta,
+    pub cross_file_affected: Vec<CrossFileAffectedUsage>,
+    pub cross_file_truncated: bool,
+    /// Number of other cached snapshots consulted for cross-file candidates.
+    pub cached_other_files: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum RelationshipError {
+    InvalidPath,
+    SourceTooLarge,
+    ParseFailure,
+    FileLimit,
+    RetainedBytesLimit,
+}
+
+impl fmt::Display for RelationshipError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidPath => formatter.write_str("relationship workspace path is invalid"),
+            Self::SourceTooLarge => formatter.write_str("relationship source exceeds bounded size"),
+            Self::ParseFailure => formatter.write_str("relationship declaration extraction failed"),
+            Self::FileLimit => formatter.write_str("relationship workspace file limit reached"),
+            Self::RetainedBytesLimit => {
+                formatter.write_str("relationship workspace retained-byte limit reached")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RelationshipError {}
+
+impl RelationshipSnapshot {
+    #[must_use]
+    pub fn matches_source(&self, source: &str) -> bool {
+        self.source_bytes as usize == source.len() && self.source_fingerprint == fnv1a(source)
+    }
+
+    #[must_use]
+    pub fn retained_bytes(&self) -> usize {
+        let declaration_names = self
+            .declarations
+            .iter()
+            .map(|declaration| declaration.name.capacity())
+            .sum::<usize>();
+        let usage_names = self
+            .usages
+            .iter()
+            .map(|usage| usage.name.capacity())
+            .sum::<usize>();
+        std::mem::size_of::<Self>()
+            + declaration_names
+            + usage_names
+            + self.declarations.capacity() * std::mem::size_of::<RelationshipDeclaration>()
+            + self.usages.capacity() * std::mem::size_of::<RelationshipUsage>()
+    }
+}
+
+pub(crate) fn fnv1a(text: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+pub(crate) fn language_id(language: Language) -> &'static str {
+    super::super::types::language_id(language)
+}
