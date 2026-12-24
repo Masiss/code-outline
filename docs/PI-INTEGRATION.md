@@ -64,3 +64,10 @@ Workspace discovery uses Git-tracked and non-ignored untracked paths with suppor
 - **Need semantic certainty:** use `rustc`, `cargo`, an LSP, or another compiler tool on demand. Code-outline feedback is not semantic validation.
 
 The frozen implementation and qualification status are recorded in [M15–M16 scope](M15-M16-SCOPE.md), [M16-B interface correction](M16B-INTERFACE-CORRECTION.md), [M16-C interaction architecture](M16C-INTERACTION-ARCHITECTURE.md), [M16-D adaptive activation](M16D-ADAPTIVE-ACTIVATION.md), [M16-E retrieval completeness](M16E-RETRIEVAL-COMPLETENESS.md), [M17 live relationship intelligence](M17-LIVE-RELATIONSHIP-INTELLIGENCE.md), and [M18 cross-file live intelligence](M18-CROSS-FILE-LIVE-INTELLIGENCE.md). Passing a component test does not by itself qualify a milestone.
+
+
+M21 keeps automatic feedback compact while improving precision: cross-file
+display de-duplicates by path so up to two distinct affected files are visible
+within the 400-character note; local `let`/`const`/`var` shadow usages and
+qualified member usages no longer appear as cross-file candidates. See
+[M21 scope and results](M21-SCOPE.md).

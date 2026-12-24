@@ -205,3 +205,15 @@ deletion, clears it on invalidation, and returns bounded
 `cross_file_affected`/`cross_file_truncated` evidence in automatic edit
 feedback. Cross-file links remain lexical candidates and never claim semantic
 binding. See [M18 cross-file live intelligence](M18-CROSS-FILE-LIVE-INTELLIGENCE.md).
+
+
+## M21 live engine refinements
+
+`ApplicationRuntime::declarations` caches the parsed outline per open Core
+document revision and invalidates the cache on edit/replace; stale revisions
+remain rejected. Relationship evidence adds explicit `local_binding` for
+`let`/`const`/`var` bindings inside an enclosing declaration; such usages are
+excluded from same-document affected usages and cross-file candidates.
+Cross-file candidates also exclude qualified/member usages (explicit
+limitation: module-path qualified targets are not cross-file candidates).
+See [M21 scope and results](M21-SCOPE.md).

@@ -332,8 +332,11 @@ impl RelationshipWorkspace {
                 }
                 for usage in &cached.snapshot.usages {
                     // A same-document candidate target is local evidence, not a
-                    // cross-file candidate for another file's change.
-                    if usage.target.is_some() {
+                    // cross-file candidate for another file's change. Qualified
+                    // member/method usages are name-only candidates without a
+                    // verified qualifier match and are excluded from cross-file
+                    // impact rather than over-reporting unrelated members.
+                    if usage.target.is_some() || usage.form.is_qualified() {
                         continue;
                     }
                     let Some((_, _is_added)) =
@@ -345,6 +348,7 @@ impl RelationshipWorkspace {
                         usage.evidence,
                         super::types::RelationshipEvidence::SyntaxFact
                             | super::types::RelationshipEvidence::QualifiedCandidate
+                            | super::types::RelationshipEvidence::LocalBinding
                     ) {
                         continue;
                     }

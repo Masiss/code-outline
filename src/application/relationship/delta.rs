@@ -265,10 +265,13 @@ pub(super) fn delta_between(
                         )
                 }
                 RelationshipChangeKind::Ambiguous => {
-                    usage.name == internal.affected_name && usage.target.is_none()
+                    usage.name == internal.affected_name
+                        && usage.target.is_none()
+                        && usage.evidence != RelationshipEvidence::LocalBinding
                 }
                 _ => {
                     usage.name == internal.affected_name
+                        && usage.evidence != RelationshipEvidence::LocalBinding
                         && (usage.target.is_none()
                             || usage.target.is_some_and(|target| {
                                 internal.before_index == Some(target as usize)

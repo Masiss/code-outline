@@ -853,3 +853,13 @@ release median improvement was 10.3% (135.74 -> 121.77 ms; W3 register 11.9%)
 with identical counts/declarations and neutral RSS, so E4 was rejected and
 reverted per frozen criteria. Receipt:
 `.cache/m18-m20-20261223/receipts/m19/e4-paired.json`.
+
+
+## M21 — engine optimization and intelligence precision
+
+- **E7 accepted:** Core document outline parse cache; W2 warm JS context -61% (2.56x), cold -15%, sync/memory neutral.
+- **E8 rejected/reverted:** scanner chain allocation + qualified-map skip yielded only ~1–3% corpus extraction gain (below 20%).
+- **E8b rejected/reverted:** whitespace/punctuation tokenizer batching yielded 1.6% (below 20%); no further scanner experiments.
+- **E5 accepted:** exclude qualified/member usages from cross-file candidates; fixture false positive removed, bare positive preserved.
+- **E6 accepted:** explicit local let/const/var bindings marked `local_binding` and excluded from affected/cross-file candidates; fixture false positives removed, corpus overhead +3.2% / retained -0.8%.
+- **E9 accepted:** cross-file feedback de-duplicates display paths; post-fix H1 harder task passed and exposed hidden file.

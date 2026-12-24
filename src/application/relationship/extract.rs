@@ -129,6 +129,7 @@ pub(super) fn snapshot(
         });
         let mut declaration_cursor = 0usize;
         let mut active_declarations: Vec<usize> = Vec::new();
+        let mut local_bindings: HashMap<Option<u32>, Vec<String>> = HashMap::new();
         let mut index = 0usize;
         while index < source.len() {
             if usages.len() >= limits.max_usages_per_file {
@@ -184,13 +185,29 @@ pub(super) fn snapshot(
                         && raw.end <= declarations[declaration].range.end as usize
                 })
                 .map(|&declaration| declaration as u32);
+            if raw.binding
+                && let Some(enclosing) = enclosing
+            {
+                let bindings = local_bindings.entry(Some(enclosing)).or_default();
+                if bindings.len() < 64 && !bindings.iter().any(|name| name == raw.name) {
+                    bindings.push(raw.name.to_owned());
+                }
+                continue;
+            }
+            let shadowed = enclosing.is_some_and(|enclosing| {
+                local_bindings
+                    .get(&Some(enclosing))
+                    .is_some_and(|names| names.iter().any(|name| name == raw.name))
+            });
             let candidates = if raw.qualified {
                 let key = format!("{}\u{1e}{}", raw.qualifier.join("\u{1f}"), raw.name);
                 qualified.get(&key).map(Vec::as_slice).unwrap_or(&[])
             } else {
                 by_name.get(raw.name).map(Vec::as_slice).unwrap_or(&[])
             };
-            let (evidence, target) = if candidates.len() == 1 {
+            let (evidence, target) = if shadowed {
+                (RelationshipEvidence::LocalBinding, None)
+            } else if candidates.len() == 1 {
                 let evidence = if raw.qualified {
                     RelationshipEvidence::QualifiedCandidate
                 } else {

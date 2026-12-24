@@ -907,3 +907,15 @@ Metrics and limits are recorded in
 [M20-LIVE-CODING-QUALIFICATION.md](M20-LIVE-CODING-QUALIFICATION.md) and
 `.cache/m18-m20-20261223/m20/summary.json`. Bounded dogfooding readiness
 only; no LSP comparator, broad claim, or historical M5/M16 gate pass.
+
+
+## M21 verification and qualification record (2026-12-24)
+
+Baseline M18–M20 confirmation on `61a8f3b`: `tools/check.sh` exit 0. Final M21
+accepted source: `tools/check.sh` exit 0 (default/analysis/grammar-dev/
+application Clippy and tests, grammar qualification 7 passed, package hygiene),
+relationship tests 8 passed, runtime tests 8 passed, helper Clippy exit 0 and
+helper tests 23 passed, extension tests 13 passed. R1 forensic, paired
+E7/E8/E8b/E5/E6 measurements and R4 harder-suite receipts are recorded in
+`docs/EVIDENCE.md` and `.cache/m21-20261223/`. Historical M5/M16 gates are
+unchanged; M21 readiness is bounded-scope only.

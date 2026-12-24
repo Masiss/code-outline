@@ -827,3 +827,83 @@ fn workspace_cross_file_impact_is_local_target_aware_and_tracks_passive_refresh(
     assert!(!same.changed && !same.recomputed);
     assert_eq!(same.revision, 2);
 }
+
+#[test]
+fn cross_file_precision_excludes_qualified_members_and_local_bindings() {
+    let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    workspace
+        .upsert("src/a.rs", Language::Rust, 1, "pub fn helper() {}\n")
+        .unwrap();
+    workspace
+        .upsert(
+            "src/b.rs",
+            Language::Rust,
+            1,
+            "struct Other;\nimpl Other { fn helper(&self) {} }\nfn caller(o: Other) { o.helper(); }\n",
+        )
+        .unwrap();
+    workspace
+        .upsert("src/c.rs", Language::Rust, 1, "fn remote() { helper(); }\n")
+        .unwrap();
+    let renamed = workspace
+        .upsert("src/a.rs", Language::Rust, 2, "pub fn assist() {}\n")
+        .unwrap();
+    let cross: Vec<_> = renamed
+        .cross_file_affected
+        .iter()
+        .map(|usage| (usage.path.as_str(), usage.form))
+        .collect();
+    assert_eq!(cross, vec![("src/c.rs", UsageForm::Call)]);
+
+    let mut local_workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    local_workspace
+        .upsert(
+            "src/a.js",
+            Language::JavaScript,
+            1,
+            "export function helper(x) { return x; }\n",
+        )
+        .unwrap();
+    local_workspace
+        .upsert(
+            "src/b.js",
+            Language::JavaScript,
+            1,
+            "export function local() { const helper = (x) => x + 1; return helper(1); }\nexport function remote() { return helper(2); }\n",
+        )
+        .unwrap();
+    assert!(
+        local_workspace
+            .snapshot("src/b.js")
+            .unwrap()
+            .usages
+            .iter()
+            .any(|usage| usage.name == "helper"
+                && usage.evidence == RelationshipEvidence::LocalBinding)
+    );
+    let local_renamed = local_workspace
+        .upsert(
+            "src/a.js",
+            Language::JavaScript,
+            2,
+            "export function assist(x) { return x; }\n",
+        )
+        .unwrap();
+    assert_eq!(local_renamed.cross_file_affected.len(), 1);
+    let only = &local_renamed.cross_file_affected[0];
+    assert_eq!(only.path, "src/b.js");
+    assert_eq!(only.form, UsageForm::Call);
+    assert_eq!(only.evidence, RelationshipEvidence::Unresolved);
+    assert!(only.range.start > 90);
+
+    let before = "export function helper(x) { return x; }\nexport function local() { const helper = (x) => x + 1; return helper(1); }\nexport function remote() { return helper(2); }\n";
+    let after = "export function assist(x) { return x; }\nexport function local() { const helper = (x) => x + 1; return helper(1); }\nexport function remote() { return helper(2); }\n";
+    let delta = delta(before, after, Language::JavaScript);
+    assert!(!delta.affected_usages.is_empty());
+    assert!(
+        delta
+            .affected_usages
+            .iter()
+            .all(|usage| usage.evidence != RelationshipEvidence::LocalBinding)
+    );
+}

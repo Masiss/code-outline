@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ struct DocumentEntry {
     language: Language,
     revision: DocumentRevision,
     backend: Backend,
+    outline_cache: RefCell<Option<crate::outline::ParseResult>>,
 }
 
 enum Backend {
@@ -111,6 +113,7 @@ impl ApplicationRuntime {
             language,
             revision: DocumentRevision(1),
             backend,
+            outline_cache: RefCell::new(None),
         };
         self.live_source_bytes += source_bytes;
         self.documents.insert(id, entry);
@@ -146,6 +149,7 @@ impl ApplicationRuntime {
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;
         entry.revision = revision;
+        *entry.outline_cache.borrow_mut() = None;
         self.live_source_bytes = self.live_source_bytes - old_len + new_len;
         self.snapshot(id)
     }
@@ -216,6 +220,7 @@ impl ApplicationRuntime {
             }
         }
         entry.revision = revision;
+        *entry.outline_cache.borrow_mut() = None;
         self.live_source_bytes = requested_total;
         self.snapshot(id)
     }
@@ -291,8 +296,24 @@ impl ApplicationRuntime {
                 })
                 .collect()),
             Backend::Core(_) => {
+                if let Some(parsed) = entry.outline_cache.borrow().as_ref() {
+                    return Ok(parsed
+                        .declarations
+                        .iter()
+                        .filter_map(|declaration| {
+                            DeclarationView::from_outline(
+                                id,
+                                entry.revision,
+                                entry.language,
+                                &source,
+                                *declaration,
+                                256,
+                            )
+                        })
+                        .collect());
+                }
                 let parsed = crate::parse_outline(&source, entry.language)?;
-                Ok(parsed
+                let declarations = parsed
                     .declarations
                     .iter()
                     .filter_map(|declaration| {
@@ -305,7 +326,9 @@ impl ApplicationRuntime {
                             256,
                         )
                     })
-                    .collect())
+                    .collect();
+                *entry.outline_cache.borrow_mut() = Some(parsed);
+                Ok(declarations)
             }
         }
     }

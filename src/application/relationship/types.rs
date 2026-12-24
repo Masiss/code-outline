@@ -20,6 +20,9 @@ pub enum RelationshipEvidence {
     LexicalCandidate,
     /// Qualified usage candidate matching recorded container-chain evidence.
     QualifiedCandidate,
+    /// Lexically bound by an explicit local `let`/`const`/`var` binding in
+    /// the enclosing declaration; local evidence, not a cross-file target.
+    LocalBinding,
     /// More than one same-name/container candidate exists.
     Ambiguous,
     /// No declaration candidate; may be external, local, or unsupported.

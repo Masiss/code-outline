@@ -499,6 +499,34 @@ test("automatic cross-file feedback works with retrieval tool inactive on first 
   }
 });
 
+test("post-edit feedback de-duplicates cross-file display by path to expose hidden files", () => {
+  const note = postEditFeedback({
+    snapshot: { revision: 3, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], coverage_uncertain: false },
+      relationship_delta: {
+        changes: [],
+        affected_usages: [],
+        cross_file_affected: [
+          { path: "src/b.js", name: "helper", range: { start: 9, end: 15 }, form: "identifier", evidence: "unresolved", change_kind: "renamed" },
+          { path: "src/b.js", name: "helper", range: { start: 67, end: 73 }, form: "call", evidence: "unresolved", change_kind: "renamed" },
+          { path: "src/c.js", name: "helper", range: { start: 63, end: 69 }, form: "call", evidence: "unresolved", change_kind: "renamed" },
+          { path: "src/d.js", name: "helper", range: { start: 20, end: 26 }, form: "call", evidence: "unresolved", change_kind: "renamed" },
+        ],
+        cross_file_truncated: false,
+      },
+    },
+  });
+  assert.ok(note);
+  assert.match(note, /cross_file_candidates=4/);
+  assert.match(note, /src\/b\.js:helper@9/);
+  assert.match(note, /src\/c\.js:helper@63/);
+  assert.doesNotMatch(note, /src\/d\.js/);
+  assert.match(note, /\(truncated\)/);
+  assert.ok(note!.length <= 400);
+});
+
 test("post-edit feedback renders compact cross-file candidates when present", () => {
   const note = postEditFeedback({
     snapshot: { revision: 3, status: { status: "complete" } },

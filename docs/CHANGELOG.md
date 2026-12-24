@@ -453,3 +453,11 @@ are in [EVIDENCE.md](EVIDENCE.md).
   report the shadowed file; retrieval tool remained inactive and stale Code
   Guard was verified. Metrics include tool calls/turns/tokens/latency/RSS;
   bounded dogfooding readiness only, no LSP comparator or broad claim.
+
+
+## 2026-12-24 — M21 deep engine optimization & intelligence quality
+
+- R1 forensic cleared M20 memory outliers (not reproducible; +~5 MiB helper child and ~1.5 MiB extension overhead; 148-file retained 7.1 MB / helper 14.2 MiB RSS).
+- E7 accepted (Core declaration parse cache; warm JS context -61%); E8/E8b rejected and reverted (1–3%/1.6% below threshold).
+- E5/E6 accepted (qualified/member cross-file filter; explicit local-binding evidence; fixture false positives removed, positives preserved); E9 accepted (distinct-path cross-file display).
+- R4 harder 6-task Pi suite: initial 5/6 each condition exposed H1 feedback display defect; after E9 candidate follow-up passed H1 and exposed hidden file; candidate removed H2/H3 false positives, H5 silent; historical M5/M16 gates unchanged.

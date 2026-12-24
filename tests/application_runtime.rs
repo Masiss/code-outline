@@ -520,3 +520,36 @@ fn rust_uses_generated_core_only_when_grammar_dev_is_enabled() {
     #[cfg(not(feature = "grammar-dev"))]
     assert_eq!(snapshot.backend, SessionBackend::LegacyOutline);
 }
+
+#[test]
+fn core_declaration_cache_reuses_parse_and_invalidates_on_edit() {
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let opened = runtime
+        .open(Language::JavaScript, "export function alpha() {}\n")
+        .unwrap();
+    let first = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert!(first.iter().any(|declaration| declaration.name == "alpha"));
+    let second = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert_eq!(first, second);
+
+    let renamed = runtime
+        .apply_edit(
+            opened.document_id,
+            opened.revision,
+            Edit::new(16, 21, "beta"),
+        )
+        .unwrap();
+    let after = runtime
+        .declarations(opened.document_id, renamed.revision)
+        .unwrap();
+    assert!(after.iter().any(|declaration| declaration.name == "beta"));
+    assert!(!after.iter().any(|declaration| declaration.name == "alpha"));
+    assert!(matches!(
+        runtime.declarations(opened.document_id, opened.revision),
+        Err(ApplicationError::StaleRevision { .. })
+    ));
+}

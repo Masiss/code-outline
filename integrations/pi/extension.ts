@@ -344,8 +344,12 @@ export function postEditFeedback(result: any): string | undefined {
     .slice(0, 3)
     .map((item) => `${item.kind}:${oneLine(item.name, 40)}`)
     .join("; ") || "none";
+  const distinctCrossFiles = crossFileUsages.filter(
+    (item: any, index: number, all: any[]) => all.findIndex((other: any) => other.path === item.path) === index,
+  );
+  const shownCrossFiles = distinctCrossFiles.slice(0, 2);
   const crossFileSummary = crossFileUsages.length
-    ? `; cross_file_candidates=${crossFileUsages.length}${` [${crossFileUsages.slice(0, 2).map((item: any) => `${oneLine(item.path, 28)}:${oneLine(item.name, 24)}@${item.range?.start ?? "?"}`).join("; ")}]`}${relationship.cross_file_truncated ? " (truncated)" : ""}`
+    ? `; cross_file_candidates=${crossFileUsages.length}${` [${shownCrossFiles.map((item: any) => `${oneLine(item.path, 28)}:${oneLine(item.name, 24)}@${item.range?.start ?? "?"}`).join("; ")}]`}${relationship.cross_file_truncated || distinctCrossFiles.length > shownCrossFiles.length ? " (truncated)" : ""}`
     : "";
   const relationshipSummary = relationshipRelevant
     ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""}${crossFileSummary} (lexical candidates, not semantic resolution)` : "";

@@ -8,6 +8,7 @@ use crate::language::Language;
 pub(super) struct ScanState {
     pub(super) chain: Vec<String>,
     pub(super) expect_qualifier: bool,
+    pub(super) expect_binding: bool,
 }
 
 impl ScanState {
@@ -15,12 +16,14 @@ impl ScanState {
         Self {
             chain: Vec::new(),
             expect_qualifier: false,
+            expect_binding: false,
         }
     }
 
     pub(super) fn reset(&mut self) {
         self.chain.clear();
         self.expect_qualifier = false;
+        self.expect_binding = false;
     }
 }
 
@@ -31,6 +34,7 @@ pub(super) struct RawUsage<'a> {
     pub(super) qualified: bool,
     pub(super) qualifier: Vec<String>,
     pub(super) call: bool,
+    pub(super) binding: bool,
 }
 
 pub(super) fn scan_next<'a>(
@@ -135,9 +139,16 @@ pub(super) fn scan_next<'a>(
         let name = &source[index..end];
         let call = next_non_ws_byte(source, end) == Some(b'(');
         if is_keyword(language, name) {
+            let binding_keyword = matches!(name, "let" | "const" | "var");
+            let keep_binding = state.expect_binding && name == "mut";
             state.reset();
+            if binding_keyword || keep_binding {
+                state.expect_binding = true;
+            }
             return Some((end, None));
         }
+        let binding = state.expect_binding;
+        state.expect_binding = false;
         let qualified = state.expect_qualifier;
         let qualifier = if qualified {
             state.chain.clone()
@@ -160,6 +171,7 @@ pub(super) fn scan_next<'a>(
                 qualified,
                 qualifier,
                 call,
+                binding,
             }),
         ));
     }

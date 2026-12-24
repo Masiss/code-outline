@@ -1036,3 +1036,13 @@ available (recorded blocker); bounded-scope readiness only.
 121.77 ms (0.897x, below frozen >=20% criterion; counts/bytes/declarations
 identical); reverted, no source effect. Receipt
 `.cache/m18-m20-20261223/receipts/m19/e4-paired.json`.
+
+
+## M21 engine optimization/quality evidence (2026-12-24)
+
+- R1 paired Pi process-tree forensic: `.cache/m21-20261223/receipts/r1-pi-forensic.json` (candidate tree RSS 135.0–137.6 MiB vs native 127.5–130.8; helper child ~5.2 MiB; M20 outliers not reproduced; 148-file corpus 7,100,195 retained bytes, helper 14.2 MiB RSS).
+- E7 accepted: `.cache/m21-20261223/receipts/e7-paired.json` (W2 warm JS context 0.125 -> 0.049 ms, -61%).
+- E8/E8b rejected/reverted: `e8-scanner-paired.json`, `e8-clean-paired.json` (~1–3%), `e8b-paired.json` (1.6%), below frozen 20%.
+- E5/E6 accepted: `quality-baseline.json` -> `quality-e5.json` / `quality-e6.json` (member and local-binding false positives removed, positives preserved; E6 corpus retained bytes -0.8%, extraction +3.2%).
+- R4 harder suite `.cache/m21/r4/summary.json` and `results-initial/`: initial native/baseline/candidate 5/6 each; H1 failure exposed duplicate-path display; E9 test and post-E9 candidate H1 pass recorded.
+- Baseline M18–M20 canonical confirmation: `.cache/m21-20261223/receipts/baseline-tools-check.log` exit 0.
