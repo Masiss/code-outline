@@ -14,33 +14,6 @@ use crate::protocol::{
 };
 use crate::service::Service;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct ContentIdentity {
-    len: usize,
-    content_hash: u64,
-}
-
-impl ContentIdentity {
-    pub(super) fn of(source: &str) -> Self {
-        let bytes = source.as_bytes();
-        let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
-        let (chunks, remainder) = bytes.as_chunks::<8>();
-        for chunk in chunks {
-            hash ^= u64::from_le_bytes(*chunk);
-            hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
-        }
-        for byte in remainder {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash ^= hash >> 33;
-        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        Self {
-            len: source.len(),
-            content_hash: hash ^ (hash >> 33),
-        }
-    }
-}
-
 pub(super) struct DocumentState {
     pub(super) id: DocumentId,
     pub(super) revision: DocumentRevision,
@@ -121,7 +94,6 @@ impl Service {
     pub(super) fn remove_path(&mut self, relative: &str) -> Result<bool, ServiceError> {
         let relative = validate_relative(relative)?;
         let removed_index = self.index.remove(relative).unwrap_or(false);
-        self.indexed.remove(relative);
         if let Some(state) = self.documents.remove(relative) {
             let _ = self.runtime.close(state.id, state.revision);
             self.document_order.retain(|path| path != relative);
@@ -147,8 +119,7 @@ impl Service {
         parsed: Option<&code_outline::ParseResult>,
         refresh_relationship: bool,
     ) -> Result<Value, ServiceError> {
-        let identity = ContentIdentity::of(source);
-        if self.indexed.get(relative).copied() == Some(identity) {
+        if self.index.source_matches(relative, source) {
             return Ok(json!({ "unchanged": true }));
         }
         let indexed = match parsed {
@@ -159,7 +130,6 @@ impl Service {
             indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
         let accepted = matches!(outcome, IndexOutcome::Indexed { .. });
         if accepted {
-            self.indexed.insert(relative.to_owned(), identity);
             if refresh_relationship {
                 let revision = self
                     .index
@@ -179,7 +149,6 @@ impl Service {
                 }
             }
         } else {
-            self.indexed.remove(relative);
             self.relationship.remove(relative);
         }
         Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))
@@ -190,8 +159,7 @@ impl Service {
         relative: &str,
     ) -> Result<Option<Value>, ServiceError> {
         let (language, source) = self.load_source(relative)?;
-        let identity = ContentIdentity::of(&source);
-        if self.indexed.get(relative).copied() == Some(identity) {
+        if self.index.source_matches(relative, &source) {
             return Ok(None);
         }
         self.index_source(relative, language, &source).map(Some)

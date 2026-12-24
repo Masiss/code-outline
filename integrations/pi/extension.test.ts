@@ -527,6 +527,29 @@ test("post-edit feedback de-duplicates cross-file display by path to expose hidd
   assert.ok(note!.length <= 400);
 });
 
+test("post-edit feedback surfaces imported alias and import site evidence compactly", () => {
+  const note = postEditFeedback({
+    snapshot: { revision: 3, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], coverage_uncertain: false },
+      relationship_delta: {
+        changes: [],
+        affected_usages: [],
+        cross_file_affected: [
+          { path: "src/b.js", name: "helper", range: { start: 9, end: 15 }, form: "identifier", evidence: "imported_candidate", change_kind: "renamed" },
+          { path: "src/b.js", name: "h", range: { start: 67, end: 68 }, form: "call", evidence: "imported_candidate", change_kind: "renamed" },
+        ],
+        cross_file_truncated: false,
+      },
+    },
+  });
+  assert.ok(note);
+  assert.match(note, /cross_file_candidates=2/);
+  assert.match(note, /src\/b\.js:helper@9\[imported_candidate\]\+h@67\[imported_candidate\]/);
+  assert.ok(note!.length <= 400);
+});
+
 test("post-edit feedback renders compact cross-file candidates when present", () => {
   const note = postEditFeedback({
     snapshot: { revision: 3, status: { status: "complete" } },

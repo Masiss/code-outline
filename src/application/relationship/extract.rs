@@ -1,5 +1,5 @@
 //! Bounded relationship snapshot extraction from existing outline declarations
-//! and a conservative lexical token scan. No syntax tree or source is retained.
+//! and the scope-aware lexical analyzer. No syntax tree or source is retained.
 
 use std::collections::HashMap;
 
@@ -7,7 +7,7 @@ use crate::language::Language;
 use crate::outline::ParseResult;
 
 use super::super::types::{AppSymbolKind, ByteRange};
-use super::lexical::{ScanState, scan_next};
+use super::lexical::{RawHint, analyze};
 use super::types::{
     RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence, RelationshipLimits,
     RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
@@ -21,6 +21,12 @@ pub(super) fn lexical_supported(language: Language) -> bool {
             | Language::TypeScript
             | Language::Python
             | Language::Go
+            | Language::Java
+            | Language::CSharp
+            | Language::C
+            | Language::Cpp
+            | Language::Vue
+            | Language::Svelte
     )
 }
 
@@ -55,6 +61,43 @@ fn chain_key(declarations: &[RelationshipDeclaration], index: usize) -> String {
         declaration_chain(declarations, index).join("\u{1f}"),
         declarations[index].name
     )
+}
+
+fn declaration_exported(
+    source: &str,
+    language: Language,
+    name: &str,
+    range_start: u32,
+    name_start: u32,
+    top_level: bool,
+) -> bool {
+    let prefix_start = source[..name_start as usize]
+        .rfind(['\n', '\r'])
+        .map_or(0, |index| index + 1);
+    let line_prefix = &source[prefix_start..name_start as usize];
+    let segment_start = line_prefix
+        .rfind([';', '{', '}'])
+        .map_or(0, |index| index + 1);
+    let prefix = line_prefix[segment_start..].trim_end();
+    let contains = |word: &str| {
+        prefix
+            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'))
+            .any(|part| part == word)
+    };
+    let _ = range_start;
+    match language {
+        Language::Python => top_level,
+        Language::Go => name.chars().next().is_some_and(|ch| ch.is_uppercase()),
+        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte => {
+            contains("export")
+        }
+        Language::Rust => contains("pub"),
+        Language::Java | Language::CSharp => contains("public"),
+        Language::C | Language::Cpp => {
+            top_level && contains("public")
+                || top_level && !contains("static") && !contains("private")
+        }
+    }
 }
 
 pub(super) fn snapshot(
@@ -125,6 +168,14 @@ fn snapshot_impl(
             start: declaration.signature.start(),
             end: declaration.signature.end(),
         };
+        let exported = declaration_exported(
+            source,
+            language,
+            name,
+            range.start,
+            name_range.start,
+            declaration.parent_scope.is_none(),
+        );
         let (signature_fingerprint, signature_len) = if remote_only || names_only {
             (0, 0)
         } else {
@@ -139,6 +190,7 @@ fn snapshot_impl(
             signature_fingerprint,
             signature_len,
             parent: None,
+            exported,
             evidence: RelationshipEvidence::SyntaxFact,
         });
     }
@@ -164,11 +216,13 @@ fn snapshot_impl(
 
     let lexical_usages = lexical_supported(language);
     let mut usages = Vec::new();
-    let mut unique_remote: HashMap<&str, ()> = HashMap::new();
+    let mut unique_remote: HashMap<String, ()> = HashMap::new();
     let mut usages_truncated = false;
     let mut total_usages = 0usize;
-    if lexical_usages {
-        let mut state = ScanState::new();
+    let (mut imports, mut exports, imports_truncated, exports_truncated) = if lexical_usages {
+        let analysis = analyze(source, language, &declarations, limits);
+        let imports_truncated = analysis.imports_truncated;
+        let exports_truncated = analysis.exports_truncated;
         let mut by_name: HashMap<&str, Candidates> = HashMap::new();
         for (index, declaration) in declarations.iter().enumerate() {
             by_name
@@ -177,116 +231,168 @@ fn snapshot_impl(
                 .or_insert(Candidates::One(index));
         }
         let mut qualified: Option<HashMap<String, Vec<usize>>> = None;
-        let mut name_ranges: Vec<ByteRange> = declarations.iter().map(|d| d.name_range).collect();
+        let mut name_ranges: Vec<ByteRange> = declarations
+            .iter()
+            .map(|declaration| declaration.name_range)
+            .collect();
         if !name_ranges.is_sorted_by_key(|range| range.start) {
             name_ranges.sort_by_key(|range| range.start);
         }
-        let mut declaration_order: Vec<usize> = (0..declarations.len()).collect();
-        let ordered = declaration_order.is_sorted_by(|&left, &right| {
-            let left = &declarations[left];
-            let right = &declarations[right];
-            left.range.start < right.range.start
-                || (left.range.start == right.range.start && left.range.end >= right.range.end)
-        });
-        if !ordered {
-            declaration_order.sort_by(|&left, &right| {
-                declarations[left]
-                    .range
-                    .start
-                    .cmp(&declarations[right].range.start)
-                    .then_with(|| {
-                        declarations[right]
-                            .range
-                            .end
-                            .cmp(&declarations[left].range.end)
-                    })
+        let mut declaration_order: Vec<usize> = Vec::new();
+        if !names_only {
+            declaration_order.extend(0..declarations.len());
+            let ordered = declaration_order.is_sorted_by(|&left, &right| {
+                let left = &declarations[left];
+                let right = &declarations[right];
+                left.range.start < right.range.start
+                    || (left.range.start == right.range.start && left.range.end >= right.range.end)
             });
+            if !ordered {
+                declaration_order.sort_by(|&left, &right| {
+                    declarations[left]
+                        .range
+                        .start
+                        .cmp(&declarations[right].range.start)
+                        .then_with(|| {
+                            declarations[right]
+                                .range
+                                .end
+                                .cmp(&declarations[left].range.end)
+                        })
+                });
+            }
         }
         let mut declaration_cursor = 0usize;
         let mut name_range_cursor = 0usize;
         let mut active_declarations: Vec<usize> = Vec::new();
-        let mut local_bindings: HashMap<Option<u32>, Vec<String>> = HashMap::new();
-        let mut index = 0usize;
-        while index < source.len() {
+        for raw in &analysis.usages {
             if total_usages >= limits.max_usages_per_file {
                 usages_truncated = true;
                 break;
             }
-            let Some((next, raw)) = scan_next(source, language, index, &mut state) else {
-                break;
-            };
-            index = next;
-            let Some(raw) = raw else { continue };
             if raw.name.len() > limits.max_name_bytes {
                 continue;
             }
-            let raw_u32 = u32::try_from(raw.start).unwrap_or(u32::MAX);
+            let raw_start = raw.start;
             while name_range_cursor < name_ranges.len()
-                && name_ranges[name_range_cursor].end <= raw_u32
+                && name_ranges[name_range_cursor].end <= raw_start
             {
                 name_range_cursor += 1;
             }
-            if let Some(range) = name_ranges.get(name_range_cursor) {
-                let raw_end = u32::try_from(raw.end).unwrap_or(u32::MAX);
-                if raw_u32 < range.end && raw_end > range.start {
-                    continue;
-                }
-            }
-            let raw_start = raw.start as u32;
-            while active_declarations
-                .last()
-                .is_some_and(|&declaration| declarations[declaration].range.end <= raw_start)
+            if let Some(range) = name_ranges.get(name_range_cursor)
+                && raw_start < range.end
+                && raw.end > range.start
             {
-                active_declarations.pop();
-            }
-            while declaration_cursor < declaration_order.len()
-                && declarations[declaration_order[declaration_cursor]]
-                    .range
-                    .start
-                    <= raw_start
-            {
-                let declaration_index = declaration_order[declaration_cursor];
-                declaration_cursor += 1;
-                if declarations[declaration_index].range.end <= raw_start {
-                    continue;
-                }
-                while active_declarations.last().is_some_and(|&active| {
-                    declarations[active].range.end <= declarations[declaration_index].range.start
-                }) {
-                    active_declarations.pop();
-                }
-                active_declarations.push(declaration_index);
-            }
-            let enclosing = active_declarations
-                .iter()
-                .rev()
-                .find(|&&declaration| {
-                    declarations[declaration].range.start as usize <= raw.start
-                        && raw.end <= declarations[declaration].range.end as usize
-                })
-                .map(|&declaration| declaration as u32);
-            if raw.binding
-                && let Some(enclosing) = enclosing
-            {
-                let bindings = local_bindings.entry(Some(enclosing)).or_default();
-                if bindings.len() < 64 && !bindings.iter().any(|name| name == raw.name) {
-                    bindings.push(raw.name.to_owned());
-                }
                 continue;
             }
-            let shadowed = enclosing.is_some_and(|enclosing| {
-                local_bindings
-                    .get(&Some(enclosing))
-                    .is_some_and(|names| names.iter().any(|name| name == raw.name))
-            });
-            if names_only && raw.qualified {
+            let enclosing = if names_only {
+                None
+            } else {
+                while active_declarations
+                    .last()
+                    .is_some_and(|&declaration| declarations[declaration].range.end <= raw_start)
+                {
+                    active_declarations.pop();
+                }
+                while declaration_cursor < declaration_order.len()
+                    && declarations[declaration_order[declaration_cursor]]
+                        .range
+                        .start
+                        <= raw_start
+                {
+                    let declaration_index = declaration_order[declaration_cursor];
+                    declaration_cursor += 1;
+                    if declarations[declaration_index].range.end <= raw_start {
+                        continue;
+                    }
+                    while active_declarations.last().is_some_and(|&active| {
+                        declarations[active].range.end
+                            <= declarations[declaration_index].range.start
+                    }) {
+                        active_declarations.pop();
+                    }
+                    active_declarations.push(declaration_index);
+                }
+                active_declarations
+                    .iter()
+                    .rev()
+                    .find(|&&declaration| {
+                        declarations[declaration].range.start <= raw_start
+                            && raw.end <= declarations[declaration].range.end
+                    })
+                    .map(|&declaration| declaration as u32)
+            };
+            match raw.hint {
+                RawHint::LocalBinding => {
+                    let form = match (raw.call, raw.qualified) {
+                        (true, true) => UsageForm::QualifiedCall,
+                        (true, false) => UsageForm::Call,
+                        (false, true) => UsageForm::Qualified,
+                        (false, false) => UsageForm::Identifier,
+                    };
+                    total_usages = total_usages.saturating_add(1);
+                    if !names_only && !remote_only {
+                        usages.push(RelationshipUsage {
+                            name: raw.name.to_owned(),
+                            range: ByteRange {
+                                start: raw.start,
+                                end: raw.end,
+                            },
+                            form,
+                            enclosing,
+                            target: None,
+                            evidence: RelationshipEvidence::LocalBinding,
+                        });
+                    }
+                    continue;
+                }
+                RawHint::MemberOfLocal => {
+                    let form = match (raw.call, raw.qualified) {
+                        (true, true) => UsageForm::QualifiedCall,
+                        (true, false) => UsageForm::Call,
+                        (false, true) => UsageForm::Qualified,
+                        (false, false) => UsageForm::Identifier,
+                    };
+                    total_usages = total_usages.saturating_add(1);
+                    if !names_only && !remote_only {
+                        usages.push(RelationshipUsage {
+                            name: raw.name.to_owned(),
+                            range: ByteRange {
+                                start: raw.start,
+                                end: raw.end,
+                            },
+                            form,
+                            enclosing,
+                            target: None,
+                            evidence: RelationshipEvidence::Unresolved,
+                        });
+                    }
+                    continue;
+                }
+                RawHint::ImportedCandidate | RawHint::None => {}
+            }
+            if names_only && raw.qualified && raw.hint != RawHint::ImportedCandidate {
                 total_usages = total_usages.saturating_add(1);
+                continue;
+            }
+            if names_only {
+                total_usages = total_usages.saturating_add(1);
+                let remote_eligible = if raw.hint == RawHint::ImportedCandidate {
+                    true
+                } else {
+                    by_name
+                        .get(raw.name)
+                        .is_none_or(|candidates| candidates.as_slice().len() != 1)
+                };
+                if remote_eligible {
+                    unique_remote.insert(raw.name.to_owned(), ());
+                }
                 continue;
             }
             let candidates = if raw.qualified {
                 let map = qualified.get_or_insert_with(|| {
                     let mut built: HashMap<String, Vec<usize>> = HashMap::new();
-                    for (declaration_index, _declaration) in declarations.iter().enumerate() {
+                    for declaration_index in 0..declarations.len() {
                         built
                             .entry(chain_key(&declarations, declaration_index))
                             .or_default()
@@ -295,15 +401,24 @@ fn snapshot_impl(
                     built
                 });
                 let key = format!("{}\u{1e}{}", raw.qualifier.join("\u{1f}"), raw.name);
-                map.get(&key).map(Vec::as_slice).unwrap_or(&[])
+                let mut found = map.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+                if found.is_empty() && raw.qualifier.len() > 1 {
+                    let root = raw.qualifier[0];
+                    if matches!(root, "crate" | "self" | "super" | "Self") {
+                        let stripped =
+                            format!("{}\u{1e}{}", raw.qualifier[1..].join("\u{1f}"), raw.name);
+                        found = map.get(&stripped).map(Vec::as_slice).unwrap_or(&[]);
+                    }
+                }
+                found
             } else {
                 by_name
                     .get(raw.name)
                     .map(Candidates::as_slice)
                     .unwrap_or(&[])
             };
-            let (evidence, target) = if shadowed {
-                (RelationshipEvidence::LocalBinding, None)
+            let (evidence, target) = if raw.hint == RawHint::ImportedCandidate {
+                (RelationshipEvidence::ImportedCandidate, None)
             } else if candidates.len() == 1 {
                 let evidence = if raw.qualified {
                     RelationshipEvidence::QualifiedCandidate
@@ -324,7 +439,8 @@ fn snapshot_impl(
             };
             total_usages = total_usages.saturating_add(1);
             let remote_eligible = target.is_none()
-                && !form.is_qualified()
+                && (!form.is_qualified()
+                    || matches!(evidence, RelationshipEvidence::ImportedCandidate))
                 && !matches!(
                     evidence,
                     RelationshipEvidence::SyntaxFact
@@ -333,14 +449,14 @@ fn snapshot_impl(
                 );
             if names_only {
                 if remote_eligible {
-                    unique_remote.insert(raw.name, ());
+                    unique_remote.insert(raw.name.to_owned(), ());
                 }
             } else if !remote_only || remote_eligible {
                 usages.push(RelationshipUsage {
                     name: raw.name.to_owned(),
                     range: ByteRange {
-                        start: raw.start as u32,
-                        end: raw.end as u32,
+                        start: raw.start,
+                        end: raw.end,
                     },
                     form,
                     enclosing,
@@ -350,12 +466,12 @@ fn snapshot_impl(
             }
         }
         if names_only {
-            let mut names: Vec<&str> = unique_remote.into_keys().collect();
+            let mut names: Vec<String> = unique_remote.into_keys().collect();
             names.sort_unstable();
             usages = names
                 .into_iter()
                 .map(|name| RelationshipUsage {
-                    name: name.to_owned(),
+                    name,
                     range: ByteRange { start: 0, end: 0 },
                     form: UsageForm::Identifier,
                     enclosing: None,
@@ -365,7 +481,21 @@ fn snapshot_impl(
                 .collect();
             declarations.clear();
         }
+        (
+            analysis.imports,
+            analysis.exports,
+            imports_truncated,
+            exports_truncated,
+        )
+    } else {
+        (Vec::new(), Vec::new(), false, false)
+    };
+    if names_only {
+        imports.clear();
+        exports.clear();
     }
+    let _ = &mut imports;
+    let _ = &mut exports;
     (
         RelationshipSnapshot {
             language_id: language_id(language),
@@ -373,10 +503,14 @@ fn snapshot_impl(
             source_fingerprint: fnv1a(source),
             declarations,
             usages,
+            imports,
+            exports,
             coverage: RelationshipCoverage {
                 lexical_usages,
                 declarations_truncated,
                 usages_truncated,
+                imports_truncated,
+                exports_truncated,
                 parse_uncertain: !parsed.diagnostics.is_empty(),
             },
         },

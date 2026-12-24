@@ -20,7 +20,7 @@ use crate::protocol::{
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
     required_path, source_window, string_array, success, valid_id,
 };
-use crate::workspace::{ContentIdentity, DocumentState};
+use crate::workspace::DocumentState;
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 
@@ -196,7 +196,6 @@ pub struct Service {
     pub(super) runtime: ApplicationRuntime,
     pub(super) index: WorkspaceIndex,
     pub(super) relationship: RelationshipStore,
-    pub(super) indexed: BTreeMap<String, ContentIdentity>,
     pub(super) documents: BTreeMap<String, DocumentState>,
     pub(super) document_order: VecDeque<String>,
     pub(super) limits: HelperLimits,
@@ -276,7 +275,6 @@ impl Service {
             } else {
                 RelationshipStore::Bounded(RelationshipWorkspace::new(relationship_limits))
             },
-            indexed: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_order: VecDeque::new(),
             limits,
@@ -554,8 +552,7 @@ impl Service {
                 ServiceError::new("invalid_request", "workspace file revision is required")
             })?;
         let (language, source) = self.load_source(relative)?;
-        let identity = ContentIdentity::of(&source);
-        let changed = self.indexed.get(relative).copied() != Some(identity);
+        let changed = !self.index.source_matches(relative, &source);
         let _ = self.index_source(relative, language, &source)?;
         let current = self
             .index
@@ -578,7 +575,6 @@ impl Service {
         self.index
             .clear()
             .map_err(|_| ServiceError::new("runtime_error", "workspace invalidation failed"))?;
-        self.indexed.clear();
         self.relationship.clear();
         self.registration_truncated = false;
         Ok(json!({ "invalidated": true, "stats": self.stats_json() }))
@@ -874,8 +870,7 @@ impl Service {
                 let relative = candidate.path.as_str();
                 match self.load_source(relative) {
                     Ok((language, source)) => {
-                        if self.indexed.get(relative).copied() != Some(ContentIdentity::of(&source))
-                        {
+                        if !self.index.source_matches(relative, &source) {
                             self.index_source(relative, language, &source)?;
                             stale = true;
                         }

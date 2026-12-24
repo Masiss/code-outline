@@ -838,3 +838,50 @@ fn compact_workspace_fast_path_preserves_metadata_and_text_changes() {
     assert!(index.lookup("item_1234").candidates.is_empty());
     assert_eq!(index.lookup("item_9999").candidates.len(), 1);
 }
+
+#[test]
+fn workspace_adaptive_symbol_tiers_preserve_names_ranges_and_context() {
+    let limits = IndexLimits {
+        max_files: 8,
+        max_source_bytes_per_file: 120_000,
+        max_declarations: 100,
+        max_name_bytes: 512,
+        max_retained_logical_bytes: 4 * 1024 * 1024,
+        max_results: 8,
+        max_context_bytes: 256,
+        max_scope_depth: 8,
+    };
+    let mut index = WorkspaceIndex::new(WorkspaceRoot::new("adaptive-tiers").unwrap(), limits);
+    let tiny = "export function short(x) { return x + 1; }\n".to_owned();
+    let long_name = "a_very_long_declaration_name_here";
+    let compact = format!("export function {long_name}(x) {{ return x; }}\n");
+    let medium = format!("// {}\nconst mediumDecl = 1;\n", "x".repeat(17_000));
+    let wide = format!("// {}\nconst lateWide = 2;\n", "y".repeat(70_000));
+    let cases = [
+        ("src/tiny.js", &tiny, "short"),
+        ("src/compact-name.js", &compact, long_name),
+        ("src/compact-range.js", &medium, "mediumDecl"),
+        ("src/wide.js", &wide, "lateWide"),
+    ];
+    for (path, source, _) in cases {
+        assert!(matches!(
+            index.upsert(path, Language::JavaScript, source).unwrap(),
+            IndexOutcome::Indexed { .. }
+        ));
+    }
+    for (_, source, name) in cases {
+        let result = index.lookup(name);
+        assert_eq!(result.candidates.len(), 1, "tier lookup for {name}");
+        let candidate = &result.candidates[0];
+        assert_eq!(candidate.name, name);
+        let start = candidate.declaration_range.start as usize;
+        let end = candidate.declaration_range.end as usize;
+        assert!(end <= source.len());
+        assert!(source[start..end].contains(name));
+        let context = index.context(candidate, source).unwrap();
+        assert_eq!(context.candidate.name, name);
+        assert_eq!(context.enclosing_scopes.len(), 0);
+    }
+    assert_eq!(index.stats().declarations, 4);
+    assert!(index.stats().retained_logical_bytes <= limits.max_retained_logical_bytes);
+}

@@ -1,0 +1,97 @@
+//! Scope binding updates and lookup for the lexical analyzer.
+
+use super::*;
+
+impl<'s, 't> Analyzer<'s, 't> {
+    pub(super) fn advance_declarations(&mut self, offset: u32) {
+        while let Some(&index) = self.decl_stack.last() {
+            if self.decl_ranges[index].1 <= offset {
+                self.decl_stack.pop();
+            } else {
+                break;
+            }
+        }
+        while self.decl_cursor < self.decl_order.len()
+            && self.decl_order[self.decl_cursor].0 <= offset
+        {
+            let (start, end, index) = self.decl_order[self.decl_cursor];
+            self.decl_cursor += 1;
+            if end > offset && start <= offset {
+                self.decl_stack.push(index);
+            }
+        }
+        while let Some(&index) = self.decl_stack.last() {
+            if self.decl_ranges[index].1 <= offset {
+                self.decl_stack.pop();
+            } else {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn is_declaration_name(&self, start: u32, end: u32) -> bool {
+        self.declaration_names.binary_search(&(start, end)).is_ok()
+    }
+
+    pub(super) fn add_binding(&mut self, binding: &BindingToken) {
+        let token = self.tokens[binding.index];
+        if token.kind != TokenKind::Ident
+            || binding.name == "_"
+            || is_keyword(self.language, &binding.name)
+            || self.is_declaration_name(token.start, token.end)
+        {
+            return;
+        }
+        let entry = Binding {
+            name: binding.name.clone(),
+            from: token.start,
+        };
+        if self.language == Language::Python {
+            if let Some(&declaration) = self.decl_stack.last() {
+                self.decl_scopes[declaration].push(entry);
+            } else {
+                self.root_bindings.push(entry);
+            }
+        } else {
+            if let Some(scope) = self.brace_scopes.last_mut() {
+                scope.push(entry);
+            }
+        }
+        if let Some(skip) = self.skipped.get_mut(binding.index) {
+            *skip = true;
+        }
+    }
+
+    pub(super) fn is_locally_bound(&self, name: &str, offset: u32) -> bool {
+        for scope in self.brace_scopes.iter().rev() {
+            if scope
+                .iter()
+                .rev()
+                .any(|binding| binding.name == name && binding.from <= offset)
+            {
+                return true;
+            }
+        }
+        for &index in self.decl_stack.iter().rev() {
+            if self.decl_scopes[index]
+                .iter()
+                .rev()
+                .any(|binding| binding.name == name && binding.from <= offset)
+            {
+                return true;
+            }
+        }
+        self.root_bindings
+            .iter()
+            .rev()
+            .any(|binding| binding.name == name && binding.from <= offset)
+    }
+
+    pub(super) fn is_qualifier_separator(&self, text: &str) -> bool {
+        match text {
+            "." | "::" | "?." => true,
+            "->" => matches!(self.language, Language::C | Language::Cpp),
+            _ => false,
+        }
+    }
+}

@@ -1,7 +1,7 @@
+use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
 use code_outline::engine::frontends::{javascript, python};
 use code_outline::engine::lex_incremental::LexDocument;
-use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
 
@@ -39,10 +39,7 @@ fn in_place_lex_splice_matches_out_of_place_across_edit_matrix() {
             )
         })
         .collect::<String>();
-    for (label, frontend, source) in [
-        ("js", js_frontend(), js),
-        ("py", py_frontend(), py),
-    ] {
+    for (label, frontend, source) in [("js", js_frontend(), js), ("py", py_frontend(), py)] {
         let len = source.len() as u32;
         let edits = [
             Edit::new(0, 0, "// lead\n"),
@@ -71,9 +68,15 @@ fn in_place_lex_splice_matches_out_of_place_across_edit_matrix() {
                 .lex_incremental_in_place(&source, &mut in_place, edit, &new_source)
                 .unwrap_or_else(|error| panic!("{label}#{index} in-place failed: {error}"))
                 .expect("in-place hook implemented");
-            assert_eq!(result.bytes_scanned, reference.bytes_scanned, "{label}#{index}");
+            assert_eq!(
+                result.bytes_scanned, reference.bytes_scanned,
+                "{label}#{index}"
+            );
             assert_eq!(result.converged, reference.converged, "{label}#{index}");
-            assert_eq!(result.reused_segments, reference.reused_segments, "{label}#{index}");
+            assert_eq!(
+                result.reused_segments, reference.reused_segments,
+                "{label}#{index}"
+            );
             assert_eq!(
                 result.reused_prefix_tokens, reference.reused_prefix_tokens,
                 "{label}#{index}"
@@ -84,7 +87,10 @@ fn in_place_lex_splice_matches_out_of_place_across_edit_matrix() {
             );
             assert_documents_equal(&in_place, &reference.document, &format!("{label}#{index}"));
             let fresh = frontend.tokenize_document(&new_source);
-            assert_eq!(in_place.lexed.tokens, fresh.lexed.tokens, "{label}#{index} fresh");
+            assert_eq!(
+                in_place.lexed.tokens, fresh.lexed.tokens,
+                "{label}#{index} fresh"
+            );
             assert_eq!(
                 in_place.lexed.diagnostics, fresh.lexed.diagnostics,
                 "{label}#{index} fresh diag"
@@ -132,16 +138,28 @@ fn session_in_place_lex_repeated_edits_match_fresh_parse() {
             let edit = Edit::new(start as u32, (start + old_text.len()) as u32, new_text);
             let expected = edit.apply(&source).unwrap();
             let result = session.apply_edit(edit).unwrap();
-            assert_eq!(session.source().as_ref(), expected, "{label}: {old_text}->{new_text}");
+            assert_eq!(
+                session.source().as_ref(),
+                expected,
+                "{label}: {old_text}->{new_text}"
+            );
             result.tree.validate_lossless(&expected).unwrap();
-            let fresh = parse(frontend, &expected, ParsePlan::FullSyntax, ParseLimits::default())
-                .unwrap();
+            let fresh = parse(
+                frontend,
+                &expected,
+                ParsePlan::FullSyntax,
+                ParseLimits::default(),
+            )
+            .unwrap();
             assert_eq!(
                 result.tree.structural_dump(),
                 fresh.tree.structural_dump(),
                 "{label}: {old_text}->{new_text}"
             );
-            assert_eq!(result.status, fresh.status, "{label}: {old_text}->{new_text}");
+            assert_eq!(
+                result.status, fresh.status,
+                "{label}: {old_text}->{new_text}"
+            );
         }
     }
 }

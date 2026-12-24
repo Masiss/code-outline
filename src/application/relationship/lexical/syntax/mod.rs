@@ -1,0 +1,29 @@
+//! Language syntax helpers: reserved words, parameter extraction and
+//! conservative local-binding pattern recognition.
+
+mod keywords;
+mod params;
+mod patterns;
+
+use super::token::Token;
+
+pub(super) use keywords::{
+    is_brace_language, is_js_like, is_keyword, is_modifier, is_primitive_type,
+};
+pub(super) use params::parameter_names;
+pub(super) use patterns::{
+    c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
+    js_declarator_names, python_assignment_names, python_for_names, rust_pattern_names,
+};
+
+pub(super) struct BindingToken {
+    pub index: usize,
+    pub name: String,
+}
+
+pub(super) fn binding_from_token(index: usize, token: Token, source: &str) -> BindingToken {
+    BindingToken {
+        index,
+        name: token.text(source).to_owned(),
+    }
+}

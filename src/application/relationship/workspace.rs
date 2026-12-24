@@ -9,6 +9,7 @@ use crate::parse_outline;
 
 use super::delta::delta_between;
 use super::extract;
+use super::resolve::{alias_change_kind, collect_alias_mappings};
 use super::types::{
     CrossFileAffectedUsage, RelationshipDelta, RelationshipError, RelationshipLimits,
     RelationshipSnapshot, RelationshipUpdate,
@@ -313,7 +314,7 @@ impl RelationshipWorkspace {
         };
         if !delta.is_empty() || !added_names.is_empty() {
             let names: Vec<(&str, bool)> = if delta.is_empty() {
-                added_names
+                added_names.clone()
             } else {
                 delta
                     .changes
@@ -326,24 +327,60 @@ impl RelationshipWorkspace {
                     })
                     .collect()
             };
+            let synthetic_changes: Vec<super::types::RelationshipChange> = if delta.is_empty() {
+                added_names
+                    .iter()
+                    .map(|(name, _)| super::types::RelationshipChange {
+                        kind: super::types::RelationshipChangeKind::Added,
+                        name: (*name).to_owned(),
+                        new_name: None,
+                        before: None,
+                        after: None,
+                        evidence: super::types::RelationshipEvidence::SyntaxFact,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let alias_changes = if delta.is_empty() {
+                synthetic_changes.as_slice()
+            } else {
+                delta.changes.as_slice()
+            };
             for (other_path, cached) in &self.snapshots {
                 if other_path == path {
                     continue;
                 }
+                let aliases = collect_alias_mappings(
+                    other_path,
+                    cached.language,
+                    &cached.snapshot,
+                    path,
+                    Some(&after),
+                    alias_changes,
+                );
                 for usage in &cached.snapshot.usages {
                     // A same-document candidate target is local evidence, not a
                     // cross-file candidate for another file's change. Qualified
-                    // member/method usages are name-only candidates without a
-                    // verified qualifier match and are excluded from cross-file
-                    // impact rather than over-reporting unrelated members.
-                    if usage.target.is_some() || usage.form.is_qualified() {
+                    // member usages require an explicit import/namespace mapping
+                    // to this changed file; bare names remain name-only
+                    // candidates for files without import facts.
+                    if usage.target.is_some() {
                         continue;
                     }
-                    let Some((_, _is_added)) =
-                        names.iter().find(|(name, _)| *name == usage.name.as_str())
-                    else {
+                    let alias_kind = alias_change_kind(&aliases, &usage.name, usage.form);
+                    let direct = !usage.form.is_qualified()
+                        && names.iter().any(|(name, _)| *name == usage.name.as_str());
+                    if alias_kind.is_none() && !direct {
                         continue;
-                    };
+                    }
+                    if usage.form.is_qualified()
+                        && (alias_kind.is_none()
+                            || usage.evidence
+                                != super::types::RelationshipEvidence::ImportedCandidate)
+                    {
+                        continue;
+                    }
                     if matches!(
                         usage.evidence,
                         super::types::RelationshipEvidence::SyntaxFact
@@ -356,16 +393,18 @@ impl RelationshipWorkspace {
                         cross_file_truncated = true;
                         break;
                     }
-                    let change_kind = delta
-                        .changes
-                        .iter()
-                        .find(|change| change.name == usage.name)
-                        .map(|change| change.kind)
-                        .unwrap_or(if delta.is_empty() {
-                            super::types::RelationshipChangeKind::Added
-                        } else {
-                            super::types::RelationshipChangeKind::Removed
-                        });
+                    let change_kind = alias_kind.unwrap_or_else(|| {
+                        delta
+                            .changes
+                            .iter()
+                            .find(|change| change.name == usage.name)
+                            .map(|change| change.kind)
+                            .unwrap_or(if delta.is_empty() {
+                                super::types::RelationshipChangeKind::Added
+                            } else {
+                                super::types::RelationshipChangeKind::Removed
+                            })
+                    });
                     cross_file_affected.push(CrossFileAffectedUsage {
                         path: other_path.clone(),
                         name: usage.name.clone(),

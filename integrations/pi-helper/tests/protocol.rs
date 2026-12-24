@@ -926,6 +926,207 @@ fn live_cross_file_edits_report_affected_cached_usages_and_suppress_unrelated_ed
 
 
 #[test]
+fn live_import_aware_impact_covers_supported_languages() {
+    struct Case {
+        producer: &'static str,
+        before: &'static str,
+        after: &'static str,
+        consumer: &'static str,
+        consumer_source: &'static str,
+        expected: &'static str,
+        expected_form: &'static str,
+        expected_evidence: &'static str,
+    }
+    let cases = [
+        Case {
+            producer: "src/a.ts",
+            before: "export function helper(x: number): number { return x; }\n",
+            after: "export function assist(x: number): number { return x; }\n",
+            consumer: "src/b.ts",
+            consumer_source: "import { helper as h } from './a';\nexport function run(): number { return h(1); }\n",
+            expected: "h",
+            expected_form: "call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "pkg/a.py",
+            before: "def helper(x):\n    return x\n",
+            after: "def assist(x):\n    return x\n",
+            consumer: "pkg/b.py",
+            consumer_source: "from .a import helper as h\ndef run():\n    return h(1)\n",
+            expected: "h",
+            expected_form: "call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "src/a.rs",
+            before: "pub fn helper() -> i32 { 1 }\n",
+            after: "pub fn assist() -> i32 { 1 }\n",
+            consumer: "src/b.rs",
+            consumer_source: "use crate::a::helper as h;\npub fn run() -> i32 { h() }\n",
+            expected: "h",
+            expected_form: "call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "pkg/util/util.go",
+            before: "package util\nfunc Helper() int { return 1 }\n",
+            after: "package util\nfunc Assist() int { return 1 }\n",
+            consumer: "cmd/main.go",
+            consumer_source: "package main\nimport u \"example/pkg/util\"\nfunc run() int { return u.Helper() }\n",
+            expected: "Helper",
+            expected_form: "qualified_call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "src/com/example/Util.java",
+            before: "package com.example;\npublic class Util { public static int helper() { return 1; } }\n",
+            after: "package com.example;\npublic class Util { public static int assist() { return 1; } }\n",
+            consumer: "src/com/example/Main.java",
+            consumer_source: "package com.example;\nimport com.example.Util;\npublic class Main { void run() { Util.helper(); } }\n",
+            expected: "helper",
+            expected_form: "qualified_call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "src/Util.cs",
+            before: "public class Util { public static int Helper() { return 1; } }\n",
+            after: "public class Util { public static int Assist() { return 1; } }\n",
+            consumer: "src/Main.cs",
+            consumer_source: "using U = Util;\nclass Main { void Run() { U.Helper(); } }\n",
+            expected: "Helper",
+            expected_form: "qualified_call",
+            expected_evidence: "imported_candidate",
+        },
+        Case {
+            producer: "src/util.c",
+            before: "int helper(int x);\n",
+            after: "int assist(int x);\n",
+            consumer: "src/main.c",
+            consumer_source: "#include \"util.c\"\nint run() { return helper(1); }\n",
+            expected: "helper",
+            expected_form: "call",
+            expected_evidence: "unresolved",
+        },
+        Case {
+            producer: "src/util.cpp",
+            before: "int helper(int x);\n",
+            after: "int assist(int x);\n",
+            consumer: "src/main.cpp",
+            consumer_source: "#include \"util.cpp\"\nint run() { return helper(1); }\n",
+            expected: "helper",
+            expected_form: "call",
+            expected_evidence: "unresolved",
+        },
+    ];
+    for case in cases {
+        let root = workspace();
+        fs::create_dir_all(root.join(case.producer).parent().unwrap()).unwrap();
+        fs::create_dir_all(root.join(case.consumer).parent().unwrap()).unwrap();
+        fs::write(root.join(case.producer), case.before).unwrap();
+        fs::write(root.join(case.consumer), case.consumer_source).unwrap();
+        let mut service = Service::new(&root).unwrap();
+        let registered = call(
+            &mut service,
+            1,
+            "register_paths",
+            json!({"paths": [case.producer, case.consumer]}),
+        );
+        assert_eq!(registered["ok"], true, "{}", case.producer);
+        let opened = call(&mut service, 2, "context", json!({"path": case.producer}));
+        assert_eq!(opened["ok"], true, "{}", case.producer);
+        fs::write(root.join(case.producer), case.after).unwrap();
+        let synced = call(&mut service, 3, "sync", json!({"path": case.producer}));
+        assert_eq!(synced["ok"], true, "{}", case.producer);
+        let cross = synced["result"]["edit_feedback"]["relationship_delta"]["cross_file_affected"]
+            .as_array()
+            .unwrap();
+        assert!(
+            cross.iter().any(|item| {
+                item["path"] == case.consumer
+                    && item["name"] == case.expected
+                    && item["form"] == case.expected_form
+                    && item["evidence"] == case.expected_evidence
+            }),
+            "{} -> {}: {cross:?}",
+            case.producer,
+            case.consumer
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn live_cross_file_import_aliases_report_site_and_alias_without_shadow_false_positives() {
+    for scaled in [false, true] {
+        let root = workspace();
+        fs::write(
+            root.join("src/a.js"),
+            "export function helper(x) { return x; }\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("src/b.js"),
+            "import { helper as h } from './a.js';\nexport function run() { return h(1); }\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("src/shadow.js"),
+            "import { helper } from './a.js';\nexport function run(helper) { return helper(1); }\n",
+        )
+        .unwrap();
+        let mut service = if scaled {
+            Service::new_scaled(&root).unwrap()
+        } else {
+            Service::new(&root).unwrap()
+        };
+        let registered = call(
+            &mut service,
+            1,
+            "register_paths",
+            json!({"paths": ["src/a.js", "src/b.js", "src/shadow.js"]}),
+        );
+        assert_eq!(registered["ok"], true, "scaled={scaled}");
+        let opened = call(&mut service, 2, "context", json!({"path": "src/a.js"}));
+        assert_eq!(opened["ok"], true);
+        fs::write(
+            root.join("src/a.js"),
+            "export function assist(x) { return x; }\n",
+        )
+        .unwrap();
+        let synced = call(&mut service, 3, "sync", json!({"path": "src/a.js"}));
+        assert_eq!(synced["ok"], true);
+        let relationship = &synced["result"]["edit_feedback"]["relationship_delta"];
+        let cross = relationship["cross_file_affected"].as_array().unwrap();
+        assert!(cross.iter().any(|item| {
+            item["path"] == "src/b.js"
+                && item["name"] == "helper"
+                && item["form"] == "identifier"
+                && item["evidence"] == "imported_candidate"
+                && item["change_kind"] == "renamed"
+        }), "scaled={scaled}: {cross:?}");
+        assert!(cross.iter().any(|item| {
+            item["path"] == "src/b.js"
+                && item["name"] == "h"
+                && item["form"] == "call"
+                && item["evidence"] == "imported_candidate"
+                && item["change_kind"] == "renamed"
+        }), "scaled={scaled}: {cross:?}");
+        assert!(cross.iter().any(|item| {
+            item["path"] == "src/shadow.js"
+                && item["name"] == "helper"
+                && item["form"] == "identifier"
+                && item["evidence"] == "imported_candidate"
+        }), "scaled={scaled}: {cross:?}");
+        assert!(cross.iter().all(|item| {
+            !(item["path"] == "src/shadow.js"
+                && (item["form"] == "call" || item["evidence"] == "local_binding"))
+        }), "scaled={scaled}: {cross:?}");
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
 fn scale_profile_advertises_and_registers_beyond_default_file_cap() {
     let root = workspace();
     let mut paths = Vec::new();

@@ -1,4 +1,4 @@
-use super::storage::{IndexRef, IndexedDeclaration};
+use super::storage::{IndexRef, SymbolRef, path_storage_bytes};
 use super::*;
 use crate::application::workspace::types::{
     QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind, QualifiedSyntaxIssue,
@@ -11,13 +11,12 @@ impl WorkspaceIndex {
             return Ok(false);
         }
         let next_revision = self.next_revision()?;
-        let projected = self.projected_retained_bytes(&path, &[], "");
+        let projected = self.projected_retained_bytes(&path, None, "");
         let removed_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
         self.remove_name_refs(&path);
-        if let Some(entry) = self.files.remove(&path) {
-            self.paths_by_id.remove(&entry.id);
+        if self.files.remove(&path).is_some() {
             self.retained_bytes = projected
-                .saturating_sub(path.as_str().len().saturating_mul(2))
+                .saturating_sub(path_storage_bytes(path.as_str()))
                 .saturating_sub(std::mem::size_of::<FileEntry>());
             self.declarations = self.declarations.saturating_sub(removed_symbols);
         }
@@ -55,8 +54,8 @@ impl WorkspaceIndex {
             self.name_refs(name)
         };
         refs.sort_by(|left, right| {
-            let left_path = self.paths_by_id.get(&u64::from(left.file_id));
-            let right_path = self.paths_by_id.get(&u64::from(right.file_id));
+            let left_path = self.files.path_of_id(u64::from(left.file_id));
+            let right_path = self.files.path_of_id(u64::from(right.file_id));
             left_path
                 .cmp(&right_path)
                 .then_with(|| left.symbol_index.cmp(&right.symbol_index))
@@ -161,8 +160,8 @@ impl WorkspaceIndex {
         let qualifier = &parsed.segments[..parsed.segments.len() - 1];
         let mut refs = self.name_refs(last);
         refs.sort_by(|left, right| {
-            let left_path = self.paths_by_id.get(&u64::from(left.file_id));
-            let right_path = self.paths_by_id.get(&u64::from(right.file_id));
+            let left_path = self.files.path_of_id(u64::from(left.file_id));
+            let right_path = self.files.path_of_id(u64::from(right.file_id));
             left_path
                 .cmp(&right_path)
                 .then_with(|| left.symbol_index.cmp(&right.symbol_index))
@@ -272,10 +271,13 @@ impl WorkspaceIndex {
         if canonical != *candidate {
             return Err(WorkspaceError::StaleCandidate);
         }
-        if entry.source_identity != Some(ContentIdentity::of(source)) {
+        if entry.source_identity != ContentIdentity::of(source) {
             return Err(WorkspaceError::SourceMismatch);
         }
-        let symbol = &entry.symbols[candidate.symbol_index];
+        let symbol = entry
+            .symbols
+            .get(candidate.symbol_index)
+            .ok_or(WorkspaceError::StaleCandidate)?;
         let signature = symbol
             .signature_range()
             .span()
@@ -302,7 +304,7 @@ impl WorkspaceIndex {
             };
             scopes.push(ScopeFrame {
                 kind: parent.kind(),
-                name: parent.name(entry).to_owned(),
+                name: parent.name(&entry.name_arena).to_owned(),
                 range: parent.declaration_range(),
             });
             scope_index = parent.parent_scope_index();
@@ -336,8 +338,8 @@ impl WorkspaceIndex {
     }
 
     fn candidate(&self, reference: IndexRef) -> Option<SymbolCandidate> {
-        let path = self.paths_by_id.get(&u64::from(reference.file_id))?.clone();
-        let entry = self.files.get(&path)?;
+        let path = WorkspacePath::new(self.files.path_of_id(u64::from(reference.file_id))?).ok()?;
+        let entry = self.files.entry_by_id(u64::from(reference.file_id))?;
         if !matches!(entry.state, FileState::Indexed) {
             return None;
         }
@@ -348,7 +350,7 @@ impl WorkspaceIndex {
             language_id: language_id(entry.language),
             evidence: EvidenceLevel::Candidate,
             kind: symbol.kind(),
-            name: symbol.name(entry).to_owned(),
+            name: symbol.name(&entry.name_arena).to_owned(),
             declaration_range: symbol.declaration_range(),
             signature_range: symbol.signature_range(),
             parent_scope_index: symbol.parent_scope_index(),
@@ -453,7 +455,7 @@ fn supports_qualified_separator(
 
 fn enclosing_chain_names(
     entry: &FileEntry,
-    symbol: &IndexedDeclaration,
+    symbol: SymbolRef<'_>,
     max_depth: usize,
 ) -> (Vec<String>, bool) {
     let mut chain = Vec::new();
@@ -467,7 +469,7 @@ fn enclosing_chain_names(
         let Some(parent) = entry.symbols.get(index as usize) else {
             break;
         };
-        chain.push(parent.name(entry).to_owned());
+        chain.push(parent.name(&entry.name_arena).to_owned());
         scope_index = parent.parent_scope_index();
     }
     chain.reverse();

@@ -1,7 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+mod files;
+mod name_index;
 mod query;
 mod storage;
+mod symbolize;
+mod symbols;
 
 use crate::application::types::{
     AppSymbolKind, ByteRange, EvidenceLevel, language_id, truncate_utf8,
@@ -14,18 +18,16 @@ use super::types::{
     WorkspaceRevision, WorkspaceRoot,
 };
 
-use storage::{
-    FileEntry, IndexRef, IndexedDeclaration, NameIndex, bucket_bytes, file_logical_bytes, hash_name,
-};
+use files::WorkspaceFiles;
+use name_index::{NameIndex, bucket_bytes, hash_name};
+use storage::{FileEntry, IndexRef, Symbols, file_logical_bytes, path_storage_bytes};
+use symbolize::build_symbols;
+use symbols::SymbolRef;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct ContentIdentity {
-    len: usize,
-    content_hash: u64,
-}
+pub(super) struct ContentIdentity;
 
 impl ContentIdentity {
-    fn of(source: &str) -> Self {
+    fn of(source: &str) -> u128 {
         let bytes = source.as_bytes();
         let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
         let (chunks, remainder) = bytes.as_chunks::<8>();
@@ -38,10 +40,9 @@ impl ContentIdentity {
         }
         hash ^= hash >> 33;
         hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        Self {
-            len: source.len(),
-            content_hash: hash ^ (hash >> 33),
-        }
+        let hash = hash ^ (hash >> 33);
+        let len = u32::try_from(source.len()).unwrap_or(u32::MAX);
+        (u128::from(len) << 64) | u128::from(hash | u64::from(hash == 0))
     }
 }
 
@@ -56,8 +57,7 @@ pub(super) enum FileState {
 pub struct WorkspaceIndex {
     root: WorkspaceRoot,
     limits: IndexLimits,
-    files: BTreeMap<WorkspacePath, FileEntry>,
-    paths_by_id: BTreeMap<u64, WorkspacePath>,
+    files: WorkspaceFiles,
     names: NameIndex,
     next_file_id: u64,
     revision: WorkspaceRevision,
@@ -72,8 +72,7 @@ impl WorkspaceIndex {
         Self {
             root,
             limits,
-            files: BTreeMap::new(),
-            paths_by_id: BTreeMap::new(),
+            files: WorkspaceFiles::new(),
             names: NameIndex::new(),
             next_file_id: 1,
             revision: WorkspaceRevision(0),
@@ -250,12 +249,12 @@ impl WorkspaceIndex {
                                 == declaration.parent_scope.map(|scope| scope.index())
                             && symbol.own_scope_index()
                                 == declaration.own_scope.map(|scope| scope.index())
-                            && symbol.name(entry) == name
+                            && symbol.name(&entry.name_arena) == name
                     })
             {
                 if let Some(entry) = self.files.get_mut(&path) {
                     entry.revision = revision;
-                    entry.source_identity = Some(ContentIdentity::of(source));
+                    entry.source_identity = ContentIdentity::of(source);
                     entry.state = FileState::Indexed;
                 }
                 self.revision = workspace_revision;
@@ -266,74 +265,23 @@ impl WorkspaceIndex {
             }
         }
 
-        let mut symbols = Vec::with_capacity(parsed.declarations.len());
-        let arena_capacity: usize = parsed
-            .declarations
-            .iter()
-            .filter_map(|declaration| declaration.name.text(source))
-            .map(str::len)
-            .sum();
-        let mut name_arena = String::with_capacity(arena_capacity);
-        for declaration in &parsed.declarations {
-            let Some(name) = declaration.name.text(source) else {
+        let (symbols, name_arena) = match build_symbols(source, parsed, self.limits) {
+            Ok(built) => built,
+            Err(reason) => {
                 self.install_rejected(
                     path,
                     new_id,
                     language,
                     revision,
                     workspace_revision,
-                    IndexRejection::ParseFailure,
+                    reason,
                 )?;
                 return Ok(IndexOutcome::Rejected {
                     revision: Some(revision),
-                    reason: IndexRejection::ParseFailure,
-                });
-            };
-            if name.len() > self.limits.max_name_bytes {
-                self.install_rejected(
-                    path,
-                    new_id,
-                    language,
-                    revision,
-                    workspace_revision,
-                    IndexRejection::NameLimit,
-                )?;
-                return Ok(IndexOutcome::Rejected {
-                    revision: Some(revision),
-                    reason: IndexRejection::NameLimit,
+                    reason,
                 });
             }
-            let Ok(name_offset) = u32::try_from(name_arena.len()) else {
-                self.install_rejected(
-                    path,
-                    new_id,
-                    language,
-                    revision,
-                    workspace_revision,
-                    IndexRejection::NameLimit,
-                )?;
-                return Ok(IndexOutcome::Rejected {
-                    revision: Some(revision),
-                    reason: IndexRejection::NameLimit,
-                });
-            };
-            let Some(symbol) = IndexedDeclaration::new(*declaration, name, name_offset) else {
-                self.install_rejected(
-                    path,
-                    new_id,
-                    language,
-                    revision,
-                    workspace_revision,
-                    IndexRejection::DeclarationLimit,
-                )?;
-                return Ok(IndexOutcome::Rejected {
-                    revision: Some(revision),
-                    reason: IndexRejection::DeclarationLimit,
-                });
-            };
-            name_arena.push_str(name);
-            symbols.push(symbol);
-        }
+        };
 
         let previous_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
         let new_total = self
@@ -354,7 +302,7 @@ impl WorkspaceIndex {
                 reason: IndexRejection::DeclarationLimit,
             });
         }
-        let projected = self.projected_retained_bytes(&path, &symbols, &name_arena);
+        let projected = self.projected_retained_bytes(&path, Some(&symbols), &name_arena);
         if projected > self.limits.max_retained_logical_bytes {
             self.install_rejected(
                 path,
@@ -371,24 +319,23 @@ impl WorkspaceIndex {
         }
 
         self.remove_name_refs(&path);
-        self.paths_by_id.insert(new_id, path.clone());
         let entry = FileEntry {
             id: new_id,
             language,
             revision,
-            source_identity: Some(ContentIdentity::of(source)),
+            source_identity: ContentIdentity::of(source),
             symbols,
             name_arena,
             state: FileState::Indexed,
         };
+        let file_id = u32::try_from(entry.id).expect("file id fits u32");
         let references: Vec<(u32, IndexRef)> = entry
             .symbols
             .iter()
             .enumerate()
             .map(|(index, symbol)| {
-                let file_id = u32::try_from(entry.id).expect("file id fits u32");
                 (
-                    hash_name(symbol.name(&entry)),
+                    hash_name(symbol.name(&entry.name_arena)),
                     IndexRef {
                         file_id,
                         symbol_index: index as u32,
@@ -410,10 +357,22 @@ impl WorkspaceIndex {
         })
     }
 
+    /// Whether the path currently holds an accepted index whose source
+    /// identity matches `source`. Used by adapters to avoid a second path map.
+    #[must_use]
+    pub fn source_matches(&self, path: &str, source: &str) -> bool {
+        let Ok(path) = WorkspacePath::new(path) else {
+            return false;
+        };
+        self.files.get(&path).is_some_and(|entry| {
+            matches!(entry.state, FileState::Indexed)
+                && entry.source_identity == ContentIdentity::of(source)
+        })
+    }
+
     pub fn clear(&mut self) -> Result<(), WorkspaceError> {
         let next_revision = self.next_revision()?;
         self.files.clear();
-        self.paths_by_id.clear();
         self.names.clear();
         self.rejected_at_file_limit = 0;
         self.retained_bytes = 0;
@@ -431,19 +390,18 @@ impl WorkspaceIndex {
         workspace_revision: WorkspaceRevision,
         reason: IndexRejection,
     ) -> Result<(), WorkspaceError> {
-        let projected = self.projected_retained_bytes(&path, &[], "");
+        let projected = self.projected_retained_bytes(&path, None, "");
         let previous_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
         self.remove_name_refs(&path);
         let entry = FileEntry {
             id,
             language,
             revision,
-            source_identity: None,
-            symbols: Vec::new(),
-            name_arena: String::new(),
+            source_identity: 0,
+            symbols: Symbols::empty(),
+            name_arena: Box::from(""),
             state: FileState::Rejected(reason),
         };
-        self.paths_by_id.insert(id, path.clone());
         self.files.insert(path, entry);
         self.retained_bytes = projected;
         self.declarations = self.declarations.saturating_sub(previous_symbols);
@@ -458,7 +416,7 @@ impl WorkspaceIndex {
         let file_id = u32::try_from(entry.id).expect("file id fits u32");
         let mut hashes = BTreeSet::new();
         for symbol in &entry.symbols {
-            hashes.insert(hash_name(symbol.name(entry)));
+            hashes.insert(hash_name(symbol.name(&entry.name_arena)));
         }
         for hash in hashes {
             self.names.remove_file(hash, file_id);
@@ -473,52 +431,36 @@ impl WorkspaceIndex {
     }
 
     fn reference_name(&self, reference: IndexRef) -> Option<&str> {
-        let path = self.paths_by_id.get(&u64::from(reference.file_id))?;
-        let entry = self.files.get(path)?;
+        let entry = self.files.entry_by_id(u64::from(reference.file_id))?;
         entry.symbol_name(reference.symbol_index as usize)
     }
 
     fn projected_retained_bytes(
         &self,
         replaced_path: &WorkspacePath,
-        new_symbols: &[IndexedDeclaration],
+        new_symbols: Option<&Symbols>,
         new_name_arena: &str,
     ) -> usize {
         let old_entry = self.files.get(replaced_path);
-        let old_file_bytes = old_entry.map_or(0, |entry| {
-            file_logical_bytes(replaced_path, entry).saturating_add(
-                entry
-                    .symbols
-                    .len()
-                    .saturating_mul(std::mem::size_of::<IndexRef>()),
-            )
-        });
-        let new_file_bytes = replaced_path
-            .as_str()
-            .len()
-            .saturating_mul(2)
+        let old_file_bytes = old_entry.map_or(0, |entry| file_logical_bytes(replaced_path, entry));
+        let new_file_bytes = path_storage_bytes(replaced_path.as_str())
             .saturating_add(std::mem::size_of::<FileEntry>())
-            .saturating_add(
-                new_symbols
-                    .len()
-                    .saturating_mul(std::mem::size_of::<IndexedDeclaration>()),
-            )
-            .saturating_add(
-                new_symbols
-                    .len()
-                    .saturating_mul(std::mem::size_of::<IndexRef>()),
-            )
+            .saturating_add(new_symbols.map_or(0, |symbols| symbols.byte_capacity()))
             .saturating_add(new_name_arena.len().saturating_mul(2));
         let mut old_counts = BTreeMap::<u32, usize>::new();
         if let Some(entry) = old_entry {
             for symbol in &entry.symbols {
-                *old_counts.entry(hash_name(symbol.name(entry))).or_default() += 1;
+                let key = hash_name(symbol.name(&entry.name_arena));
+                *old_counts.entry(key).or_default() += 1;
             }
         }
         let mut new_counts = BTreeMap::<u32, usize>::new();
-        for symbol in new_symbols {
-            let name = new_symbol_name(symbol, new_name_arena);
-            *new_counts.entry(hash_name(name)).or_default() += 1;
+        if let Some(new_symbols) = new_symbols {
+            for symbol in new_symbols {
+                let name = new_symbol_name(symbol, new_name_arena);
+                let key = hash_name(name);
+                *new_counts.entry(key).or_default() += 1;
+            }
         }
         let mut hashes = BTreeSet::new();
         hashes.extend(old_counts.keys().copied());
@@ -531,12 +473,8 @@ impl WorkspaceIndex {
             let new_total = old_total
                 .saturating_sub(old_count)
                 .saturating_add(new_count);
-            let old_multi = self.names.is_multi(hash);
-            let new_multi = if old_total == 0 {
-                new_total > 1
-            } else {
-                old_multi || new_total > 1
-            };
+            let old_multi = old_total > 1;
+            let new_multi = new_total > 1;
             let old_bytes = bucket_bytes(hash, old_total, old_multi, &self.names);
             let new_bytes = bucket_bytes(hash, new_total, new_multi, &self.names);
             bucket_delta += new_bytes as isize - old_bytes as isize;
@@ -564,10 +502,8 @@ impl WorkspaceIndex {
     }
 }
 
-fn new_symbol_name<'a>(symbol: &IndexedDeclaration, arena: &'a str) -> &'a str {
-    let start = symbol.name_offset() as usize;
-    let end = start.saturating_add(symbol.name_len() as usize);
-    arena.get(start..end).unwrap_or("")
+fn new_symbol_name<'a>(symbol: SymbolRef<'_>, arena: &'a str) -> &'a str {
+    symbol.name(arena)
 }
 
 pub fn detect_language(path: &str) -> Result<Language, WorkspaceError> {

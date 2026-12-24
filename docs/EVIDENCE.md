@@ -1154,3 +1154,36 @@ identical); reverted, no source effect. Receipt
   (`m26-helper-tests.log`, `m26-extension-tests.log`). Concurrent profile
   rerun in receipt shows host sensitivity; quieter pre-verification values are
   used in the report table. See [M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).
+
+
+## M27 architectural evolution and live intelligence evidence (2026-12-24)
+
+- Frozen scope and hypotheses: [M27-SCOPE.md](M27-SCOPE.md); report:
+  [M27-REPORT.md](M27-REPORT.md). Implementation spans localized incremental
+  root reconstruction/in-place lex splice (`src/engine/session/`,
+  `src/engine/lex_incremental/splice.rs`), 11-language scope/import/qualified
+  relationship analysis (`src/application/relationship/lexical/`,
+  `resolve.rs`), import-aware Pi feedback (`integrations/pi-helper/`,
+  `integrations/pi/`), and compact workspace/relationship ownership
+  (`src/application/workspace/index/`, `src/application/relationship/index/`).
+- H1/H2 receipts `h1-h2-edit-measurements-20261224.txt` and
+  `h2-lex-measurements-20261224.txt`: 5 MiB identifier edit 17.4–17.9 ms
+  (`bytes_reparsed=34`), insertion/deletion 30.5–33.2 ms, lex phase 8–15 µs;
+  fresh-tree equivalence covered by `tests/core_incremental_inplace.rs` and
+  incremental/checkpoint suites.
+- H3/H4 receipts `h1-h3-measurements-20261224.txt`, `scenario-*.json`,
+  helper/extension suites: 32 KB snapshot 1.295 → 1.496 ms (+15.5%), delta
+  3.782 → 4.160 ms (+10.0%); 11-language scenarios and Pi protocol/extension
+  tests pass (helper 31, extension 15). Corpus usages rise 6.6M → 13.0M due
+  intentional 11-language coverage.
+- H5 receipts `h5-helper-final2.jsonl`, `h5-final-validation.jsonl`,
+  `h5-throughput-paired-50k-v2.jsonl`: 50k helper HWM 248,984 → 162,052 KiB
+  (158.25 MiB, −34.9%, target ≤160 MiB; stretch 128 MiB not reached, gap
+  30.25 MiB); 50k retained logical bytes 283,254,692 → 164,875,148 with
+  0 rejected files; 10k helper 34,248 KiB (≤64 MiB); 10k×10k edit stress
+  warm=final 34,332 KiB (0% growth); 50k workspace index 4,932 → 4,007 ms and
+  upsert-only 1,918 → 1,676 ms; 32 KB workspace update 1.092 → 1.079 ms;
+  32 KB relationship update 0.698 → 0.899 ms (includes expanded H3 extraction,
+  reported as a limitation in the report).
+- Canonical gate receipt `m27-tools-check.log` (full `tools/check.sh` matrix)
+  and helper/extension test receipts are preserved under `.cache/m27/receipts/`.

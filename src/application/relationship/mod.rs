@@ -9,6 +9,7 @@ mod delta;
 mod extract;
 mod index;
 mod lexical;
+mod resolve;
 mod types;
 mod workspace;
 
@@ -16,7 +17,8 @@ pub use index::{RelationshipIndex, RelationshipUpdateContext};
 pub use types::{
     AffectedUsage, CrossFileAffectedUsage, RelationshipChange, RelationshipChangeKind,
     RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,
-    RelationshipEvidence, RelationshipLimits, RelationshipSnapshot, RelationshipUpdate,
+    RelationshipEvidence, RelationshipExport, RelationshipExportKind, RelationshipImport,
+    RelationshipImportKind, RelationshipLimits, RelationshipSnapshot, RelationshipUpdate,
     RelationshipUsage, UsageForm,
 };
 pub use workspace::{MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipWorkspace};

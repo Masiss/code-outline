@@ -183,7 +183,8 @@ fn relationship_facts_cover_declarations_containment_and_lexical_candidates() {
     assert!(
         snap.usages
             .iter()
-            .any(|u| u.name == "helper" && u.evidence == RelationshipEvidence::LexicalCandidate)
+            .filter(|u| u.name == "helper")
+            .all(|u| u.evidence == RelationshipEvidence::LocalBinding)
     );
 
     let import_use = "use crate::helper;\nfn caller() { helper(); }\n";
@@ -191,12 +192,21 @@ fn relationship_facts_cover_declarations_containment_and_lexical_candidates() {
     assert!(!snap.declarations.iter().any(|d| d.name == "helper"));
     assert!(snap.usages.iter().any(|u| u.name == "helper"
         && u.form == UsageForm::Call
-        && u.evidence == RelationshipEvidence::Unresolved));
+        && u.evidence == RelationshipEvidence::ImportedCandidate));
+    assert!(
+        snap.imports
+            .iter()
+            .any(|import| import.specifier == "crate::helper")
+    );
 
-    let unsupported = "class Parser { void Parse() {} }\n";
-    let snap = snapshot(unsupported, Language::Java);
-    assert!(!snap.coverage.lexical_usages);
-    assert!(snap.usages.is_empty());
+    let java_source = "class Parser { void Parse() {} void Run() { Parse(); } }\n";
+    let snap = snapshot(java_source, Language::Java);
+    assert!(snap.coverage.lexical_usages);
+    assert!(snap.usages.iter().any(|u| {
+        u.name == "Parse"
+            && u.form == UsageForm::Call
+            && u.evidence == RelationshipEvidence::LexicalCandidate
+    }));
     assert!(snap.declarations.iter().any(|d| d.name == "Parser"));
 }
 
@@ -274,14 +284,18 @@ fn relationship_delta_is_conservative_and_matches_fresh_snapshots() {
     let local_delta = delta(local_before, local_after, Language::Rust);
     assert!(local_delta.is_empty());
     assert!(!local_delta.coverage_uncertain);
-    assert!(
-        delta(
-            "use crate::helper;\nfn caller() { helper(); }\n",
-            "use crate::other;\nfn caller() { helper(); }\n",
-            Language::Rust
-        )
-        .is_empty()
+    let import_delta = delta(
+        "use crate::helper;\nfn caller() { helper(); }\n",
+        "use crate::other;\nfn caller() { helper(); }\n",
+        Language::Rust,
     );
+    assert!(
+        import_delta
+            .changes
+            .iter()
+            .any(|change| change.kind == RelationshipChangeKind::ImportChanged)
+    );
+    assert!(import_delta.affected_usages.is_empty());
 
     let partial = "fn broken() {\n";
     let old = parse_outline(base, Language::Rust).unwrap();
@@ -311,7 +325,7 @@ fn relationship_delta_is_conservative_and_matches_fresh_snapshots() {
         Language::Java,
         RelationshipLimits::default(),
     );
-    assert!(java_delta.coverage_uncertain);
+    assert!(!java_delta.coverage_uncertain);
     assert!(
         relationship_snapshot(
             java_before,
@@ -319,8 +333,8 @@ fn relationship_delta_is_conservative_and_matches_fresh_snapshots() {
             &old_java,
             RelationshipLimits::default()
         )
-        .usages
-        .is_empty()
+        .coverage
+        .lexical_usages
     );
     assert!(
         relationship_snapshot(
@@ -329,8 +343,8 @@ fn relationship_delta_is_conservative_and_matches_fresh_snapshots() {
             &new_java,
             RelationshipLimits::default()
         )
-        .usages
-        .is_empty()
+        .coverage
+        .lexical_usages
     );
     assert!(java_delta.affected_usages.is_empty());
 
@@ -559,21 +573,21 @@ fn mixed_language_declaration_facts_and_unsupported_lexical_coverage_are_explici
             Language::C,
             "add",
             "int add() { return 1; }\n",
-            false,
+            true,
         ),
         (
             "src/a.cpp",
             Language::Cpp,
             "add",
             "int add() { return 1; }\n",
-            false,
+            true,
         ),
         (
             "src/a.cs",
             Language::CSharp,
             "Box",
             "class Box { int value; }\n",
-            false,
+            true,
         ),
         (
             "src/a.go",
@@ -587,7 +601,7 @@ fn mixed_language_declaration_facts_and_unsupported_lexical_coverage_are_explici
             Language::Java,
             "Box",
             "class Box { int value; }\n",
-            false,
+            true,
         ),
         (
             "src/a.js",
@@ -622,14 +636,14 @@ fn mixed_language_declaration_facts_and_unsupported_lexical_coverage_are_explici
             Language::Vue,
             "value",
             "<script>const value = 1;</script>",
-            false,
+            true,
         ),
         (
             "src/a.svelte",
             Language::Svelte,
             "value",
             "<script>const value = 1;</script>",
-            false,
+            true,
         ),
     ];
     let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
@@ -639,9 +653,7 @@ fn mixed_language_declaration_facts_and_unsupported_lexical_coverage_are_explici
         let snap = workspace.snapshot(path).unwrap();
         assert!(snap.declarations.iter().any(|d| d.name == name), "{path}");
         assert_eq!(snap.coverage.lexical_usages, lexical, "{path}");
-        if !lexical {
-            assert!(snap.usages.is_empty(), "{path}");
-        }
+        assert!(lexical, "{path}: M27 lexical coverage");
         assert_eq!(workspace.revision(path), Some(1), "{path}");
         assert_eq!(workspace.file_count(), index + 1, "{path}");
     }
@@ -1176,4 +1188,53 @@ fn compact_scale_index_reuses_exact_remote_names_for_trivia_only_appends() {
         .changes
         .len()
     );
+}
+
+#[test]
+fn compact_scale_index_reuses_owned_name_and_path_slots_across_updates() {
+    let limits = RelationshipLimits {
+        max_source_bytes: 4096,
+        max_usages_per_file: 1024,
+        max_declarations_per_file: 1024,
+        max_workspace_files: 4,
+        max_retained_bytes: 256 * 1024,
+        ..RelationshipLimits::default()
+    };
+    let mut index = RelationshipIndex::new(limits);
+    let mut expected_retained = None;
+    for step in 0..100u32 {
+        let name = format!("shared_{step:03}");
+        let source = format!("export function caller() {{ return {name}(1); }}\n");
+        let parsed = parse_outline(&source, Language::JavaScript).unwrap();
+        index
+            .index_snapshot_parsed(
+                "src/stable.js",
+                Language::JavaScript,
+                u64::from(step) + 1,
+                &source,
+                &parsed,
+            )
+            .unwrap();
+        assert_eq!(index.file_count(), 1);
+        assert_eq!(index.name_count(), 1);
+        let retained = index.retained_bytes();
+        if let Some(expected) = expected_retained {
+            assert_eq!(retained, expected);
+        } else {
+            expected_retained = Some(retained);
+        }
+        assert!(retained <= limits.max_retained_bytes);
+    }
+    assert!(index.remove("src/stable.js"));
+    assert_eq!(index.file_count(), 0);
+    assert_eq!(index.name_count(), 0);
+    assert_eq!(index.retained_bytes(), 0);
+    let source = "export function caller() { return shared_000(1); }\n";
+    let parsed = parse_outline(source, Language::JavaScript).unwrap();
+    index
+        .index_snapshot_parsed("src/stable.js", Language::JavaScript, 1, source, &parsed)
+        .unwrap();
+    assert_eq!(index.file_count(), 1);
+    assert_eq!(index.name_count(), 1);
+    assert_eq!(index.retained_bytes(), expected_retained.unwrap());
 }

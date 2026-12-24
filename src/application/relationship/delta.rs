@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::super::types::AppSymbolKind;
 use super::types::{
     AffectedUsage, RelationshipChange, RelationshipChangeKind, RelationshipDelta,
-    RelationshipEvidence, RelationshipLimits, RelationshipSnapshot,
+    RelationshipEvidence, RelationshipExport, RelationshipExportKind, RelationshipImport,
+    RelationshipImportKind, RelationshipLimits, RelationshipSnapshot,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,8 +68,159 @@ fn declarations_identical(before: &RelationshipSnapshot, after: &RelationshipSna
                     && old.signature_fingerprint == new.signature_fingerprint
                     && old.signature_len == new.signature_len
                     && old.parent == new.parent
+                    && old.exported == new.exported
                     && old.evidence == new.evidence
             })
+        && before.imports == after.imports
+        && before.exports == after.exports
+}
+
+type ImportKey = (
+    String,
+    Option<String>,
+    Option<String>,
+    RelationshipImportKind,
+);
+
+type ExportKey = (
+    Option<String>,
+    String,
+    Option<String>,
+    RelationshipExportKind,
+);
+
+fn import_key(import: &RelationshipImport) -> ImportKey {
+    (
+        import.specifier.clone(),
+        import.imported_name.clone(),
+        import.local_name.clone(),
+        import.kind,
+    )
+}
+
+fn export_key(export: &RelationshipExport) -> ExportKey {
+    (
+        export.name.clone(),
+        export.exported_name.clone(),
+        export.specifier.clone(),
+        export.kind,
+    )
+}
+
+fn import_display_name(import: &RelationshipImport) -> String {
+    import
+        .local_name
+        .clone()
+        .or_else(|| import.imported_name.clone())
+        .unwrap_or_else(|| import.specifier.clone())
+}
+
+fn collect_import_changes(
+    before: &RelationshipSnapshot,
+    after: &RelationshipSnapshot,
+    pending: &mut Vec<ChangeInternal>,
+) {
+    let mut old_map: BTreeMap<ImportKey, Vec<usize>> = BTreeMap::new();
+    for (index, import) in before.imports.iter().enumerate() {
+        old_map.entry(import_key(import)).or_default().push(index);
+    }
+    let mut new_map: BTreeMap<ImportKey, Vec<usize>> = BTreeMap::new();
+    for (index, import) in after.imports.iter().enumerate() {
+        new_map.entry(import_key(import)).or_default().push(index);
+    }
+    let keys: BTreeSet<ImportKey> = old_map.keys().chain(new_map.keys()).cloned().collect();
+    for key in keys {
+        let old_indices = old_map.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let new_indices = new_map.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let common = old_indices.len().min(new_indices.len());
+        for old_index in &old_indices[common..] {
+            let import = &before.imports[*old_index];
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::ImportChanged,
+                    name: import_display_name(import),
+                    new_name: None,
+                    before: Some(import.range),
+                    after: None,
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: None,
+                affected_name: import_display_name(import),
+            });
+        }
+        for new_index in &new_indices[common..] {
+            let import = &after.imports[*new_index];
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::ImportChanged,
+                    name: import_display_name(import),
+                    new_name: None,
+                    before: None,
+                    after: Some(import.range),
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: None,
+                affected_name: import_display_name(import),
+            });
+        }
+    }
+}
+
+fn collect_export_changes(
+    before: &RelationshipSnapshot,
+    after: &RelationshipSnapshot,
+    pending: &mut Vec<ChangeInternal>,
+) {
+    let mut old_map: BTreeMap<ExportKey, Vec<usize>> = BTreeMap::new();
+    for (index, export) in before.exports.iter().enumerate() {
+        old_map.entry(export_key(export)).or_default().push(index);
+    }
+    let mut new_map: BTreeMap<ExportKey, Vec<usize>> = BTreeMap::new();
+    for (index, export) in after.exports.iter().enumerate() {
+        new_map.entry(export_key(export)).or_default().push(index);
+    }
+    let keys: BTreeSet<ExportKey> = old_map.keys().chain(new_map.keys()).cloned().collect();
+    for key in keys {
+        let old_indices = old_map.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let new_indices = new_map.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+        let common = old_indices.len().min(new_indices.len());
+        for old_index in &old_indices[common..] {
+            let export = &before.exports[*old_index];
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::ExportChanged,
+                    name: export.exported_name.clone(),
+                    new_name: None,
+                    before: Some(export.range),
+                    after: None,
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: None,
+                affected_name: export
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| export.exported_name.clone()),
+            });
+        }
+        for new_index in &new_indices[common..] {
+            let export = &after.exports[*new_index];
+            pending.push(ChangeInternal {
+                change: RelationshipChange {
+                    kind: RelationshipChangeKind::ExportChanged,
+                    name: export.exported_name.clone(),
+                    new_name: None,
+                    before: None,
+                    after: Some(export.range),
+                    evidence: RelationshipEvidence::SyntaxFact,
+                },
+                before_index: None,
+                affected_name: export
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| export.exported_name.clone()),
+            });
+        }
+    }
 }
 
 pub(super) fn delta_between(
@@ -132,6 +284,20 @@ pub(super) fn delta_between(
                 pending.push(ChangeInternal {
                     change: RelationshipChange {
                         kind: RelationshipChangeKind::SignatureChanged,
+                        name: old.name.clone(),
+                        new_name: None,
+                        before: Some(old.range),
+                        after: Some(new.range),
+                        evidence: RelationshipEvidence::SyntaxFact,
+                    },
+                    before_index: Some(old_index),
+                    affected_name: old.name.clone(),
+                });
+            }
+            if old.exported != new.exported {
+                pending.push(ChangeInternal {
+                    change: RelationshipChange {
+                        kind: RelationshipChangeKind::ExportChanged,
                         name: old.name.clone(),
                         new_name: None,
                         before: Some(old.range),
@@ -278,6 +444,8 @@ pub(super) fn delta_between(
         }
     }
 
+    collect_import_changes(before, after, &mut pending);
+    collect_export_changes(before, after, &mut pending);
     let changes_truncated = pending.len() > limits.max_changes;
     pending.truncate(limits.max_changes);
     let mut changes = Vec::with_capacity(pending.len());
@@ -291,6 +459,7 @@ pub(super) fn delta_between(
                 RelationshipChangeKind::Added => {
                     usage.name == internal.affected_name
                         && usage.target.is_none()
+                        && !usage.form.is_qualified()
                         && matches!(
                             usage.evidence,
                             RelationshipEvidence::Unresolved | RelationshipEvidence::Ambiguous
@@ -300,10 +469,19 @@ pub(super) fn delta_between(
                     usage.name == internal.affected_name
                         && usage.target.is_none()
                         && usage.evidence != RelationshipEvidence::LocalBinding
+                        && (!usage.form.is_qualified()
+                            || usage.evidence == RelationshipEvidence::Ambiguous)
                 }
+                RelationshipChangeKind::ImportChanged => false,
                 _ => {
                     usage.name == internal.affected_name
                         && usage.evidence != RelationshipEvidence::LocalBinding
+                        && (!usage.form.is_qualified()
+                            || matches!(
+                                usage.evidence,
+                                RelationshipEvidence::QualifiedCandidate
+                                    | RelationshipEvidence::Ambiguous
+                            ))
                         && (usage.target.is_none()
                             || usage.target.is_some_and(|target| {
                                 internal.before_index == Some(target as usize)

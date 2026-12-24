@@ -20,9 +20,11 @@ pub enum RelationshipEvidence {
     LexicalCandidate,
     /// Qualified usage candidate matching recorded container-chain evidence.
     QualifiedCandidate,
-    /// Lexically bound by an explicit local `let`/`const`/`var` binding in
-    /// the enclosing declaration; local evidence, not a cross-file target.
+    /// Lexically bound by an explicit local/parameter binding in the
+    /// enclosing scope; local evidence, not a cross-file target.
     LocalBinding,
+    /// Usage of a locally imported binding or import namespace candidate.
+    ImportedCandidate,
     /// More than one same-name/container candidate exists.
     Ambiguous,
     /// No declaration candidate; may be external, local, or unsupported.
@@ -66,6 +68,9 @@ pub struct RelationshipDeclaration {
     pub signature_len: u32,
     /// Declares/contains edge: index of the enclosing declaration snapshot.
     pub parent: Option<u32>,
+    /// Language-visible export intent observed from declaration modifiers or
+    /// module-level export rules (syntactic, not resolution).
+    pub exported: bool,
     pub evidence: RelationshipEvidence,
 }
 
@@ -89,6 +94,8 @@ pub struct RelationshipCoverage {
     pub lexical_usages: bool,
     pub declarations_truncated: bool,
     pub usages_truncated: bool,
+    pub imports_truncated: bool,
+    pub exports_truncated: bool,
     /// Outline parser reported diagnostics/recovery for this source.
     pub parse_uncertain: bool,
 }
@@ -96,8 +103,62 @@ pub struct RelationshipCoverage {
 impl RelationshipCoverage {
     #[must_use]
     pub const fn truncated(self) -> bool {
-        self.declarations_truncated || self.usages_truncated || self.parse_uncertain
+        self.declarations_truncated
+            || self.usages_truncated
+            || self.imports_truncated
+            || self.exports_truncated
+            || self.parse_uncertain
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum RelationshipImportKind {
+    Named,
+    Default,
+    Namespace,
+    WholeModule,
+    Wildcard,
+    SideEffect,
+    Include,
+}
+
+/// Extracted import/export directive with bounded strings. Specifiers retain
+/// source spelling (quotes stripped) and are not resolved to files.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipImport {
+    pub specifier: String,
+    pub imported_name: Option<String>,
+    pub local_name: Option<String>,
+    pub kind: RelationshipImportKind,
+    pub range: ByteRange,
+    pub name_range: Option<ByteRange>,
+    pub local_range: Option<ByteRange>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum RelationshipExportKind {
+    Named,
+    Default,
+    Reexport,
+    Wildcard,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipExport {
+    /// Local/source name when known.
+    pub name: Option<String>,
+    /// Public exported name (`default` for default exports).
+    pub exported_name: String,
+    pub specifier: Option<String>,
+    pub kind: RelationshipExportKind,
+    pub range: ByteRange,
+    pub name_range: Option<ByteRange>,
 }
 
 /// Immutable per-document relationship facts. No source text, syntax tree or
@@ -110,6 +171,8 @@ pub struct RelationshipSnapshot {
     pub source_fingerprint: u64,
     pub declarations: Vec<RelationshipDeclaration>,
     pub usages: Vec<RelationshipUsage>,
+    pub imports: Vec<RelationshipImport>,
+    pub exports: Vec<RelationshipExport>,
     pub coverage: RelationshipCoverage,
 }
 
@@ -119,6 +182,8 @@ pub struct RelationshipLimits {
     pub max_source_bytes: usize,
     pub max_declarations_per_file: usize,
     pub max_usages_per_file: usize,
+    pub max_imports_per_file: usize,
+    pub max_exports_per_file: usize,
     pub max_name_bytes: usize,
     pub max_workspace_files: usize,
     pub max_retained_bytes: usize,
@@ -132,6 +197,8 @@ impl Default for RelationshipLimits {
             max_source_bytes: 1024 * 1024,
             max_declarations_per_file: 8_192,
             max_usages_per_file: 4_096,
+            max_imports_per_file: 2_048,
+            max_exports_per_file: 1_024,
             max_name_bytes: 256,
             max_workspace_files: 64,
             max_retained_bytes: 8 * 1024 * 1024,
@@ -150,6 +217,8 @@ pub enum RelationshipChangeKind {
     Renamed,
     SignatureChanged,
     ContainerChanged,
+    ImportChanged,
+    ExportChanged,
     Ambiguous,
 }
 
@@ -262,11 +331,33 @@ impl RelationshipSnapshot {
             .iter()
             .map(|usage| usage.name.capacity())
             .sum::<usize>();
+        let import_bytes = self
+            .imports
+            .iter()
+            .map(|import| {
+                import.specifier.capacity()
+                    + import.imported_name.as_ref().map_or(0, String::capacity)
+                    + import.local_name.as_ref().map_or(0, String::capacity)
+            })
+            .sum::<usize>();
+        let export_bytes = self
+            .exports
+            .iter()
+            .map(|export| {
+                export.exported_name.capacity()
+                    + export.name.as_ref().map_or(0, String::capacity)
+                    + export.specifier.as_ref().map_or(0, String::capacity)
+            })
+            .sum::<usize>();
         std::mem::size_of::<Self>()
             + declaration_names
             + usage_names
+            + import_bytes
+            + export_bytes
             + self.declarations.capacity() * std::mem::size_of::<RelationshipDeclaration>()
             + self.usages.capacity() * std::mem::size_of::<RelationshipUsage>()
+            + self.imports.capacity() * std::mem::size_of::<RelationshipImport>()
+            + self.exports.capacity() * std::mem::size_of::<RelationshipExport>()
     }
 }
 

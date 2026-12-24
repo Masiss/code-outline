@@ -406,11 +406,9 @@ impl IncrementalSession {
                     {
                         Some(_) => &self.lex_document.lexed.tokens,
                         None => match reused_old_prefix {
-                            Some(count) => current_tokens
-                                .get(..count)
-                                .ok_or_else(|| {
-                                    EngineError::InvalidTokenStream("append prefix".into())
-                                })?,
+                            Some(count) => current_tokens.get(..count).ok_or_else(|| {
+                                EngineError::InvalidTokenStream("append prefix".into())
+                            })?,
                             None => &self.lex_document.lexed.tokens,
                         },
                     };

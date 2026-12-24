@@ -18,7 +18,8 @@ pub use feedback::{
 pub use relationship::{
     AffectedUsage, CrossFileAffectedUsage, MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipChange,
     RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
-    RelationshipError, RelationshipEvidence, RelationshipIndex, RelationshipLimits,
+    RelationshipError, RelationshipEvidence, RelationshipExport, RelationshipExportKind,
+    RelationshipImport, RelationshipImportKind, RelationshipIndex, RelationshipLimits,
     RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
     RelationshipWorkspace, UsageForm, relationship_delta, relationship_snapshot,
     trivia_only_tail_change,

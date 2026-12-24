@@ -10,8 +10,7 @@ use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus, normalize_diagnostics};
 use crate::engine::document::{apply_item_status_flags, mark_top_item};
 use crate::engine::frontend::{
-    CoreParseResult, Frontend, OpaqueRegion, ParsePlan, SourceSegment,
-    collect_opaque_regions,
+    CoreParseResult, Frontend, OpaqueRegion, ParsePlan, SourceSegment, collect_opaque_regions,
 };
 use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::ReusedTokenSegment;
@@ -75,17 +74,27 @@ fn shift_span(span: Span, delta: i64) -> Option<Span> {
     Some(Span::new(start as u32, end as u32))
 }
 
+struct RegionInput<'a> {
+    tokens: &'a [LosslessToken],
+    start: usize,
+    end: usize,
+    bytes_scanned: u64,
+}
+
 fn parse_region(
     frontend: &dyn Frontend,
     plan: ParsePlan,
     limits: ParseLimits,
     source: &str,
-    tokens: &[LosslessToken],
-    start: usize,
-    end: usize,
+    input: RegionInput<'_>,
     candidates: &mut ReuseCandidates,
-    bytes_scanned: u64,
 ) -> Option<RegionOutcome> {
+    let RegionInput {
+        tokens,
+        start,
+        end,
+        bytes_scanned,
+    } = input;
     let spec = frontend.spec();
     let mut budget = ParseBudget::new(limits, source.len());
     if !budget.inspect(source.len() as u64) {
@@ -360,12 +369,8 @@ impl IncrementalSession {
                             carried_recovered = true;
                         }
                         if index + 1 == prefix_end
-                            && !frontend.reuse_boundary_safe(
-                                new_source,
-                                new_tokens,
-                                token_end,
-                                node,
-                            )
+                            && !frontend
+                                .reuse_boundary_safe(new_source, new_tokens, token_end, node)
                         {
                             return None;
                         }
@@ -433,11 +438,13 @@ impl IncrementalSession {
             self.plan,
             self.limits,
             new_source,
-            new_tokens,
-            new_parse_start,
-            new_parse_end,
+            RegionInput {
+                tokens: new_tokens,
+                start: new_parse_start,
+                end: new_parse_end,
+                bytes_scanned,
+            },
             &mut candidates,
-            bytes_scanned,
         )?;
         diagnostics.extend(region.diagnostics.iter().copied());
         if !diagnostics.is_empty() || carried_recovered {
@@ -455,9 +462,10 @@ impl IncrementalSession {
 
         // Middle opaque regions are collected from a temporary tree of only
         // the reparsed region, shifted to absolute source coordinates.
-        let region_width = region.children.iter().try_fold(0u32, |sum, child| {
-            sum.checked_add(child.width())
-        })?;
+        let region_width = region
+            .children
+            .iter()
+            .try_fold(0u32, |sum, child| sum.checked_add(child.width()))?;
         if new_region_end_byte.saturating_sub(new_region_start_byte) < region_width {
             return None;
         }
@@ -471,7 +479,10 @@ impl IncrementalSession {
         for region_opaque in collect_opaque_regions(&temporary_tree) {
             opaque_regions.push(OpaqueRegion {
                 span: Span::new(
-                    region_opaque.span.start.saturating_add(new_region_start_byte),
+                    region_opaque
+                        .span
+                        .start
+                        .saturating_add(new_region_start_byte),
                     region_opaque.span.end.saturating_add(new_region_start_byte),
                 ),
                 kind: region_opaque.kind,
