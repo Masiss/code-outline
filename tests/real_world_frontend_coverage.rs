@@ -245,6 +245,18 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
         ),
         (
             py_generated(),
+            PY_MODERN2,
+            "def generic[T](value: T) -> T:",
+            "def generic[T](item: T) -> T:",
+        ),
+        (
+            py_generated(),
+            PY_MODERN2,
+            "type PairAlias[A, B] = tuple[A, B]",
+            "type PairAlias[A, B, C] = tuple[A, B, C]",
+        ),
+        (
+            py_generated(),
             PY_SUPPORTED,
             "result = handle.read(value)",
             "result = handle.read(value, 1)",

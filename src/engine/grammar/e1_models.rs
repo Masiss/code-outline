@@ -328,6 +328,27 @@ except* ValueError:
 except* TypeError as err0:
     pass
 async_vals = [v async for v in arr]
+def generic0[T](value: T) -> T:
+    return value
+def generic1[T: int, *Ts, **P](value: T) -> T:
+    return value
+def generic2[T = int](value: T) -> T:
+    return value
+def generic3[T: int = int, *Ts = int, **P = int](value: T) -> T:
+    return value
+def generic4[T,](value: T) -> T:
+    return value
+def generic5[T](value: T):
+    pass
+class Generic0[T]:
+    pass
+class Generic1[T: int](Generic0[T]):
+    pass
+class Generic2[T,]:
+    pass
+type Alias0[T] = list[T]
+type Alias1[T: int, *Ts] = T
+type Alias2[T] = dict[str, T]
 "#;
 
 /// Extended generated-grammar coverage corpus for M5 and bounded follow-on

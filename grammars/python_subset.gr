@@ -105,7 +105,10 @@ rule statement : simple_stmt NEWLINE %node(simple_statement) | compound_stmt %tr
 rule simple_stmt : expr_stmt %transparent | del_stmt %transparent | return_stmt %transparent | pass_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | raise_stmt %transparent | assert_stmt %transparent | import_stmt %transparent | global_stmt %transparent | nonlocal_stmt %transparent | yield_stmt %transparent | type_alias %transparent ;
 rule expr_stmt : expr_list ASSIGN assign_tail %node(assignment;target,0,value) | expr augassign expr %node(augmented_assignment;target,0,value) | IDENT COLON expr ASSIGN expr_list %node(assignment;target,0,type,0,value) | IDENT COLON expr %node(type_annotation;target,0,type) | expr %transparent ;
 rule assign_tail : expr_list %transparent | expr_list ASSIGN assign_tail %node(assignment;target,0,value) ;
-rule type_alias : TYPE IDENT ASSIGN expr %node(generated_type_alias;0,name,0,value) ;
+rule type_alias : TYPE IDENT ASSIGN expr %node(generated_type_alias;0,name,0,value) | TYPE IDENT type_params ASSIGN expr %node(generated_type_alias;0,name,0,0,value) ;
+rule type_params : LBRACKET type_param_list RBRACKET %node(generated_type_params) ;
+rule type_param_list : type_param %node(generated_type_param_list) | type_param_list COMMA type_param %node(generated_type_param_list) | type_param_list COMMA %node(generated_type_param_list) ;
+rule type_param : IDENT %node(generated_type_param;name) | STAR IDENT %node(generated_type_param;0,name) | STAR_STAR IDENT %node(generated_type_param;0,name) | IDENT COLON expr %node(generated_type_param;name,0,value) | IDENT ASSIGN expr %node(generated_type_param;name,0,value) | IDENT COLON expr ASSIGN expr %node(generated_type_param;name,0,value,0,value) | STAR IDENT ASSIGN expr %node(generated_type_param;0,name,0,value) | STAR_STAR IDENT ASSIGN expr %node(generated_type_param;0,name,0,value) ;
 rule expr_list : expr %transparent | expr_list COMMA expr %node(tuple;value,0,value) ;
 rule global_stmt : GLOBAL ident_list %node(simple_statement;0,value) ;
 rule nonlocal_stmt : NONLOCAL ident_list %node(simple_statement;0,value) ;
@@ -131,11 +134,11 @@ rule async_stmt : ASYNC def_stmt %node(generated_async_stmt) | ASYNC with_stmt %
 rule decorated_stmt : decorators def_stmt %node(decorated_definition;decorator,0) | decorators class_stmt %node(decorated_definition;decorator,0) ;
 rule decorators : decorator %node(generated_decorators;decorator) | decorators decorator %node(generated_decorators;0,decorator) ;
 rule decorator : AT expr NEWLINE %node(decorator;0,value,0) ;
-rule def_stmt : DEF IDENT LPAREN params RPAREN COLON suite %node(function_definition;0,name,0,parameters,0,0,body) | DEF IDENT LPAREN params RPAREN ARROW expr COLON suite %node(function_definition;0,name,0,parameters,0,0,type,0,body) ;
+rule def_stmt : DEF IDENT LPAREN params RPAREN COLON suite %node(function_definition;0,name,0,parameters,0,0,body) | DEF IDENT LPAREN params RPAREN ARROW expr COLON suite %node(function_definition;0,name,0,parameters,0,0,type,0,body) | DEF IDENT type_params LPAREN params RPAREN COLON suite %node(function_definition;0,name,0,0,parameters,0,0,body) | DEF IDENT type_params LPAREN params RPAREN ARROW expr COLON suite %node(function_definition;0,name,0,0,parameters,0,0,type,0,body) ;
 rule params : param_list %transparent | %empty %node(generated_param_list) ;
 rule param_list : param_list COMMA param %node(generated_param_list) | param %node(generated_param_list) ;
 rule param : IDENT %node(parameter;name) | IDENT COLON expr %node(parameter;name,0,type) | IDENT ASSIGN expr %node(parameter;name,0,value) | IDENT COLON expr ASSIGN expr %node(parameter;name,0,type,0,value) | STAR %node(parameter;0) | SLASH %node(parameter;0) | STAR IDENT %node(parameter;0,name) | STAR_STAR IDENT %node(parameter;0,name) | STAR IDENT COLON expr %node(parameter;0,name,0,type) | STAR_STAR IDENT COLON expr %node(parameter;0,name,0,type) ;
-rule class_stmt : CLASS IDENT class_bases COLON suite %node(class_definition;0,name,bases,0,body) ;
+rule class_stmt : CLASS IDENT class_bases COLON suite %node(class_definition;0,name,bases,0,body) | CLASS IDENT type_params class_bases COLON suite %node(class_definition;0,name,0,bases,0,body) ;
 rule class_bases : LPAREN args RPAREN %node(generated_class_bases) | %empty %node(generated_class_bases) ;
 rule if_stmt : IF expr COLON suite elif_clauses else_clause %node(if_statement;0,condition,0,body,0,0) | IF named_expr COLON suite elif_clauses else_clause %node(if_statement;0,condition,0,body,0,0) ;
 rule match_stmt : MATCH expr COLON match_body %node(match_statement;0,condition,0,body) ;

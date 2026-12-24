@@ -24,3 +24,12 @@ async def collect(values):
     except* TypeError as err:
         print(err)
         return []
+
+
+def generic[T](value: T) -> T:
+    return value
+
+class GenericBox[T]:
+    pass
+
+type PairAlias[A, B] = tuple[A, B]

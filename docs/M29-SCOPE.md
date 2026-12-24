@@ -270,3 +270,17 @@ made urgent:
   candidate 9/9. Final canonical gate exit 0 (qualification 288.12 s);
   helper 42+3, extension 17, no-default clean; full serial grammar-dev
   347 passed / 25 ignored / 0 failed.
+
+### Iteration 12 (2026-12-25 ~02:45) — Python PEP 695 type parameters
+- Closed the documented Python generated-frontend gap: type parameter lists on
+  `def` (including async), `class` (with/without bases) and contextual `type`
+  aliases, supporting bounds, defaults, bound+default, trailing comma, `*Ts`
+  and `**P` defaults. Invalid bound forms on `*Ts`/`**P` are intentionally not
+  accepted.
+- Regenerated tables via `grammar_codegen` (Python 564 states, 94 terminals,
+  113 nonterminals, 330 productions, 0 conflicts); coverage corpus exercises
+  every new production; fixture `python_modern2.py` adds generic
+  function/class/type alias with projections and incremental edits.
+- `python_gap.py` now documents match guards as a genuine remaining gap;
+  `real_world_frontend_coverage` 14 passed; grammar coverage passed (36.49 s). Final canonical gate qualification 298.63 s and full
+  serial grammar-dev suite 347 passed / 25 ignored / 0 failed after PEP 695.

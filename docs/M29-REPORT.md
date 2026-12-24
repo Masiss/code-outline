@@ -243,8 +243,8 @@ Host load average ~4–5 with unrelated `zg` at ~106% CPU during measurements.
   concurrency/parallel claim.
 
 - Final canonical gate after the initializer-flow follow-on:
-  `tools/check.sh` exit 0 (qualification 288.12 s), architecture/clippy/test
-  matrices clean; full serial grammar-dev suite 347 passed / 25 ignored /
+  `tools/check.sh` exit 0 (qualification 298.63 s), architecture/clippy/test
+  matrices clean; final full serial grammar-dev suite 347 passed / 25 ignored /
   0 failed; helper 42 protocol + 3 process tests; extension 17 passed;
   no-default check exit 0; `git diff --check` clean.
 
@@ -284,3 +284,18 @@ binding). Across all continuation live trials (5 hidden tasks, 8 hidden
 trials/condition; 1 nullable control trial/condition): native **1/9**
 (control only), checkpoint **7/9** (6/8 hidden + control), candidate **9/9**
 (8/8 hidden + control); raw receipts remain ignored under `.cache/m29/live/`.
+
+## Follow-on frontend depth: Python PEP 695 type parameters
+
+The documented Python PEP 695 gap was closed after the initializer-flow
+follow-on: grammar support for type parameter lists on functions (ordinary
+and async), classes (with/without bases), and `type` aliases, including
+bounds, defaults, bound+default, trailing comma, `*Ts` and `**P` defaults.
+`grammar_codegen` regenerated tables (Python 564 states, 94 terminals, 113
+nonterminals, 330 productions, 0 conflicts); qualification coverage exercises
+every new production; `python_modern2.py` adds generic function/class/type
+alias fixtures with projection and incremental edit checks. `python_gap.py`
+now tests a genuine remaining gap (match guards); frontend coverage 14 passed
+and grammar coverage passed (36.49 s). README capability/gap text updated. Final canonical
+gate (qualification 298.63 s) and full serial grammar-dev suite (347 passed,
+25 ignored, 0 failed) passed after this change.
