@@ -14,6 +14,8 @@ pub struct PrefixPreservingLex {
     pub bytes_scanned: u64,
     pub reused_segments: Vec<ReusedTokenSegment>,
     pub converged: bool,
+    /// True when the entire lex document (tokens/checkpoints/states) is unchanged.
+    pub document_unchanged: bool,
 }
 
 /// Lex an end-of-source append or same-length suffix-preserving edit in
@@ -228,6 +230,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
             bytes_scanned,
             reused_segments,
             converged: true,
+            document_unchanged: true,
         }));
     }
     for checkpoint in &mut suffix_checkpoints {
@@ -263,5 +266,6 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
         bytes_scanned,
         reused_segments,
         converged: true,
+        document_unchanged: false,
     }))
 }

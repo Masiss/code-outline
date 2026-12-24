@@ -924,3 +924,18 @@ reverted per frozen criteria. Receipt:
   collect/parse remains), suffix span replacement for whitespace-merge appends,
   50k columnar representation, qualified/import recall; grammar qualification
   preserved unchanged.
+
+
+## M25 — verified trivia tree reuse
+
+- **H6 accepted:** trivia-only same-length edits with identical lex documents
+  bypass reuse-candidate collection and parser reconstruction, returning the
+  exact immutable tree/diagnostics/ambiguity/region/status with updated source,
+  revision and work counters; non-trivia edits keep normal parsing. 5 MiB
+  marker apply ~50 -> 0.7–2.7 ms; helper p50 79.65 -> 25.06 ms (-69%), RSS
+  307.68 -> 300.86 MiB; 1 MiB p50 18.64 -> 11.27 ms. Middle comment/code tests
+  and randomized edit suites pass. p95 5 MiB remains 144.34 ms due to
+  whitespace-merge append and length-changing comment general path.
+- **Next:** suffix-span replacement, localized tree/reuse discovery, 50k
+  columnar representation, explicit import binding facts; grammar coverage
+  unchanged.

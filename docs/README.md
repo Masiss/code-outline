@@ -87,6 +87,7 @@ with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 | [M22-SCALE.md](M22-SCALE.md) | M22 adaptive scale envelope, compact/lazy index evolution, 1k/10k/50k scale, edit/cross-file latency, stress and large-file results | Frozen scope + results; achieved vs stretch gates explicit |
 | [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md) | M23 continuation: large-document Core limits, Arc ownership, fast internal source identities, profiling and results | Partial checkpoint; H1–H3 accepted, 5 MiB/50k stretch limits recorded |
 | [M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md) | M24 prefix-preserving in-place incremental lexing, suffix fast path, parity tests and resource trade-offs | Partial checkpoint; H5 accepted, tree reuse/50k limits recorded |
+| [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md) | M25 verified document-invariant trivia tree reuse, middle/boundary edit tests, apply/p50/RSS results | Partial checkpoint; H6 accepted, general suffix/50k/reuse frontiers recorded |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
 | [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A/M13-B and M14 application-runtime closeouts | Append-only history |

@@ -15,7 +15,7 @@ use crate::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use crate::engine::reuse::ReuseCandidates;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
-use crate::engine::tree::{CoreTree, GreenChild, TreeStats};
+use crate::engine::tree::{AmbiguityForest, CoreTree, GreenChild, TreeStats};
 use crate::span::Span;
 use std::sync::Arc;
 
@@ -81,6 +81,7 @@ pub struct IncrementalSession {
     revision: u64,
     tree: CoreTree,
     diagnostics: Vec<CoreDiagnostic>,
+    ambiguity_forests: Vec<AmbiguityForest>,
     opaque_regions: Vec<OpaqueRegion>,
     source_map: Vec<SourceSegment>,
     status: ParseStatus,
@@ -101,6 +102,7 @@ impl Clone for IncrementalSession {
             revision: self.revision,
             tree: self.tree.clone(),
             diagnostics: self.diagnostics.clone(),
+            ambiguity_forests: self.ambiguity_forests.clone(),
             opaque_regions: self.opaque_regions.clone(),
             source_map: self.source_map.clone(),
             status: self.status,
@@ -151,6 +153,7 @@ impl IncrementalSession {
             revision: 1,
             tree: result.tree,
             diagnostics: result.diagnostics,
+            ambiguity_forests: result.ambiguity_forests,
             opaque_regions: result.opaque_regions,
             source_map: result.source_map,
             status: result.status,
@@ -259,12 +262,14 @@ impl IncrementalSession {
 
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
+        let mut document_unchanged = false;
         let (bytes_scanned, segments, fallback_reason, converged) = match self
             .frontend
             .lex_prefix_in_place(&self.source, &mut self.lex_document, &edit, &new_source)
         {
             Ok(Some(appended)) => {
                 reused_old_prefix = Some(appended.old_token_count);
+                document_unchanged = appended.document_unchanged;
                 (
                     appended.bytes_scanned,
                     appended.reused_segments,
@@ -308,56 +313,86 @@ impl IncrementalSession {
             None => &self.lex_document.lexed.tokens,
         };
 
-        let mut candidates = ReuseCandidates::new();
-        self.collect_reuse_candidates(
-            &edit,
-            &new_source,
-            old_tokens,
-            current_tokens,
-            &segments,
-            &mut candidates,
-        );
-
-        if let Some(state) = self.parser_state.as_mut() {
-            state.note_edit(
+        let direct_trivia_reuse = document_unchanged
+            && self.parser_state.is_none()
+            && edit_touches_only_trivia(current_tokens, &edit);
+        let result = if direct_trivia_reuse {
+            let mut work = self.work.clone();
+            work.input_bytes = new_source.len() as u64;
+            work.inspected_bytes = work.input_bytes;
+            work.tokens = current_tokens.len() as u64;
+            work.reused_tokens = current_tokens.len() as u64;
+            work.reused_nodes = u64::from(self.tree.root.token_count);
+            work.reused_bytes = new_source.len() as u64;
+            work.reparsed_tokens = 0;
+            work.bytes_lexed = bytes_scanned;
+            work.bytes_reparsed = 0;
+            work.incremental_fallbacks = 0;
+            CoreParseResult {
+                language_id: self.frontend.spec().id,
+                plan: self.plan,
+                tree: self.tree.clone(),
+                diagnostics: self.diagnostics.clone(),
+                ambiguity_forests: self.ambiguity_forests.clone(),
+                opaque_regions: self.opaque_regions.clone(),
+                source_map: self.source_map.clone(),
+                status: self.status,
+                work,
+            }
+        } else {
+            let mut candidates = ReuseCandidates::new();
+            self.collect_reuse_candidates(
                 &edit,
-                &self.source,
                 &new_source,
                 old_tokens,
                 current_tokens,
                 &segments,
-                converged,
+                &mut candidates,
             );
-        }
-        let lexed_for_parse = match replacement_lex_document.as_ref() {
-            Some(document) => &document.lexed,
-            None => &self.lex_document.lexed,
-        };
-        let outcome = match parse_lexed_module_with_state(
-            self.frontend,
-            &new_source,
-            self.plan,
-            self.limits,
-            lexed_for_parse,
-            bytes_scanned,
-            &mut candidates,
-            self.parser_state.as_deref_mut(),
-        ) {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                if let Some(state) = self.parser_state.as_mut() {
-                    state.reset();
-                }
-                return Err(error);
+
+            if let Some(state) = self.parser_state.as_mut() {
+                state.note_edit(
+                    &edit,
+                    &self.source,
+                    &new_source,
+                    old_tokens,
+                    current_tokens,
+                    &segments,
+                    converged,
+                );
             }
+            let lexed_for_parse = match replacement_lex_document.as_ref() {
+                Some(document) => &document.lexed,
+                None => &self.lex_document.lexed,
+            };
+            let outcome = match parse_lexed_module_with_state(
+                self.frontend,
+                &new_source,
+                self.plan,
+                self.limits,
+                lexed_for_parse,
+                bytes_scanned,
+                &mut candidates,
+                self.parser_state.as_deref_mut(),
+            ) {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    if let Some(state) = self.parser_state.as_mut() {
+                        state.reset();
+                    }
+                    return Err(error);
+                }
+            };
+            let mut result = outcome.result;
+            result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
+            result
         };
-        let mut result = outcome.result;
-        result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
 
         self.source = Arc::from(new_source.into_boxed_str());
         self.revision = self.revision.saturating_add(1);
         self.tree = result.tree.clone();
         self.diagnostics = result.diagnostics.clone();
+        self.ambiguity_forests = result.ambiguity_forests.clone();
         self.opaque_regions = result.opaque_regions.clone();
         self.source_map = result.source_map.clone();
         self.status = result.status;
@@ -428,6 +463,24 @@ impl IncrementalSession {
     ) -> Result<Vec<Capture>, QueryError> {
         query.execute(&self.tree, &self.source, range, limits)
     }
+}
+
+fn edit_touches_only_trivia(tokens: &[LosslessToken], edit: &Edit) -> bool {
+    if edit.end <= edit.start {
+        return false;
+    }
+    let start_index = tokens.partition_point(|token| token.span.end <= edit.start);
+    let mut found = false;
+    for token in &tokens[start_index..] {
+        if token.span.start >= edit.end {
+            break;
+        }
+        found = true;
+        if !token.is_trivia() {
+            return false;
+        }
+    }
+    found
 }
 
 #[cfg(test)]

@@ -632,3 +632,57 @@ fn session_same_length_comment_edit_converges_and_reuses_nodes() {
     .expect("fresh parse");
     assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
 }
+
+#[test]
+fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
+    let frontend = js_frontend();
+    let source = (0..60)
+        .map(|index| format!("function f{index}(a) {{ return a + {index}; }} // note {index}\n"))
+        .collect::<String>();
+    let comment_at = source.find("note 30").unwrap() as u32;
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source.clone(),
+        ParseLimits::default(),
+    )
+    .expect("open session");
+    let comment_new = source.replace("note 30", "note 31");
+    let comment_edit = Edit::new(comment_at + 5, comment_at + 7, "31");
+    let result = session
+        .apply_edit(comment_edit)
+        .expect("middle comment edit");
+    assert_eq!(session.source().as_ref(), comment_new);
+    assert_eq!(result.work.bytes_reparsed, 0);
+    assert!(result.work.reused_nodes > 0);
+    assert!(result.work.reused_bytes > 0);
+    let fresh = parse(
+        frontend,
+        &comment_new,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.status, fresh.status);
+
+    let code_at = source.find("return a + 30").unwrap() as u32 + 11;
+    let code_new = comment_new.replace("return a + 30", "return a + 39");
+    let before_revision = session.revision();
+    let result = session
+        .apply_edit(Edit::new(code_at, code_at + 2, "39"))
+        .expect("middle code edit");
+    assert_eq!(session.revision(), before_revision + 1);
+    assert_eq!(session.source().as_ref(), code_new);
+    assert!(result.work.bytes_reparsed > 0);
+    let fresh = parse(
+        frontend,
+        &code_new,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh code parse");
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result.tree.validate_lossless(&code_new).unwrap();
+}

@@ -965,3 +965,15 @@ core-engine tests 17 passed (including randomized edit sequences and JSON
 reuse/plan cases). M24 remains PARTIAL; H5 accepted results and remaining
 tree/50k/import frontiers are in
 [M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).
+
+
+## M25 trivia tree reuse verification (2026-12-24)
+
+Baseline `f20a94f` preserved. `tools/check.sh` exit 0 on final M25 source:
+fmt, architecture rules, all feature Clippy combinations `-D warnings`,
+default/analysis/application/application-serde/mixed tests, grammar-dev
+qualification 7 passed in 293.5 s, package hygiene. Helper tests 29 passed,
+extension tests 14 passed, core-engine 17 passed, incremental lex/session 12
+passed (including middle-of-file trivia direct reuse, middle code edit normal
+parse and randomized fresh-tree equivalence). M25 remains PARTIAL; see
+[M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).

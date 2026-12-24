@@ -698,3 +698,14 @@ Remaining ranked frontiers: direct tree reuse for token-identical edits,
 suffix span merge appends, columnar 50k representation, explicit import-alias
 binding facts; M24 PARTIAL, no tag. See
 [M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).
+
+
+## 2026-12-24 — M25 trivia tree reuse checkpoint (partial)
+
+M25 accepted H6 verified direct tree reuse for trivia-only document-invariant
+edits: 5 MiB marker apply ~50 -> 0.7–2.7 ms, helper p50 79.65 -> 25.06 ms,
+RSS 307.68 -> 300.86 MiB, middle comment/code and randomized fresh-equivalence
+tests pass. Remaining: changed-boundary suffix-span replacement, localized
+general reuse/tree reconstruction, 50k columnar representation, explicit
+import-alias binding facts. M25 PARTIAL, no tag; see
+[M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).

@@ -1121,3 +1121,18 @@ identical); reverted, no source effect. Receipt
   equivalence/reuse); helper 29 passed; extension 14 passed; canonical
   verification `m24-tools-check.log`/`.exit` exit 0 including grammar-dev
   qualification 7 passed (327.7 s).
+
+
+## M25 trivia tree reuse evidence (2026-12-24)
+
+- Frozen H6 in `.cache/m22-scale/CAMPAIGN-STATE.md`; implementation
+  `src/engine/session.rs`, `src/engine/lex_incremental/prefix.rs`,
+  `tests/core_incremental_lex.rs` (12 tests).
+- `sessionprobe` 5 MiB marker apply ~50 ms -> 0.7–2.7 ms steady,
+  `bytes_reparsed=0`; helper `h6-large-edit-5m.log` p50 25.06 ms, RSS
+  300.86 MiB (M24 79.65 ms / 307.68 MiB; M23 112.77 / 384.28), p95 144.34
+  from two changed-boundary samples; `h6-large-edit-1m.log` p50 11.27 ms,
+  RSS 64.60 MiB.
+- Canonical verification `m25-tools-check.log`/`.exit` exit 0 including
+  grammar-dev qualification 7 passed (293.5 s); helper 29 passed, extension
+  14 passed (`m25-helper-tests.log`, `m25-extension-tests.log`). See [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).

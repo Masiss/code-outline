@@ -508,3 +508,14 @@ are in [EVIDENCE.md](EVIDENCE.md).
   112.77 -> 79.65 ms and RSS 384.28 -> 307.68 MiB. M24 PARTIAL: p95 5 MiB
   unchanged due two changed-boundary samples, 50k RSS and tree reconstruct
   frontier remain; see [M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).
+
+
+## 2026-12-24 — M25 trivia tree reuse (partial)
+
+- Added verified direct immutable-tree reuse for document-invariant
+  trivia-only edits (binary-search trivia overlap, parser-state guard, exact
+  ambiguity/diagnostic/region/status preservation). 5 MiB marker apply
+  ~50 -> 0.7–2.7 ms; helper p50 79.65 -> 25.06 ms, RSS 307.68 -> 300.86 MiB;
+  1 MiB p50 18.64 -> 11.27 ms. M25 PARTIAL: changed-boundary p95 and 50k/
+  import/tree-reuse frontiers remain; see
+  [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).
