@@ -25,24 +25,26 @@ pub(super) fn check_usage_rules(
     let explicit_imports = js_like || matches!(language, Language::Python | Language::Rust);
     if explicit_imports {
         let mut export_index: BTreeMap<String, Vec<(String, ByteRange)>> = BTreeMap::new();
-        for target in targets {
-            if target.path == path || target_uncertain(target) {
-                continue;
-            }
-            for declaration in &target.snapshot.declarations {
-                if declaration.exported {
-                    export_index
-                        .entry(declaration.name.clone())
-                        .or_default()
-                        .push((target.path.to_owned(), declaration.name_range));
+        if state.workspace_exports.is_none() {
+            for target in targets {
+                if target.path == path || target_uncertain(target) {
+                    continue;
                 }
-            }
-            for export in &target.snapshot.exports {
-                if let Some((name, range)) = export_candidate(export) {
-                    export_index
-                        .entry(name)
-                        .or_default()
-                        .push((target.path.to_owned(), range));
+                for declaration in &target.snapshot.declarations {
+                    if declaration.exported {
+                        export_index
+                            .entry(declaration.name.clone())
+                            .or_default()
+                            .push((target.path.to_owned(), declaration.name_range));
+                    }
+                }
+                for export in &target.snapshot.exports {
+                    if let Some((name, range)) = export_candidate(export) {
+                        export_index
+                            .entry(name)
+                            .or_default()
+                            .push((target.path.to_owned(), range));
+                    }
                 }
             }
         }
@@ -74,13 +76,18 @@ pub(super) fn check_usage_rules(
             {
                 continue;
             }
-            let Some(locations) = export_index.get(&usage.name) else {
-                continue;
+            let nearby: Vec<(String, ByteRange)> = if let Some(exports) = state.workspace_exports {
+                exports.same_directory_entries(path, &usage.name)
+            } else {
+                let Some(locations) = export_index.get(&usage.name) else {
+                    continue;
+                };
+                locations
+                    .iter()
+                    .filter(|(target_path, _)| same_parent_directory(path, target_path))
+                    .cloned()
+                    .collect()
             };
-            let nearby: Vec<&(String, ByteRange)> = locations
-                .iter()
-                .filter(|(target_path, _)| same_parent_directory(path, target_path))
-                .collect();
             let unique: BTreeSet<&str> = nearby
                 .iter()
                 .map(|(target_path, _)| target_path.as_str())
@@ -88,7 +95,7 @@ pub(super) fn check_usage_rules(
             if unique.len() != 1 || nearby.len() != 1 {
                 continue;
             }
-            let (target_path, range) = nearby[0];
+            let (target_path, range) = &nearby[0];
             state.push(CheckFinding {
                 kind: CheckKind::MissingImport,
                 name: usage.name.clone(),

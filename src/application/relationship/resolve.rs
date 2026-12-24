@@ -16,7 +16,7 @@ pub(super) struct AliasMapping {
     pub change_kind: RelationshipChangeKind,
 }
 
-fn normalize_segments(path: &str) -> Vec<String> {
+pub(super) fn normalize_segments(path: &str) -> Vec<String> {
     let mut segments: Vec<String> = Vec::new();
     for segment in path.replace('\\', "/").split('/') {
         match segment {
@@ -30,11 +30,13 @@ fn normalize_segments(path: &str) -> Vec<String> {
     segments
 }
 
-fn strip_known_extension(path: &str) -> String {
-    for suffix in [
-        ".tsx", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".py", ".ts", ".js", ".rs", ".go",
-        ".java", ".cs", ".hpp", ".cpp", ".cc", ".cxx", ".h", ".c",
-    ] {
+pub(crate) const KNOWN_EXTENSIONS: &[&str] = &[
+    ".tsx", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".py", ".ts", ".js", ".rs", ".go", ".java",
+    ".cs", ".hpp", ".cpp", ".cc", ".cxx", ".h", ".c",
+];
+
+pub(super) fn strip_known_extension(path: &str) -> String {
+    for &suffix in KNOWN_EXTENSIONS {
         if let Some(stripped) = path.strip_suffix(suffix) {
             return stripped.to_owned();
         }
@@ -42,11 +44,11 @@ fn strip_known_extension(path: &str) -> String {
     path.to_owned()
 }
 
-fn normalized(path: &str) -> String {
+pub(super) fn normalized(path: &str) -> String {
     normalize_segments(path).join("/")
 }
 
-fn parent_dir(path: &str) -> String {
+pub(super) fn parent_dir(path: &str) -> String {
     let segments = normalize_segments(path);
     if segments.len() <= 1 {
         return String::new();
@@ -54,7 +56,7 @@ fn parent_dir(path: &str) -> String {
     segments[..segments.len() - 1].join("/")
 }
 
-fn resolved_relative(consumer_path: &str, specifier: &str) -> String {
+pub(super) fn resolved_relative(consumer_path: &str, specifier: &str) -> String {
     let base = parent_dir(consumer_path);
     if base.is_empty() {
         normalized(specifier)
@@ -63,7 +65,7 @@ fn resolved_relative(consumer_path: &str, specifier: &str) -> String {
     }
 }
 
-fn matches_js_path(consumer_path: &str, specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_js_path(consumer_path: &str, specifier: &str, changed_path: &str) -> bool {
     let specifier = specifier
         .split('?')
         .next()
@@ -98,7 +100,11 @@ fn matches_js_path(consumer_path: &str, specifier: &str, changed_path: &str) -> 
     changed_stem.ends_with(&format!("/{spec_stem}")) || changed_stem == spec_stem
 }
 
-fn matches_python_path(consumer_path: &str, specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_python_path(
+    consumer_path: &str,
+    specifier: &str,
+    changed_path: &str,
+) -> bool {
     let dots = specifier.chars().take_while(|ch| *ch == '.').count();
     let remainder = specifier[dots..].trim();
     let changed_stem = strip_known_extension(&normalized(changed_path));
@@ -127,7 +133,7 @@ fn matches_python_path(consumer_path: &str, specifier: &str, changed_path: &str)
         || changed_stem.ends_with(&format!("/{module_path}/__init__"))
 }
 
-fn matches_rust_path(specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_rust_path(specifier: &str, changed_path: &str) -> bool {
     let segments: Vec<&str> = specifier
         .split("::")
         .map(str::trim)
@@ -152,7 +158,7 @@ fn matches_rust_path(specifier: &str, changed_path: &str) -> bool {
     candidates.contains(&file_stem) || segments.contains(&file_stem)
 }
 
-fn matches_go_path(specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_go_path(specifier: &str, changed_path: &str) -> bool {
     let specifier = specifier.trim().trim_end_matches('/');
     let last = specifier.rsplit('/').next().unwrap_or(specifier);
     let changed_norm = normalized(changed_path);
@@ -166,7 +172,7 @@ fn matches_go_path(specifier: &str, changed_path: &str) -> bool {
     stem_name == last
 }
 
-fn matches_dotted_path(specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_dotted_path(specifier: &str, changed_path: &str) -> bool {
     let segments: Vec<&str> = specifier
         .split('.')
         .map(str::trim)
@@ -189,7 +195,11 @@ fn matches_dotted_path(specifier: &str, changed_path: &str) -> bool {
     changed_parts.ends_with(&segments)
 }
 
-fn matches_include_path(consumer_path: &str, specifier: &str, changed_path: &str) -> bool {
+pub(super) fn matches_include_path(
+    consumer_path: &str,
+    specifier: &str,
+    changed_path: &str,
+) -> bool {
     let specifier = specifier.trim().trim_start_matches("./");
     if specifier.is_empty() {
         return false;

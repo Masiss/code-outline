@@ -151,3 +151,136 @@ Implementation objectives 1–6 are met within the documented conservative
 boundaries. Historical M5/M16/M17–M22/M27/M28 unresolved gates and limits are
 unchanged. This report and [M29-SCOPE.md](M29-SCOPE.md) close M29 at the
 verified checkpoint once committed and pushed.
+
+---
+
+# Continuation after verified checkpoint `20fe670`
+
+The first closure above is retained as historical evidence (it still lists
+gaps that the continuation later closed). After reassessing scale and
+lifecycle behavior, the campaign continued without resetting the global time
+budget; scope/hypotheses/progress are in [M29-SCOPE.md](M29-SCOPE.md).
+
+## Additional evolution
+
+- **Shared workspace path index** (`relationship/path_index.rs`): candidate
+  path generation for exact relative JS/Python imports and bounded
+  basename/parent-directory keys for all 11 languages, always verified by
+  `import_resolves_to`. Used by bounded workspace resolution, active update
+  impact, workspace resolution scope and reverse dependency lookup; compact
+  scale index stores path-key membership in bounded retained bytes.
+- **Bounded workspace intelligence**: incremental path/usage/import/export
+  indexes, same-directory export symbol index with incremental exclusion,
+  scoped check evaluation over transitive dependency snapshots, content-
+  addressed check report cache keyed by own source, dependency-scope content
+  signatures, directory export fingerprint and check limits, and semantic
+  snapshot reuse for tail-trivia edits.
+- **Reverse dependency lifecycle propagation**: `RelationshipWorkspace::
+  dependent_paths` returns verified importers of a changed path; the bounded
+  Pi helper includes reverse dependents (bounded by `MAX_CHECK_ITEMS`) in
+  post-edit live-check scope. Cross-file heritage findings are marked certain
+  when the resolved target snapshot is complete (instead of unconditionally
+  uncertain), so actionable imported-interface/override findings are not
+  filtered as unrelated noise.
+- **Scale helper sharing**: scale checks reuse a per-request snapshot cache
+  across checked paths and use compact indexed target resolution.
+- **Python generated frontend depth**: `except*` variants and async
+  comprehensions added to `python_subset.gr`; regenerated tables via
+  `grammar_codegen` (Python 526 states, 94 terminals, 314 productions,
+  0 conflicts). Coverage fixture includes `except*` without/with `as` and
+  async comprehension; `python_modern2.py` exercises projection cuts and
+  incremental edits; `python_gap.py` now documents the genuine PEP 695
+  type-parameter gap. Shared path/dependency indexes are documented as
+  bounded architecture, not a full type system.
+
+## Additional qualification evidence
+
+- Workspace intelligence suite (`tests/application_workspace_intelligence.rs`)
+  covers 11-language scoped-vs-baseline resolution equivalence, alias/dir/
+  suffix dependency discovery, cache invalidation on own/dependency/export
+  changes, trivia reuse and reverse dependents.
+- Python grammar/frontend: `real_world_frontend_coverage` 14 passed;
+  `corpus_coverage_reaches_all_reachable_productions_and_scanner_terminals`
+  passed for regenerated Python (runtime ~34 s).
+- Helper suite: 42 protocol + 3 process tests passed, including new
+  `bounded_live_checks_surface_hidden_interface_and_return_dependents`
+  asserting post-edit feedback lists `missing_interface_member=stop` in the
+  unmentioned importer and `wrong_return_type=wrap` after exporter edits.
+- Actual Pi workflow trials (`.cache/m29/live/`, ignored raw receipts):
+  three hidden-dependent interface/return-contract tasks run twice each plus
+  one explicit nullable-fix control run once (7 trials/condition), same
+  extension and model, native vs M29 checkpoint vs continuation candidate:
+  - Hidden-dependent tasks (6 trials/condition): native **0/6**, M29
+    checkpoint **4/6** (missed imported-interface member when only hidden
+    implementation needed updating), continuation candidate **6/6** (later
+    two binding-chain tasks raise this to 8/8 hidden; see below).
+  - Explicit nullable control (1 trial/condition): all three conditions
+    **1/1**, candidate produced no false check-note-driven edits.
+  - The candidate's new reverse-dependency note was the only condition that
+    surfaced `missing_interface_member:stop` at `src/quartz.ts` after editing
+    `src/contract.ts`; the model read that note and added the method (4 tool
+    calls vs 2 for native/checkpoint). Return-contract tasks also exposed
+    `wrong_return_type` chains (A→B→consumer) and all conditions that received
+    notes repaired the chain. Trial counts are small and single-model; no
+    broad model-quality or speed claim.
+
+## Additional measurements (single runs, shared noisy host)
+
+Host load average ~4–5 with unrelated `zg` at ~106% CPU during measurements.
+
+- Bounded workspace scaling probe (`workspace_scale`, 51→801 JS files):
+  indexing is linear **0.985→13.955 ms** (previous quadratic probe
+  801 files ~435 ms); average scoped checks **0.012 ms/file** (previous
+  ~1.2 ms/file); edit upsert 0.026–0.031 ms; bounded rename impact 0.081–0.392
+  ms with affected list capped/truncated at 64.
+- Scale helper 10k corpus single paired runs (checkpoint vs continuation):
+  edit-bench p50 **0.333→0.350 ms** on the final-source run (+0.017 ms, +5.2%;
+  an earlier continuation run measured 0.416 ms under the same noisy host),
+  memory RSS 31,788→32,256 KiB (+468 KiB, +1.5%); context-mem 10k RSS
+  31,668→32,164 KiB (+496 KiB, +1.6%). Sub-millisecond latency with no
+  speedup claim; memory remains well below the 160 MiB helper ceiling;
+  path-key membership accounts for the small retained increase. No
+  concurrency/parallel claim.
+
+- Final canonical gate after the initializer-flow follow-on:
+  `tools/check.sh` exit 0 (qualification 288.12 s), architecture/clippy/test
+  matrices clean; full serial grammar-dev suite 347 passed / 25 ignored /
+  0 failed; helper 42 protocol + 3 process tests; extension 17 passed;
+  no-default check exit 0; `git diff --check` clean.
+
+## Remaining frontier
+
+Shared workspace resolution/caching now covers the measured scaling and
+incremental-check gaps; remaining high-value work is conservative unbound/
+import-completeness modeling, full cross-module type inference, richer
+frontend grammars (PEP 695, full JS/TS labels/JSX/tagged templates, full
+Go/C++/Java/C# subset boundaries), and larger repeated workflow samples across
+models/edits. These are not hidden by the continuation evidence.
+
+## Follow-on capability: initializer/assignment call type flow
+
+After the continuation measurements, type propagation was extended one layer
+without new semantic side tables: `VariableFact.initializer_range` now also
+captures simple identifier/call initializer shapes, and check rules resolve
+those shapes through existing guarded usage facts with bounded recursion
+(depth 4). This makes these conservative cases work across files and through
+the workspace check cache:
+
+- `const x: number = value()` where `value(): string` → `WrongInitializerType`
+- `let x: number = 1; x = value()` → `WrongAssignmentType`
+- `const y = value(); return y` in a function declared number where
+  `value(): string` → `WrongReturnType`
+- Matching Python `y = value(); return y` and Go `y := value(); return y`
+  cases, with clean matching-type controls; cross-file exporter changes
+  invalidate cached dependent reports.
+
+`tests/application_initializer_flow.rs` (2 tests) added; existing semantic
+contracts/depth/flow/M29 qualification/workspace intelligence suites passed
+(5/2/3/8/10/5 tests in the targeted batch), including the 148-file corpus
+precision gate. Two binding-chain actual Pi tasks repeated across conditions:
+native 0/2, checkpoint 2/2 (2 check notes, lexical cross-file candidate),
+candidate 2/2 (4 check notes, explicit `wrong_return_type` at the hidden
+binding). Across all continuation live trials (5 hidden tasks, 8 hidden
+trials/condition; 1 nullable control trial/condition): native **1/9**
+(control only), checkpoint **7/9** (6/8 hidden + control), candidate **9/9**
+(8/8 hidden + control); raw receipts remain ignored under `.cache/m29/live/`.

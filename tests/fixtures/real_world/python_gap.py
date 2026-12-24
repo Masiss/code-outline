@@ -1,5 +1,2 @@
-def classify(values):
-    try:
-        return [item async for item in values]
-    except* ValueError:
-        return None
+def generic[T](value: T) -> T:
+    return value

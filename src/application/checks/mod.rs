@@ -20,6 +20,7 @@ mod rules_nullability;
 mod rules_types;
 mod rules_usages;
 mod typo;
+pub(crate) mod workspace_exports;
 
 use helpers::resolved_targets;
 use rules_calls::check_call_rules;
@@ -29,6 +30,7 @@ use rules_imports::check_import_rules;
 use rules_nullability::check_nullability_rules;
 use rules_types::{check_flow_rules, check_return_rules, check_variable_rules};
 use rules_usages::check_usage_rules;
+pub(crate) use workspace_exports::WorkspaceExports;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
@@ -129,6 +131,7 @@ pub(super) struct CheckState<'a> {
     pub(super) seen: BTreeSet<(u8, u32, u32, String)>,
     pub(super) truncated: bool,
     pub(super) coverage_uncertain: bool,
+    pub(super) workspace_exports: Option<&'a WorkspaceExports>,
 }
 
 impl CheckState<'_> {
@@ -157,6 +160,35 @@ pub fn check_file(
     targets: &[CheckTarget<'_>],
     limits: CheckLimits,
 ) -> CheckReport {
+    check_file_inner(path, language, snapshot, targets, limits, None)
+}
+
+pub(crate) fn check_file_with_exports(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    targets: &[CheckTarget<'_>],
+    limits: CheckLimits,
+    workspace_exports: &WorkspaceExports,
+) -> CheckReport {
+    check_file_inner(
+        path,
+        language,
+        snapshot,
+        targets,
+        limits,
+        Some(workspace_exports),
+    )
+}
+
+fn check_file_inner(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    targets: &[CheckTarget<'_>],
+    limits: CheckLimits,
+    workspace_exports: Option<&WorkspaceExports>,
+) -> CheckReport {
     let mut coverage_uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
     if !snapshot.coverage.lexical_usages {
         coverage_uncertain = true;
@@ -171,6 +203,7 @@ pub fn check_file(
         seen: BTreeSet::new(),
         truncated: false,
         coverage_uncertain,
+        workspace_exports,
     };
 
     let mut resolved_by_import: Vec<Vec<&CheckTarget<'_>>> =
@@ -197,8 +230,8 @@ pub fn check_file(
     check_duplicate_rules(&mut state);
     check_call_rules(&mut state, &sources, &resolved_by_import);
     check_return_rules(&mut state, &sources);
-    check_variable_rules(&mut state);
-    check_flow_rules(&mut state);
+    check_variable_rules(&mut state, &sources);
+    check_flow_rules(&mut state, &sources);
     check_heritage_rules(&mut state, &sources);
     check_nullability_rules(&mut state);
 

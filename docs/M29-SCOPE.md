@@ -129,3 +129,144 @@ bounded memory/latency, and lossless contracts intact.
 - Acceptance gates: (1) control-flow/data-flow facts/checks delivered; (2) heritage/overload/interface/return/container semantics delivered conservatively; (3) all 11 languages covered and generated-frontend support expanded/verified; (4) `CheckFix`/Pi repair lifecycle delivered and helper scale ceilings preserved; (5) architecture size/clippy gates and bounded performance verified; (6) repeated/independent/corpus/helper/extension qualification and evidence receipts recorded.
 - Explicit remaining limits: unbound identifier (requires builtin/module/global model), implicit Go interface satisfaction (requires usage site), no full CFG/type inference/macros, bounded check latency overhead and documented generated-frontend gaps.
 - Budget: elapsed ~1.1h of 8h target; remaining budget not required to stop at gate completion. Historical unresolved gates unchanged.
+
+---
+
+# M29 continuation after verified checkpoint `20fe670` (2026-12-25 ~01:33)
+
+The first M29 closure is retained as an earlier verified checkpoint; the
+campaign continues without resetting the global 8h target / 10h hard budget.
+
+## Reassessment and root causes
+
+The M29 semantic/checker layer closed 11/13 limits-probe gaps, but scaling
+probes and code audit exposed architectural debt that the capability expansion
+made urgent:
+
+1. **Workspace resolution was all-pairs.** `RelationshipWorkspace::checks`
+   handed every snapshot to `check_file`; `resolved_targets` and resolution
+   helpers scanned all targets per import/usage; cross-file impact on
+   `upsert` scanned all snapshots. Measured active workspace upsert scaling
+   was quadratic (50→801 files: ~2.6→435 ms indexing; average check
+   ~0.02→1.2 ms/file). Scale `collect_target_paths` likewise scanned every
+   compact index path per import, and reconstructed shared target snapshots
+   repeatedly per check file.
+2. **Checks and dependency invalidation were recomputed from scratch.** Every
+   helper `sync`/`context` call reran checks for primary/affected files even
+   when own source, dependency closure and same-directory export surface were
+   unchanged. A changed file only propagated checks to
+   `cross_file_affected` lexical usages, not all reverse importers (interface
+   or cross-file contract edits in imported files could miss dependent files).
+3. **Intelligence facts were fragmented across layers.** Bounded workspace,
+   compact scale index and helper document runtime kept separate path/name/
+   behavior indexes; bounded workspace had no incremental path/usage/index
+   caches and lacked the trivia-tail semantic reuse already present in the
+   compact index.
+4. **Frontend gaps were partially stale.** Generated Python still rejected
+   `except*` and async comprehensions while match/walrus/triple/f-string
+   support was verified; generated JS now supports object alias defaults and
+   rest params from the first continuation.
+
+## Continuation frontiers and hypotheses
+
+- **F1 Unified workspace path/dependency index (bounded + compact):** shared
+  candidate key derivation verified by authoritative `import_resolves_to`;
+  suffix/basename/directory keys replace all-path scans in both bounded and
+  scale resolution. *H:* candidate lookup preserves exact resolution results
+  while making check/index cost independent of unrelated workspace files.
+- **F2 Scoped resolution + incremental recomputation:** check targets limited
+  to transitive dependency closure, same-directory export facts served by an
+  incremental export index, cached reports content-addressed by own/dependency
+  signatures and directory export fingerprint; bounded semantic snapshot
+  reuse for tail-only trivia edits. *H:* repeated edits/checks avoid
+  rescanning/reparsing unrelated files with no correctness loss.
+- **F3 Lifecycle coherence:** reverse import dependents propagated into helper
+  live-check scope; scale checks share bounded snapshot cache and path index;
+  Pi helper/extension continue to surface machine-actionable findings/fixes.
+  *H:* post-edit feedback catches cross-file contract/interface breakage in
+  hidden dependents that old lexical-impact propagation missed.
+- **F4 11-frontend depth:** close concrete generated Python gaps (`except*`,
+  async comprehensions) with grammar/codegen/coverage/projection/incremental
+  qualification and accurate documented gap list.
+- **F5 Actual Pi workflow qualification:** repeated native vs M29 checkpoint
+  vs candidate trials on hidden-dependent interface/return-contract tasks
+  (plus clean no-op/repair controls), measuring verify rate, tool calls,
+  notes and tokens; no broad model-quality claim.
+
+## Continuation progress log
+
+### Iteration 7 (2026-12-25 ~02:10) — workspace intelligence architecture
+- Added shared `relationship/path_index.rs`: exact relative candidate paths
+  for JS/Python plus compact basename/parent-dir key lookup for all 11
+  languages, verified by `import_resolves_to`; candidate superset equivalence
+  tested against full path scans.
+- Evolved `RelationshipWorkspace` with `WorkspaceKnowledge`: incremental path
+  index, same-directory export/symbol index, usage-name/import-key indexes,
+  content-addressed check report cache (`checks_cached`) with hit/miss
+  observability and dependency-scoped checks; active upsert now consults
+  candidate indexes instead of scanning all snapshots; tail-trivia semantic
+  reuse added to bounded active updates.
+- Evolved `RelationshipIndex` with compact path-key membership table (bounded
+  retained accounting) and `resolve_import_targets`; helper scale checks now
+  share bounded snapshot cache across checked files and use indexed resolution.
+- Added workspace reverse dependency API `dependent_paths`; bounded helper
+  includes reverse dependents in live-check scope. Added
+  `tests/application_workspace_intelligence.rs` (scoped-vs-baseline
+  equivalence across 11 languages, cache invalidation, alias dependency
+  discovery, trivia reuse).
+- Measured workspace probe: upsert indexing 801 files ~12.8 ms (linear vs
+  435 ms quadratic before); average scoped checks ~0.011 ms (vs ~1.2 ms);
+  rename impact bounded by max affected entries.
+
+### Iteration 8 (2026-12-25 ~02:20) — Python generated frontend depth
+- Added `except*` variants and async comprehensions (`ASYNC FOR`) to
+  `python_subset.gr`; fixed field annotations, regenerated tables via
+  `grammar_codegen` (Python 526 states / 314 productions / 0 conflicts).
+- Added fixture coverage in `python_modern2.py` (except*/async comprehension)
+  with projections/incremental edits; replaced `python_gap.py` with genuine
+  remaining PEP 695 type-parameter gap; updated README gap description.
+
+### Iteration 9 (2026-12-25 ~02:05) — actual Pi workflow trials
+- Built M29 hidden-dependent tasks (imported interface method added in
+  `contract.ts` with unmentioned `quartz.ts` implementation; TypeScript and
+  Python return-type contract changes cascading through hidden callers).
+- Two repeats × three hidden tasks × three conditions (`native`,
+  `checkpoint_m29`, `candidate_m29`) plus explicit nullable control:
+  native 0/6, checkpoint 4/6, candidate 6/6; control 1/1 each.
+- Candidate reverse-dependency check notes were the differentiator for the
+  imported-interface task; cross-file heritage findings now certain only when
+  target coverage is complete. Raw receipts `.cache/m29/live/`.
+
+### Iteration 10 (2026-12-25 ~02:10) — performance qualification
+- Final workspace scale probe 51→801 files: index 0.985→13.955 ms linear,
+  avg checks 0.012 ms/file, bounded rename 0.392 ms at 801 files.
+- Scale helper 10k single paired runs (noisy shared host): final-source edit
+  p50 0.333→0.350 ms (+0.017 ms; earlier continuation run 0.416 ms), RSS
+  +468 KiB; context-mem RSS +496 KiB. No speedup claim; memory well below
+  ceiling.
+- Split workspace check/cache methods into `workspace/checks.rs` to stay under
+  the repository's 600-line review budget; architecture module boundary kept
+  private to the workspace owner.
+
+### Iteration 11 (2026-12-25 ~02:25) — initializer/assignment expression type flow
+- Extended simple variable facts to retain a bounded initializer expression
+  span for identifier/call shapes (not only literals) without adding new
+  semantic tables; existing guarded usage facts supply the resolved call/
+  identifier shape.
+- Check-layer type resolution now follows bounded (depth 4) initializer and
+  assignment expression chains: WrongInitializerType catches cross-file call
+  return mismatches; WrongAssignmentType and WrongReturnType follow
+  `const y = value(); return y` chains, including cached workspace checks
+  invalidated by exporter contract changes. Conservative: only concrete
+  unique resolved types are used; unknown/ambiguous expressions stay clean.
+- Added `tests/application_initializer_flow.rs` (TS/Python/Go/JS cases, clean
+  controls, cross-file cache invalidation). Existing semantic/flow/M29
+  qualification/corpus precision suites all passed; 148-file corpus still has
+  zero new certain findings. Two more live binding-chain tasks (TS/Python):
+  native 0/2, checkpoint 2/2 with 2 check notes, candidate 2/2 with 4 check
+  notes (explicit wrong_return_type at hidden binding before editing).
+  Cumulative continuation live trials: 5 hidden tasks (8 hidden trials/
+  condition) + 1 nullable control trial: native 1/9, checkpoint 7/9,
+  candidate 9/9. Final canonical gate exit 0 (qualification 288.12 s);
+  helper 42+3, extension 17, no-default clean; full serial grammar-dev
+  347 passed / 25 ignored / 0 failed.

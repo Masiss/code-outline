@@ -14,3 +14,13 @@ def render(items, width):
         return f"{n:{width}} {m!r:>{width}}"
     return """triple
 quoted"""
+
+
+async def collect(values):
+    try:
+        return [item async for item in values]
+    except* ValueError:
+        return []
+    except* TypeError as err:
+        print(err)
+        return []

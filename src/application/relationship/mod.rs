@@ -9,6 +9,7 @@ mod delta;
 mod extract;
 mod index;
 mod lexical;
+mod path_index;
 mod resolution;
 mod resolve;
 mod types;

@@ -98,6 +98,18 @@ pub(super) fn remove_file(index: &mut RelationshipIndex, path: &str) -> bool {
             projected = projected.saturating_sub(name_bytes(len));
         }
     }
+    for key in super::super::path_index::path_index_keys(path) {
+        let Some(key_id) = index.find_path_key(&key) else {
+            continue;
+        };
+        index.path_keys.remove_file(key_id, file.id);
+        let remaining = index.path_keys.dec_ref(key_id);
+        if remaining == 0
+            && let Some(len) = index.path_keys.take(key_id)
+        {
+            projected = projected.saturating_sub(name_bytes(len));
+        }
+    }
     let _ = index.files.remove(path);
     index.files.free_name_refs(file.name_start, file.name_len);
     index.retained_bytes = projected;
@@ -117,7 +129,15 @@ pub(super) fn replace_file(
     let old_names: Vec<u32> = old
         .map(|file| index.files.name_refs(&file).to_vec())
         .unwrap_or_default();
-    let projected = projected_retained(index, path, old.is_some(), &old_names, names);
+    let path_keys = super::super::path_index::path_index_keys(path);
+    let mut projected = projected_retained(index, path, old.is_some(), &old_names, names);
+    if old.is_none() {
+        for key in &path_keys {
+            if index.find_path_key(key).is_none() {
+                projected += name_bytes(key.len());
+            }
+        }
+    }
     if projected > index.limits.max_retained_bytes {
         return Err(RelationshipError::RetainedBytesLimit);
     }
@@ -171,6 +191,16 @@ pub(super) fn replace_file(
     }
     remote_names.sort_unstable();
     remote_names.dedup();
+    if old.is_none() {
+        for key in &path_keys {
+            let key_id = match index.find_path_key(key) {
+                Some(key_id) => key_id,
+                None => index.intern_path_key(key),
+            };
+            index.path_keys.inc_ref(key_id);
+            index.path_keys.add_file(key_id, file_id);
+        }
+    }
     let (name_start, name_len) = index.files.alloc_name_refs(&remote_names);
     index.files.insert(
         path,

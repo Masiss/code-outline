@@ -15,6 +15,12 @@ use super::types::{
     RelationshipSnapshot, RelationshipUpdate,
 };
 
+mod active;
+mod checks;
+mod knowledge;
+
+use knowledge::WorkspaceKnowledge;
+
 pub const MAX_RELATIONSHIP_SOURCE_BYTES: usize = 1024 * 1024;
 
 struct Cached {
@@ -28,6 +34,7 @@ struct Cached {
 pub struct RelationshipWorkspace {
     limits: RelationshipLimits,
     snapshots: BTreeMap<String, Cached>,
+    knowledge: WorkspaceKnowledge,
     retained_bytes: usize,
 }
 
@@ -37,6 +44,7 @@ impl RelationshipWorkspace {
         Self {
             limits,
             snapshots: BTreeMap::new(),
+            knowledge: WorkspaceKnowledge::default(),
             retained_bytes: 0,
         }
     }
@@ -61,32 +69,14 @@ impl RelationshipWorkspace {
         self.snapshots.get(path).map(|cached| &cached.snapshot)
     }
 
-    pub fn checks(
-        &self,
-        path: &str,
-        limits: super::super::checks::CheckLimits,
-    ) -> Result<super::super::checks::CheckReport, RelationshipError> {
-        let cached = self
-            .snapshots
-            .get(path)
-            .ok_or(RelationshipError::InvalidPath)?;
-        let targets: Vec<super::super::checks::CheckTarget<'_>> = self
-            .snapshots
-            .iter()
-            .filter(|(other, _)| other.as_str() != path)
-            .map(|(other, cached)| super::super::checks::CheckTarget {
-                path: other.as_str(),
-                language: cached.language,
-                snapshot: &cached.snapshot,
-            })
-            .collect();
-        Ok(super::super::checks::check_file(
-            path,
-            cached.language,
-            &cached.snapshot,
-            &targets,
-            limits,
-        ))
+    /// Bounded resolution target paths used when checking `path`.
+    #[must_use]
+    pub fn resolution_scope(&self, path: &str) -> Option<Vec<String>> {
+        let cached = self.snapshots.get(path)?;
+        Some(
+            self.knowledge
+                .scoped_target_paths(path, &cached.snapshot, &self.snapshots),
+        )
     }
 
     #[must_use]
@@ -108,11 +98,13 @@ impl RelationshipWorkspace {
         self.retained_bytes = self
             .retained_bytes
             .saturating_sub(cached.snapshot.retained_bytes());
+        self.knowledge.remove_path(path);
         true
     }
 
     pub fn clear(&mut self) {
         self.snapshots.clear();
+        self.knowledge.clear();
         self.retained_bytes = 0;
     }
 
@@ -155,6 +147,7 @@ impl RelationshipWorkspace {
             return Err(RelationshipError::RetainedBytesLimit);
         }
         self.retained_bytes = projected;
+        self.knowledge.replace_file(path, language, &after);
         self.snapshots.insert(
             path.to_owned(),
             Cached {
@@ -204,6 +197,7 @@ impl RelationshipWorkspace {
             return Err(RelationshipError::RetainedBytesLimit);
         }
         self.retained_bytes = projected;
+        self.knowledge.replace_file(path, language, &after);
         self.snapshots.insert(
             path.to_owned(),
             Cached {
@@ -375,10 +369,17 @@ impl RelationshipWorkspace {
             } else {
                 delta.changes.as_slice()
             };
-            for (other_path, cached) in &self.snapshots {
-                if other_path == path {
+            let candidates = self.knowledge.cross_file_candidates(
+                path,
+                &names
+                    .iter()
+                    .map(|(name, added)| (*name, *added))
+                    .collect::<Vec<_>>(),
+            );
+            for other_path in &candidates {
+                let Some(cached) = self.snapshots.get(other_path) else {
                     continue;
-                }
+                };
                 let aliases = collect_alias_mappings(
                     other_path,
                     cached.language,
@@ -452,6 +453,7 @@ impl RelationshipWorkspace {
             .len()
             .saturating_sub(usize::from(existing.is_some()));
         self.retained_bytes = projected;
+        self.knowledge.replace_file(path, language, &after);
         self.snapshots.insert(
             path.to_owned(),
             Cached {

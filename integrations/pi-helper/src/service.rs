@@ -274,8 +274,7 @@ impl RelationshipStore {
     ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
         match self {
             Self::Bounded(workspace) => {
-                let _ = context;
-                workspace.upsert_parsed(path, language, revision, source, parsed)
+                workspace.upsert_active_parsed(path, language, revision, source, parsed, context)
             }
             Self::Scale(index) => {
                 index.upsert_active_parsed(path, language, revision, source, parsed, context)
@@ -756,12 +755,12 @@ impl Service {
     }
 
     fn live_checks_json(
-        &self,
+        &mut self,
         path: &str,
         affected_paths: &[String],
         edit: Option<(u32, u32)>,
     ) -> Value {
-        match &self.relationship {
+        match &mut self.relationship {
             RelationshipStore::Bounded(workspace) => {
                 let mut paths = BTreeSet::new();
                 paths.insert(path.to_owned());
@@ -771,7 +770,7 @@ impl Service {
                 let mut reports = Vec::new();
                 let mut coverage_extra = false;
                 for check_path in paths {
-                    match workspace.checks(&check_path, CheckLimits::default()) {
+                    match workspace.checks_cached(&check_path, CheckLimits::default()) {
                         Ok(report) => reports.push(report),
                         Err(_) => coverage_extra = true,
                     }
@@ -961,6 +960,16 @@ impl Service {
                     .collect()
             })
             .unwrap_or_default();
+        if let RelationshipStore::Bounded(workspace) = &self.relationship {
+            for dependent in workspace.dependent_paths(relative) {
+                if dependent != relative
+                    && !affected_paths.contains(&dependent)
+                    && affected_paths.len() < MAX_CHECK_ITEMS
+                {
+                    affected_paths.push(dependent);
+                }
+            }
+        }
         if let Some(update) = relationship.as_ref()
             && let RelationshipStore::Scale(index) = &self.relationship
         {

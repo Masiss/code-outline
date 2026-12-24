@@ -273,6 +273,8 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
             else {
                 continue;
             };
+            let target_uncertain =
+                target_snapshot.coverage.truncated() || target_snapshot.coverage.parse_uncertain;
             if kind == AppSymbolKind::Interface {
                 if !processed_interface.insert((target_path.clone(), target_index)) {
                     continue;
@@ -304,7 +306,7 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
                             suggestion: Some(format!("implement {}", member.name)),
                             fix: None,
                             evidence: CheckEvidence::HeritageFact,
-                            uncertain: uncertain || member.path != path,
+                            uncertain: uncertain || target_uncertain,
                         });
                     }
                 }
@@ -356,7 +358,7 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
                         suggestion: Some(format!("match base signature of {}", base.name)),
                         fix: None,
                         evidence: CheckEvidence::HeritageFact,
-                        uncertain: uncertain || base.path != path,
+                        uncertain: uncertain || target_uncertain,
                     });
                 }
             }

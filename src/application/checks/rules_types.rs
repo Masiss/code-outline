@@ -206,7 +206,81 @@ fn binding_in_scope(
     best.map(|(index, _)| index)
 }
 
-fn identifier_expression_type(state: &CheckState<'_>, name: &str, position: u32) -> TypeKind {
+fn initializer_usage(
+    snapshot: &crate::application::relationship::RelationshipSnapshot,
+    range: crate::application::types::ByteRange,
+) -> Option<&RelationshipUsage> {
+    snapshot
+        .usages
+        .iter()
+        .filter(|usage| {
+            usage.range.start >= range.start
+                && usage.range.end <= range.end
+                && matches!(
+                    usage.form,
+                    UsageForm::Identifier
+                        | UsageForm::Call
+                        | UsageForm::Qualified
+                        | UsageForm::QualifiedCall
+                )
+        })
+        .min_by_key(|usage| {
+            let priority = match usage.form {
+                UsageForm::Call | UsageForm::QualifiedCall => 0,
+                UsageForm::Qualified => 1,
+                _ => 2,
+            };
+            (priority, usage.range.start, usage.range.end)
+        })
+}
+
+fn expression_usage_type(
+    state: &CheckState<'_>,
+    range: crate::application::types::ByteRange,
+    sources: &[SymbolSource<'_>],
+    depth: u8,
+) -> TypeKind {
+    if depth >= 4 {
+        return TypeKind::Unknown;
+    }
+    let Some(usage) = initializer_usage(state.snapshot, range) else {
+        return TypeKind::Unknown;
+    };
+    match usage.form {
+        UsageForm::Identifier => identifier_expression_type(
+            state,
+            &usage.name,
+            usage.range.start,
+            sources,
+            depth.saturating_add(1),
+        ),
+        UsageForm::Call | UsageForm::Qualified | UsageForm::QualifiedCall => {
+            let resolved =
+                resolve_call_usage(state.path, state.language, state.snapshot, usage, sources);
+            let ResolvedCallTarget::Symbol(symbol) = resolved else {
+                return TypeKind::Unknown;
+            };
+            let Some(source) = sources.iter().find(|source| source.path == symbol.path) else {
+                return TypeKind::Unknown;
+            };
+            source
+                .snapshot
+                .contract_for_declaration(symbol.declaration)
+                .map_or(TypeKind::Unknown, |contract| contract.return_type)
+        }
+    }
+}
+
+fn identifier_expression_type(
+    state: &CheckState<'_>,
+    name: &str,
+    position: u32,
+    sources: &[SymbolSource<'_>],
+    depth: u8,
+) -> TypeKind {
+    if depth >= 4 {
+        return TypeKind::Unknown;
+    }
     let snapshot = state.snapshot;
     let assignments = snapshot
         .semantics
@@ -219,11 +293,25 @@ fn identifier_expression_type(state: &CheckState<'_>, name: &str, position: u32)
             .filter(|fact| fact.binding == Some(binding_id) && fact.target_range.start < position)
             .max_by_key(|fact| fact.target_range.start)
         {
-            return latest.value_kind;
+            if latest.value_kind.is_concrete_value() {
+                return latest.value_kind;
+            }
+            let resolved =
+                expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1));
+            if resolved.is_concrete_value() {
+                return resolved;
+            }
         }
         if let Some(fact) = snapshot.variable_fact_for_binding(binding_id) {
             if fact.initializer_kind.is_concrete_value() {
                 return fact.initializer_kind;
+            }
+            if let Some(range) = fact.initializer_range {
+                let resolved =
+                    expression_usage_type(state, range, sources, depth.saturating_add(1));
+                if resolved.is_concrete_value() {
+                    return resolved;
+                }
             }
             if fact.declared_type.is_concrete_value() {
                 return fact.declared_type;
@@ -252,13 +340,29 @@ fn identifier_expression_type(state: &CheckState<'_>, name: &str, position: u32)
         })
         .max_by_key(|fact| fact.target_range.start)
     {
-        return latest.value_kind;
+        if latest.value_kind.is_concrete_value() {
+            return latest.value_kind;
+        }
+        let resolved =
+            expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1));
+        if resolved.is_concrete_value() {
+            return resolved;
+        }
     }
     let Some(fact) = snapshot.variable_fact_for_declaration(declaration_id) else {
         return TypeKind::Unknown;
     };
     if fact.initializer_kind.is_concrete_value() {
         fact.initializer_kind
+    } else if let Some(range) = fact.initializer_range {
+        let resolved = expression_usage_type(state, range, sources, depth.saturating_add(1));
+        if resolved.is_concrete_value() {
+            resolved
+        } else if fact.declared_type.is_concrete_value() {
+            fact.declared_type
+        } else {
+            TypeKind::Unknown
+        }
     } else if fact.declared_type.is_concrete_value() {
         fact.declared_type
     } else {
@@ -274,7 +378,7 @@ fn return_expression_type(
 ) -> TypeKind {
     match expr.kind {
         ReturnExprKind::Identifier => {
-            identifier_expression_type(state, &expr.name, expr.expression_range.start)
+            identifier_expression_type(state, &expr.name, expr.expression_range.start, sources, 0)
         }
         ReturnExprKind::Call => {
             let usage = RelationshipUsage {
@@ -308,7 +412,7 @@ fn return_expression_type(
     }
 }
 
-pub(super) fn check_variable_rules(state: &mut CheckState<'_>) {
+pub(super) fn check_variable_rules(state: &mut CheckState<'_>, sources: &[SymbolSource<'_>]) {
     let language = state.language;
     let snapshot = state.snapshot;
     let uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
@@ -316,10 +420,17 @@ pub(super) fn check_variable_rules(state: &mut CheckState<'_>) {
         return;
     };
     for fact in &semantics.variables {
-        if !fact.declared_type.is_concrete_value()
-            || !fact.initializer_kind.is_concrete_value()
-            || types_compatible(language, fact.declared_type, fact.initializer_kind)
-        {
+        if !fact.declared_type.is_concrete_value() {
+            continue;
+        }
+        let actual = if fact.initializer_kind.is_concrete_value() {
+            fact.initializer_kind
+        } else if let Some(range) = fact.initializer_range {
+            expression_usage_type(state, range, sources, 0)
+        } else {
+            continue;
+        };
+        if !actual.is_concrete_value() || types_compatible(language, fact.declared_type, actual) {
             continue;
         }
         let Some(range) = fact.initializer_range else {
@@ -339,7 +450,7 @@ pub(super) fn check_variable_rules(state: &mut CheckState<'_>) {
     }
 }
 
-pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
+pub(super) fn check_flow_rules(state: &mut CheckState<'_>, sources: &[SymbolSource<'_>]) {
     let language = state.language;
     let snapshot = state.snapshot;
     let uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
@@ -360,7 +471,12 @@ pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
         });
     }
     for assignment in &semantics.assignments {
-        if !assignment.value_kind.is_concrete_value() {
+        let actual = if assignment.value_kind.is_concrete_value() {
+            assignment.value_kind
+        } else {
+            expression_usage_type(state, assignment.value_range, sources, 0)
+        };
+        if !actual.is_concrete_value() {
             continue;
         }
         let variable = if let Some(binding) = assignment.binding {
@@ -374,7 +490,7 @@ pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
             continue;
         };
         if !variable.declared_type.is_concrete_value()
-            || types_compatible(language, variable.declared_type, assignment.value_kind)
+            || types_compatible(language, variable.declared_type, actual)
         {
             continue;
         }

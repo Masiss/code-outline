@@ -119,6 +119,101 @@ fn literal_kind(token: Token, source: &str, language: Language) -> TypeKind {
     }
 }
 
+fn is_js_like(language: Language) -> bool {
+    matches!(
+        language,
+        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
+    )
+}
+
+fn expression_terminator(source: &str, language: Language, next: Option<&Token>) -> bool {
+    let Some(next) = next else {
+        return true;
+    };
+    if next.kind == TokenKind::Punct && matches!(next.text(source), ";" | "," | "}") {
+        return true;
+    }
+    next.has_line_break_before()
+        && (language == Language::Python || is_js_like(language) || language == Language::Go)
+}
+
+fn simple_initializer_range(
+    source: &str,
+    language: Language,
+    tokens: &[Token],
+    start_index: usize,
+) -> Option<crate::application::types::ByteRange> {
+    let first = tokens.get(start_index)?;
+    if first.kind != TokenKind::Ident
+        || matches!(
+            first.text(source),
+            "true"
+                | "false"
+                | "True"
+                | "False"
+                | "null"
+                | "None"
+                | "undefined"
+                | "not"
+                | "await"
+                | "new"
+                | "yield"
+        )
+    {
+        return None;
+    }
+    let mut cursor = start_index;
+    loop {
+        let separator = tokens.get(cursor + 1);
+        let next_ident = tokens.get(cursor + 2);
+        if separator.is_some_and(|token| {
+            token.kind == TokenKind::Punct && matches!(token.text(source), "." | "::")
+        }) && next_ident.is_some_and(|token| token.kind == TokenKind::Ident)
+        {
+            cursor += 2;
+        } else {
+            break;
+        }
+    }
+    let last = tokens.get(cursor)?;
+    let after = tokens.get(cursor + 1);
+    if after.is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == "(") {
+        let open_index = cursor + 1;
+        let mut depth = 0usize;
+        let mut close_index = None;
+        for (offset, token) in tokens.iter().enumerate().skip(open_index) {
+            if token.kind == TokenKind::Punct {
+                match token.text(source) {
+                    "(" => depth += 1,
+                    ")" => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            close_index = Some(offset);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let close_index = close_index?;
+        if !expression_terminator(source, language, tokens.get(close_index + 1)) {
+            return None;
+        }
+        return Some(crate::application::types::ByteRange {
+            start: first.start,
+            end: tokens[close_index].end,
+        });
+    }
+    if expression_terminator(source, language, after) {
+        return Some(crate::application::types::ByteRange {
+            start: first.start,
+            end: last.end,
+        });
+    }
+    None
+}
+
 fn initializer_for_token(
     source: &str,
     language: Language,
@@ -170,7 +265,8 @@ fn initializer_for_token(
             }
             let kind = literal_kind(*first, source, language);
             if kind == TypeKind::Unknown {
-                return None;
+                return simple_initializer_range(source, language, tokens, value_cursor)
+                    .map(|range| (range, TypeKind::Unknown));
             }
             return Some((
                 crate::application::types::ByteRange {
@@ -223,7 +319,10 @@ pub(in crate::application::relationship) fn collect_variable_facts(
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
                     (Some(range), kind)
                 });
-        if !declared_type.is_concrete_value() && !initializer_kind.is_concrete_value() {
+        if !declared_type.is_concrete_value()
+            && !initializer_kind.is_concrete_value()
+            && initializer_range.is_none()
+        {
             continue;
         }
         facts.push(VariableFact {
@@ -252,7 +351,10 @@ pub(in crate::application::relationship) fn collect_variable_facts(
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
                     (Some(range), kind)
                 });
-        if !declared_type.is_concrete_value() && !initializer_kind.is_concrete_value() {
+        if !declared_type.is_concrete_value()
+            && !initializer_kind.is_concrete_value()
+            && initializer_range.is_none()
+        {
             continue;
         }
         facts.push(VariableFact {

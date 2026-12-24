@@ -450,7 +450,7 @@ fn semantic_contracts_stay_conservative_on_implicit_and_incomplete_types() {
         (
             Language::TypeScript,
             "src/a.ts",
-            "export function f(x: Array<number>): number { return x.length; }\nf(\"s\");\n",
+            "export function f(x: Array<Array<number>>): number { return x.length; }\nf(\"s\");\n",
         ),
         (Language::C, "src/a.c", "int f(int x);\n"),
         (Language::Java, "src/A.java", "interface A { int f(); }\n"),

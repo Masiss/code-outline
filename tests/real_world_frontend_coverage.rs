@@ -233,6 +233,18 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
         ),
         (
             py_generated(),
+            PY_MODERN2,
+            "return [item async for item in values]",
+            "return [entry async for entry in values]",
+        ),
+        (
+            py_generated(),
+            PY_MODERN2,
+            "except* ValueError:",
+            "except* TypeError:",
+        ),
+        (
+            py_generated(),
             PY_SUPPORTED,
             "result = handle.read(value)",
             "result = handle.read(value, 1)",

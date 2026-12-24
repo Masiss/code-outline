@@ -1777,3 +1777,70 @@ fn scale_mode_member_signature_change_checks_typed_receiver_callers() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn bounded_live_checks_surface_hidden_interface_and_return_dependents() {
+    let root = workspace();
+    let contract = root.join("src/contract.ts");
+    let worker = root.join("src/quartz.ts");
+    let exporter = root.join("src/a.ts");
+    let caller = root.join("src/hidden.ts");
+    fs::write(
+        &contract,
+        "export interface Runner {\n  run(x: number): number;\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        &worker,
+        "import { Runner } from \"./contract\";\nexport class Worker implements Runner {\n  run(x: number): number { return x; }\n}\n",
+    )
+    .unwrap();
+    fs::write(&exporter, "export function value(): number { return 1; }\n").unwrap();
+    fs::write(
+        &caller,
+        "import { value } from \"./a\";\nexport function wrap(): number { return value(); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    for path in ["src/quartz.ts", "src/contract.ts", "src/hidden.ts", "src/a.ts"] {
+        let context = call(&mut service, 1, "context", json!({"path": path}));
+        assert_eq!(context["ok"], true, "{context}");
+    }
+    fs::write(
+        &contract,
+        "export interface Runner {\n  run(x: number): number;\n  stop(): void;\n}\n",
+    )
+    .unwrap();
+    let interface_sync = call(&mut service, 2, "sync", json!({"path": "src/contract.ts"}));
+    assert_eq!(interface_sync["ok"], true, "{interface_sync}");
+    let items = interface_sync["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        items.iter().any(|item| {
+            item["kind"] == "missing_interface_member"
+                && item["name"] == "stop"
+                && item["path"] == "src/quartz.ts"
+        }),
+        "{items:?}"
+    );
+    fs::write(
+        &exporter,
+        "export function value(): string { return \"ok\"; }\n",
+    )
+    .unwrap();
+    let return_sync = call(&mut service, 3, "sync", json!({"path": "src/a.ts"}));
+    assert_eq!(return_sync["ok"], true, "{return_sync}");
+    let items = return_sync["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        items.iter().any(|item| {
+            item["kind"] == "wrong_return_type"
+                && item["name"] == "wrap"
+                && item["path"] == "src/hidden.ts"
+        }),
+        "{items:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}

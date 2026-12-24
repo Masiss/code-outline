@@ -6,6 +6,8 @@
 //! come from the old/new parsed outlines supplied by the live session. All
 //! usage evidence remains lexical candidates, never semantic resolution.
 
+use std::collections::BTreeMap;
+
 use crate::language::Language;
 use crate::outline::ParseResult;
 
@@ -35,6 +37,7 @@ pub struct RelationshipIndex {
     pub(super) limits: RelationshipLimits,
     pub(super) files: FileTable,
     pub(super) names: NameTable,
+    pub(super) path_keys: NameTable,
     pub(super) next_id: u32,
     pub(super) retained_bytes: usize,
 }
@@ -46,6 +49,7 @@ impl RelationshipIndex {
             limits,
             files: FileTable::new(),
             names: NameTable::new(),
+            path_keys: NameTable::new(),
             next_id: 1,
             retained_bytes: 0,
         }
@@ -101,6 +105,68 @@ impl RelationshipIndex {
             .map(|(path, file)| (path, file.language))
     }
 
+    /// Resolve import specifiers to workspace paths without scanning every
+    /// indexed path. Candidate lookup is indexed by path stem/directory and
+    /// verified by the same authoritative `import_resolves_to` rules.
+    #[must_use]
+    pub fn resolve_import_targets(
+        &self,
+        consumer_path: &str,
+        language: Language,
+        specifier: &str,
+    ) -> Vec<(String, Language)> {
+        let mut matches: BTreeMap<String, Language> = BTreeMap::new();
+        if super::path_index::has_exact_relative_resolution(specifier, language)
+            && let Some(candidates) =
+                super::path_index::exact_relative_candidates(consumer_path, specifier, language)
+        {
+            for candidate in candidates {
+                if candidate == consumer_path {
+                    continue;
+                }
+                let Some(file) = self.files.get(&candidate) else {
+                    continue;
+                };
+                if super::path_index::languages_compatible(language, file.language)
+                    && super::resolve::import_resolves_to(
+                        consumer_path,
+                        specifier,
+                        language,
+                        &candidate,
+                    )
+                {
+                    matches.insert(candidate, file.language);
+                }
+            }
+            return matches.into_iter().collect();
+        }
+        let mut candidate_ids = Vec::new();
+        for key in super::path_index::specifier_lookup_keys(consumer_path, specifier, language) {
+            let Some(key_id) = self.path_keys.find(&key) else {
+                continue;
+            };
+            self.path_keys.copy_files(key_id, &mut candidate_ids);
+        }
+        candidate_ids.sort_unstable();
+        candidate_ids.dedup();
+        for file_id in candidate_ids {
+            let Some(file) = self.files.get_by_id(file_id) else {
+                continue;
+            };
+            let Some(path) = self.files.path_of(file_id) else {
+                continue;
+            };
+            if path == consumer_path
+                || !super::path_index::languages_compatible(language, file.language)
+                || !super::resolve::import_resolves_to(consumer_path, specifier, language, path)
+            {
+                continue;
+            }
+            matches.insert(path.to_owned(), file.language);
+        }
+        matches.into_iter().collect()
+    }
+
     #[must_use]
     pub fn language(&self, path: &str) -> Option<Language> {
         self.files.get(path).map(|file| file.language)
@@ -122,6 +188,7 @@ impl RelationshipIndex {
     pub fn clear(&mut self) {
         self.files.clear();
         self.names.clear();
+        self.path_keys.clear();
         self.next_id = 1;
         self.retained_bytes = 0;
     }
@@ -378,5 +445,13 @@ impl RelationshipIndex {
 
     pub(super) fn intern_name(&mut self, name: &str) -> u32 {
         self.names.intern(name)
+    }
+
+    pub(super) fn find_path_key(&self, key: &str) -> Option<u32> {
+        self.path_keys.find(key)
+    }
+
+    pub(super) fn intern_path_key(&mut self, key: &str) -> u32 {
+        self.path_keys.intern(key)
     }
 }

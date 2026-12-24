@@ -321,6 +321,13 @@ from pkg import (a, b,)
 cond0 = a0 if b0 else c0
 if cond0 := True: pass
 while spin0 := False: pass
+try:
+    pass
+except* ValueError:
+    pass
+except* TypeError as err0:
+    pass
+async_vals = [v async for v in arr]
 "#;
 
 /// Extended generated-grammar coverage corpus for M5 and bounded follow-on

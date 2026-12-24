@@ -168,7 +168,7 @@ rule with_items : with_item %node(generated_with_items) | with_items COMMA with_
 rule with_item : expr %transparent | expr AS IDENT %node(generated_with_item;value,0,alias) ;
 rule try_stmt : TRY COLON suite except_clauses else_clause finally_clause %node(try_statement;0,0,body,0,0,0) ;
 rule except_clauses : except_clauses except_clause %node(generated_except_clauses) | %empty %node(generated_except_clauses) ;
-rule except_clause : EXCEPT COLON suite %node(except_clause;0,0,body) | EXCEPT expr COLON suite %node(except_clause;0,value,0,body) | EXCEPT expr AS IDENT COLON suite %node(except_clause;0,value,0,alias,0,body) ;
+rule except_clause : EXCEPT COLON suite %node(except_clause;0,0,body) | EXCEPT expr COLON suite %node(except_clause;0,value,0,body) | EXCEPT expr AS IDENT COLON suite %node(except_clause;0,value,0,alias,0,body) | EXCEPT STAR expr COLON suite %node(except_clause;0,0,value,0,body) | EXCEPT STAR expr AS IDENT COLON suite %node(except_clause;0,0,value,0,alias,0,body) ;
 rule finally_clause : FINALLY COLON suite %node(finally_clause;0,0,body) | %empty %node(finally_clause) ;
 rule suite : NEWLINE INDENT statements DEDENT %node(block) | simple_stmt NEWLINE %node(block) ;
 rule expr : or_test %transparent | or_test IF or_test ELSE expr %node(conditional_expression;condition,0,consequent,0,alternative) | LAMBDA lambda_params COLON expr %node(lambda;0,parameters,0,value) ;
@@ -207,5 +207,5 @@ rule element_expr : expr %transparent | named_expr %transparent ;
 rule dict_entries : dict_entry_list %transparent | %empty %node(generated_dict_entries) ;
 rule dict_entry_list : dict_entry_list COMMA dict_entry %node(generated_dict_entries) | dict_entry %node(generated_dict_entries) ;
 rule dict_entry : expr COLON expr %node(pair;key,0,value) | STAR_STAR expr %node(pair;0,value) ;
-rule comp_for : FOR for_target IN or_test comp_tail %node(comprehension_clause;0,target,0,iterable,0) ;
+rule comp_for : FOR for_target IN or_test comp_tail %node(comprehension_clause;0,target,0,iterable,0) | ASYNC FOR for_target IN or_test comp_tail %node(comprehension_clause;0,0,target,0,iterable,0) ;
 rule comp_tail : comp_tail IF or_test %node(generated_comp_tail;0,0,condition) | comp_tail FOR for_target IN or_test %node(generated_comp_tail;0,0,target,0,iterable) | %empty %node(generated_comp_tail) ;
