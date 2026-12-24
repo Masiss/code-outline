@@ -25,27 +25,57 @@ use crate::workspace::DocumentState;
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
 
-fn compact_checks(reports: &[CheckReport], coverage_extra: bool) -> Value {
-    let mut items = Vec::new();
-    let mut truncated = reports.iter().any(|report| report.truncated);
+fn compact_checks(
+    reports: &[CheckReport],
+    coverage_extra: bool,
+    primary: Option<&str>,
+    edit: Option<(u32, u32)>,
+) -> Value {
+    let mut entries: Vec<(&CheckReport, &code_outline::application::CheckFinding)> = Vec::new();
     for report in reports {
         for finding in &report.findings {
-            if items.len() >= MAX_CHECK_ITEMS {
-                truncated = true;
-                break;
+            if finding.uncertain
+                && let (Some(primary), Some((start, end))) = (primary, edit)
+            {
+                let overlaps = if start == end {
+                    finding.range.start <= start && finding.range.end >= start
+                } else {
+                    finding.range.start < end && finding.range.end > start
+                };
+                if report.path != primary || !overlaps {
+                    continue;
+                }
             }
-            items.push(json!({
-                "path": report.path,
-                "kind": finding.kind,
-                "name": finding.name,
-                "range": finding.range,
-                "related_path": finding.related_path,
-                "related_range": finding.related_range,
-                "suggestion": finding.suggestion,
-                "evidence": finding.evidence,
-                "uncertain": finding.uncertain,
-            }));
+            entries.push((report, finding));
         }
+    }
+    entries.sort_by_key(|(report, finding)| {
+        (
+            Some(report.path.as_str()) != primary,
+            finding.uncertain,
+            finding.range.start,
+            finding.range.end,
+            finding.kind as u8,
+        )
+    });
+    let mut items = Vec::new();
+    let mut truncated = reports.iter().any(|report| report.truncated);
+    for (report, finding) in entries {
+        if items.len() >= MAX_CHECK_ITEMS {
+            truncated = true;
+            break;
+        }
+        items.push(json!({
+            "path": report.path,
+            "kind": finding.kind,
+            "name": finding.name,
+            "range": finding.range,
+            "related_path": finding.related_path,
+            "related_range": finding.related_range,
+            "suggestion": finding.suggestion,
+            "evidence": finding.evidence,
+            "uncertain": finding.uncertain,
+        }));
     }
     json!({
         "items": items,
@@ -414,7 +444,7 @@ impl Service {
             true,
         )?;
         let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
-        let checks_json = self.live_checks_json(relative, &[]);
+        let checks_json = self.live_checks_json(relative, &[], None);
         let source = self
             .documents
             .get(relative)
@@ -507,7 +537,7 @@ impl Service {
             true,
         )?;
         let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
-        let checks_json = self.live_checks_json(relative, &[]);
+        let checks_json = self.live_checks_json(relative, &[], None);
         let state = self
             .documents
             .get(relative)
@@ -691,26 +721,42 @@ impl Service {
         self.document_order.push_back(relative.to_owned());
     }
 
-    fn live_checks_json(&self, path: &str, affected_paths: &[String]) -> Value {
-        let mut paths = BTreeSet::new();
-        paths.insert(path.to_owned());
-        for affected in affected_paths.iter().take(MAX_CHECK_ITEMS) {
-            paths.insert(affected.clone());
-        }
-        let mut reports = Vec::new();
-        let mut coverage_extra = false;
+    fn live_checks_json(
+        &self,
+        path: &str,
+        affected_paths: &[String],
+        edit: Option<(u32, u32)>,
+    ) -> Value {
         match &self.relationship {
             RelationshipStore::Bounded(workspace) => {
+                let mut paths = BTreeSet::new();
+                paths.insert(path.to_owned());
+                for affected in affected_paths.iter().take(MAX_CHECK_ITEMS) {
+                    paths.insert(affected.clone());
+                }
+                let mut reports = Vec::new();
+                let mut coverage_extra = false;
                 for check_path in paths {
                     match workspace.checks(&check_path, CheckLimits::default()) {
                         Ok(report) => reports.push(report),
                         Err(_) => coverage_extra = true,
                     }
                 }
+                compact_checks(&reports, coverage_extra, Some(path), edit)
             }
-            RelationshipStore::Scale(_) => coverage_extra = true,
+            RelationshipStore::Scale(index) => {
+                let reports = crate::checks::scale_checks(
+                    &self.root,
+                    &self.documents,
+                    index,
+                    path,
+                    affected_paths,
+                    CheckLimits::default(),
+                );
+                let coverage_extra = reports.is_empty();
+                compact_checks(&reports, coverage_extra, Some(path), edit)
+            }
         }
-        compact_checks(&reports, coverage_extra)
     }
 
     fn update_document(
@@ -778,7 +824,7 @@ impl Service {
                 },
             );
             self.touch_document(relative);
-            let checks_json = self.live_checks_json(relative, &[]);
+            let checks_json = self.live_checks_json(relative, &[], None);
             return Ok(json!({
                 "changed": false,
                 "opened": true,
@@ -881,7 +927,10 @@ impl Service {
                     .collect()
             })
             .unwrap_or_default();
-        let checks_json = self.live_checks_json(relative, &affected_paths);
+        let edit_window = (
+            edit.start,
+            edit.start.saturating_add(edit.replacement.len() as u32),
+        );
         let state = self
             .documents
             .get_mut(relative)
@@ -890,6 +939,7 @@ impl Service {
         state.source = source;
         state.parsed = new_parse;
         self.touch_document(relative);
+        let checks_json = self.live_checks_json(relative, &affected_paths, Some(edit_window));
         Ok(json!({
             "changed": true,
             "opened": false,

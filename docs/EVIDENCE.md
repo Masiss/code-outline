@@ -1212,3 +1212,30 @@ identical); reverted, no source effect. Receipt
   `m28-tools-check.log` exit 0 (full `tools/check.sh`; grammar qualification
   7 passed); final helper/extension receipts `m28-helper-tests.log`/
   `m28-extension-tests.log`.
+
+
+## M28 second iteration evidence (2026-12-24)
+
+- Scale/noise/re-export implementation: `integrations/pi-helper/src/checks.rs`,
+  `integrations/pi-helper/src/service.rs`, `src/application/checks/`,
+  `src/application/relationship/index.rs`, `integrations/pi/extension.ts`.
+- Research `undefined-probe.txt`: 3,058 unresolved-call candidates across 148
+  corpus files (Python 1,915, C 379, JS 228, Rust 227, Go 212, Java 10,
+  Svelte 25, TS 9, Vue 9); root cause is retained-fact/scope-binding gap, not
+  a safe checker filter.
+- Scale checks + tests: helper protocol 34 passed (scale on-demand typo/missing
+  export; preexisting uncertain noise filtering); extension 16 passed;
+  application live checks 7 passed. Resource `helper-scale-m28-final.jsonl`:
+  50k HWM 158,948 KiB, 10k 34,456 KiB; `check-bench-final.txt`: 148-file corpus
+  141.4 ms under load ~7.3, synthetic 37.6 KB 1.00 ms, 76 uncertain / 0 certain.
+- Live agent trials `live-trials-final.json` (gpt-6-luna, 9 tasks × 3):
+  native 7/9 (42 calls, 123,775 tokens), M27 baseline 9/9 (44, 120,807),
+  M28 candidate 9/9 (43, 124,640, 3 check notes). Candidate T2/T7 feedback
+  ambiguity bug was found/fixed mid-study; final reruns passed. No incremental
+  correctness gain over M27 established in this small suite; recorded as
+  limitation.
+- Canonical gate `m28-tools-check-v2.log` passed (exit 0) after second
+  iteration: rustfmt, architecture rules (5), clippy default/analysis/
+  grammar-dev/application/mixed/serde, default/analysis tests, application/
+  mixed/serde suites, grammar qualification (7), package hygiene; live checks
+  7, helper 34, extension 16 passed.

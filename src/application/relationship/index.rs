@@ -74,6 +74,18 @@ impl RelationshipIndex {
         self.names.len()
     }
 
+    pub fn paths(&self) -> impl Iterator<Item = (&str, Language)> + '_ {
+        self.files
+            .entries()
+            .filter(|(path, _)| !path.is_empty())
+            .map(|(path, file)| (path, file.language))
+    }
+
+    #[must_use]
+    pub fn language(&self, path: &str) -> Option<Language> {
+        self.files.get(path).map(|file| file.language)
+    }
+
     #[must_use]
     pub fn revision(&self, path: &str) -> Option<u64> {
         self.files.get(path).map(|file| file.revision)

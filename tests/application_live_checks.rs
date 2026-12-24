@@ -539,3 +539,90 @@ fn live_checks_detect_rust_and_javascript_duplicate_declarations() {
         finding.kind == CheckKind::DuplicateDeclaration && finding.name == "value"
     }));
 }
+
+#[test]
+fn live_checks_validate_reexport_sources() {
+    let mut js = RelationshipWorkspace::new(RelationshipLimits::default());
+    js.upsert(
+        "src/a.js",
+        Language::JavaScript,
+        1,
+        "export function helper(x) { return x; }\n",
+    )
+    .unwrap();
+    js.upsert(
+        "src/b.js",
+        Language::JavaScript,
+        1,
+        "export { helper as h } from './a.js';\n",
+    )
+    .unwrap();
+    let clean = js.checks("src/b.js", CheckLimits::default()).unwrap();
+    assert!(clean.findings.is_empty(), "{:?}", clean.findings);
+    js.upsert(
+        "src/a.js",
+        Language::JavaScript,
+        2,
+        "export function assist(x) { return x; }\n",
+    )
+    .unwrap();
+    let broken = js.checks("src/b.js", CheckLimits::default()).unwrap();
+    assert!(
+        broken.findings.iter().any(|finding| {
+            finding.kind == CheckKind::MissingExport
+                && finding.name == "helper"
+                && finding.related_path.as_deref() == Some("src/a.js")
+        }),
+        "{:?}",
+        broken.findings
+    );
+
+    let mut missing = RelationshipWorkspace::new(RelationshipLimits::default());
+    missing
+        .upsert(
+            "src/c.js",
+            Language::JavaScript,
+            1,
+            "export * from './missing.js';\n",
+        )
+        .unwrap();
+    let report = missing.checks("src/c.js", CheckLimits::default()).unwrap();
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|finding| { finding.kind == CheckKind::MissingModule && finding.uncertain }),
+        "{:?}",
+        report.findings
+    );
+
+    let mut rust = RelationshipWorkspace::new(RelationshipLimits::default());
+    rust.upsert(
+        "src/a.rs",
+        Language::Rust,
+        1,
+        "pub fn helper() -> i32 { 1 }\n",
+    )
+    .unwrap();
+    rust.upsert("src/b.rs", Language::Rust, 1, "pub use crate::a::helper;\n")
+        .unwrap();
+    let clean = rust.checks("src/b.rs", CheckLimits::default()).unwrap();
+    assert!(clean.findings.is_empty(), "{:?}", clean.findings);
+    rust.upsert(
+        "src/a.rs",
+        Language::Rust,
+        2,
+        "pub fn assist() -> i32 { 1 }\n",
+    )
+    .unwrap();
+    let broken = rust.checks("src/b.rs", CheckLimits::default()).unwrap();
+    assert!(
+        broken.findings.iter().any(|finding| {
+            finding.kind == CheckKind::MissingExport
+                && finding.name == "helper"
+                && finding.related_path.as_deref() == Some("src/a.rs")
+        }),
+        "{:?}",
+        broken.findings
+    );
+}

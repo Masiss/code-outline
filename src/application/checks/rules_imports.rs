@@ -1,9 +1,12 @@
-use crate::application::relationship::{RelationshipEvidence, RelationshipImportKind, UsageForm};
+use crate::application::relationship::{
+    RelationshipEvidence, RelationshipExportKind, RelationshipImportKind, UsageForm,
+};
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
 use super::helpers::{
-    import_specifier_name, import_symbol, target_has_export, target_has_namespace, target_uncertain,
+    import_specifier_name, import_symbol, resolved_targets, target_has_export,
+    target_has_namespace, target_uncertain,
 };
 use super::typo::{is_builtin_name, nearest_unique};
 use super::{CheckEvidence, CheckFinding, CheckKind, CheckState, CheckTarget};
@@ -12,8 +15,10 @@ pub(super) fn check_import_rules(
     state: &mut CheckState<'_>,
     resolved_by_import: &[Vec<&CheckTarget<'_>>],
 ) {
+    let path = state.path;
     let language = state.language;
     let snapshot = state.snapshot;
+    let targets = state.targets;
     // Import/export and missing-module checks.
     let js_like = matches!(
         language,
@@ -111,6 +116,60 @@ pub(super) fn check_import_rules(
                 related_path,
                 related_range,
                 suggestion,
+                evidence: CheckEvidence::ImportFact,
+                uncertain: resolved.len() > 1,
+            });
+        }
+    }
+
+    // Re-export validation: explicit `export { name } from '...'` and
+    // `pub use ...` facts carry their source name and specifier.
+    let js_like = matches!(
+        language,
+        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
+    );
+    for export in &snapshot.exports {
+        let Some(specifier) = export.specifier.as_deref() else {
+            continue;
+        };
+        if export.kind == RelationshipExportKind::Wildcard && export.name.is_some() {
+            continue;
+        }
+        let resolved = resolved_targets(path, language, specifier, targets);
+        if resolved.is_empty() {
+            if js_like && (specifier.starts_with('.') || specifier.starts_with('/')) {
+                state.push(CheckFinding {
+                    kind: CheckKind::MissingModule,
+                    name: specifier.to_owned(),
+                    range: export.range,
+                    related_path: None,
+                    related_range: None,
+                    suggestion: None,
+                    evidence: CheckEvidence::ImportFact,
+                    uncertain: true,
+                });
+            }
+            continue;
+        }
+        if resolved.iter().any(|target| target_uncertain(target)) {
+            state.coverage_uncertain = true;
+            continue;
+        }
+        let Some(local_name) = export.name.as_deref() else {
+            continue;
+        };
+        if resolved
+            .iter()
+            .all(|target| !target_has_export(target, local_name))
+        {
+            let related = resolved.first().copied();
+            state.push(CheckFinding {
+                kind: CheckKind::MissingExport,
+                name: local_name.to_owned(),
+                range: export.name_range.unwrap_or(export.range),
+                related_path: related.map(|target| target.path.to_owned()),
+                related_range: None,
+                suggestion: None,
                 evidence: CheckEvidence::ImportFact,
                 uncertain: resolved.len() > 1,
             });

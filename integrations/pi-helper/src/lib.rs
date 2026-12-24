@@ -1,5 +1,6 @@
 //! Bounded JSONL sidecar over code-outline's existing application APIs.
 
+mod checks;
 mod protocol;
 mod service;
 mod workspace;

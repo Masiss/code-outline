@@ -108,5 +108,32 @@ full LSP or depending on zg. Neovim remains a future application.
   check 0.61 ms; helper 50k HWM 158,832 KiB ≤160 MiB. Full test/qualification
   evidence and limitations in `docs/M28-REPORT.md`; canonical `tools/check.sh`
   exit 0 (`m28-tools-check.log`), helper 32, extension 16, live checks 6.
-  Remaining frontier is type/data-flow/arity depth, scale-mode on-demand
-  checks, and matched live agent trials.
+  Second iteration below addresses scale-mode on-demand checks and initial live
+  agent trials; type/data-flow/arity depth remains the frontier.
+
+- 2026-12-24 (second iteration): researched missed error groups and scale/Pi
+  degradation. Root-cause probe (`undefined-probe.txt`): 3,058 unresolved-call
+  candidates across the 148-file corpus (Python 1,915, C 379, JS 228, Rust 227,
+  Go 212, others) show generic undefined-call checks are unsafe until scoped
+  binding/package resolution is retained; arity/type/data-flow/macro/inheritance
+  remain explicit gaps.
+- Implemented scale-mode on-demand checks: compact index paths + language
+  compatible target lookup, bounded reconstruction of changed/affected files
+  and resolved targets (max 9 files/8 targets/2 MiB, no retained snapshots);
+  helper scale tests now detect typo and missing export. Memory unchanged:
+  50k helper HWM 158,948 KiB (155.2 MiB) and 10k 34,456 KiB.
+- Precision/noise: preexisting uncertain findings are filtered from automatic
+  edit feedback unless their range overlaps the edit window; context/outline
+  still show them. Live trial T2/T7 exposed ambiguous/truncated check summaries
+  hiding a second affected file; fixed grouped path summary and shorter note;
+  rerun candidate passed. Re-export validation added for JS/TS/Rust; 148-file
+  corpus remains 0 certain findings (76 uncertain MissingModule from subset).
+- Live agent trials (`live-trials-final.json`, model gpt-6-luna, 9 tasks x 3
+  conditions = 27 trials): candidate M28 9/9 verified, baseline M27 9/9,
+  native 7/9; 43/44/42 tool calls and 124,640/120,807/123,775 tokens; M28 check
+  notes appeared in 3 candidate trials (T2, T7, T9); staged T9 candidate used
+  5 calls/7,716 tokens vs 7/11,934 baseline and 7/11,498 native. No incremental
+  error-rate reduction over M27 was demonstrated in this small single-trial
+  suite; extension feedback improved correctness vs native, and check feedback
+  reduced staged repair effort. Next: larger/repeated harder trials and
+  scoped binding/arity architecture.

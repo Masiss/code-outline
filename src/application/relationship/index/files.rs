@@ -219,6 +219,13 @@ impl FileTable {
         self.files.iter().filter_map(Option::as_ref)
     }
 
+    pub(super) fn entries(&self) -> impl Iterator<Item = (&str, &CompactFile)> + '_ {
+        self.files.iter().enumerate().filter_map(|(id, file)| {
+            file.as_ref()
+                .map(|file| (self.path_of_id(id as u32).unwrap_or(""), file))
+        })
+    }
+
     pub(super) fn insert(&mut self, path: &str, file: CompactFile) {
         let id = file.id;
         let index = id as usize;

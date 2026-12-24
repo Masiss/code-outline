@@ -25,8 +25,8 @@ pub use relationship::{
     RelationshipError, RelationshipEvidence, RelationshipExport, RelationshipExportKind,
     RelationshipImport, RelationshipImportKind, RelationshipIndex, RelationshipLimits,
     RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
-    RelationshipWorkspace, UsageForm, relationship_delta, relationship_snapshot,
-    trivia_only_tail_change,
+    RelationshipWorkspace, UsageForm, import_resolves_to, relationship_delta,
+    relationship_snapshot, trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

@@ -158,7 +158,7 @@ function checkItems(checks: any): any[] {
   return Array.isArray(checks?.items) ? checks.items : [];
 }
 
-function checkSummary(checks: any, maxSamples = 3): string {
+function checkSummary(checks: any, primaryPath: string | undefined, maxSamples = 2): string {
   const items = checkItems(checks);
   if (items.length === 0) return "";
   const counts = new Map<string, number>();
@@ -166,16 +166,27 @@ function checkSummary(checks: any, maxSamples = 3): string {
     const label = `${item.kind}${item.uncertain ? "?" : ""}`;
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  const samples = items
+  const groups = new Map<string, any[]>();
+  for (const item of items) {
+    const key = [item.kind, item.name, item.suggestion ?? "", item.related_path ?? "", item.range?.start ?? "", item.range?.end ?? "", item.uncertain ? 1 : 0].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
+  }
+  const samples = [...groups.values()]
     .slice(0, maxSamples)
-    .map((item) => {
-      const loc = item.range ? `@${byteRange(item.range)}` : "";
+    .map((group) => {
+      const item = group[0];
+      const paths = [...new Set(group.map((entry: any) => entry.path).filter((path: any) => typeof path === "string" && path.length > 0))];
+      const externalPaths = paths.filter((path: string) => path !== primaryPath);
+      const pathPart = externalPaths.length ? `@${externalPaths.slice(0, 3).map((path: string) => oneLine(path, 22)).join(",")}` : "";
+      const rangePart = pathPart ? "" : (item.range ? `@${byteRange(item.range)}` : "");
       const suggestion = item.suggestion && item.suggestion !== item.name ? `->${oneLine(item.suggestion, 24)}` : "";
-      const related = item.related_path ? ` (${oneLine(item.related_path, 28)})` : "";
-      return `${item.kind}${item.uncertain ? "?" : ""}:${oneLine(item.name, 24)}${suggestion}${loc}${related}`;
+      const related = item.related_path ? `->${oneLine(item.related_path, 22)}` : "";
+      return `${item.kind}${item.uncertain ? "?" : ""}:${oneLine(item.name, 24)}${suggestion}${pathPart || rangePart}${related}`;
     })
     .join("; ");
-  const suffix = checks?.truncated || items.length > maxSamples ? " (truncated)" : "";
+  const suffix = checks?.truncated || groups.size > maxSamples ? " (truncated)" : "";
   return `checks: ${[...counts].map(([kind, count]) => `${kind}=${count}`).join(", ")} [${samples}]${suffix}`;
 }
 
@@ -183,7 +194,7 @@ function formatContextResult(result: any, options: { showFileCount?: boolean } =
   const lines: string[] = [];
   lines.push(`code-outline context: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
   lines.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
-  const contextChecks = checkSummary(result.checks);
+  const contextChecks = checkSummary(result.checks, result.path);
   if (contextChecks) lines.push(contextChecks);
   if (options.showFileCount !== false) {
     lines.push(`declarations in file: ${result.declaration_count} (focused retrieval returns at most one declaration; use code_outline with outline=true for the full list)`);
@@ -216,7 +227,7 @@ function formatOutlineResult(result: any): string {
   const header: string[] = [];
   header.push(`code-outline file outline: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
   header.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
-  const outlineChecks = checkSummary(result.checks);
+  const outlineChecks = checkSummary(result.checks, result.path);
   if (outlineChecks) header.push(outlineChecks);
   header.push(`declarations: ${result.declarations?.length ?? 0} shown of ${result.declaration_count}${result.declarations_truncated ? " (truncated)" : ""}; evidence: candidate`);
   const lines = [...header];
@@ -395,10 +406,10 @@ export function postEditFeedback(result: any): string | undefined {
     }).join("; ")}]`}${relationship.cross_file_truncated || distinctCrossFiles.length > shownCrossFiles.length ? " (truncated)" : ""}`
     : "";
   const relationshipSummary = relationshipRelevant
-    ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}${evidenceTag(item)}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""}${crossFileSummary} (lexical candidates, not semantic resolution)` : "";
-  const checksSummary = checkFindings.length ? `; ${checkSummary(checkReport)}` : "";
+    ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}${evidenceTag(item)}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""}${crossFileSummary} (lexical)` : "";
+  const checksSummary = checkFindings.length ? `; ${checkSummary(checkReport, typeof result?.path === "string" ? result.path : undefined)}` : "";
   const action = coverageUncertain || statusNeedsAttention ? " Refresh context before relying on this file." : "";
-  return `code-outline post-edit (syntax/outline + live checks): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}${checksSummary}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for full semantic verification.`.slice(0, 400);
+  return `code-outline post-edit (syntax/outline + live checks): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}${checksSummary}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for full semantics.`.slice(0, 400);
 }
 
 /**

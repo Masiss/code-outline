@@ -1368,3 +1368,90 @@ fn live_checks_surface_missing_exports_and_typos_in_feedback_and_context() {
     }), "{items:?}");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn scale_mode_checks_run_on_demand_without_retaining_full_snapshots() {
+    let root = workspace();
+    let exporter = root.join("src/a.js");
+    let consumer = root.join("src/b.js");
+    fs::write(&exporter, "export function helper(x) { return x; }\n").unwrap();
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helper(1); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let clean_a = call(&mut service, 1, "context", json!({"path": "src/a.js"}));
+    assert_eq!(clean_a["ok"], true);
+    let clean_b = call(&mut service, 2, "context", json!({"path": "src/b.js"}));
+    assert_eq!(clean_b["ok"], true);
+    assert_eq!(clean_b["result"]["checks"]["items"].as_array().unwrap().len(), 0);
+
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helpr(1); }\n",
+    )
+    .unwrap();
+    let typo = call(&mut service, 3, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(typo["ok"], true);
+    let items = typo["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "possible_typo"
+            && item["name"] == "helpr"
+            && item["suggestion"] == "helper"
+    }), "{items:?}");
+
+    fs::write(&exporter, "export function assist(x) { return x; }\n").unwrap();
+    let renamed = call(&mut service, 4, "sync", json!({"path": "src/a.js"}));
+    assert_eq!(renamed["ok"], true);
+    let items = renamed["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "missing_export"
+            && item["name"] == "helper"
+            && item["related_path"] == "src/a.js"
+    }), "{items:?}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn live_checks_filter_preexisting_uncertain_noise_on_unrelated_edits() {
+    let root = workspace();
+    let file = root.join("src/b.js");
+    fs::write(
+        &file,
+        "import { helper } from './missing.js';\nexport function run() { return helper(1); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/b.js"}));
+    assert_eq!(opened["ok"], true);
+    let context_items = opened["result"]["checks"]["items"].as_array().unwrap();
+    assert!(context_items.iter().any(|item| {
+        item["kind"] == "missing_module" && item["uncertain"] == true
+    }));
+
+    let unrelated = "import { helper } from './missing.js';\nexport function run() { return helper(1); }\n// note\n";
+    fs::write(&file, unrelated).unwrap();
+    let synced = call(&mut service, 2, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(synced["ok"], true);
+    let items = synced["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.is_empty(), "unrelated edit should filter preexisting uncertain checks: {items:?}");
+
+    let edited_import = "import { helper } from './missing2.js';\nexport function run() { return helper(1); }\n// note\n";
+    fs::write(&file, edited_import).unwrap();
+    let synced = call(&mut service, 3, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(synced["ok"], true);
+    let items = synced["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "missing_module" && item["uncertain"] == true
+    }), "{items:?}");
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,6 +1,6 @@
 # M28 — Intelligence Depth & Live Coding Effectiveness Report
 
-Status: research + implementation checkpoint. Baseline M27 `bd076f0` is
+Status: second-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
 preserved; scope, hypotheses, and completion criteria live in
 [M28-SCOPE.md](M28-SCOPE.md). Raw receipts are in `.cache/m28/receipts/`
 (ignored, not committed).
@@ -79,6 +79,66 @@ Two root causes were identified beyond the missing check pass:
   return no note; helper protocol test verifies export-rename feedback and
   typo feedback in sync and context.
 
+## Second iteration — scale mode, noise, re-exports, live trials
+
+### Root-cause research: missed error groups
+
+- `undefined-probe.txt` measured 3,058 unresolved unqualified call candidates
+  across the 148-file corpus (Python 1,915, C 379, JS 228, Rust 227, Go 212,
+  Java 10, Svelte 25, TS 9, Vue 9). Most are valid calls through package
+  visibility, local bindings/parameters, or methods that relationship snapshots
+  intentionally do not retain; a generic undefined-call checker would be
+  noisy. The next architectural enabler is a compact scoped-binding/call-target
+  representation or on-demand binding analysis, not another name filter.
+- Arity/signature, type mismatch, return-path, data-flow, macro expansion, and
+  full inheritance checks remain unimplemented and are documented as gaps.
+
+### Scale-mode degradation fixed
+
+- Added `RelationshipIndex::paths()`/`language()`, public import resolver
+  export, and helper `scale_checks`: scale mode reconstructs snapshots only for
+  the edited/affected files and bounded resolved targets (max 9 files, 8
+  targets, 2 MiB each), using compact-index paths and language-compatible
+  resolution; nothing is retained, so 50k memory remains within ceiling.
+- Helper scale tests cover typo detection and cross-file missing export; final
+  50k helper HWM 158,948 KiB (155.2 MiB ≤160 MiB), 10k 34,456 KiB.
+
+### Feedback noise and precision
+
+- Automatic edit feedback now suppresses preexisting uncertain findings unless
+  their range overlaps the edit window; context/outline still expose them.
+  Test `live_checks_filter_preexisting_uncertain_noise_on_unrelated_edits`
+  covers unrelated vs import-line edits.
+- Live trials exposed a real feedback-quality defect: initial M28 check summary
+  repeated identical ranges without finding paths and pushed affected file
+  paths past the 400-character cap, causing candidate T2/T7 failures while
+  M27 baseline passed. Fixed grouped check summary with external paths and
+  shorter note; candidate reruns passed T2/T7/T9.
+- Re-export validation (`export { name } from` / `export * from` / Rust
+  `pub use`) added; 148-file corpus remains 0 certain findings (76 uncertain
+  MissingModule due subset corpus), release check pass 141.4 ms under host load
+  ~7.3 (synthetic 37.6 KB check 1.00 ms).
+
+### Live agent trials
+
+Model `openai-codex/gpt-6-luna`, 9 tasks × 3 conditions = 27 trials
+(`.cache/m28/receipts/live-trials-final.json`; raw logs v2/v3):
+
+| Condition | Verified | Tool calls | Total tokens | Check notes |
+|---|---:|---:|---:|---:|
+| native | 7/9 | 42 | 123,775 | 0 |
+| M27 baseline extension | 9/9 | 44 | 120,807 | 0 |
+| M28 candidate extension | 9/9 | 43 | 124,640 | 3 |
+
+- Native failed multi-file hidden-caller rename/staged tasks (T2/T7); both
+  extension conditions passed. T9 staged missing-export candidate used
+  5 calls / 7,716 tokens vs baseline 7 / 11,934 and native 7 / 11,498.
+- M28 did **not** demonstrate incremental correctness reduction over M27 in
+  this small single-trial suite: both extensions were 9/9; candidate had similar
+  calls/tokens (+3.2% tokens vs baseline). T2/T7 candidate needed more calls
+  than baseline after check feedback; T3/T4/T9 used fewer. A larger repeated,
+  harder task suite is required to establish incremental error reduction.
+
 ## Known limitations / next frontier
 
 - Checks are lexical/structural candidates, not type checking: no arity,
@@ -89,15 +149,19 @@ Two root causes were identified beyond the missing check pass:
   intentionally not flagged; Go/Java/C# missing-import suggestions are skipped
   for implicit package/namespace visibility, relying on export/qualified-member
   checks instead.
-- Scale-mode `RelationshipIndex` retains only compact name membership, so
-  helper checks in scale mode are coverage-uncertain (empty items) rather than
-  retaining full import/export snapshots under the memory ceiling.
-- Actual agent-error reduction (live model/agent trials) is not yet measured;
-  current evidence is seeded workflow detection, corpus precision, protocol/
-  extension behavior, and resource measurements. A matched agent coding trial
-  is the next frontier before claiming error-rate reduction.
-- Full canonical `tools/check.sh` passed (exit 0, `m28-tools-check.log`):
-  rustfmt, architecture rules, all clippy feature matrices, default/analysis
-  tests, application/mixed/serde suites, grammar qualification (7 passed), and
-  package hygiene. Final helper (32 passed) and extension (16 passed) receipts
-  are `m28-helper-tests.log` and `m28-extension-tests.log`.
+- Scale-mode checks now reconstruct bounded snapshots on demand; resolution is
+  bounded to registered compact-index paths/targets (Go/Java/C# cross-file
+  target resolution may be conservative when workspace paths are incomplete),
+  and large edited files >2 MiB skip semantic checks with coverage uncertainty.
+- Live trials are small (9 tasks, one trial per condition, one model); native
+  and M27 baseline were not universally successful, but incremental M28 error
+  reduction over M27 was not established. Larger repeated trials and scoped
+  binding/arity/data-flow depth remain the next frontier.
+- Full canonical `tools/check.sh` passed for the second iteration (exit 0,
+  `m28-tools-check-v2.log`): rustfmt, architecture rules, all clippy feature
+  matrices, default/analysis tests, application/mixed/serde suites, grammar
+  qualification (7 passed), and package hygiene. Final application live checks
+  (7 passed), helper (34 passed), and extension (16 passed) receipts are
+  `m28-helper-tests-v2.log` and `m28-extension-tests-v2.log`; first-iteration
+  receipts remain `m28-tools-check.log`, `m28-helper-tests.log`,
+  `m28-extension-tests.log`.

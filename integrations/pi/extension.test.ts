@@ -663,8 +663,8 @@ test("post-edit feedback renders bounded live checks and stays silent when check
   assert.ok(note);
   assert.match(note!, /post-edit \(syntax\/outline \+ live checks\)/);
   assert.match(note!, /checks: missing_export=1, possible_typo=1/);
-  assert.match(note!, /missing_export:helper@\[9,15\) \(src\/a\.js\)/);
-  assert.match(note!, /possible_typo:helpr->helper@\[64,69\)/);
+  assert.match(note!, /missing_export:helper@src\/b\.js->src\/a\.js/);
+  assert.match(note!, /possible_typo:helpr->helper@src\/b\.js/);
   assert.ok(note!.length <= 400);
 
   const silent = postEditFeedback({
