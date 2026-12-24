@@ -1,8 +1,10 @@
 # M29 — System-wide Intelligence & Production Evolution
 
-Status: **ACTIVE**. Baseline `e5d8d14` (M28 close). Target budget 8 hours,
-maximum 10 hours. Campaign start recorded 2026-12-25T00:02+07:00
-(target end 08:02, hard stop 10:02).
+Status: **COMPLETED (continuation at `93c3de1`, pushed to `origin/main`)**.
+Baseline `e5d8d14` (M28 close). Target budget 8 hours, maximum 10 hours.
+Campaign start recorded 2026-12-25T00:02+07:00 (target end 08:02, hard stop
+10:02); continuation checkpoint recorded ~03:10 (elapsed ~3h08m, ~4h52m of
+target remaining). First closure `9f22257`/`20fe670` is preserved below.
 
 ## Product direction
 

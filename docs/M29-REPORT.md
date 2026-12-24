@@ -1,6 +1,7 @@
 # M29 — System-wide Intelligence & Production Evolution Report
 
-Status: **COMPLETED** at implementation checkpoint `9f22257` (pushed to
+Status: **COMPLETED** — first closure at implementation checkpoint `9f22257`
+(then `20fe670`); continuation verified at `93c3de1` (both pushed to
 `origin/main`; baseline `e5d8d14` preserved).
 Scope, hypotheses and budget live in [M29-SCOPE.md](M29-SCOPE.md). Raw receipts
 are under `.cache/m29/` (ignored, not committed).
