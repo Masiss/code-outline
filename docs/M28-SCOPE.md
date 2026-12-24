@@ -137,3 +137,32 @@ full LSP or depending on zg. Neovim remains a future application.
   suite; extension feedback improved correctness vs native, and check feedback
   reduced staged repair effort. Next: larger/repeated harder trials and
   scoped binding/arity architecture.
+
+- 2026-12-24 (third iteration — intelligence foundation): researched root
+  causes behind missed call/scope errors. Added first-class relationship facts
+  for scoped bindings (`Parameter`/`Local`/`Catch` with declaration and scope
+  ranges), callable signatures (`min_args`, `max_args`, `param_count`,
+  `variadic`), declaration visibility, qualified chains, call argument counts,
+  and member/container identity (including Python class-parent repair and
+  nested JS/TS function/arrow binding scan). Added public
+  `resolve_call_target`/`SymbolSource`/`ResolvedSymbol` resolution over
+  same-file, local-shadow, import, re-export, namespace and `self`/`this`
+  targets; re-export lookup now returns the originating source identity.
+- Added `WrongArity` live check with signature evidence and private-target
+  related ranges; fixed scale-mode target collection to recurse through both
+  imports and re-export specifiers (found via live trial T13 false
+  `missing_module?` feedback); optimized call checks by skipping local and
+  unresolved-import resolutions. Corpus remains 0 certain findings (76
+  uncertain MissingModule) and 0 WrongArity false positives; check bench
+  96.6 ms / 0.71 ms synthetic (host load ~5.2), 50k helper HWM 159,016 KiB
+  (155.3 MiB <=160 MiB), 10k 34,208 KiB.
+- Expanded live trials: 16-task suite (48 trials) plus 3 repeats of a
+  hidden-random-caller signature-change task (T20). Main16: native 11/16,
+  M27 baseline 16/16, M28 candidate 16/16; candidate 286,607 tokens vs
+  baseline 288,494, 100 vs 98 calls, 7 check notes. T20 repeats: native 0/3,
+  M27 baseline 0/3, M28 candidate 3/3 — candidate feedback exposed all three
+  hidden caller paths while M27 cross-file feedback truncated to two. This is
+  the first clear incremental error-reduction evidence for M28 over M27,
+  limited to the hidden-caller/truncation task; full 16-task suite still shows
+  equal correctness for baseline and candidate. Next: nested declaration
+  signatures, overload/generic/type depth, and larger repeated trials.

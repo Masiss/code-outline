@@ -55,6 +55,64 @@ impl UsageForm {
     }
 }
 
+/// Conservative syntax-derived visibility class. This is a fact about source
+/// modifiers and export intent, not a language-semantic accessibility check.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum SymbolVisibility {
+    Public,
+    Protected,
+    Private,
+    Package,
+    Local,
+    Unknown,
+}
+
+/// Conservative callable arity shape extracted from a declaration's parameter
+/// list. `max_args == u16::MAX` with `variadic` means an unbounded tail.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CallableSignature {
+    pub min_args: u16,
+    pub max_args: u16,
+    pub param_count: u16,
+    pub variadic: bool,
+}
+
+impl CallableSignature {
+    #[must_use]
+    pub const fn accepts(self, args: u16) -> bool {
+        args >= self.min_args && (self.variadic || args <= self.max_args)
+    }
+
+    #[must_use]
+    pub const fn is_unbounded(self) -> bool {
+        self.variadic || self.max_args == u16::MAX
+    }
+}
+
+/// Lexical scope-binding kind retained as a first-class fact.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum BindingKind {
+    Parameter,
+    Local,
+    Catch,
+}
+
+/// A bounded lexical binding with its declaration range and enclosing scope
+/// range. Bindings are facts for resolution and shadowing, not type inference.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct RelationshipBinding {
+    pub name: String,
+    pub kind: BindingKind,
+    pub range: ByteRange,
+    pub scope_range: ByteRange,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct RelationshipDeclaration {
@@ -68,9 +126,14 @@ pub struct RelationshipDeclaration {
     pub signature_len: u32,
     /// Declares/contains edge: index of the enclosing declaration snapshot.
     pub parent: Option<u32>,
+    /// Whether the declaration is a class/interface/impl member (method-like)
+    /// rather than a free function; used for receiver/arity and resolution.
+    pub member: bool,
     /// Language-visible export intent observed from declaration modifiers or
     /// module-level export rules (syntactic, not resolution).
     pub exported: bool,
+    pub visibility: SymbolVisibility,
+    pub signature: Option<CallableSignature>,
     pub evidence: RelationshipEvidence,
 }
 
@@ -84,7 +147,13 @@ pub struct RelationshipUsage {
     pub enclosing: Option<u32>,
     /// Same-document candidate target; binding/scope remains unverified.
     pub target: Option<u32>,
+    /// Qualified receiver chain when syntactically observed (for example
+    /// `ns` in `ns.helper` or `Class` in `Class.method`).
+    pub qualifier: Vec<String>,
     pub evidence: RelationshipEvidence,
+    /// Top-level call argument count when syntactically unambiguous; spread or
+    /// variadic call syntax yields `None`.
+    pub argument_count: Option<u16>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -96,6 +165,7 @@ pub struct RelationshipCoverage {
     pub usages_truncated: bool,
     pub imports_truncated: bool,
     pub exports_truncated: bool,
+    pub bindings_truncated: bool,
     /// Outline parser reported diagnostics/recovery for this source.
     pub parse_uncertain: bool,
 }
@@ -107,6 +177,7 @@ impl RelationshipCoverage {
             || self.usages_truncated
             || self.imports_truncated
             || self.exports_truncated
+            || self.bindings_truncated
             || self.parse_uncertain
     }
 }
@@ -173,6 +244,7 @@ pub struct RelationshipSnapshot {
     pub usages: Vec<RelationshipUsage>,
     pub imports: Vec<RelationshipImport>,
     pub exports: Vec<RelationshipExport>,
+    pub bindings: Vec<RelationshipBinding>,
     pub coverage: RelationshipCoverage,
 }
 
@@ -184,6 +256,7 @@ pub struct RelationshipLimits {
     pub max_usages_per_file: usize,
     pub max_imports_per_file: usize,
     pub max_exports_per_file: usize,
+    pub max_bindings_per_file: usize,
     pub max_name_bytes: usize,
     pub max_workspace_files: usize,
     pub max_retained_bytes: usize,
@@ -199,6 +272,7 @@ impl Default for RelationshipLimits {
             max_usages_per_file: 4_096,
             max_imports_per_file: 2_048,
             max_exports_per_file: 1_024,
+            max_bindings_per_file: 2_048,
             max_name_bytes: 256,
             max_workspace_files: 64,
             max_retained_bytes: 8 * 1024 * 1024,
@@ -329,7 +403,9 @@ impl RelationshipSnapshot {
         let usage_names = self
             .usages
             .iter()
-            .map(|usage| usage.name.capacity())
+            .map(|usage| {
+                usage.name.capacity() + usage.qualifier.iter().map(String::capacity).sum::<usize>()
+            })
             .sum::<usize>();
         let import_bytes = self
             .imports
@@ -349,15 +425,27 @@ impl RelationshipSnapshot {
                     + export.specifier.as_ref().map_or(0, String::capacity)
             })
             .sum::<usize>();
+        let binding_bytes = self
+            .bindings
+            .iter()
+            .map(|binding| binding.name.capacity())
+            .sum::<usize>();
         std::mem::size_of::<Self>()
             + declaration_names
             + usage_names
+            + self
+                .usages
+                .iter()
+                .map(|usage| usage.qualifier.capacity() * std::mem::size_of::<String>())
+                .sum::<usize>()
             + import_bytes
             + export_bytes
+            + binding_bytes
             + self.declarations.capacity() * std::mem::size_of::<RelationshipDeclaration>()
             + self.usages.capacity() * std::mem::size_of::<RelationshipUsage>()
             + self.imports.capacity() * std::mem::size_of::<RelationshipImport>()
             + self.exports.capacity() * std::mem::size_of::<RelationshipExport>()
+            + self.bindings.capacity() * std::mem::size_of::<RelationshipBinding>()
     }
 }
 

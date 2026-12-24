@@ -1,0 +1,43 @@
+//! Raw analyzer facts shared with relationship extraction.
+
+use crate::application::types::ByteRange;
+
+use super::super::super::types::{BindingKind, RelationshipExport, RelationshipImport};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::application::relationship) enum RawHint {
+    None,
+    LocalBinding,
+    ImportedCandidate,
+    MemberOfLocal,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::application::relationship) struct RawUsage<'a> {
+    pub name: &'a str,
+    pub start: u32,
+    pub end: u32,
+    pub qualified: bool,
+    pub qualifier: Vec<&'a str>,
+    pub call: bool,
+    pub hint: RawHint,
+    pub argument_count: Option<u16>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::application::relationship) struct RawBinding {
+    pub name: String,
+    pub kind: BindingKind,
+    pub range: ByteRange,
+    pub scope_range: ByteRange,
+}
+
+pub(in crate::application::relationship) struct Analysis<'a> {
+    pub usages: Vec<RawUsage<'a>>,
+    pub imports: Vec<RelationshipImport>,
+    pub exports: Vec<RelationshipExport>,
+    pub bindings: Vec<RawBinding>,
+    pub imports_truncated: bool,
+    pub exports_truncated: bool,
+    pub bindings_truncated: bool,
+}

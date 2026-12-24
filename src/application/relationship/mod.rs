@@ -9,18 +9,20 @@ mod delta;
 mod extract;
 mod index;
 mod lexical;
+mod resolution;
 mod resolve;
 mod types;
 mod workspace;
 
 pub use index::{RelationshipIndex, RelationshipUpdateContext};
+pub use resolution::{ResolvedCallTarget, ResolvedSymbol, SymbolSource, resolve_call_target};
 pub use resolve::import_resolves_to;
 pub use types::{
-    AffectedUsage, CrossFileAffectedUsage, RelationshipChange, RelationshipChangeKind,
-    RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,
-    RelationshipEvidence, RelationshipExport, RelationshipExportKind, RelationshipImport,
-    RelationshipImportKind, RelationshipLimits, RelationshipSnapshot, RelationshipUpdate,
-    RelationshipUsage, UsageForm,
+    AffectedUsage, BindingKind, CallableSignature, CrossFileAffectedUsage, RelationshipBinding,
+    RelationshipChange, RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration,
+    RelationshipDelta, RelationshipError, RelationshipEvidence, RelationshipExport,
+    RelationshipExportKind, RelationshipImport, RelationshipImportKind, RelationshipLimits,
+    RelationshipSnapshot, RelationshipUpdate, RelationshipUsage, SymbolVisibility, UsageForm,
 };
 pub use workspace::{MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipWorkspace};
 

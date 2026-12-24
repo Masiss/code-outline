@@ -2,11 +2,10 @@
 
 use std::collections::HashMap;
 
+use crate::application::types::ByteRange;
 use crate::language::Language;
 
-use super::super::types::{
-    RelationshipDeclaration, RelationshipExport, RelationshipImport, RelationshipLimits,
-};
+use super::super::types::{BindingKind, RelationshipDeclaration, RelationshipLimits};
 use super::imports::scan_imports;
 use super::syntax::{
     BindingToken, c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
@@ -14,33 +13,6 @@ use super::syntax::{
     python_assignment_names, python_for_names, rust_pattern_names,
 };
 use super::token::{Token, TokenKind, tokenize};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::application::relationship) enum RawHint {
-    None,
-    LocalBinding,
-    ImportedCandidate,
-    MemberOfLocal,
-}
-
-#[derive(Clone, Debug)]
-pub(in crate::application::relationship) struct RawUsage<'a> {
-    pub name: &'a str,
-    pub start: u32,
-    pub end: u32,
-    pub qualified: bool,
-    pub qualifier: Vec<&'a str>,
-    pub call: bool,
-    pub hint: RawHint,
-}
-
-pub(in crate::application::relationship) struct Analysis<'a> {
-    pub usages: Vec<RawUsage<'a>>,
-    pub imports: Vec<RelationshipImport>,
-    pub exports: Vec<RelationshipExport>,
-    pub imports_truncated: bool,
-    pub exports_truncated: bool,
-}
 
 struct Binding {
     name: String,
@@ -56,6 +28,12 @@ struct Analyzer<'s, 't> {
     decl_scopes: Vec<Vec<Binding>>,
     root_bindings: Vec<Binding>,
     brace_scopes: Vec<Vec<Binding>>,
+    brace_scope_starts: Vec<u32>,
+    brace_scope_bindings: Vec<Vec<usize>>,
+    bindings: Vec<RawBinding>,
+    bindings_truncated: bool,
+    max_bindings: usize,
+    max_name_bytes: usize,
     declaration_names: Vec<(u32, u32)>,
     decl_ranges: Vec<(u32, u32)>,
     decl_order: Vec<(u32, u32, usize)>,
@@ -66,80 +44,16 @@ struct Analyzer<'s, 't> {
     square_depth: usize,
 }
 
+mod args;
 mod bindings;
+mod facts;
+mod nested;
+mod setup;
+
+use args::call_argument_count;
+pub(in crate::application::relationship) use facts::{Analysis, RawBinding, RawHint, RawUsage};
 
 impl<'s, 't> Analyzer<'s, 't> {
-    fn new(
-        source: &'s str,
-        language: Language,
-        tokens: &'t [Token],
-        declarations: &[RelationshipDeclaration],
-        mut skipped: Vec<bool>,
-        import_bindings: HashMap<String, ()>,
-    ) -> Self {
-        let mut declaration_names: Vec<(u32, u32)> = declarations
-            .iter()
-            .map(|declaration| (declaration.name_range.start, declaration.name_range.end))
-            .collect();
-        declaration_names.sort_unstable();
-        declaration_names.dedup();
-        let decl_ranges: Vec<(u32, u32)> = declarations
-            .iter()
-            .map(|declaration| (declaration.range.start, declaration.range.end))
-            .collect();
-        let mut decl_order: Vec<(u32, u32, usize)> = declarations
-            .iter()
-            .enumerate()
-            .map(|(index, declaration)| (declaration.range.start, declaration.range.end, index))
-            .collect();
-        decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-        let mut decl_scopes: Vec<Vec<Binding>> =
-            (0..declarations.len()).map(|_| Vec::new()).collect();
-        let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
-        for (index, declaration) in declarations.iter().enumerate() {
-            for (name, start, end) in parameter_names(source, language, declaration) {
-                decl_scopes[index].push(Binding {
-                    name,
-                    from: declaration.range.start,
-                });
-                parameter_ranges.push((start, end));
-            }
-        }
-        parameter_ranges.sort_unstable();
-        if !parameter_ranges.is_empty() {
-            let mut cursor = 0usize;
-            for (token_index, token) in tokens.iter().enumerate() {
-                while cursor < parameter_ranges.len() && parameter_ranges[cursor].1 <= token.start {
-                    cursor += 1;
-                }
-                if let Some(&(start, end)) = parameter_ranges.get(cursor)
-                    && token.start < end
-                    && token.end > start
-                {
-                    skipped[token_index] = true;
-                }
-            }
-        }
-        Self {
-            source,
-            language,
-            tokens,
-            skipped,
-            import_bindings,
-            decl_scopes,
-            root_bindings: Vec::new(),
-            brace_scopes: vec![Vec::new()],
-            declaration_names,
-            decl_ranges,
-            decl_order,
-            decl_stack: Vec::new(),
-            decl_cursor: 0,
-            usages: Vec::new(),
-            round_depth: 0,
-            square_depth: 0,
-        }
-    }
-
     fn run(&mut self) {
         let language = self.language;
         let source = self.source;
@@ -177,6 +91,8 @@ impl<'s, 't> Analyzer<'s, 't> {
                     "{" => {
                         if is_brace_language(language) {
                             self.brace_scopes.push(Vec::new());
+                            self.brace_scope_starts.push(token.start);
+                            self.brace_scope_bindings.push(Vec::new());
                         }
                         chain.clear();
                         expect_member = false;
@@ -187,6 +103,14 @@ impl<'s, 't> Analyzer<'s, 't> {
                     "}" => {
                         if is_brace_language(language) && self.brace_scopes.len() > 1 {
                             self.brace_scopes.pop();
+                            self.brace_scope_starts.pop();
+                            if let Some(indices) = self.brace_scope_bindings.pop() {
+                                for index in indices {
+                                    if let Some(binding) = self.bindings.get_mut(index) {
+                                        binding.scope_range.end = token.end;
+                                    }
+                                }
+                            }
                         }
                         chain.clear();
                         expect_member = false;
@@ -195,6 +119,14 @@ impl<'s, 't> Analyzer<'s, 't> {
                         continue;
                     }
                     _ if self.is_qualifier_separator(text) => {
+                        if chain.is_empty()
+                            && index > 0
+                            && let Some(previous) = tokens.get(index - 1)
+                            && previous.kind == TokenKind::Punct
+                            && matches!(previous.text(source), ")" | "]" | "}")
+                        {
+                            chain.push("<expr>");
+                        }
                         expect_member = !chain.is_empty();
                         index += 1;
                         continue;
@@ -363,7 +295,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                         index: binding_index,
                         name: binding_token.text(source).to_owned(),
                     };
-                    self.add_binding(&binding);
+                    self.add_binding_kind(&binding, BindingKind::Catch);
                 }
                 chain.clear();
                 expect_member = false;
@@ -386,6 +318,27 @@ impl<'s, 't> Analyzer<'s, 't> {
                 self.add_binding(&binding);
             }
             if is_keyword(language, word) {
+                if matches!(word, "self" | "this" | "Self")
+                    && matches!(
+                        language,
+                        Language::Python
+                            | Language::Rust
+                            | Language::JavaScript
+                            | Language::TypeScript
+                            | Language::Vue
+                            | Language::Svelte
+                            | Language::Java
+                            | Language::CSharp
+                            | Language::Cpp
+                    )
+                {
+                    chain.clear();
+                    chain.push(word);
+                    expect_member = false;
+                    at_statement_start = false;
+                    index += 1;
+                    continue;
+                }
                 chain.clear();
                 expect_member = false;
                 at_statement_start = false;
@@ -412,9 +365,19 @@ impl<'s, 't> Analyzer<'s, 't> {
             } else {
                 RawHint::None
             };
-            let call = tokens
-                .get(index + 1)
-                .is_some_and(|next| next.kind == TokenKind::Punct && next.text(source) == "(");
+            let call = tokens.get(index + 1).is_some_and(|next| {
+                next.kind == TokenKind::Punct
+                    && next.text(source) == "("
+                    && !(language == Language::Python
+                        && next.has_line_break_before()
+                        && self.round_depth == 0
+                        && self.square_depth == 0)
+            });
+            let argument_count = if call {
+                call_argument_count(tokens, source, index + 1, language)
+            } else {
+                None
+            };
             self.usages.push(RawUsage {
                 name: word,
                 start: token.start,
@@ -423,6 +386,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 qualifier,
                 call,
                 hint,
+                argument_count,
             });
             if qualified {
                 chain.push(word);
@@ -516,6 +480,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
         declarations,
         skipped,
         import_bindings,
+        limits,
     );
     analyzer.run();
     let mut site_usages = Vec::new();
@@ -533,6 +498,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
                 qualifier: Vec::new(),
                 call: false,
                 hint: RawHint::ImportedCandidate,
+                argument_count: None,
             });
         }
     }
@@ -549,11 +515,15 @@ pub(in crate::application::relationship) fn analyze<'a>(
     }
     usages.extend(main);
     usages.extend(site);
+    let mut bindings = analyzer.bindings;
+    bindings.sort_by_key(|binding| (binding.range.start, binding.range.end));
     Analysis {
         usages,
         imports,
         exports,
+        bindings,
         imports_truncated,
         exports_truncated,
+        bindings_truncated: analyzer.bindings_truncated,
     }
 }

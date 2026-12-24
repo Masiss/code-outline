@@ -1,6 +1,6 @@
 use crate::application::relationship::{
-    RelationshipExport, RelationshipExportKind, RelationshipImport, RelationshipImportKind,
-    import_resolves_to,
+    RelationshipDeclaration, RelationshipExport, RelationshipExportKind, RelationshipImport,
+    RelationshipImportKind, import_resolves_to,
 };
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
@@ -26,6 +26,17 @@ pub(super) fn target_has_export(target: &CheckTarget<'_>, name: &str) -> bool {
         .declarations
         .iter()
         .any(|declaration| declaration.name == name && declaration.exported)
+}
+
+pub(super) fn target_private_declaration<'a>(
+    target: &'a CheckTarget<'_>,
+    name: &str,
+) -> Option<&'a RelationshipDeclaration> {
+    target
+        .snapshot
+        .declarations
+        .iter()
+        .find(|declaration| declaration.name == name && !declaration.exported)
 }
 
 pub(super) fn target_has_namespace(target: &CheckTarget<'_>, name: &str) -> bool {

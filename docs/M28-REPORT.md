@@ -1,6 +1,6 @@
 # M28 — Intelligence Depth & Live Coding Effectiveness Report
 
-Status: second-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
+Status: third-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
 preserved; scope, hypotheses, and completion criteria live in
 [M28-SCOPE.md](M28-SCOPE.md). Raw receipts are in `.cache/m28/receipts/`
 (ignored, not committed).
@@ -139,12 +139,103 @@ Model `openai-codex/gpt-6-luna`, 9 tasks × 3 conditions = 27 trials
   than baseline after check feedback; T3/T4/T9 used fewer. A larger repeated,
   harder task suite is required to establish incremental error reduction.
 
+## Third iteration — scoped intelligence foundation and callable resolution
+
+### Root causes addressed
+
+The earlier 3,058 unresolved-call probe was not a checker-filter problem: the
+relationship layer did not retain scoped bindings, callable arity, visibility,
+qualified receiver chains, or the originating source identity of re-exports.
+Outline declarations also omit nested JS/TS functions, Python class ranges can
+be header-only, and the analyzer lost receivers after parenthesized/call
+expressions. These gaps produced both false positives and missed arity errors.
+
+### Foundation changes
+
+- `RelationshipDeclaration` now carries `SymbolVisibility`, `CallableSignature`
+  (min/max/param count/variadic), and `member`/container identity;
+  `RelationshipUsage` carries qualifier chains and syntactic argument count;
+  snapshots carry bounded `RelationshipBinding` facts
+  (`Parameter`/`Local`/`Catch`, declaration and scope ranges, limit 2,048/file,
+  coverage flag) and account for them in retained bytes.
+- Analyzer: nested JS/TS function and arrow parameters and function names are
+  collected with body scope ranges; `self`/`this`/`Self` chains are preserved;
+  parenthesized/call receiver expressions become explicit `<expr>` qualifiers
+  instead of false unqualified calls; Python newline calls and C `(void)` /
+  unspecified signatures are handled conservatively; Python header-only class
+  parents and Go method receivers are classified as members.
+- New public resolution API (`resolve_call_target`, `SymbolSource`,
+  `ResolvedSymbol`, `ResolvedCallTarget`) resolves local shadowing, same-file
+  declarations, imports, re-exports (returning the originating file/declaration
+  identity), namespaces and `self`/`this` methods with evidence and uncertainty.
+- Checks consume the foundation: new `WrongArity` findings use signature facts
+  with related target ranges; missing-export findings expose private target
+  ranges from visibility facts; local-binding and unresolved-import calls skip
+  resolution work. Scale-mode target collection recurses through imports **and**
+  export/re-export specifiers, fixing a false `missing_module?` feedback bug
+  found in T13; extension check summary shows up to three grouped samples.
+
+### Precision, performance and resource evidence
+
+- 148-file corpus: **0 certain findings**, 76 uncertain MissingModule; **0
+  WrongArity false positives** after resolving corpus edge cases (Python
+  methods/unbound calls/newline calls, Go methods, JS getters, C `(void)`).
+- Check bench (`foundation-measurements-v2.txt`, host load ~5.2): 96.6 ms full
+  148-file corpus pass; 0.71 ms synthetic 37.6 KB check; 16.7 MB HWM. The
+  prefilter reduced the synthetic check from 43.8 ms to 0.71 ms.
+- Helper scale (`helper-scale-foundation.jsonl`, host load 6.2–7.6): 50k HWM
+  159,016 KiB (155.3 MiB ≤160 MiB), 10k 34,208 KiB, retained logical bytes
+  unchanged at 164,875,148. New snapshot facts are reconstructed on demand for
+  bounded scale checks and are not retained in the 50k compact index.
+- Tests: foundation suite 6 passed; live checks 7; helper 35; extension 16;
+  canonical gate receipt `m28-tools-check-v3.log` (exit 0).
+
+### Expanded live agent trials
+
+Main suite (16 tasks × 3 conditions = 48 trials, model gpt-6-luna;
+`live-trials-final-v3.json`):
+
+| Condition | Verified | Tool calls | Total tokens | Check notes |
+|---|---:|---:|---:|---:|
+| native | 11/16 | 87 | 258,743 | 0 |
+| M27 baseline extension | 16/16 | 98 | 288,494 | 0 |
+| M28 candidate extension | 16/16 | 100 | 286,607 | 7 |
+
+Hard five-task subset (T10/T11/T12/T13/T17): native 3/5, baseline 5/5,
+candidate 5/5; 29/32/33 calls; 86,128/102,892/104,369 tokens; candidate check
+notes on staged arity changes (T10/T11). Candidate and baseline both solve the
+visible-task subset; M28 tokens are similar/slightly lower overall.
+
+**Distinguishing hidden-caller task T20** (3 repeats per condition, random
+caller names `mango.js`/`quartz.js`/`zebra.js`, no visible test file;
+`.cache/m28/receipts/live-t20-run1..3/`):
+
+| Condition | Verified | Tool calls | Total tokens | Check notes |
+|---|---:|---:|---:|---:|
+| native | 0/3 | 21 | 63,774 | 0 |
+| M27 baseline | 0/3 | 36 | 98,163 | 0 |
+| M28 candidate | 3/3 | 39 | 109,972 | 3 |
+
+M28 `wrong_arity=3` feedback exposed all three hidden caller paths; M27
+baseline `cross_file_candidates=6` truncated to the first two paths and missed
+`zebra.js`; native had no feedback. This is the first clear incremental
+error-reduction result for M28 over M27, scoped to the hidden-caller/truncation
+task. T13 also exposed and fixed the scale-mode re-export false-module bug
+during the study.
+
 ## Known limitations / next frontier
 
-- Checks are lexical/structural candidates, not type checking: no arity,
-  type mismatch, return-path, data-flow, macro expansion, or full inheritance
-  semantics. Java/C# inherited members are intentionally not reported as
-  missing; C/C++ macros/implicit declarations can mask or cause candidates.
+- Checks are lexical/structural candidates, not type checking: no type
+  mismatch, return-path, data-flow, macro expansion, overload/generic
+  resolution, or full inheritance semantics. Java/C# inherited members are
+  intentionally not reported as missing; C/C++ macros/implicit declarations can
+  mask or cause candidates. Nested JS/TS function bindings are retained, but
+  nested declarations/signatures are not yet synthesized for arity checks;
+  Python unbound class-method arity is skipped; spread/keyword/generic call
+  shapes are conservative (`None`/unknown). Bindings are bounded per file and
+  reconstructed on demand in scale mode rather than persisted in compact
+  index. Live trials remain small (one model; T20 is the only repeated
+  distinguishing task); full-suite correctness is equal for M27 and M28.
 - Go duplicate methods and Python redefinition/overload-like cases are
   intentionally not flagged; Go/Java/C# missing-import suggestions are skipped
   for implicit package/namespace visibility, relying on export/qualified-member
@@ -165,3 +256,7 @@ Model `openai-codex/gpt-6-luna`, 9 tasks × 3 conditions = 27 trials
   `m28-helper-tests-v2.log` and `m28-extension-tests-v2.log`; first-iteration
   receipts remain `m28-tools-check.log`, `m28-helper-tests.log`,
   `m28-extension-tests.log`.
+- Third-iteration canonical gate `m28-tools-check-v3.log`: full
+  `tools/check.sh` result recorded after the foundation changes; foundation 6,
+  live checks 7, helper 35, extension 16 passed (`m28-foundation-tests.log`,
+  `m28-helper-tests-v3.log`, `m28-extension-tests-v3.log`).

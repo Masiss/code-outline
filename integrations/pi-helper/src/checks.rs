@@ -2,7 +2,7 @@
 //! Full snapshots are reconstructed only for the edited file and bounded
 //! resolved import targets, so retained memory stays unchanged.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -61,6 +61,43 @@ fn snapshot_from_source(
     ))
 }
 
+fn collect_target_paths(
+    snapshot: &RelationshipSnapshot,
+    check_path: &str,
+    language: Language,
+    index: &RelationshipIndex,
+    target_paths: &mut BTreeMap<String, Language>,
+    truncated: &mut bool,
+) {
+    let specifiers = snapshot
+        .imports
+        .iter()
+        .map(|import| import.specifier.as_str())
+        .chain(
+            snapshot
+                .exports
+                .iter()
+                .filter_map(|export| export.specifier.as_deref()),
+        );
+    for specifier in specifiers {
+        for (candidate_path, candidate_language) in index.paths() {
+            if candidate_path == check_path
+                || !compatible_languages(language, candidate_language)
+                || target_paths.contains_key(candidate_path)
+            {
+                continue;
+            }
+            if import_resolves_to(check_path, specifier, language, candidate_path) {
+                if target_paths.len() >= MAX_SCALE_TARGETS {
+                    *truncated = true;
+                    return;
+                }
+                target_paths.insert(candidate_path.to_owned(), candidate_language);
+            }
+        }
+    }
+}
+
 pub(super) fn scale_checks(
     root: &Path,
     documents: &BTreeMap<String, DocumentState>,
@@ -105,29 +142,27 @@ pub(super) fn scale_checks(
             continue;
         };
         let mut target_paths: BTreeMap<String, Language> = BTreeMap::new();
-        'imports: for import in &snapshot.imports {
-            for (candidate_path, candidate_language) in index.paths() {
-                if candidate_path == check_path
-                    || !compatible_languages(language, candidate_language)
-                {
-                    continue;
-                }
-                if import_resolves_to(
-                    &check_path,
-                    &import.specifier,
-                    language,
-                    candidate_path,
-                ) {
-                    target_paths.insert(candidate_path.to_owned(), candidate_language);
-                    if target_paths.len() >= MAX_SCALE_TARGETS {
-                        break 'imports;
-                    }
-                }
-            }
-        }
+        let mut target_truncated = false;
+        collect_target_paths(
+            &snapshot,
+            &check_path,
+            language,
+            index,
+            &mut target_paths,
+            &mut target_truncated,
+        );
         let mut target_snapshots: Vec<(String, Language, RelationshipSnapshot)> = Vec::new();
+        let mut processed: BTreeSet<String> = BTreeSet::new();
         let mut skipped = false;
-        for (target_path, target_language) in target_paths {
+        loop {
+            let next = target_paths
+                .iter()
+                .find(|(path, _)| !processed.contains(*path))
+                .map(|(path, target_language)| (path.clone(), *target_language));
+            let Some((target_path, target_language)) = next else {
+                break;
+            };
+            processed.insert(target_path.clone());
             let target_source = if let Some(document) = documents.get(&target_path) {
                 Some(document.source.to_string())
             } else {
@@ -143,8 +178,17 @@ pub(super) fn scale_checks(
                 skipped = true;
                 continue;
             };
+            collect_target_paths(
+                &target_snapshot,
+                &target_path,
+                target_language,
+                index,
+                &mut target_paths,
+                &mut target_truncated,
+            );
             target_snapshots.push((target_path, target_language, target_snapshot));
         }
+        let skipped = skipped || target_truncated;
         let targets: Vec<CheckTarget<'_>> = target_snapshots
             .iter()
             .map(|(path, language, snapshot)| CheckTarget {

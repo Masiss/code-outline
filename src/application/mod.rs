@@ -20,13 +20,15 @@ pub use feedback::{
     structural_delta,
 };
 pub use relationship::{
-    AffectedUsage, CrossFileAffectedUsage, MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipChange,
-    RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
-    RelationshipError, RelationshipEvidence, RelationshipExport, RelationshipExportKind,
-    RelationshipImport, RelationshipImportKind, RelationshipIndex, RelationshipLimits,
-    RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
-    RelationshipWorkspace, UsageForm, import_resolves_to, relationship_delta,
-    relationship_snapshot, trivia_only_tail_change,
+    AffectedUsage, BindingKind, CallableSignature, CrossFileAffectedUsage,
+    MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipBinding, RelationshipChange, RelationshipChangeKind,
+    RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,
+    RelationshipEvidence, RelationshipExport, RelationshipExportKind, RelationshipImport,
+    RelationshipImportKind, RelationshipIndex, RelationshipLimits, RelationshipSnapshot,
+    RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage, RelationshipWorkspace,
+    ResolvedCallTarget, ResolvedSymbol, SymbolSource, SymbolVisibility, UsageForm,
+    import_resolves_to, relationship_delta, relationship_snapshot, resolve_call_target,
+    trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

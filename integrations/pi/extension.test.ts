@@ -654,6 +654,17 @@ test("post-edit feedback renders bounded live checks and stays silent when check
             evidence: "lexical_candidate",
             uncertain: false,
           },
+          {
+            path: "src/b.js",
+            kind: "wrong_arity",
+            name: "helper",
+            range: { start: 70, end: 76 },
+            related_path: "src/a.js",
+            related_range: { start: 16, end: 22 },
+            suggestion: "2 args",
+            evidence: "signature_fact",
+            uncertain: false,
+          },
         ],
         truncated: false,
         coverage_uncertain: false,
@@ -662,9 +673,10 @@ test("post-edit feedback renders bounded live checks and stays silent when check
   });
   assert.ok(note);
   assert.match(note!, /post-edit \(syntax\/outline \+ live checks\)/);
-  assert.match(note!, /checks: missing_export=1, possible_typo=1/);
+  assert.match(note!, /checks: missing_export=1, possible_typo=1, wrong_arity=1/);
   assert.match(note!, /missing_export:helper@src\/b\.js->src\/a\.js/);
   assert.match(note!, /possible_typo:helpr->helper@src\/b\.js/);
+  assert.match(note!, /wrong_arity:helper->2 args@src\/b\.js->src\/a\.js/);
   assert.ok(note!.length <= 400);
 
   const silent = postEditFeedback({

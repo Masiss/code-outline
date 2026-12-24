@@ -6,7 +6,7 @@ use crate::language::Language;
 
 use super::helpers::{
     import_specifier_name, import_symbol, resolved_targets, target_has_export,
-    target_has_namespace, target_uncertain,
+    target_has_namespace, target_private_declaration, target_uncertain,
 };
 use super::typo::{is_builtin_name, nearest_unique};
 use super::{CheckEvidence, CheckFinding, CheckKind, CheckState, CheckTarget};
@@ -168,7 +168,9 @@ pub(super) fn check_import_rules(
                 name: local_name.to_owned(),
                 range: export.name_range.unwrap_or(export.range),
                 related_path: related.map(|target| target.path.to_owned()),
-                related_range: None,
+                related_range: related.and_then(|target| {
+                    target_private_declaration(target, local_name).map(|d| d.name_range)
+                }),
                 suggestion: None,
                 evidence: CheckEvidence::ImportFact,
                 uncertain: resolved.len() > 1,
@@ -228,7 +230,9 @@ pub(super) fn check_import_rules(
                     name: usage.name.clone(),
                     range: usage.range,
                     related_path: Some(first.path.to_owned()),
-                    related_range: None,
+                    related_range: include_targets.iter().find_map(|target| {
+                        target_private_declaration(target, &usage.name).map(|d| d.name_range)
+                    }),
                     suggestion,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: include_targets.len() > 1,
@@ -305,7 +309,8 @@ pub(super) fn check_import_rules(
                     name: usage.name.clone(),
                     range: usage.range,
                     related_path: Some(target.path.to_owned()),
-                    related_range: None,
+                    related_range: target_private_declaration(target, &usage.name)
+                        .map(|declaration| declaration.name_range),
                     suggestion,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: false,

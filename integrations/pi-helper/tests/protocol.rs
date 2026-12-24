@@ -1370,6 +1370,48 @@ fn live_checks_surface_missing_exports_and_typos_in_feedback_and_context() {
 }
 
 #[test]
+fn live_checks_surface_wrong_arity_with_signature_evidence() {
+    let root = workspace();
+    let exporter = root.join("src/a.js");
+    let consumer = root.join("src/b.js");
+    fs::write(
+        &exporter,
+        "export function helper(a, b) { return a + b; }\n",
+    )
+    .unwrap();
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helper(1); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let exporter_context = call(&mut service, 10, "context", json!({"path": "src/a.js"}));
+    assert_eq!(exporter_context["ok"], true);
+    let context = call(&mut service, 1, "context", json!({"path": "src/b.js"}));
+    assert_eq!(context["ok"], true);
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "wrong_arity"
+            && item["name"] == "helper"
+            && item["suggestion"] == "2 args"
+            && item["evidence"] == "signature_fact"
+            && item["related_path"] == "src/a.js"
+    }), "{items:?}");
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helper(1, 2); }\n",
+    )
+    .unwrap();
+    let fixed = call(&mut service, 2, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(fixed["ok"], true);
+    let items = fixed["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().all(|item| item["kind"] != "wrong_arity"), "{items:?}");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn scale_mode_checks_run_on_demand_without_retaining_full_snapshots() {
     let root = workspace();
     let exporter = root.join("src/a.js");
@@ -1380,12 +1422,33 @@ fn scale_mode_checks_run_on_demand_without_retaining_full_snapshots() {
         "import { helper } from './a.js';\nexport function run() { return helper(1); }\n",
     )
     .unwrap();
+    let reexport = root.join("src/reexport.js");
+    fs::write(
+        &reexport,
+        "export { helper } from './a.js';\n",
+    )
+    .unwrap();
     let mut service = Service::new_scaled(&root).unwrap();
     let clean_a = call(&mut service, 1, "context", json!({"path": "src/a.js"}));
     assert_eq!(clean_a["ok"], true);
     let clean_b = call(&mut service, 2, "context", json!({"path": "src/b.js"}));
     assert_eq!(clean_b["ok"], true);
     assert_eq!(clean_b["result"]["checks"]["items"].as_array().unwrap().len(), 0);
+    let clean_reexport = call(
+        &mut service,
+        20,
+        "context",
+        json!({"path": "src/reexport.js"}),
+    );
+    assert_eq!(clean_reexport["ok"], true);
+    assert_eq!(
+        clean_reexport["result"]["checks"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0,
+        "{clean_reexport}"
+    );
 
     fs::write(
         &consumer,
@@ -1401,6 +1464,32 @@ fn scale_mode_checks_run_on_demand_without_retaining_full_snapshots() {
         item["kind"] == "possible_typo"
             && item["name"] == "helpr"
             && item["suggestion"] == "helper"
+    }), "{items:?}");
+
+    let pair_consumer = root.join("src/c.js");
+    fs::write(
+        &exporter,
+        "export function helper(x) { return x; }\nexport function pair(a, b) { return a + b; }\n",
+    )
+    .unwrap();
+    let synced_a = call(&mut service, 30, "sync", json!({"path": "src/a.js"}));
+    assert_eq!(synced_a["ok"], true);
+    fs::write(
+        &pair_consumer,
+        "import { pair } from './a.js';\nexport function run() { return pair(1); }\n",
+    )
+    .unwrap();
+    let arity = call(&mut service, 31, "sync", json!({"path": "src/c.js"}));
+    assert_eq!(arity["ok"], true);
+    let items = arity["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "wrong_arity"
+            && item["name"] == "pair"
+            && item["suggestion"] == "2 args"
+            && item["evidence"] == "signature_fact"
+            && item["related_path"] == "src/a.js"
     }), "{items:?}");
 
     fs::write(&exporter, "export function assist(x) { return x; }\n").unwrap();

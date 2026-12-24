@@ -8,16 +8,18 @@ use std::collections::BTreeSet;
 
 use crate::language::Language;
 
-use super::relationship::RelationshipSnapshot;
+use super::relationship::{RelationshipSnapshot, SymbolSource};
 use super::types::ByteRange;
 
 mod helpers;
+mod rules_calls;
 mod rules_duplicates;
 mod rules_imports;
 mod rules_usages;
 mod typo;
 
 use helpers::resolved_targets;
+use rules_calls::check_call_rules;
 use rules_duplicates::check_duplicate_rules;
 use rules_imports::check_import_rules;
 use rules_usages::check_usage_rules;
@@ -31,6 +33,7 @@ pub enum CheckKind {
     MissingImport,
     PossibleTypo,
     DuplicateDeclaration,
+    WrongArity,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +43,7 @@ pub enum CheckEvidence {
     ImportFact,
     DeclarationFact,
     LexicalCandidate,
+    SignatureFact,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -144,9 +148,22 @@ pub fn check_file(
         resolved_by_import.push(resolved);
     }
 
+    let mut sources = Vec::with_capacity(targets.len() + 1);
+    sources.push(SymbolSource {
+        path,
+        language,
+        snapshot,
+    });
+    sources.extend(targets.iter().map(|target| SymbolSource {
+        path: target.path,
+        language: target.language,
+        snapshot: target.snapshot,
+    }));
+
     check_import_rules(&mut state, &resolved_by_import);
     check_usage_rules(&mut state, &resolved_by_import);
     check_duplicate_rules(&mut state);
+    check_call_rules(&mut state, &sources, &resolved_by_import);
 
     let mut findings = state.findings;
     let truncated = state.truncated;

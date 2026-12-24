@@ -1239,3 +1239,28 @@ identical); reverted, no source effect. Receipt
   grammar-dev/application/mixed/serde, default/analysis tests, application/
   mixed/serde suites, grammar qualification (7), package hygiene; live checks
   7, helper 34, extension 16 passed.
+
+
+## M28 third iteration evidence (2026-12-24)
+
+- Foundation: `src/application/relationship/types.rs`, `resolution.rs`,
+  `resolution/export.rs`, `lexical/analyzer/{facts,setup,args,nested}.rs`,
+  `lexical/syntax/params.rs`, `checks/rules_calls.rs`,
+  `checks/rules_imports.rs`, `integrations/pi-helper/src/checks.rs`,
+  `integrations/pi/extension.ts`.
+- Precision/perf `foundation-measurements-v2.txt` (host load ~5.2): 148-file
+  corpus 0 certain / 76 uncertain MissingModule, 0 WrongArity; 96.6 ms corpus
+  check pass, 0.71 ms synthetic 37.6 KB, 16.7 MB HWM. `undefined-probe.txt`
+  remains the 3,058-candidate root-cause baseline. `helper-scale-foundation.jsonl`
+  (host load 6.2–7.6): 50k HWM 159,016 KiB, 10k 34,208 KiB, retained logical
+  164,875,148.
+- Tests: `m28-foundation-tests.log` (foundation 6, live checks 7, relationships
+  11, scenarios 6, workspace 13), `m28-helper-tests-v3.log` (35 passed),
+  `m28-extension-tests-v3.log` (16 passed), canonical `m28-tools-check-v3.log` (exit 0).
+- Live trials `live-trials-final-v3.json` (16 tasks × 3 = 48 trials):
+  native 11/16, M27 baseline 16/16, M28 candidate 16/16; calls 87/98/100,
+  tokens 258,743/288,494/286,607, check notes 0/0/7. Distinguishing T20
+  hidden-random-caller repeated 3× (`live-t20-run1..3/`): native 0/3, M27 0/3,
+  M28 3/3; candidate check note exposed all 3 hidden paths vs M27 truncation.
+  T13 scale re-export false `missing_module?` bug found and fixed during the
+  study; helper scale re-export test added.

@@ -1,0 +1,114 @@
+//! Analyzer construction and initial parameter binding setup.
+
+use super::*;
+
+impl<'s, 't> Analyzer<'s, 't> {
+    pub(super) fn new(
+        source: &'s str,
+        language: Language,
+        tokens: &'t [Token],
+        declarations: &[RelationshipDeclaration],
+        mut skipped: Vec<bool>,
+        import_bindings: HashMap<String, ()>,
+        limits: RelationshipLimits,
+    ) -> Self {
+        let max_bindings = limits.max_bindings_per_file;
+        let max_name_bytes = limits.max_name_bytes;
+        let mut declaration_names: Vec<(u32, u32)> = declarations
+            .iter()
+            .map(|declaration| (declaration.name_range.start, declaration.name_range.end))
+            .collect();
+        declaration_names.sort_unstable();
+        declaration_names.dedup();
+        let decl_ranges: Vec<(u32, u32)> = declarations
+            .iter()
+            .map(|declaration| (declaration.range.start, declaration.range.end))
+            .collect();
+        let mut decl_order: Vec<(u32, u32, usize)> = declarations
+            .iter()
+            .enumerate()
+            .map(|(index, declaration)| (declaration.range.start, declaration.range.end, index))
+            .collect();
+        decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+        let mut decl_scopes: Vec<Vec<Binding>> =
+            (0..declarations.len()).map(|_| Vec::new()).collect();
+        let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
+        let mut bindings = Vec::new();
+        let mut bindings_truncated = false;
+        for (index, declaration) in declarations.iter().enumerate() {
+            for (name, start, end) in parameter_names(source, language, declaration) {
+                if bindings.len() < max_bindings && name.len() <= max_name_bytes {
+                    bindings.push(RawBinding {
+                        name: name.clone(),
+                        kind: BindingKind::Parameter,
+                        range: ByteRange { start, end },
+                        scope_range: ByteRange {
+                            start: declaration.range.start,
+                            end: declaration.range.end,
+                        },
+                    });
+                } else {
+                    bindings_truncated = true;
+                }
+                decl_scopes[index].push(Binding {
+                    name,
+                    from: declaration.range.start,
+                });
+                parameter_ranges.push((start, end));
+            }
+        }
+        parameter_ranges.sort_unstable();
+        if !parameter_ranges.is_empty() {
+            let mut cursor = 0usize;
+            for (token_index, token) in tokens.iter().enumerate() {
+                while cursor < parameter_ranges.len() && parameter_ranges[cursor].1 <= token.start {
+                    cursor += 1;
+                }
+                if let Some(&(start, end)) = parameter_ranges.get(cursor)
+                    && token.start < end
+                    && token.end > start
+                {
+                    skipped[token_index] = true;
+                }
+            }
+        }
+        if is_js_like(language) {
+            nested::collect_nested_bindings(
+                source,
+                language,
+                tokens,
+                &mut skipped,
+                &mut bindings,
+                &mut bindings_truncated,
+                max_bindings,
+                max_name_bytes,
+                &decl_ranges,
+                &declaration_names,
+            );
+        }
+        Self {
+            source,
+            language,
+            tokens,
+            skipped,
+            import_bindings,
+            decl_scopes,
+            root_bindings: Vec::new(),
+            brace_scopes: vec![Vec::new()],
+            brace_scope_starts: vec![0],
+            brace_scope_bindings: vec![Vec::new()],
+            bindings,
+            bindings_truncated,
+            max_bindings,
+            max_name_bytes,
+            declaration_names,
+            decl_ranges,
+            decl_order,
+            decl_stack: Vec::new(),
+            decl_cursor: 0,
+            usages: Vec::new(),
+            round_depth: 0,
+            square_depth: 0,
+        }
+    }
+}

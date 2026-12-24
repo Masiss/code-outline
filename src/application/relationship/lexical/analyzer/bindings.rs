@@ -34,6 +34,10 @@ impl<'s, 't> Analyzer<'s, 't> {
     }
 
     pub(super) fn add_binding(&mut self, binding: &BindingToken) {
+        self.add_binding_kind(binding, BindingKind::Local);
+    }
+
+    pub(super) fn add_binding_kind(&mut self, binding: &BindingToken, kind: BindingKind) {
         let token = self.tokens[binding.index];
         if token.kind != TokenKind::Ident
             || binding.name == "_"
@@ -46,15 +50,55 @@ impl<'s, 't> Analyzer<'s, 't> {
             name: binding.name.clone(),
             from: token.start,
         };
-        if self.language == Language::Python {
+        let scope_range = if self.language == Language::Python {
             if let Some(&declaration) = self.decl_stack.last() {
                 self.decl_scopes[declaration].push(entry);
+                let range = self.decl_ranges[declaration];
+                Some(ByteRange {
+                    start: range.0,
+                    end: range.1,
+                })
             } else {
                 self.root_bindings.push(entry);
+                Some(ByteRange {
+                    start: 0,
+                    end: u32::try_from(self.source.len()).unwrap_or(u32::MAX),
+                })
             }
         } else {
+            let scope_index = self.brace_scopes.len().saturating_sub(1);
             if let Some(scope) = self.brace_scopes.last_mut() {
                 scope.push(entry);
+            }
+            Some(ByteRange {
+                start: self
+                    .brace_scope_starts
+                    .get(scope_index)
+                    .copied()
+                    .unwrap_or(0),
+                end: u32::try_from(self.source.len()).unwrap_or(u32::MAX),
+            })
+        };
+        if let Some(scope_range) = scope_range {
+            if self.bindings.len() < self.max_bindings && binding.name.len() <= self.max_name_bytes
+            {
+                let fact_index = self.bindings.len();
+                self.bindings.push(RawBinding {
+                    name: binding.name.clone(),
+                    kind,
+                    range: ByteRange {
+                        start: token.start,
+                        end: token.end,
+                    },
+                    scope_range,
+                });
+                if self.language != Language::Python
+                    && let Some(indices) = self.brace_scope_bindings.last_mut()
+                {
+                    indices.push(fact_index);
+                }
+            } else {
+                self.bindings_truncated = true;
             }
         }
         if let Some(skip) = self.skipped.get_mut(binding.index) {

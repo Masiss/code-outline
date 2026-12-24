@@ -7,10 +7,18 @@ use crate::language::Language;
 use crate::outline::ParseResult;
 
 use super::super::types::{AppSymbolKind, ByteRange};
+use super::lexical::parameter_shape;
 use super::lexical::{RawHint, analyze};
 use super::types::{
-    RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence, RelationshipLimits,
-    RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
+    RelationshipBinding, RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence,
+    RelationshipLimits, RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
+};
+
+mod helpers;
+
+use helpers::{
+    Candidates, chain_key, declaration_exported, declaration_member, declaration_visibility,
+    line_start, python_class_line_start, signature_digest,
 };
 
 pub(super) fn lexical_supported(language: Language) -> bool {
@@ -28,76 +36,6 @@ pub(super) fn lexical_supported(language: Language) -> bool {
             | Language::Vue
             | Language::Svelte
     )
-}
-
-#[derive(Clone, Debug)]
-enum Candidates {
-    One(usize),
-    Many(Vec<usize>),
-}
-
-impl Candidates {
-    fn push(&mut self, index: usize) {
-        match self {
-            Self::One(existing) => {
-                let existing = *existing;
-                *self = Self::Many(vec![existing, index]);
-            }
-            Self::Many(indices) => indices.push(index),
-        }
-    }
-
-    fn as_slice(&self) -> &[usize] {
-        match self {
-            Self::One(index) => std::slice::from_ref(index),
-            Self::Many(indices) => indices,
-        }
-    }
-}
-
-fn chain_key(declarations: &[RelationshipDeclaration], index: usize) -> String {
-    format!(
-        "{}\u{1e}{}",
-        declaration_chain(declarations, index).join("\u{1f}"),
-        declarations[index].name
-    )
-}
-
-fn declaration_exported(
-    source: &str,
-    language: Language,
-    name: &str,
-    range_start: u32,
-    name_start: u32,
-    top_level: bool,
-) -> bool {
-    let prefix_start = source[..name_start as usize]
-        .rfind(['\n', '\r'])
-        .map_or(0, |index| index + 1);
-    let line_prefix = &source[prefix_start..name_start as usize];
-    let segment_start = line_prefix
-        .rfind([';', '{', '}'])
-        .map_or(0, |index| index + 1);
-    let prefix = line_prefix[segment_start..].trim_end();
-    let contains = |word: &str| {
-        prefix
-            .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'))
-            .any(|part| part == word)
-    };
-    let _ = range_start;
-    match language {
-        Language::Python => top_level,
-        Language::Go => name.chars().next().is_some_and(|ch| ch.is_uppercase()),
-        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte => {
-            contains("export")
-        }
-        Language::Rust => contains("pub"),
-        Language::Java | Language::CSharp => contains("public"),
-        Language::C | Language::Cpp => {
-            top_level && contains("public")
-                || top_level && !contains("static") && !contains("private")
-        }
-    }
 }
 
 pub(super) fn snapshot(
@@ -168,14 +106,48 @@ fn snapshot_impl(
             start: declaration.signature.start(),
             end: declaration.signature.end(),
         };
+        let member = declaration_member(source, language, declaration, parsed, name_range.start);
+        let top_level = declaration.parent_scope.is_none() && !member;
         let exported = declaration_exported(
             source,
             language,
             name,
             range.start,
             name_range.start,
-            declaration.parent_scope.is_none(),
+            top_level,
         );
+        let visibility = declaration_visibility(
+            source,
+            language,
+            name,
+            top_level,
+            exported,
+            name_range.start,
+        );
+        let kind = AppSymbolKind::from(declaration.kind);
+        let method_like = declaration.parent_scope.is_some_and(|parent| {
+            parsed
+                .declarations
+                .get(parent.index() as usize)
+                .is_some_and(|parent| {
+                    matches!(
+                        AppSymbolKind::from(parent.kind),
+                        AppSymbolKind::Class | AppSymbolKind::Interface | AppSymbolKind::Enum
+                    )
+                })
+        });
+        let signature = if remote_only || names_only {
+            None
+        } else {
+            parameter_shape(
+                source,
+                language,
+                kind,
+                name_range,
+                signature_range,
+                method_like,
+            )
+        };
         let (signature_fingerprint, signature_len) = if remote_only || names_only {
             (0, 0)
         } else {
@@ -183,14 +155,17 @@ fn snapshot_impl(
         };
         declarations.push(RelationshipDeclaration {
             name: name.to_owned(),
-            kind: AppSymbolKind::from(declaration.kind),
+            kind,
             name_range,
             range,
             signature_range,
             signature_fingerprint,
             signature_len,
             parent: None,
+            member,
             exported,
+            visibility,
+            signature,
             evidence: RelationshipEvidence::SyntaxFact,
         });
     }
@@ -212,6 +187,33 @@ fn snapshot_impl(
                 entry.parent = Some(parent_public);
             }
         }
+        if language == Language::Python {
+            for (original, declaration) in parsed.declarations.iter().take(take).enumerate() {
+                let Some(Some(public)) = original_to_public.get(original).copied() else {
+                    continue;
+                };
+                let Some(entry) = declarations.get_mut(public as usize) else {
+                    continue;
+                };
+                if entry.parent.is_some() || !entry.member {
+                    continue;
+                }
+                let Some(class_line) = python_class_line_start(source, declaration.name.start())
+                else {
+                    continue;
+                };
+                if let Some(class_original) = parsed.declarations.iter().position(|candidate| {
+                    matches!(
+                        AppSymbolKind::from(candidate.kind),
+                        AppSymbolKind::Class | AppSymbolKind::Interface | AppSymbolKind::Enum
+                    ) && line_start(source, candidate.name.start()) == class_line
+                }) && let Some(Some(class_public)) =
+                    original_to_public.get(class_original).copied()
+                {
+                    entry.parent = Some(class_public);
+                }
+            }
+        }
     }
 
     let lexical_usages = lexical_supported(language);
@@ -219,7 +221,14 @@ fn snapshot_impl(
     let mut unique_remote: HashMap<String, ()> = HashMap::new();
     let mut usages_truncated = false;
     let mut total_usages = 0usize;
-    let (mut imports, mut exports, imports_truncated, exports_truncated) = if lexical_usages {
+    let (
+        mut imports,
+        mut exports,
+        mut bindings,
+        imports_truncated,
+        exports_truncated,
+        mut bindings_truncated,
+    ) = if lexical_usages {
         let analysis = analyze(source, language, &declarations, limits);
         let imports_truncated = analysis.imports_truncated;
         let exports_truncated = analysis.exports_truncated;
@@ -341,7 +350,13 @@ fn snapshot_impl(
                             form,
                             enclosing,
                             target: None,
+                            qualifier: raw
+                                .qualifier
+                                .iter()
+                                .map(|part| (*part).to_owned())
+                                .collect(),
                             evidence: RelationshipEvidence::LocalBinding,
+                            argument_count: raw.argument_count,
                         });
                     }
                     continue;
@@ -364,7 +379,13 @@ fn snapshot_impl(
                             form,
                             enclosing,
                             target: None,
+                            qualifier: raw
+                                .qualifier
+                                .iter()
+                                .map(|part| (*part).to_owned())
+                                .collect(),
                             evidence: RelationshipEvidence::Unresolved,
+                            argument_count: raw.argument_count,
                         });
                     }
                     continue;
@@ -461,7 +482,13 @@ fn snapshot_impl(
                     form,
                     enclosing,
                     target,
+                    qualifier: raw
+                        .qualifier
+                        .iter()
+                        .map(|part| (*part).to_owned())
+                        .collect(),
                     evidence,
+                    argument_count: raw.argument_count,
                 });
             }
         }
@@ -476,23 +503,72 @@ fn snapshot_impl(
                     form: UsageForm::Identifier,
                     enclosing: None,
                     target: None,
+                    qualifier: Vec::new(),
                     evidence: RelationshipEvidence::Unresolved,
+                    argument_count: None,
                 })
                 .collect();
             declarations.clear();
         }
+        let mut bindings = Vec::new();
+        let mut bindings_truncated = analysis.bindings_truncated;
+        if remote_only || names_only {
+            bindings_truncated = false;
+        } else {
+            for raw in analysis.bindings {
+                if bindings.len() >= limits.max_bindings_per_file {
+                    bindings_truncated = true;
+                    break;
+                }
+                if raw.name.len() > limits.max_name_bytes {
+                    bindings_truncated = true;
+                    continue;
+                }
+                bindings.push(RelationshipBinding {
+                    name: raw.name,
+                    kind: raw.kind,
+                    range: raw.range,
+                    scope_range: raw.scope_range,
+                });
+            }
+        }
         (
             analysis.imports,
             analysis.exports,
+            bindings,
             imports_truncated,
             exports_truncated,
+            bindings_truncated,
         )
     } else {
-        (Vec::new(), Vec::new(), false, false)
+        (Vec::new(), Vec::new(), Vec::new(), false, false, false)
     };
     if names_only {
         imports.clear();
         exports.clear();
+        bindings.clear();
+        bindings_truncated = false;
+    }
+    if !remote_only && !names_only && !bindings.is_empty() {
+        for usage in &mut usages {
+            if usage.form.is_qualified()
+                || matches!(
+                    usage.evidence,
+                    RelationshipEvidence::LocalBinding | RelationshipEvidence::ImportedCandidate
+                )
+            {
+                continue;
+            }
+            if bindings.iter().any(|binding| {
+                binding.name == usage.name
+                    && binding.range.start <= usage.range.start
+                    && binding.scope_range.start <= usage.range.start
+                    && binding.scope_range.end >= usage.range.end
+            }) {
+                usage.evidence = RelationshipEvidence::LocalBinding;
+                usage.target = None;
+            }
+        }
     }
     let _ = &mut imports;
     let _ = &mut exports;
@@ -505,61 +581,17 @@ fn snapshot_impl(
             usages,
             imports,
             exports,
+            bindings,
             coverage: RelationshipCoverage {
                 lexical_usages,
                 declarations_truncated,
                 usages_truncated,
                 imports_truncated,
                 exports_truncated,
+                bindings_truncated,
                 parse_uncertain: !parsed.diagnostics.is_empty(),
             },
         },
         total_usages,
     )
-}
-
-fn signature_digest(source: &str, signature: ByteRange, name: ByteRange) -> (u64, u32) {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    let start = signature.start as usize;
-    let end = signature.end as usize;
-    let name_start = name.start as usize;
-    let name_end = name.end as usize;
-    let mut len = 0usize;
-    let update = |part: &str, hash: &mut u64, len: &mut usize| {
-        for byte in part.as_bytes() {
-            if byte.is_ascii_whitespace() {
-                continue;
-            }
-            *hash ^= u64::from(*byte);
-            *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-            *len = len.saturating_add(1);
-        }
-    };
-    if name_start >= start && name_end <= end {
-        if let (Some(left), Some(right)) =
-            (source.get(start..name_start), source.get(name_end..end))
-        {
-            update(left, &mut hash, &mut len);
-            update(right, &mut hash, &mut len);
-        }
-    } else if let Some(text) = source.get(start..end) {
-        update(text, &mut hash, &mut len);
-    }
-    (hash, u32::try_from(len).unwrap_or(u32::MAX))
-}
-
-fn declaration_chain(declarations: &[RelationshipDeclaration], index: usize) -> Vec<String> {
-    let mut chain = Vec::new();
-    let mut current = declarations
-        .get(index)
-        .and_then(|declaration| declaration.parent);
-    while let Some(parent) = current {
-        let Some(declaration) = declarations.get(parent as usize) else {
-            break;
-        };
-        chain.push(declaration.name.clone());
-        current = declaration.parent;
-    }
-    chain.reverse();
-    chain
 }

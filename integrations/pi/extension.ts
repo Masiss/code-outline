@@ -158,7 +158,7 @@ function checkItems(checks: any): any[] {
   return Array.isArray(checks?.items) ? checks.items : [];
 }
 
-function checkSummary(checks: any, primaryPath: string | undefined, maxSamples = 2): string {
+function checkSummary(checks: any, primaryPath: string | undefined, maxSamples = 3): string {
   const items = checkItems(checks);
   if (items.length === 0) return "";
   const counts = new Map<string, number>();
