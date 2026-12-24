@@ -1,8 +1,10 @@
 # M28 — Intelligence Depth & Live Coding Effectiveness
 
-Status: active research and implementation. Baseline: M27 checkpoint
-`bd076f0` (pushed to `origin/main`), preserving all M22–M27 contracts,
-evidence, feature defaults, resource ceilings, and unresolved gates.
+Status: **CLOSED** at implementation checkpoint `0983ff1` (pushed to
+`origin/main`), with baseline M27 checkpoint `bd076f0` preserved. All M22–M27
+contracts, evidence, feature defaults, resource ceilings, and unresolved gates
+are preserved; unresolved M28 limitations are recorded in the closure record
+below and in [M28-REPORT.md](M28-REPORT.md).
 
 ## Product direction
 
@@ -209,3 +211,72 @@ full LSP or depending on zg. Neovim remains a future application.
   extension 17 passed, helper 38 protocol + 3 process passed; architecture
   file-size guardrails preserved by splitting semantic/resolution/extraction
   modules under 600 lines.
+
+## Closure record (2026-12-24, checkpoint `0983ff1`)
+
+M28 is closed at implementation checkpoint `0983ff1` (pushed to
+`origin/main`); this closure record and documentation follow in a separate
+commit without source changes after `0983ff1`. Baseline M27 `bd076f0` remains
+preserved.
+
+### Completion criteria assessment
+
+1. **Met (bounded scope).** Public bounded `application::checks` API and
+   workspace/scale checks exist with positive/negative, truncation, stale and
+   incomplete-coverage uncertainty, and fresh-vs-updated workspace tests across
+   all 11 languages (`application_live_checks` 7, `application_intelligence_foundation`
+   6, `application_semantic_contracts` 8, `application_relationship_scenarios`
+   6, `application_relationships` 11 passed).
+2. **Met.** Pi helper exposes `checks` in edit/context/outline and scale
+   on-demand paths; extension renders concise located feedback and stays silent
+   on clean edits. Helper 38 protocol + 3 process tests passed; extension 17
+   tests passed.
+3. **Met with explicit limits.** Seeded 11-language workflow moved from 0/11
+   baseline detection to typo/missing import/export detection; 148-file corpus
+   has 0 certain findings (76 uncertain `MissingModule`); semantic probe 35/35
+   bad detected and 0/35 clean false; resolution probe 14/14; repeated
+   hidden-caller trials T20–T23 candidate 12/12 vs M27 baseline 0/12 vs native
+   0/12; visible repair T24–T25 4/4 in all conditions; final measurements:
+   corpus 114.6 ms, synthetic 0.779 ms, helper HWM 50k 141,404 KiB (138.1 MiB
+   ≤160 MiB) and 10k 31,436 KiB, retained logical 164,875,148, 0 rejected.
+4. **Met.** Canonical `tools/check.sh` exit 0 (`m28-tools-check-v4.log`):
+   rustfmt, architecture rules 5, all Clippy feature matrices, default/analysis
+   tests, application runtime/workspace, application+analysis adapter,
+   application+mixed source maps, application-serde bounds, grammar-dev
+   qualification 7, package hygiene; targeted application/helper/extension
+   suites passed; report/evidence updated.
+5. **Met.** Research progress, decisions and receipts were recorded across the
+   four iterations in this scope, `M28-REPORT.md`, and `EVIDENCE.md`.
+
+### Unresolved limitations accepted at closure
+
+- **No CFG/data-flow/type inference:** `limits-probe.jsonl` records 13
+  fundamental gaps with 0 findings — partial return paths, unreachable code,
+  assignment flow, cross-file return propagation, generics, overloads,
+  interface/inheritance conformance, nullability, macros and unbound names.
+- **Unbound-name resolution remains unsafe at scale:** the baseline probe found
+  3,058 unresolved-call candidates across the 148-file corpus; generic
+  undefined-call checks are not enabled.
+- **Checks remain conservative lexical/structural candidates:** 76 uncertain
+  `MissingModule` findings remain in the subset corpus; no certain false
+  positives were observed, but uncertainty is explicit rather than eliminated.
+- **Typed receiver resolution is syntactic:** local/parameter annotations and
+  literal constructor inference only; no reassignment flow, alias propagation
+  or inferred cross-file return types. Nested signatures cover JS/TS; Python
+  unbound class-method arity is skipped; Java/C# inherited members are
+  intentionally not reported as missing; C/C++ macros/implicit declarations and
+  spread/keyword/generic call shapes remain conservative.
+- **Scale mode is bounded and heuristic:** checks reconstruct at most 8 affected
+  paths / 8 targets / 2 MiB on demand; >2 MiB edits skip semantic checks with
+  uncertainty; candidate discovery by changed declaration/enclosing container
+  names can miss alias-only callers or include extra same-named containers;
+  qualified member names remain excluded from the compact index by design.
+- **Live effectiveness evidence is constructed and limited:** one model and
+  small task sets; T20–T23 establish hidden-caller error reduction while
+  visible T24–T25 are equal across conditions; general coding-error-rate
+  reduction is not claimed. Candidate used more tool calls/tokens (hidden
+  totals 107/142,901 vs M27 75/112,938 vs native 53/74,545 `totalTokens`)
+  because it repairs all hidden callers after feedback.
+- **Product boundary unchanged:** Pi is the priority; Neovim remains future;
+  no full LSP parity or zg dependency is introduced. Historical M5/M16/M17–M22
+  and M27 unresolved stretch/qualification gates remain unchanged.

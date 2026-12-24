@@ -1297,3 +1297,28 @@ identical); reverted, no source effect. Receipt
   (38 protocol + 3 process passed); canonical gate `m28-tools-check-v4.log`
   (exit 0; see receipt for clippy/architecture/default/analysis/application/
   mixed/serde/qualification/hygiene counts).
+
+
+## M28 closure evidence (2026-12-24, checkpoint 0983ff1)
+
+- Implementation checkpoint `0983ff1` pushed to `origin/main`; baseline M27
+  `bd076f0` preserved; closure documentation makes no source changes.
+- Canonical gate `m28-tools-check-v4.log`: `tools/check.sh` exit 0 (fmt,
+  architecture rules 5, all Clippy feature matrices `-D warnings`,
+  default/analysis tests, application runtime/workspace, application+analysis
+  adapter, application+mixed source maps, application-serde bounds,
+  grammar-dev qualification 7 passed in 286.1 s, package hygiene).
+- Targeted tests: `m28-application-tests-v4.log` (foundation 6, live checks 7,
+  relationship scenarios 6, relationships 11, semantic contracts 8 passed);
+  `m28-helper-tests-v4.log` (38 protocol + 3 process passed);
+  `m28-extension-tests-v4.log` (17 passed).
+- Research/measurement receipts remain `.cache/m28/receipts/`
+  (`semantic-probe-current.jsonl`, `resolution-probe-current.jsonl`,
+  `limits-probe.jsonl`, `corpus-checks16.txt`, `semantic-measurements.txt`,
+  `live-semantic-trials.json`, `semantic-trials/`).
+- M28 completion criteria met with unresolved limitations explicitly recorded
+  in [M28-SCOPE.md](M28-SCOPE.md) closure record and
+  [M28-REPORT.md](M28-REPORT.md): CFG/data-flow/type inference gaps, 3,058
+  unresolved-call candidates, 76 uncertain MissingModule, syntactic typed
+  receivers, bounded scale candidate discovery, and limited constructed live
+  trials. Historical unresolved gates unchanged.

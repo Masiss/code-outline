@@ -1,9 +1,34 @@
 # M28 — Intelligence Depth & Live Coding Effectiveness Report
 
-Status: fourth-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
-preserved; scope, hypotheses, and completion criteria live in
+Status: **CLOSED** at implementation checkpoint `0983ff1` (pushed to
+`origin/main`). Baseline M27 `bd076f0` is preserved; scope, hypotheses,
+completion criteria and the closure record live in
 [M28-SCOPE.md](M28-SCOPE.md). Raw receipts are in `.cache/m28/receipts/`
 (ignored, not committed).
+
+## Closure status — checkpoint `0983ff1`
+
+- Implementation checkpoint `0983ff1` is pushed; no source changes occurred
+  after it. Closure documentation is recorded in this commit.
+- Completion criteria 1–5 are assessed as met in the
+  [M28-SCOPE closure record](M28-SCOPE.md), with bounded-scope and evidence
+  caveats stated there.
+- Canonical gate: `tools/check.sh` exit 0 (`m28-tools-check-v4.log`), covering
+  rustfmt, architecture rules 5, all Clippy feature matrices, default/analysis
+  tests, application runtime/workspace, application+analysis adapter,
+  application+mixed source maps, application-serde bounds, grammar-dev
+  qualification 7, and package hygiene. Targeted application suites
+  (`m28-application-tests-v4.log`): foundation 6, live checks 7, relationship
+  scenarios 6, relationships 11, semantic contracts 8 passed. Helper 38
+  protocol + 3 process passed (`m28-helper-tests-v4.log`); extension 17 passed
+  (`m28-extension-tests-v4.log`).
+- Unresolved limitations are accepted explicitly and remain recorded in
+  [Known limitations / next frontier](#known-limitations--next-frontier) and
+  the scope closure record: no CFG/data-flow/type inference (13 limits-probe
+  gaps), 3,058 unbound-call candidates, 76 uncertain `MissingModule` findings,
+  syntactic-only typed receiver resolution, bounded/heuristic scale discovery,
+  and constructed/one-model live trials with no general error-rate claim.
+  Historical M5/M16/M17–M22/M27 unresolved gates are unchanged.
 
 ## Research findings
 

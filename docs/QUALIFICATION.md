@@ -989,3 +989,22 @@ extension tests 14 passed; core-engine 17 and incremental lex/session 12
 passed (including middle comment/number direct reuse, identifier normal
 reparse, randomized fresh-tree equivalence). M26 PARTIAL; see
 [M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).
+
+
+## M28 intelligence depth closure verification (2026-12-24)
+
+Implementation checkpoint `0983ff1` (baseline M27 `bd076f0` preserved).
+`tools/check.sh` exit 0 (`m28-tools-check-v4.log`): rustfmt, architecture rules
+5, all feature Clippy combinations `-D warnings`, default/analysis tests,
+application runtime/workspace, application+analysis adapter, application+mixed
+source maps, application-serde response bounds, grammar-dev qualification 7
+passed in 286.1 s, package hygiene. Targeted application suites
+(`m28-application-tests-v4.log`): intelligence foundation 6, live checks 7,
+relationship scenarios 6, relationships 11, semantic contracts 8 passed.
+Helper tests 38 protocol + 3 process passed (`m28-helper-tests-v4.log`);
+extension tests 17 passed (`m28-extension-tests-v4.log`). M28 completion
+criteria are assessed as met in [M28-SCOPE.md](M28-SCOPE.md); unresolved
+limitations remain explicit in [M28-REPORT.md](M28-REPORT.md) and the scope
+closure record (no CFG/data-flow/type inference, 13 limits-probe gaps, 3,058
+unresolved-call candidates, syntactic typed receivers, bounded scale discovery,
+constructed/one-model live trials). Historical unresolved gates unchanged.
