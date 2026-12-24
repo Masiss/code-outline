@@ -8,6 +8,7 @@ mod document;
 pub mod events;
 pub mod facts;
 pub mod frontend;
+mod frontend_opaque;
 pub mod frontends;
 #[cfg(feature = "grammar-dev")]
 pub mod grammar;

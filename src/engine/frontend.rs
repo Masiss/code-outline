@@ -173,6 +173,19 @@ pub trait Frontend: Send + Sync {
         Ok(None)
     }
 
+    /// Optional in-place length-changing lex splice. Returns `Ok(None)` when
+    /// the frontend has no in-place implementation; `Err` forces a fresh
+    /// tokenization fallback. On `Ok(Some(_))`, `old` holds the new document.
+    fn lex_incremental_in_place(
+        &self,
+        _old_source: &str,
+        _old: &mut LexDocument,
+        _edit: &crate::engine::source::Edit,
+        _new_source: &str,
+    ) -> Result<Option<crate::engine::lex_incremental::IncrementalLexInPlace>, &'static str> {
+        Ok(None)
+    }
+
     /// Document-level mixed-language regions (templates, embedded scripts,
     /// styles) in source order. Document frontends override this to expose
     /// embedded payload ranges for routing through the shared source-map path.
@@ -280,59 +293,7 @@ pub struct CoreParseResult {
     pub work: WorkCounters,
 }
 
-/// Collect explicit descriptors for opaque nodes/tokens in source order.
-#[must_use]
-pub fn collect_opaque_regions(tree: &CoreTree) -> Vec<OpaqueRegion> {
-    let mut regions: Vec<OpaqueRegion> = Vec::new();
-    for item in tree.walk() {
-        match item {
-            crate::engine::tree::WalkItem::Node { flags, span, .. }
-                if flags.contains(NodeFlags::OPAQUE) =>
-            {
-                if regions
-                    .iter()
-                    .any(|region| span.start >= region.span.start && span.end <= region.span.end)
-                {
-                    continue;
-                }
-                regions.push(OpaqueRegion {
-                    span,
-                    kind: OpaqueRegionKind::ProjectionCut,
-                    reason: "opaque_projection_region",
-                });
-            }
-            crate::engine::tree::WalkItem::Token {
-                flags,
-                span,
-                kind,
-                token,
-                ..
-            } if flags.contains(TokenFlags::OPAQUE) && token.width > 0 => {
-                if regions
-                    .iter()
-                    .any(|region| span.start >= region.span.start && span.end <= region.span.end)
-                {
-                    continue;
-                }
-                regions.push(OpaqueRegion {
-                    span,
-                    kind: if kind == TOKEN_ERROR {
-                        OpaqueRegionKind::ExcludedGap
-                    } else {
-                        OpaqueRegionKind::OpaqueToken
-                    },
-                    reason: if kind == TOKEN_ERROR {
-                        "excluded_gap"
-                    } else {
-                        "opaque_token"
-                    },
-                });
-            }
-            _ => {}
-        }
-    }
-    regions
-}
+pub use crate::engine::frontend_opaque::collect_opaque_regions;
 
 pub(crate) struct ParseOutcome {
     pub result: CoreParseResult,

@@ -19,6 +19,8 @@ use crate::engine::tree::{AmbiguityForest, CoreTree, GreenChild, TreeStats};
 use crate::span::Span;
 use std::sync::Arc;
 
+#[path = "session/localized.rs"]
+mod localized;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
 
@@ -260,10 +262,12 @@ impl IncrementalSession {
             return Err(EngineError::SourceTooLarge);
         }
 
+        let old_token_count = self.lex_document.lexed.tokens.len();
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
         let mut document_unchanged = false;
         let mut parse_tree_invariant = false;
+        let mut lex_document_touched = false;
         let (bytes_scanned, segments, fallback_reason, converged) = match self
             .frontend
             .lex_prefix_in_place(&self.source, &mut self.lex_document, &edit, &new_source)
@@ -272,6 +276,7 @@ impl IncrementalSession {
                 reused_old_prefix = Some(appended.old_token_count);
                 document_unchanged = appended.document_unchanged;
                 parse_tree_invariant = appended.parse_tree_invariant;
+                lex_document_touched = true;
                 (
                     appended.bytes_scanned,
                     appended.reused_segments,
@@ -279,39 +284,64 @@ impl IncrementalSession {
                     appended.converged,
                 )
             }
-            Ok(None) | Err(_) => match self.frontend.lex_incremental(
-                &self.source,
-                &self.lex_document,
-                &edit,
-                &new_source,
-            ) {
-                Ok(incremental) => {
-                    let segments = incremental.reused_segments;
-                    replacement_lex_document = Some(incremental.document);
-                    (
-                        incremental.bytes_scanned,
-                        segments,
-                        None,
-                        incremental.converged,
+            Ok(None) | Err(_) => {
+                let in_place = if self.parser_state.is_none() {
+                    self.frontend.lex_incremental_in_place(
+                        &self.source,
+                        &mut self.lex_document,
+                        &edit,
+                        &new_source,
                     )
+                } else {
+                    Ok(None)
+                };
+                match in_place {
+                    Ok(Some(in_place)) => {
+                        lex_document_touched = true;
+                        (
+                            in_place.bytes_scanned,
+                            in_place.reused_segments,
+                            None,
+                            in_place.converged,
+                        )
+                    }
+                    Ok(None) => match self.frontend.lex_incremental(
+                        &self.source,
+                        &self.lex_document,
+                        &edit,
+                        &new_source,
+                    ) {
+                        Ok(incremental) => {
+                            let segments = incremental.reused_segments;
+                            replacement_lex_document = Some(incremental.document);
+                            (
+                                incremental.bytes_scanned,
+                                segments,
+                                None,
+                                incremental.converged,
+                            )
+                        }
+                        Err(reason) => {
+                            let document = self.frontend.tokenize_document(&new_source);
+                            validate_lossless_tokens(&new_source, &document.lexed.tokens)
+                                .map_err(EngineError::InvalidTokenStream)?;
+                            replacement_lex_document = Some(document);
+                            (new_source.len() as u64, Vec::new(), Some(reason), false)
+                        }
+                    },
+                    Err(reason) => {
+                        lex_document_touched = true;
+                        let document = self.frontend.tokenize_document(&new_source);
+                        validate_lossless_tokens(&new_source, &document.lexed.tokens)
+                            .map_err(EngineError::InvalidTokenStream)?;
+                        replacement_lex_document = Some(document);
+                        (new_source.len() as u64, Vec::new(), Some(reason), false)
+                    }
                 }
-                Err(reason) => {
-                    let document = self.frontend.tokenize_document(&new_source);
-                    validate_lossless_tokens(&new_source, &document.lexed.tokens)
-                        .map_err(EngineError::InvalidTokenStream)?;
-                    replacement_lex_document = Some(document);
-                    (new_source.len() as u64, Vec::new(), Some(reason), false)
-                }
-            },
+            }
         };
         let current_tokens = match replacement_lex_document.as_ref() {
             Some(document) => &document.lexed.tokens,
-            None => &self.lex_document.lexed.tokens,
-        };
-        let old_tokens = match reused_old_prefix {
-            Some(count) => current_tokens
-                .get(..count)
-                .ok_or_else(|| EngineError::InvalidTokenStream("append prefix".into()))?,
             None => &self.lex_document.lexed.tokens,
         };
 
@@ -341,52 +371,95 @@ impl IncrementalSession {
                 work,
             }
         } else {
-            let mut candidates = ReuseCandidates::new();
-            self.collect_reuse_candidates(
-                &edit,
-                &new_source,
-                old_tokens,
-                current_tokens,
-                &segments,
-                &mut candidates,
-            );
-
-            if let Some(state) = self.parser_state.as_mut() {
-                state.note_edit(
+            let lexed_diagnostics = match replacement_lex_document.as_ref() {
+                Some(document) => document.lexed.diagnostics.as_slice(),
+                None => self.lex_document.lexed.diagnostics.as_slice(),
+            };
+            let localized = if fallback_reason.is_none() {
+                self.try_apply_localized(
                     &edit,
-                    &self.source,
-                    &new_source,
-                    old_tokens,
+                    old_token_count,
                     current_tokens,
                     &segments,
-                    converged,
+                    &new_source,
+                    bytes_scanned,
+                    lexed_diagnostics,
+                )
+            } else {
+                None
+            };
+            if let Some(result) = localized {
+                result
+            } else {
+                let mut candidates = ReuseCandidates::new();
+                self.collect_reuse_candidates(
+                    &edit,
+                    &new_source,
+                    old_token_count,
+                    current_tokens,
+                    &segments,
+                    &mut candidates,
                 );
-            }
-            let lexed_for_parse = match replacement_lex_document.as_ref() {
-                Some(document) => &document.lexed,
-                None => &self.lex_document.lexed,
-            };
-            let outcome = match parse_lexed_module_with_state(
-                self.frontend,
-                &new_source,
-                self.plan,
-                self.limits,
-                lexed_for_parse,
-                bytes_scanned,
-                &mut candidates,
-                self.parser_state.as_deref_mut(),
-            ) {
-                Ok(outcome) => outcome,
-                Err(error) => {
+
+                if self.parser_state.is_some() {
+                    let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref()
+                    {
+                        Some(_) => &self.lex_document.lexed.tokens,
+                        None => match reused_old_prefix {
+                            Some(count) => current_tokens
+                                .get(..count)
+                                .ok_or_else(|| {
+                                    EngineError::InvalidTokenStream("append prefix".into())
+                                })?,
+                            None => &self.lex_document.lexed.tokens,
+                        },
+                    };
                     if let Some(state) = self.parser_state.as_mut() {
-                        state.reset();
+                        state.note_edit(
+                            &edit,
+                            &self.source,
+                            &new_source,
+                            old_tokens_slice,
+                            current_tokens,
+                            &segments,
+                            converged,
+                        );
                     }
-                    return Err(error);
                 }
-            };
-            let mut result = outcome.result;
-            result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
-            result
+                let lexed_for_parse = match replacement_lex_document.as_ref() {
+                    Some(document) => &document.lexed,
+                    None => &self.lex_document.lexed,
+                };
+                let outcome = match parse_lexed_module_with_state(
+                    self.frontend,
+                    &new_source,
+                    self.plan,
+                    self.limits,
+                    lexed_for_parse,
+                    bytes_scanned,
+                    &mut candidates,
+                    self.parser_state.as_deref_mut(),
+                ) {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        if let Some(state) = self.parser_state.as_mut() {
+                            state.reset();
+                        }
+                        if lex_document_touched {
+                            let restored = self.frontend.tokenize_document(&self.source);
+                            if validate_lossless_tokens(&self.source, &restored.lexed.tokens)
+                                .is_ok()
+                            {
+                                self.lex_document = restored;
+                            }
+                        }
+                        return Err(error);
+                    }
+                };
+                let mut result = outcome.result;
+                result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
+                result
+            }
         };
 
         self.source = Arc::from(new_source.into_boxed_str());
@@ -410,7 +483,7 @@ impl IncrementalSession {
         &self,
         edit: &Edit,
         new_source: &str,
-        old_tokens: &[LosslessToken],
+        old_token_count: usize,
         new_tokens: &[LosslessToken],
         segments: &[ReusedTokenSegment],
         candidates: &mut ReuseCandidates,
@@ -418,7 +491,7 @@ impl IncrementalSession {
         // Tree leaves include zero-width MISSING recovery tokens that are not
         // in the lexer token stream. Only collect when the old tree consumed
         // exactly the lexer token stream so token indices align with leaves.
-        if self.tree.root.token_count as usize != old_tokens.len() {
+        if self.tree.root.token_count as usize != old_token_count {
             return;
         }
         let spec = self.frontend.spec();
@@ -427,7 +500,6 @@ impl IncrementalSession {
             plan: self.plan,
             edit,
             new_source,
-            old_tokens,
             new_tokens,
             segments,
             candidates,

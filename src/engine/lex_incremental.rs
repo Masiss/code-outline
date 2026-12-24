@@ -17,8 +17,10 @@ use crate::span::Span;
 
 mod checkpoint;
 mod prefix;
+mod splice;
 pub use checkpoint::{LexCheckpoint, LexDocument};
 pub use prefix::{PrefixPreservingLex, incremental_lex_document_prefix_in_place};
+pub use splice::{IncrementalLexInPlace, incremental_lex_document_in_place};
 
 #[derive(Clone, Debug)]
 pub struct LexStep {

@@ -17,7 +17,6 @@ pub(super) struct ReuseCollector<'a> {
     pub(super) plan: ParsePlan,
     pub(super) edit: &'a Edit,
     pub(super) new_source: &'a str,
-    pub(super) old_tokens: &'a [LosslessToken],
     pub(super) new_tokens: &'a [LosslessToken],
     pub(super) segments: &'a [ReusedTokenSegment],
     pub(super) candidates: &'a mut ReuseCandidates,
@@ -113,14 +112,7 @@ impl ReuseCollector<'_> {
         let Some(old_end_token) = old_token_start.checked_add(count) else {
             return false;
         };
-        if old_end_token > self.old_tokens.len() || old_token_start >= old_end_token {
-            return false;
-        }
-        let (old_first, old_last) = (
-            self.old_tokens[old_token_start],
-            self.old_tokens[old_end_token - 1],
-        );
-        if old_first.span.start != old_span.start || old_last.span.end != old_span.end {
+        if old_token_start >= old_end_token {
             return false;
         }
 

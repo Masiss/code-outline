@@ -2,7 +2,8 @@ use super::core::PyParser;
 use super::*;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::lex_incremental::{
-    IncrementalLex, LexDocument, build_lex_document, incremental_lex_document,
+    IncrementalLex, IncrementalLexInPlace, LexDocument, build_lex_document,
+    incremental_lex_document, incremental_lex_document_in_place,
 };
 use crate::engine::source::Edit;
 
@@ -42,6 +43,19 @@ impl Frontend for PyFrontend {
         new_source: &str,
     ) -> Result<IncrementalLex, &'static str> {
         incremental_lex_document::<super::lexer::PyLexer<'_>>(old_source, old, edit, new_source)
+    }
+
+    fn lex_incremental_in_place(
+        &self,
+        old_source: &str,
+        old: &mut LexDocument,
+        edit: &Edit,
+        new_source: &str,
+    ) -> Result<Option<IncrementalLexInPlace>, &'static str> {
+        incremental_lex_document_in_place::<super::lexer::PyLexer<'_>>(
+            old_source, old, edit, new_source,
+        )
+        .map(Some)
     }
 
     fn parse_top_item(

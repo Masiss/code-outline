@@ -4,7 +4,8 @@ use super::core::JsParser;
 use super::*;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::lex_incremental::{
-    IncrementalLex, LexDocument, PrefixPreservingLex, build_lex_document, incremental_lex_document,
+    IncrementalLex, IncrementalLexInPlace, LexDocument, PrefixPreservingLex, build_lex_document,
+    incremental_lex_document, incremental_lex_document_in_place,
     incremental_lex_document_prefix_in_place,
 };
 use crate::engine::source::Edit;
@@ -54,6 +55,25 @@ impl Frontend for JsFrontend {
         } else {
             incremental_lex_document::<super::lexer::JsLexer<'_>>(old_source, old, edit, new_source)
         }
+    }
+
+    fn lex_incremental_in_place(
+        &self,
+        old_source: &str,
+        old: &mut LexDocument,
+        edit: &Edit,
+        new_source: &str,
+    ) -> Result<Option<IncrementalLexInPlace>, &'static str> {
+        let result = if self._typescript {
+            incremental_lex_document_in_place::<super::lexer::TsLexer<'_>>(
+                old_source, old, edit, new_source,
+            )?
+        } else {
+            incremental_lex_document_in_place::<super::lexer::JsLexer<'_>>(
+                old_source, old, edit, new_source,
+            )?
+        };
+        Ok(Some(result))
     }
 
     fn lex_prefix_in_place(
