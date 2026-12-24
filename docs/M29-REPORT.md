@@ -1,8 +1,9 @@
 # M29 — System-wide Intelligence & Production Evolution Report
 
-Status: **COMPLETED** — first closure at implementation checkpoint `9f22257`
-(then `20fe670`); continuation verified at `93c3de1` (both pushed to
-`origin/main`; baseline `e5d8d14` preserved).
+Status: **COMPLETED at final implementation checkpoint `849cfe4`** (pushed to
+`origin/main`; baseline `e5d8d14` preserved). First closure `9f22257` (then
+`20fe670`); continuation architecture/live work `dc62918`; Python PEP 695
+follow-on `93c3de1`; closure audit below.
 Scope, hypotheses and budget live in [M29-SCOPE.md](M29-SCOPE.md). Raw receipts
 are under `.cache/m29/` (ignored, not committed).
 
@@ -254,9 +255,11 @@ Host load average ~4–5 with unrelated `zg` at ~106% CPU during measurements.
 Shared workspace resolution/caching now covers the measured scaling and
 incremental-check gaps; remaining high-value work is conservative unbound/
 import-completeness modeling, full cross-module type inference, richer
-frontend grammars (PEP 695, full JS/TS labels/JSX/tagged templates, full
-Go/C++/Java/C# subset boundaries), and larger repeated workflow samples across
-models/edits. These are not hidden by the continuation evidence.
+frontend grammars (full JS/TS labels/JSX/tagged templates, Python match
+guards/parenthesized context managers, full Go/C++/Java/C# subset boundaries),
+and larger repeated workflow samples across models/edits. Python PEP 695 was
+closed later (see follow-on section). These are not hidden by the continuation
+evidence.
 
 ## Follow-on capability: initializer/assignment call type flow
 
@@ -300,3 +303,77 @@ now tests a genuine remaining gap (match guards); frontend coverage 14 passed
 and grammar coverage passed (36.49 s). README capability/gap text updated. Final canonical
 gate (qualification 298.63 s) and full serial grammar-dev suite (347 passed,
 25 ignored, 0 failed) passed after this change.
+
+
+## Final closure audit at `849cfe4` (2026-12-25)
+
+Final implementation checkpoint `849cfe4` is pushed to `origin/main`; this
+closure audit reconciles the whole campaign (first closure `9f22257`, verified
+checkpoint `20fe670`, continuation `dc62918`, PEP 695 `93c3de1`) against the
+original six acceptance gates. Sealed receipts remain ignored under
+`.cache/m29/` and `.cache/m29/qualification/closure-envelope.txt` is the raw
+final-envelope receipt.
+
+### Acceptance gate reconciliation
+
+1. **Control-flow & data-flow semantics — MET (bounded).** Flow facts/checks
+   (`MissingReturn`, `UnreachableCode`, `WrongAssignmentType`), flow-sensitive
+   argument classification, initializer/assignment/return expression type
+   chains (bounded recursion depth 4) pass targeted and 11-language suites;
+   no full CFG/path-sensitive narrowing or full type inference.
+2. **Hierarchy, overload & cross-file type semantics — MET (bounded).**
+   Heritage/interface/override/overload/member checks and same/cross-file
+   return/initializer propagation pass; cross-file heritage findings are
+   certain only when target snapshots are complete; module/generic limits
+   remain explicit.
+3. **11-frontend depth/coverage — MET with documented gaps.** All 11
+   languages pass repeated positive/negative/repair qualification; generated
+   Python closed `except*`, async comprehensions and PEP 695; generated JS
+   earlier closed alias defaults/rest params; real-world frontend coverage 14
+   pass and grammar coverage passes; remaining gaps: Python match guards and
+   parenthesized context managers, JS labels/JSX/TS/tagged templates, Go/other
+   bounded subsets.
+4. **Lifecycle prevention/repair — MET.** `CheckFix`, actionable helper/Pi
+   post-edit feedback, reverse-dependent check scope and hidden-dependent
+   workflow evidence pass (helper 42 protocol + 3 process, extension 17;
+   combined actual Pi trials native 1/9, checkpoint 7/9, candidate 9/9, small
+   single-model sample). Final 50k helper HWM **144,152 KiB = 140.8 MiB**
+   (<=160 MiB gate), retained logical bytes **164,875,148 unchanged**, zero
+   rejected files; 10k HWM 32,272 KiB and retained bytes 31,799,968.
+5. **Architecture/performance — MET with recorded trade-offs.** Final
+   `tools/check.sh` (incl. architecture rules, Clippy matrices, package
+   hygiene) exit 0; no retained source text; final bounded workspace
+   51→801 files indexing 0.915→11.983 ms, scoped checks 0.009–0.012 ms/file,
+   bounded rename impact truncated at 64; final 148-file corpus checks
+   42.174 ms / 0 certain findings (76 uncertain MissingModule unchanged) and
+   synthetic big-file checks 0.098 ms; final check HWM 23,136 KiB (+~3 MiB vs
+   first closure) and helper 50k HWM +2.5 MiB are the honest memory trade-offs;
+   helper edit p50 0.333→0.350 ms (single noisy run) remains sub-millisecond.
+6. **Qualification — MET.** Final `tools/check.sh` exit 0 (qualification
+   298.63 s); final full serial grammar-dev 347 passed / 25 ignored / 0
+   failed; targeted application/helper/extension/no-default checks pass;
+   148-file corpus zero certain false positives; limits probe 11/13;
+   repeated 11-language workflows and 14 independent tasks pass; all
+   checkpoints pushed and working tree clean.
+
+### Final bottlenecks / remaining frontier
+
+- Resolution remains bounded lexical/import-candidate based: unbound
+  identifiers and implicit Go interface satisfaction stay intentionally
+  unchecked; 76 uncertain `MissingModule` in the 148-file corpus; no
+  re-export/star-import/full module graph.
+- No full CFG, path-sensitive narrowing, generics/type inference, variance or
+  macro modeling; cross-file expression propagation is shallow (simple
+  identifier/call shapes, depth 4) and property/constant type inference is
+  limited.
+- Resource limits: workspace impact truncates at 64 affected paths; scale
+  compact snapshots intentionally omit semantics; check caches bounded; full
+  snapshot HWM +~3 MiB on the corpus and 50k scale helper +2.5 MiB vs first
+  closure are accepted costs, still within helper ceiling; host was shared
+  (load ~2.1→3.8 during final envelope run, `zg` ~107% CPU), so single-run
+  latency numbers are not throughput claims.
+- Frontend gaps above and small single-model Pi trial sample are documented
+  limits, not claims of general model quality.
+- Budget at closure: elapsed ~6h54m wall clock from 00:02 (includes session
+  pause), target 8h / hard cap 10h remaining ~1h06m / ~3h06m; no further
+  research branch is opened.

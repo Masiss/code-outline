@@ -1037,3 +1037,25 @@ Measurements under noisy host load: check corpus +3.8–8.6% / synthetic
 logical bytes unchanged. M29 completion criteria met with explicit limits in
 [M29-SCOPE.md](M29-SCOPE.md) and [M29-REPORT.md](M29-REPORT.md); historical
 unresolved gates unchanged.
+
+### M29 continuation closure (checkpoint `849cfe4`)
+
+Final implementation checkpoint `849cfe4` (pushed; includes continuation
+`dc62918` and Python PEP 695 `93c3de1`) revalidated after all changes:
+`tools/check.sh` exit 0 (`.cache/m29/qualification/check-continuation-final2.log`;
+grammar-dev qualification 7 passed in 298.63 s, architecture rules 5,
+all feature Clippy matrices, default/analysis/workspace/mixed/serde tests and
+package hygiene); full serial grammar-dev suite 347 passed / 25 ignored / 0
+failed (`.cache/m29/qualification/grammar-dev-full-final.log`); helper 42
+protocol + 3 process tests; extension 17 passed; no-default check exit 0;
+workspace intelligence/initializer-flow/semantic/flow/M29 qualification suites
+passed; Python PEP 695 grammar coverage passed (36.49 s) and frontend
+coverage 14 passed. Final envelope (`closure-envelope.txt`, host load
+2.07→3.81 and `zg` ~107% CPU): 148-file corpus checks 42.174 ms, 76
+uncertain-only findings; synthetic big check 0.098 ms; corpus check HWM
+23,136 KiB; workspace 801 files index 11.983 ms / check 0.012 ms; scale
+helper 10k HWM 32,272 KiB / 50k HWM 144,152 KiB (140.8 MiB <=160 MiB), retained
+logical bytes unchanged (10k 31,799,968; 50k 164,875,148), zero rejected.
+M29 gates/limits audited in [M29-SCOPE.md](M29-SCOPE.md) and
+[M29-REPORT.md](M29-REPORT.md); remaining gaps/frontier explicitly recorded
+there. Historical unresolved gates unchanged.

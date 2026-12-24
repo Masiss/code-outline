@@ -1,10 +1,13 @@
 # M29 — System-wide Intelligence & Production Evolution
 
-Status: **COMPLETED (continuation at `93c3de1`, pushed to `origin/main`)**.
-Baseline `e5d8d14` (M28 close). Target budget 8 hours, maximum 10 hours.
-Campaign start recorded 2026-12-25T00:02+07:00 (target end 08:02, hard stop
-10:02); continuation checkpoint recorded ~03:10 (elapsed ~3h08m, ~4h52m of
-target remaining). First closure `9f22257`/`20fe670` is preserved below.
+Status: **COMPLETED at final implementation checkpoint `849cfe4`** (pushed to
+`origin/main`; closure documentation follows). Baseline `e5d8d14` (M28 close).
+Target budget 8 hours, maximum 10 hours. Campaign start recorded
+2026-12-25T00:02+07:00 (target end 08:02, hard stop 10:02); closure audit at
+2026-12-25 ~06:56 (+07:00), elapsed ~6h54m wall clock (includes the pause
+between continuation verification ~03:10 and this closure audit), ~1h06m of
+target remaining / ~3h06m hard-cap remaining. First closure
+`9f22257`/`20fe670` is preserved below.
 
 ## Product direction
 
@@ -286,3 +289,28 @@ made urgent:
 - `python_gap.py` now documents match guards as a genuine remaining gap;
   `real_world_frontend_coverage` 14 passed; grammar coverage passed (36.49 s). Final canonical gate qualification 298.63 s and full
   serial grammar-dev suite 347 passed / 25 ignored / 0 failed after PEP 695.
+
+
+## Final closure audit — 2026-12-25, checkpoint `849cfe4`
+
+Implementation checkpoint `849cfe4` (pushed to `origin/main`) contains the
+first M29 closure (`9f22257`/`20fe670`), the continuation architecture/live
+work (`dc62918`) and the Python PEP 695 frontend follow-on (`93c3de1`).
+Original acceptance gates reconciled:
+
+| Gate | Final status | Evidence / limits |
+| --- | --- | --- |
+| 1. Control/data-flow semantics | Met conservatively | `MissingReturn`, `UnreachableCode`, `WrongAssignmentType`, flow-sensitive arg types, initializer/assignment/return expression chains; semantic/flow tests and 11-language qualification pass; no full CFG/narrowing. |
+| 2. Hierarchy/overload/cross-file types | Met conservatively | Heritage/interface/override/overload/member checks, return propagation, initializer/assignment call chains; cross-file heritage certain only when target snapshot complete; no generics/full inference. |
+| 3. 11-frontend depth/coverage | Met with listed gaps | 11-language positive/negative/repair workflows pass; generated Python `except*`/async comprehensions/PEP 695 closed; frontend coverage 14 pass; grammar coverage pass; remaining Python match guards/parenthesized with, JS labels/JSX/TS/tagged templates, Go/other subset gaps documented. |
+| 4. Lifecycle prevention/repair + envelopes | Met | `CheckFix`, helper/extension post-edit feedback, reverse dependency propagation, hidden-dependent findings; helper 42 protocol + 3 process, extension 17; final 50k helper HWM 144,152 KiB (140.8 MiB <=160 MiB), retained logical bytes unchanged, zero rejected files. |
+| 5. Architecture/performance | Met with trade-offs | File limits/architecture rules and Clippy matrices pass; no retained source text; final workspace 801-file indexing 11.983 ms check avg 0.012 ms, bounded rename impact capped at 64; 148-file checks 42.174 ms / synthetic 0.098 ms with 76 uncertain only; final check HWM 23,136 KiB (+~3 MiB vs first closure) and scale helper 50k HWM +2.5 MiB are recorded trade-offs, sub-millisecond helper edits unchanged in order. |
+| 6. Qualification | Met | Final `tools/check.sh` exit 0 (qualification 298.63 s); full grammar-dev 347 passed/25 ignored/0 failed; targeted application suites, helper/extension, no-default clean; 148-file corpus zero certain findings; limits probe 11/13; receipts under `.cache/m29/`; checkpoints pushed. |
+
+Remaining bottlenecks/frontiers: conservative lexical resolution (unbound
+identifier and implicit Go interface satisfaction intentionally unchecked;
+76 uncertain `MissingModule` in corpus), no full CFG/type inference/generics/
+macros, initializer propagation only simple identifier/call shapes depth 4,
+scale checks compact/no semantics, bounded impact truncation at 64, and small
+single-model repeated Pi workflow samples (9 trials/condition). These are
+accepted limits, not hidden failures.

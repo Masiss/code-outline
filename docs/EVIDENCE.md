@@ -1348,3 +1348,36 @@ identical); reverted, no source effect. Receipt
 - M29 completion criteria met with explicit remaining limits (unbound
   identifiers, implicit Go interface satisfaction, no full CFG/type inference/
   macros, bounded check latency overhead, documented generated-frontend gaps).
+
+
+## M29 continuation and closure evidence (2026-12-25, checkpoint `849cfe4`)
+
+- Final implementation checkpoint `849cfe4` pushed to `origin/main` (chain
+  `9f22257` → `20fe670` → `dc62918` → `93c3de1` → `849cfe4`); baseline
+  `e5d8d14` preserved. Closure docs reconciled in M29 scope/report.
+- Scope/report/qualification: [M29-SCOPE.md](M29-SCOPE.md),
+  [M29-REPORT.md](M29-REPORT.md), M29 sections of
+  [QUALIFICATION.md](QUALIFICATION.md).
+- Continuation source areas: shared path index (`relationship/path_index.rs`),
+  bounded workspace knowledge/check cache/reverse dependents
+  (`relationship/workspace/`), scoped/indexed scale resolution, initializer/
+  assignment expression type flow, Python generated `except*`/async
+  comprehensions and PEP 695 type parameters (regenerated tables; Python 564
+  states/330 productions/0 conflicts).
+- Final receipts (ignored): `.cache/m29/qualification/check-continuation-final2.log`
+  (`tools/check.sh` exit 0; qualification 298.63 s),
+  `grammar-dev-full-final.log` (347 passed / 25 ignored / 0 failed),
+  `helper-tests-final.log` (42 protocol + 3 process),
+  `extension-tests-final.log` (17), `no-default-final.log` (exit 0),
+  `closure-envelope.txt` (final check/workspace/helper 10k+50k envelope and
+  host state), `initializer-flow-tests.log`, `helper-tests-continuation.log`,
+  `grammar-coverage-pep695.log`, `frontend-coverage-pep695.log`,
+  `workspace-scale-final.jsonl`, and `.cache/m29/live/` actual Pi trial raw
+  receipts.
+- Key results: gates 1–6 reconciled; 148-file corpus zero certain findings
+  (76 uncertain unchanged); final envelope 50k helper HWM 144,152 KiB
+  (140.8 MiB <=160 MiB), 10k 32,272 KiB, retained logical bytes unchanged and
+  zero rejected; workspace 801-file index 11.983 ms / scoped check 0.012 ms;
+  actual Pi hidden-dependent trials native 1/9, checkpoint 7/9, candidate 9/9
+  (small single-model sample); limits/frontiers recorded honestly in
+  [M29-SCOPE.md](M29-SCOPE.md) and [M29-REPORT.md](M29-REPORT.md).
