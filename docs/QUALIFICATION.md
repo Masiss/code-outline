@@ -1012,7 +1012,8 @@ constructed/one-model live trials). Historical unresolved gates unchanged.
 
 ## M29 system-wide intelligence evolution verification (2026-12-25)
 
-Implementation checkpoint baseline `e5d8d14` preserved. `tools/check.sh` exit 0
+Implementation checkpoint `9f22257` (baseline `e5d8d14` preserved).
+`tools/check.sh` exit 0
 (`.cache/m29/qualification/check.log`): rustfmt, architecture rules 5, all
 feature Clippy combinations `-D warnings`, default/analysis tests,
 application runtime/workspace, application+analysis adapter, application+mixed

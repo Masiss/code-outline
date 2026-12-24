@@ -1324,8 +1324,10 @@ identical); reverted, no source effect. Receipt
   trials. Historical unresolved gates unchanged.
 
 
-## M29 system-wide intelligence evolution evidence (2026-12-25)
+## M29 system-wide intelligence evolution evidence (2026-12-25, checkpoint 9f22257)
 
+- Implementation checkpoint `9f22257` pushed to `origin/main`; baseline
+  `e5d8d14` preserved.
 - Scope/report: [M29-SCOPE.md](M29-SCOPE.md), [M29-REPORT.md](M29-REPORT.md).
 - Source areas: semantic flow/assignment/return propagation, containers,
   heritage/interface/override/overload checks, nullable access checks,

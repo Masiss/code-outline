@@ -124,7 +124,8 @@ bounded memory/latency, and lossless contracts intact.
 
 ## Closure record
 
-- Status: **COMPLETED** at verified checkpoint; baseline `e5d8d14` preserved.
+- Status: **COMPLETED** at implementation checkpoint `9f22257` (pushed to
+`origin/main`); baseline `e5d8d14` preserved.
 - Acceptance gates: (1) control-flow/data-flow facts/checks delivered; (2) heritage/overload/interface/return/container semantics delivered conservatively; (3) all 11 languages covered and generated-frontend support expanded/verified; (4) `CheckFix`/Pi repair lifecycle delivered and helper scale ceilings preserved; (5) architecture size/clippy gates and bounded performance verified; (6) repeated/independent/corpus/helper/extension qualification and evidence receipts recorded.
 - Explicit remaining limits: unbound identifier (requires builtin/module/global model), implicit Go interface satisfaction (requires usage site), no full CFG/type inference/macros, bounded check latency overhead and documented generated-frontend gaps.
 - Budget: elapsed ~1.1h of 8h target; remaining budget not required to stop at gate completion. Historical unresolved gates unchanged.
