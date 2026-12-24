@@ -110,6 +110,12 @@ is assigned; M23 remains PARTIAL.
 
 ## Rejected / deferred
 
+- **Rejected/reverted H4 (50k compact name index):** a custom open-addressed
+  two-array single-name table was implemented and qualified (workspace
+  tests/accounting passed) but 50k workspace index RSS was 194,184 KB versus
+  191,776 KB baseline and helper RSS 251.4 MiB versus 243.2 MiB because
+  growth/reallocation high-water retention exceeded slot savings. Reverted;
+  receipts `h4-index-50k.log`, `h4-scale-50k.log`, `h4-scale-1k.log`.
 - **Rejected/reverted:** none of H1–H3 required revert.
 - **Deferred (not implemented):** in-place append incremental lexing
   (would avoid the 53 ms prefix token/checkpoint copy on 5 MiB), O(edit)

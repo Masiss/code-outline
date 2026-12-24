@@ -493,6 +493,8 @@ are in [EVIDENCE.md](EVIDENCE.md).
 - Final results: 5 MiB edit p95 426.20 -> 144.34 ms and RSS 475.25 ->
   384.28 MiB; 1 MiB p95 40.10 -> 33.60 ms; 10k edit p95 0.253 -> 0.137 ms;
   10k cross p95 2.471 -> 1.737 ms; 50k 243.16 MiB / 16.86 s; stress 0% RSS
-  growth. M23 PARTIAL: 5 MiB still exceeds stretch latency/memory and 50k
-  remains above 128 MiB target; no tag. See
+  growth. H4 compact name-index experiment rejected/reverted (50k RSS
+  191,776 -> 194,184 KB, helper 243.2 -> 251.4 MiB from reallocation
+  high-water retention). M23 PARTIAL: 5 MiB still exceeds stretch
+  latency/memory and 50k remains above 128 MiB target; no tag. See
   [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md).

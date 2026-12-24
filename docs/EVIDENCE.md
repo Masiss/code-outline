@@ -1090,6 +1090,10 @@ identical); reverted, no source effect. Receipt
   `m23-scale-10k.log` 53.46 MiB, `m23-edit-10k.log` p95 0.137 ms,
   `m23-cross-10k.log` p95 1.737 ms, stress 10k/100k zero RSS growth;
   host before/after load 4.12/3.83; single final run, per-process RSS/PSS.
+- H4 rejected/reverted: `h4-index-50k.log` (194,184 KB RSS vs 191,776 KB
+  baseline), `h4-scale-50k.log` (251.4 MiB vs 243.2 MiB helper), `h4-scale-1k.log`;
+  workspace tests passed, but high-water reallocation retention outweighed slot
+  savings; no production effect.
 - Core apply phase trace (temporary, reverted): 5 MiB source 3.0 ms, lex
   53.1 ms, reuse collection 22.4 ms, parser 33.1 ms, assignment 10.1 ms;
   50k components `h3-index-50k.log` 188 MiB + `h3-rel-50k.log` 57 MiB.

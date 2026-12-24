@@ -899,6 +899,10 @@ reverted per frozen criteria. Receipt:
   23.0 -> 6.6 ms, workspace replace 12.0 -> 5.1 ms (isolated profile); final
   5 MiB edit p95 144.34 ms / 384.28 MiB, 10k edit p95 0.137 ms, 10k cross
   p95 1.737 ms.
+- **H4 rejected/reverted (50k compact name index):** open-addressed packed
+  single-name table passed workspace/accounting tests but increased 50k index
+  RSS (191,776 -> 194,184 KB) and helper RSS (243.2 -> 251.4 MiB) from growth
+  high-water retention; deeper columnar/non-reallocating redesign remains.
 - **Deferred/evidence frontier:** 5 MiB apply still 122 ms (lex prefix copy
   53 ms, reuse collection 22 ms, parser 33 ms, assign 10 ms); 50k workspace
   is 188 MiB index + 57 MiB relationship (243 MiB helper) requiring deep
