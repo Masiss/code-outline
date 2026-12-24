@@ -52,11 +52,43 @@ fn keys(snapshot: &RelationshipSnapshot) -> BTreeMap<DeclarationKey, Vec<usize>>
     map
 }
 
+fn declarations_identical(before: &RelationshipSnapshot, after: &RelationshipSnapshot) -> bool {
+    before.declarations.len() == after.declarations.len()
+        && before
+            .declarations
+            .iter()
+            .zip(&after.declarations)
+            .all(|(old, new)| {
+                old.kind == new.kind
+                    && old.name == new.name
+                    && old.name_range == new.name_range
+                    && old.range == new.range
+                    && old.signature_range == new.signature_range
+                    && old.signature_fingerprint == new.signature_fingerprint
+                    && old.signature_len == new.signature_len
+                    && old.parent == new.parent
+                    && old.evidence == new.evidence
+            })
+}
+
 pub(super) fn delta_between(
     before: &RelationshipSnapshot,
     after: &RelationshipSnapshot,
     limits: RelationshipLimits,
 ) -> RelationshipDelta {
+    let coverage_uncertain = before.coverage.truncated()
+        || after.coverage.truncated()
+        || !before.coverage.lexical_usages
+        || !after.coverage.lexical_usages;
+    if declarations_identical(before, after) {
+        return RelationshipDelta {
+            changes: Vec::new(),
+            affected_usages: Vec::new(),
+            changes_truncated: false,
+            affected_truncated: false,
+            coverage_uncertain,
+        };
+    }
     let old_by_key = keys(before);
     let new_by_key = keys(after);
     let mut consumed_old = vec![false; before.declarations.len()];

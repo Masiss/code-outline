@@ -461,3 +461,21 @@ are in [EVIDENCE.md](EVIDENCE.md).
 - E7 accepted (Core declaration parse cache; warm JS context -61%); E8/E8b rejected and reverted (1–3%/1.6% below threshold).
 - E5/E6 accepted (qualified/member cross-file filter; explicit local-binding evidence; fixture false positives removed, positives preserved); E9 accepted (distinct-path cross-file display).
 - R4 harder 6-task Pi suite: initial 5/6 each condition exposed H1 feedback display defect; after E9 candidate follow-up passed H1 and exposed hidden file; candidate removed H2/H3 false positives, H5 silent; historical M5/M16 gates unchanged.
+
+
+## 2026-12-24 — M22 adaptive scale-driven architectural evolution (partial primary checkpoint)
+
+- Added compact `RelationshipIndex` lazy cross-file storage and compact
+  `WorkspaceIndex` metadata/index packing; default bounded application
+  contracts remain unchanged.
+- Added explicit `--scale` Pi helper profile (50k files, 5 MiB source, 40 MiB
+  live window, 8 LRU live documents), batched extension registration beyond
+  512 paths, and explicit incomplete/rejected refresh coverage reporting.
+- Optimized large/trivia-tail edits with verified metadata fast paths,
+  correctness-guarded structural delta, relationship name reuse and parsed
+  outline reuse; preserved explicit truncation and lexical-candidate limits.
+- Final measurements: 10k files 53.52 MiB RSS / 3.15 s, normal edit p95 0.253 ms,
+  cross-impact p95 2.47 ms, 1 MiB edit p95 40.10 ms, 100k-edit stress 0% RSS
+  growth; 50k files accepted 243.19 MiB RSS (target 128, under 256 max), 5 MiB
+  edit p95 426 ms / 475 MiB remains an explicit stretch limitation. See
+  [M22-SCALE.md](M22-SCALE.md).

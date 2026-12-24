@@ -56,8 +56,8 @@ function gitSourceFiles(root: string): string[] {
   const output = execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z", "--", ...SUPPORTED_GLOBS], {
     cwd: root,
     encoding: "utf8",
-    timeout: 2000,
-    maxBuffer: 2 * 1024 * 1024,
+    timeout: 5000,
+    maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
   });
   return [...new Set(output.split("\0").filter(Boolean))].sort();
@@ -87,15 +87,15 @@ function currentGitChanges(root: string): { changed: string[]; deleted: string[]
   const output = execFileSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
     cwd: root,
     encoding: "utf8",
-    timeout: 2000,
-    maxBuffer: 2 * 1024 * 1024,
+    timeout: 5000,
+    maxBuffer: 16 * 1024 * 1024,
     windowsHide: true,
   });
   const result = parseGitStatus(output);
   const supported = (value: string) => SUPPORTED_EXTENSIONS.has(path.extname(value).toLowerCase());
   return {
-    changed: result.changed.filter(supported).slice(0, 1024),
-    deleted: result.deleted.filter(supported).slice(0, 1024),
+    changed: result.changed.filter(supported),
+    deleted: result.deleted.filter(supported),
   };
 }
 
@@ -321,7 +321,11 @@ export function postEditFeedback(result: any): string | undefined {
   const relationshipRelevant = affectedUsages.length > 0
     || crossFileUsages.length > 0
     || relationshipChanges.some((item: any) => item.kind === "renamed" || item.kind === "ambiguous");
-  const coverageUncertain = Boolean(feedback.diagnostic_delta?.coverage_uncertain || feedback.structural_delta?.coverage_uncertain);
+  const coverageUncertain = Boolean(
+    feedback.diagnostic_delta?.coverage_uncertain ||
+    feedback.structural_delta?.coverage_uncertain ||
+    relationship.coverage_uncertain,
+  );
   const status = statusText(result?.snapshot?.status);
   const statusNeedsAttention = !["complete", "outline_only"].includes(String(result?.snapshot?.status?.status));
   if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention && !relationshipRelevant) {
@@ -432,18 +436,71 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     indexRevisions.clear();
   }
 
+  async function registerPathRange(helper: HelperClient, paths: string[], start: number, end: number): Promise<void> {
+    if (start >= end) return;
+    const size = Math.min(512, end - start);
+    const batch = paths.slice(start, start + size);
+    const result = await helper.request("register_paths", { paths: batch });
+    if (result?.registration_truncated) {
+      if (size === 1) {
+        throw new HelperError(
+          "workspace_index_incomplete",
+          "A workspace source file exceeded the scale index limit or file cap.",
+        );
+      }
+      const mid = start + Math.floor(size / 2);
+      await registerPathRange(helper, paths, start, mid);
+      await registerPathRange(helper, paths, mid, start + size);
+      return;
+    }
+    if (
+      Number.isInteger(result?.processed) &&
+      Number.isInteger(result?.indexed) &&
+      result.indexed < result.processed
+    ) {
+      throw new HelperError(
+        "workspace_index_incomplete",
+        "A workspace source file was rejected by the scale index; coverage is incomplete.",
+      );
+    }
+    if (size < end - start) await registerPathRange(helper, paths, start + size, end);
+  }
+
+  async function syncChangeRange(
+    helper: HelperClient,
+    changed: string[],
+    deleted: string[],
+    start: number,
+    end: number,
+  ): Promise<void> {
+    if (start >= end) return;
+    const size = Math.min(512, end - start);
+    const result = await helper.request("sync_paths", {
+      changed: changed.slice(start, start + size),
+      deleted: deleted.slice(start, start + size),
+    });
+    if (result?.refresh?.truncated) {
+      if (size === 1) {
+        throw new HelperError("workspace_refresh_incomplete", "A changed source file exceeded the scale refresh batch.");
+      }
+      const mid = start + Math.floor(size / 2);
+      await syncChangeRange(helper, changed, deleted, start, mid);
+      await syncChangeRange(helper, changed, deleted, mid, start + size);
+      return;
+    }
+    if (size < end - start) await syncChangeRange(helper, changed, deleted, start + size, end);
+  }
+
   async function ensureWorkspace(helper: HelperClient, root: string): Promise<void> {
     await invalidateDirtyWorkspace(helper);
     if (!workspaceIndexed) {
       const paths = gitSourceFiles(root);
-      await helper.request("register_paths", { paths: paths.slice(0, 1024) });
+      await registerPathRange(helper, paths, 0, paths.length);
       workspaceIndexed = true;
     }
     const changes = currentGitChanges(root);
-    if (changes.changed.length + changes.deleted.length >= 1024) {
-      throw new HelperError("workspace_refresh_incomplete", "Too many changed paths for a bounded refresh.");
-    }
-    if (changes.changed.length + changes.deleted.length > 0) await helper.request("sync_paths", changes);
+    const count = Math.max(changes.changed.length, changes.deleted.length);
+    if (count > 0) await syncChangeRange(helper, changes.changed, changes.deleted, 0, count);
   }
 
   function trackDocumentEvidence(sourcePath: string, result: any): void {

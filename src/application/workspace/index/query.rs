@@ -1,3 +1,4 @@
+use super::storage::{IndexRef, IndexedDeclaration};
 use super::*;
 use crate::application::workspace::types::{
     QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind, QualifiedSyntaxIssue,
@@ -10,9 +11,15 @@ impl WorkspaceIndex {
             return Ok(false);
         }
         let next_revision = self.next_revision()?;
+        let projected = self.projected_retained_bytes(&path, &[], "");
+        let removed_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
         self.remove_name_refs(&path);
         if let Some(entry) = self.files.remove(&path) {
             self.paths_by_id.remove(&entry.id);
+            self.retained_bytes = projected
+                .saturating_sub(path.as_str().len().saturating_mul(2))
+                .saturating_sub(std::mem::size_of::<FileEntry>());
+            self.declarations = self.declarations.saturating_sub(removed_symbols);
         }
         self.revision = next_revision;
         Ok(true)
@@ -45,11 +52,11 @@ impl WorkspaceIndex {
         let mut refs = if query_truncated {
             Vec::new()
         } else {
-            self.names.get(name).cloned().unwrap_or_default()
+            self.name_refs(name)
         };
         refs.sort_by(|left, right| {
-            let left_path = self.paths_by_id.get(&left.file_id);
-            let right_path = self.paths_by_id.get(&right.file_id);
+            let left_path = self.paths_by_id.get(&u64::from(left.file_id));
+            let right_path = self.paths_by_id.get(&u64::from(right.file_id));
             left_path
                 .cmp(&right_path)
                 .then_with(|| left.symbol_index.cmp(&right.symbol_index))
@@ -152,10 +159,10 @@ impl WorkspaceIndex {
             };
         };
         let qualifier = &parsed.segments[..parsed.segments.len() - 1];
-        let mut refs = self.names.get(*last).cloned().unwrap_or_default();
+        let mut refs = self.name_refs(last);
         refs.sort_by(|left, right| {
-            let left_path = self.paths_by_id.get(&left.file_id);
-            let right_path = self.paths_by_id.get(&right.file_id);
+            let left_path = self.paths_by_id.get(&u64::from(left.file_id));
+            let right_path = self.paths_by_id.get(&u64::from(right.file_id));
             left_path
                 .cmp(&right_path)
                 .then_with(|| left.symbol_index.cmp(&right.symbol_index))
@@ -253,12 +260,14 @@ impl WorkspaceIndex {
         {
             return Err(WorkspaceError::StaleCandidate);
         }
+        let reference = IndexRef {
+            file_id: u32::try_from(candidate.file_id)
+                .map_err(|_| WorkspaceError::StaleCandidate)?,
+            symbol_index: u32::try_from(candidate.symbol_index)
+                .map_err(|_| WorkspaceError::StaleCandidate)?,
+        };
         let canonical = self
-            .candidate(IndexRef {
-                file_id: candidate.file_id,
-                revision: candidate.file_revision,
-                symbol_index: candidate.symbol_index,
-            })
+            .candidate(reference)
             .ok_or(WorkspaceError::StaleCandidate)?;
         if canonical != *candidate {
             return Err(WorkspaceError::StaleCandidate);
@@ -268,20 +277,20 @@ impl WorkspaceIndex {
         }
         let symbol = &entry.symbols[candidate.symbol_index];
         let signature = symbol
-            .signature_range
+            .signature_range()
             .span()
             .end
             .try_into()
             .ok()
             .and_then(|end: usize| {
-                let start: usize = symbol.signature_range.start.try_into().ok()?;
+                let start: usize = symbol.signature_range().start.try_into().ok()?;
                 source.get(start..end)
             })
             .ok_or(WorkspaceError::SourceMismatch)?;
         let (signature_excerpt, signature_truncated) =
             truncate_utf8(signature, self.limits.max_context_bytes);
         let mut scopes = Vec::new();
-        let mut scope_index = symbol.parent_scope_index;
+        let mut scope_index = symbol.parent_scope_index();
         let mut scope_path_truncated = false;
         while let Some(index) = scope_index {
             if scopes.len() >= self.limits.max_scope_depth {
@@ -292,11 +301,11 @@ impl WorkspaceIndex {
                 break;
             };
             scopes.push(ScopeFrame {
-                kind: parent.kind,
-                name: parent.name.clone(),
-                range: parent.declaration_range,
+                kind: parent.kind(),
+                name: parent.name(entry).to_owned(),
+                range: parent.declaration_range(),
             });
-            scope_index = parent.parent_scope_index;
+            scope_index = parent.parent_scope_index();
         }
         scopes.reverse();
         Ok(WorkspaceContext {
@@ -327,25 +336,25 @@ impl WorkspaceIndex {
     }
 
     fn candidate(&self, reference: IndexRef) -> Option<SymbolCandidate> {
-        let path = self.paths_by_id.get(&reference.file_id)?.clone();
+        let path = self.paths_by_id.get(&u64::from(reference.file_id))?.clone();
         let entry = self.files.get(&path)?;
-        if entry.revision != reference.revision || !matches!(entry.state, FileState::Indexed) {
+        if !matches!(entry.state, FileState::Indexed) {
             return None;
         }
-        let symbol = entry.symbols.get(reference.symbol_index)?;
+        let symbol = entry.symbols.get(reference.symbol_index as usize)?;
         Some(SymbolCandidate {
             path,
             file_revision: entry.revision,
             language_id: language_id(entry.language),
             evidence: EvidenceLevel::Candidate,
-            kind: symbol.kind,
-            name: symbol.name.clone(),
-            declaration_range: symbol.declaration_range,
-            signature_range: symbol.signature_range,
-            parent_scope_index: symbol.parent_scope_index,
-            own_scope_index: symbol.own_scope_index,
+            kind: symbol.kind(),
+            name: symbol.name(entry).to_owned(),
+            declaration_range: symbol.declaration_range(),
+            signature_range: symbol.signature_range(),
+            parent_scope_index: symbol.parent_scope_index(),
+            own_scope_index: symbol.own_scope_index(),
             file_id: entry.id,
-            symbol_index: reference.symbol_index,
+            symbol_index: reference.symbol_index as usize,
         })
     }
 
@@ -448,7 +457,7 @@ fn enclosing_chain_names(
     max_depth: usize,
 ) -> (Vec<String>, bool) {
     let mut chain = Vec::new();
-    let mut scope_index = symbol.parent_scope_index;
+    let mut scope_index = symbol.parent_scope_index();
     let mut truncated = false;
     while let Some(index) = scope_index {
         if chain.len() >= max_depth {
@@ -458,8 +467,8 @@ fn enclosing_chain_names(
         let Some(parent) = entry.symbols.get(index as usize) else {
             break;
         };
-        chain.push(parent.name.clone());
-        scope_index = parent.parent_scope_index;
+        chain.push(parent.name(entry).to_owned());
+        scope_index = parent.parent_scope_index();
     }
     chain.reverse();
     (chain, truncated)

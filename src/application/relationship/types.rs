@@ -116,6 +116,7 @@ pub struct RelationshipSnapshot {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct RelationshipLimits {
+    pub max_source_bytes: usize,
     pub max_declarations_per_file: usize,
     pub max_usages_per_file: usize,
     pub max_name_bytes: usize,
@@ -128,6 +129,7 @@ pub struct RelationshipLimits {
 impl Default for RelationshipLimits {
     fn default() -> Self {
         Self {
+            max_source_bytes: 1024 * 1024,
             max_declarations_per_file: 8_192,
             max_usages_per_file: 4_096,
             max_name_bytes: 256,

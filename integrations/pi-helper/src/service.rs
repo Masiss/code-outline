@@ -1,28 +1,32 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
-    ApplicationRuntime, CrossFileAffectedUsage, DeclarationView, RelationshipDelta,
-    RelationshipLimits, RelationshipUpdate, RelationshipWorkspace, RuntimeLimits, SessionBackend,
-    WorkspaceIndex, WorkspaceRoot, diagnostic_delta, structural_delta,
+    ApplicationRuntime, CrossFileAffectedUsage, DeclarationView, IndexLimits, RelationshipDelta,
+    RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
+    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex, WorkspaceRoot,
+    diagnostic_delta, structural_delta,
 };
+use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
 use serde_json::{Value, json};
 
 use crate::protocol::{
-    DEFAULT_SOURCE_WINDOW, MAX_BATCH_SOURCE_BYTES, MAX_FILES, MAX_ITEMS, MAX_PATHS_PER_REQUEST,
-    MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES, MAX_SOURCE_WINDOW, PROTOCOL_VERSION,
-    ServiceError, compact_snapshot, failure, line_range_json, minimal_edit, required_path,
-    source_window, string_array, success, valid_id,
+    DEFAULT_SOURCE_WINDOW, MAX_BATCH_SOURCE_BYTES, MAX_FILES, MAX_ITEMS, MAX_LIVE_DOCUMENTS,
+    MAX_PATHS_PER_REQUEST, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES,
+    MAX_SOURCE_WINDOW, PROTOCOL_VERSION, SCALE_MAX_FILES, SCALE_MAX_PATHS_PER_REQUEST,
+    SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
+    required_path, source_window, string_array, success, valid_id,
 };
 use crate::workspace::{ContentIdentity, DocumentState};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 
-fn compact_relationship(update: Option<&RelationshipUpdate>) -> Value {
+fn compact_relationship(update: Option<&RelationshipUpdate>, requested: bool) -> Value {
     let empty_delta = RelationshipDelta::default();
     let delta = update.map(|update| &update.delta).unwrap_or(&empty_delta);
+    let unavailable = requested && update.is_none();
     let changes: Vec<Value> = delta
         .changes
         .iter()
@@ -74,10 +78,115 @@ fn compact_relationship(update: Option<&RelationshipUpdate>) -> Value {
         "affected_usages": affected,
         "changes_truncated": delta.changes_truncated || delta.changes.len() > MAX_RELATIONSHIP_ITEMS,
         "affected_truncated": delta.affected_truncated || delta.affected_usages.len() > MAX_RELATIONSHIP_ITEMS,
-        "coverage_uncertain": delta.coverage_uncertain,
+        "coverage_uncertain": delta.coverage_uncertain || unavailable,
         "cross_file_affected": cross,
         "cross_file_truncated": update.is_some_and(|update| update.cross_file_truncated) || cross_total > MAX_RELATIONSHIP_ITEMS,
     })
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct HelperLimits {
+    pub(super) max_files: usize,
+    pub(super) max_source_bytes: usize,
+    pub(super) max_paths_per_request: usize,
+    pub(super) max_batch_source_bytes: usize,
+    pub(super) scale: bool,
+}
+
+impl HelperLimits {
+    const fn default_limits() -> Self {
+        Self {
+            max_files: MAX_FILES,
+            max_source_bytes: MAX_SOURCE_BYTES,
+            max_paths_per_request: MAX_PATHS_PER_REQUEST,
+            max_batch_source_bytes: MAX_BATCH_SOURCE_BYTES,
+            scale: false,
+        }
+    }
+
+    const fn scale_limits() -> Self {
+        Self {
+            max_files: SCALE_MAX_FILES,
+            max_source_bytes: SCALE_MAX_SOURCE_BYTES,
+            max_paths_per_request: SCALE_MAX_PATHS_PER_REQUEST,
+            max_batch_source_bytes: MAX_BATCH_SOURCE_BYTES,
+            scale: true,
+        }
+    }
+}
+
+pub(super) enum RelationshipStore {
+    Bounded(RelationshipWorkspace),
+    Scale(RelationshipIndex),
+}
+
+impl RelationshipStore {
+    pub(super) fn clear(&mut self) {
+        match self {
+            Self::Bounded(workspace) => workspace.clear(),
+            Self::Scale(index) => index.clear(),
+        }
+    }
+
+    pub(super) fn remove(&mut self, path: &str) -> bool {
+        match self {
+            Self::Bounded(workspace) => workspace.remove(path),
+            Self::Scale(index) => index.remove(path),
+        }
+    }
+
+    pub(super) fn index_snapshot(
+        &mut self,
+        path: &str,
+        language: code_outline::Language,
+        revision: u64,
+        source: &str,
+    ) -> Result<(), code_outline::application::RelationshipError> {
+        match self {
+            Self::Bounded(workspace) => workspace
+                .index_snapshot(path, language, revision, source)
+                .map(|_| ()),
+            Self::Scale(index) => index.index_snapshot(path, language, revision, source),
+        }
+    }
+
+    pub(super) fn index_snapshot_parsed(
+        &mut self,
+        path: &str,
+        language: code_outline::Language,
+        revision: u64,
+        source: &str,
+        parsed: &ParseResult,
+    ) -> Result<(), code_outline::application::RelationshipError> {
+        match self {
+            Self::Bounded(workspace) => workspace
+                .index_snapshot_parsed(path, language, revision, source, parsed)
+                .map(|_| ()),
+            Self::Scale(index) => {
+                index.index_snapshot_parsed(path, language, revision, source, parsed)
+            }
+        }
+    }
+
+    pub(super) fn upsert_active_parsed(
+        &mut self,
+        path: &str,
+        language: code_outline::Language,
+        revision: u64,
+        source: &str,
+        parsed: &ParseResult,
+        context: RelationshipUpdateContext<'_>,
+    ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
+        match self {
+            Self::Bounded(workspace) => {
+                let _ = context;
+                workspace.upsert_parsed(path, language, revision, source, parsed)
+            }
+            Self::Scale(index) => {
+                index.upsert_active_parsed(path, language, revision, source, parsed, context)
+            }
+        }
+    }
 }
 
 /// Owns one bounded runtime, workspace index, and at most eight live documents.
@@ -85,31 +194,91 @@ pub struct Service {
     pub(super) root: PathBuf,
     pub(super) runtime: ApplicationRuntime,
     pub(super) index: WorkspaceIndex,
-    pub(super) relationship: RelationshipWorkspace,
+    pub(super) relationship: RelationshipStore,
     pub(super) indexed: BTreeMap<String, ContentIdentity>,
     pub(super) documents: BTreeMap<String, DocumentState>,
+    pub(super) document_order: VecDeque<String>,
+    pub(super) limits: HelperLimits,
     shutdown_requested: bool,
     pub(super) registration_truncated: bool,
 }
 
 impl Service {
     pub fn new(root: impl AsRef<Path>) -> Result<Self, String> {
+        Self::with_limits(root, HelperLimits::default_limits())
+    }
+
+    /// Scale profile for large workspaces: preserves the bounded default
+    /// constructor while allowing the 10k-file / 50k-file scale envelope.
+    pub fn new_scaled(root: impl AsRef<Path>) -> Result<Self, String> {
+        Self::with_limits(root, HelperLimits::scale_limits())
+    }
+
+    fn with_limits(root: impl AsRef<Path>, limits: HelperLimits) -> Result<Self, String> {
         let root = root.as_ref().canonicalize().map_err(|_| "invalid_root")?;
         if !root.is_dir() {
             return Err("invalid_root".to_owned());
         }
         let root_text = root.to_str().ok_or("invalid_root")?.to_owned();
         let workspace_root = WorkspaceRoot::new(root_text).map_err(|_| "invalid_root")?;
-        Ok(Self {
-            root,
-            runtime: ApplicationRuntime::new(RuntimeLimits::default()),
-            index: WorkspaceIndex::with_defaults(workspace_root),
-            relationship: RelationshipWorkspace::new(RelationshipLimits {
+        let index_limits = if limits.scale {
+            IndexLimits {
+                max_files: limits.max_files,
+                max_source_bytes_per_file: limits.max_source_bytes,
+                max_declarations: 5_000_000,
+                max_retained_logical_bytes: 320 * 1024 * 1024,
+                ..IndexLimits::default()
+            }
+        } else {
+            IndexLimits::default()
+        };
+        let relationship_limits = if limits.scale {
+            RelationshipLimits {
+                max_source_bytes: 5 * 1024 * 1024,
+                max_declarations_per_file: 131_072,
+                max_usages_per_file: 1_048_576,
+                max_workspace_files: limits.max_files,
+                max_retained_bytes: 128 * 1024 * 1024,
+                ..RelationshipLimits::default()
+            }
+        } else {
+            RelationshipLimits {
                 max_workspace_files: MAX_FILES,
                 ..RelationshipLimits::default()
+            }
+        };
+        Ok(Self {
+            root,
+            runtime: ApplicationRuntime::new(if limits.scale {
+                RuntimeLimits {
+                    max_open_documents: MAX_LIVE_DOCUMENTS,
+                    max_total_source_bytes: 40 * 1024 * 1024,
+                    max_source_bytes: 5 * 1024 * 1024,
+                    parse_limits: ParseLimits {
+                        max_source_bytes: (5 * 1024 * 1024) as u64,
+                        max_steps: 25_000_000,
+                        max_tokens: 2_000_000,
+                        max_nodes: 2_000_000,
+                        max_diagnostics: 128,
+                        max_depth: 128,
+                        max_inspected_bytes: 20 * 1024 * 1024,
+                        max_recovery_attempts: 10_000,
+                        max_glr_branches: 8,
+                    },
+                }
+            } else {
+                RuntimeLimits::default()
             }),
+            index: WorkspaceIndex::new(workspace_root, index_limits),
+            relationship: if limits.scale {
+                RelationshipStore::Scale(RelationshipIndex::new(relationship_limits))
+            } else {
+                RelationshipStore::Bounded(RelationshipWorkspace::new(relationship_limits))
+            },
             indexed: BTreeMap::new(),
             documents: BTreeMap::new(),
+            document_order: VecDeque::new(),
+            limits,
             shutdown_requested: false,
             registration_truncated: false,
         })
@@ -163,8 +332,9 @@ impl Service {
                 "limits": {
                     "max_request_bytes": MAX_REQUEST_BYTES,
                     "max_response_bytes": MAX_RESPONSE_BYTES,
-                    "max_files": MAX_FILES,
-                    "max_source_bytes_per_file": MAX_SOURCE_BYTES,
+                    "max_files": self.limits.max_files,
+                    "max_source_bytes_per_file": self.limits.max_source_bytes,
+                    "scale_profile": self.limits.scale,
                     "max_results": MAX_ITEMS,
                     "default_source_window_bytes": DEFAULT_SOURCE_WINDOW,
                     "max_source_window_bytes": MAX_SOURCE_WINDOW,
@@ -389,6 +559,7 @@ impl Service {
         for (_, document) in std::mem::take(&mut self.documents) {
             let _ = self.runtime.close(document.id, document.revision);
         }
+        self.document_order.clear();
         self.index
             .clear()
             .map_err(|_| ServiceError::new("runtime_error", "workspace invalidation failed"))?;
@@ -435,9 +606,39 @@ impl Service {
             .is_some_and(|state| state.source == source);
         if document_current {
             None
+        } else if let Some(state) = self.documents.get(relative)
+            && state.language == language
+            && code_outline::application::trivia_only_tail_change(&state.source, source, language)
+            && let Some(parsed) = state.parsed.as_ref()
+        {
+            Some(parsed.clone())
         } else {
             parse_outline(source, language).ok()
         }
+    }
+
+    fn evict_live_document_if_needed(&mut self) {
+        while self.documents.len() >= MAX_LIVE_DOCUMENTS {
+            let Some(oldest) = self.document_order.pop_front().or_else(|| {
+                self.documents.keys().next().cloned()
+            }) else {
+                break;
+            };
+            if let Some(document) = self.documents.remove(&oldest) {
+                let _ = self.runtime.close(document.id, document.revision);
+            }
+        }
+    }
+
+    fn touch_document(&mut self, relative: &str) {
+        if let Some(index) = self
+            .document_order
+            .iter()
+            .position(|path| path == relative)
+        {
+            self.document_order.remove(index);
+        }
+        self.document_order.push_back(relative.to_owned());
     }
 
     fn update_document(
@@ -448,6 +649,7 @@ impl Service {
         parsed: Option<&ParseResult>,
     ) -> Result<Value, ServiceError> {
         let Some(state) = self.documents.get(relative) else {
+            self.evict_live_document_if_needed();
             let opened = match parsed {
                 Some(parsed) => self
                     .runtime
@@ -458,18 +660,41 @@ impl Service {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
             let relationship = match parsed {
-                Some(parsed) => self.relationship.upsert_parsed(
-                    relative,
-                    language,
-                    snapshot.revision.0,
-                    &source,
-                    parsed,
-                ),
-                None => self
+                Some(parsed) => {
+                    let root = &self.root;
+                    let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                    self.relationship
+                        .upsert_active_parsed(
+                            relative,
+                            language,
+                            snapshot.revision.0,
+                            &source,
+                            parsed,
+                            RelationshipUpdateContext {
+                                before: None,
+                                source_provider: &provider,
+                            },
+                        )
+                        .ok()
+                }
+                None => match self
                     .relationship
-                    .upsert(relative, language, snapshot.revision.0, &source),
-            }
-            .ok();
+                    .index_snapshot(relative, language, snapshot.revision.0, &source)
+                {
+                    Ok(()) => Some(code_outline::application::RelationshipUpdate {
+                        path: relative.to_owned(),
+                        revision: snapshot.revision.0,
+                        changed: false,
+                        recomputed: true,
+                        delta: RelationshipDelta::default(),
+                        cross_file_affected: Vec::new(),
+                        cross_file_truncated: false,
+                        cached_other_files: 0,
+                    }),
+                    Err(_) => None,
+                },
+            };
+            let parsed_cache = parsed.cloned();
             self.documents.insert(
                 relative.to_owned(),
                 DocumentState {
@@ -477,12 +702,14 @@ impl Service {
                     revision: snapshot.revision,
                     language,
                     source,
+                    parsed: parsed_cache,
                 },
             );
+            self.touch_document(relative);
             return Ok(json!({
                 "changed": false,
                 "opened": true,
-                "relationship_delta": compact_relationship(relationship.as_ref()),
+                "relationship_delta": compact_relationship(relationship.as_ref(), parsed.is_some()),
             }));
         };
         if state.source == source {
@@ -493,11 +720,15 @@ impl Service {
         let revision = state.revision;
         let language = state.language;
         let old_source = state.source.clone();
+        let cached_old_parse = self
+            .documents
+            .get_mut(relative)
+            .and_then(|state| state.parsed.take());
         let before = self
             .runtime
             .snapshot(id)
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
-        let old_parse = parse_outline(&old_source, language).ok();
+        let old_parse = cached_old_parse.or_else(|| parse_outline(&old_source, language).ok());
         let edit = minimal_edit(&old_source, &source)?;
         let parsed_owned;
         let new_parse = match parsed {
@@ -537,22 +768,37 @@ impl Service {
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
         let relationship = match new_parse {
-            Some(new) => self
-                .relationship
-                .upsert_parsed(relative, language, after.revision.0, &source, new)
-                .ok(),
+            Some(new) => {
+                let root = &self.root;
+                let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                self.relationship
+                    .upsert_active_parsed(
+                        relative,
+                        language,
+                        after.revision.0,
+                        &source,
+                        new,
+                        RelationshipUpdateContext {
+                            before: old_parse.as_ref().map(|old| (old_source.as_str(), old)),
+                            source_provider: &provider,
+                        },
+                    )
+                    .ok()
+            }
             None => {
                 self.relationship.remove(relative);
                 None
             }
         };
-        let relationship_json = compact_relationship(relationship.as_ref());
+        let relationship_json = compact_relationship(relationship.as_ref(), new_parse.is_some());
         let state = self
             .documents
             .get_mut(relative)
             .expect("document checked above");
         state.revision = after.revision;
         state.source = source;
+        state.parsed = new_parse.cloned();
+        self.touch_document(relative);
         Ok(json!({
             "changed": true,
             "opened": false,
@@ -578,8 +824,8 @@ impl Service {
                 "symbol name exceeds limit or contains controls",
             ));
         }
-        let changed = string_array(request, "changed", MAX_PATHS_PER_REQUEST)?;
-        let deleted = string_array(request, "deleted", MAX_PATHS_PER_REQUEST)?;
+        let changed = string_array(request, "changed", self.limits.max_paths_per_request)?;
+        let deleted = string_array(request, "deleted", self.limits.max_paths_per_request)?;
         let refresh = self.sync_paths_inner(&changed, &deleted)?;
         if refresh["truncated"] == true {
             return Err(ServiceError::new(
@@ -709,18 +955,18 @@ impl Service {
     }
 
     fn register_paths(&mut self, request: &Value) -> Result<Value, ServiceError> {
-        let paths = string_array(request, "paths", MAX_PATHS_PER_REQUEST)?;
+        let paths = string_array(request, "paths", self.limits.max_paths_per_request)?;
         let unique: BTreeSet<_> = paths.into_iter().collect();
         let unique_requested = unique.len();
-        self.registration_truncated = unique_requested > MAX_FILES;
-        let selected: Vec<_> = unique.into_iter().take(MAX_FILES).collect();
+        self.registration_truncated = unique_requested > self.limits.max_files;
+        let selected: Vec<_> = unique.into_iter().take(self.limits.max_files).collect();
         let mut outcomes = Vec::with_capacity(selected.len());
         let mut source_bytes = 0usize;
         let mut processed = 0usize;
         let mut indexed = 0usize;
         for relative in &selected {
             match self.source_len(relative) {
-                Ok(bytes) if source_bytes.saturating_add(bytes) <= MAX_BATCH_SOURCE_BYTES => {
+                Ok(bytes) if source_bytes.saturating_add(bytes) <= self.limits.max_batch_source_bytes => {
                     source_bytes += bytes;
                     processed += 1;
                 }
@@ -739,9 +985,14 @@ impl Service {
                 }
             }
             match self.sync_index_path(relative) {
-                Ok(outcome) => {
-                    indexed += usize::from(self.index.file_revision(relative).is_some());
+                Ok(Some(outcome)) => {
+                    let accepted = outcome.get("state").and_then(Value::as_str)
+                        == Some("indexed");
+                    indexed += usize::from(accepted);
                     outcomes.push(json!({ "path": relative, "outcome": outcome }));
+                }
+                Ok(None) => {
+                    indexed += 1;
                 }
                 Err(error) if error.code == "not_found" || error.code == "excluded_path" => {}
                 Err(error) => outcomes.push(json!({ "path": relative, "error": error.code })),
@@ -759,8 +1010,8 @@ impl Service {
     }
 
     fn sync_paths(&mut self, request: &Value) -> Result<Value, ServiceError> {
-        let changed = string_array(request, "changed", MAX_PATHS_PER_REQUEST)?;
-        let deleted = string_array(request, "deleted", MAX_PATHS_PER_REQUEST)?;
+        let changed = string_array(request, "changed", self.limits.max_paths_per_request)?;
+        let deleted = string_array(request, "deleted", self.limits.max_paths_per_request)?;
         let result = self.sync_paths_inner(&changed, &deleted)?;
         Ok(json!({ "refresh": result, "stats": self.stats_json() }))
     }

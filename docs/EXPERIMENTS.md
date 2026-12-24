@@ -863,3 +863,22 @@ reverted per frozen criteria. Receipt:
 - **E5 accepted:** exclude qualified/member usages from cross-file candidates; fixture false positive removed, bare positive preserved.
 - **E6 accepted:** explicit local let/const/var bindings marked `local_binding` and excluded from affected/cross-file candidates; fixture false positives removed, corpus overhead +3.2% / retained -0.8%.
 - **E9 accepted:** cross-file feedback de-duplicates display paths; post-fix H1 harder task passed and exposed hidden file.
+
+
+## M22 — adaptive scale-driven architectural experiments
+
+- **Accepted compact storage/lazy relationship index:** packed workspace
+  metadata + inverted distinct-name relationship storage reduced 10k helper RSS
+  from baseline 271 MiB to 53.52 MiB and allowed 50k files (243.19 MiB, zero
+  rejections) while preserving exact delta/cross-file candidates and explicit
+  stale/truncation reporting.
+- **Accepted trivia-tail reuse:** appends/comment-only tails over an identical
+  code prefix reuse cached remote names and parsed outline; non-trivia edits
+  recompute. 1 MiB edit p95 fell from 98.2 ms (first integrated candidate) to
+  40.10 ms; normal 10k edit p95 0.253 ms.
+- **Rejected then corrected:** unconditional structural-delta declaration fast
+  path failed duplicate-name ambiguity regression; replaced with
+  uniqueness-guarded fast path (duplicate keys fall back), regression passes.
+- **Unresolved stretch:** 50k RSS target 128 MiB missed (243.19 MiB under
+  256 MiB max); 5 MiB edit p95 426.20 ms and 475.25 MiB RSS exceed 50 ms target
+  with no coverage reduction; retained as explicit limitation for future work.

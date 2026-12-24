@@ -923,3 +923,189 @@ fn live_cross_file_edits_report_affected_cached_usages_and_suppress_unrelated_ed
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+
+#[test]
+fn scale_profile_advertises_and_registers_beyond_default_file_cap() {
+    let root = workspace();
+    let mut paths = Vec::new();
+    for index in 0..300 {
+        let relative = format!("src/scale_{index}.js");
+        fs::write(root.join(&relative), format!("export function scale_{index}() {{}}\n"))
+            .unwrap();
+        paths.push(relative);
+    }
+    let mut service = Service::new_scaled(&root).unwrap();
+    let hello = call(&mut service, 1, "hello", json!({}));
+    assert_eq!(hello["result"]["limits"]["max_files"], 50_000);
+    assert_eq!(
+        hello["result"]["limits"]["max_source_bytes_per_file"],
+        5 * 1024 * 1024
+    );
+    assert_eq!(hello["result"]["limits"]["scale_profile"], true);
+    let registered = call(&mut service, 2, "register_paths", json!({"paths": paths}));
+    assert_eq!(registered["ok"], true);
+    assert_eq!(registered["result"]["processed"], 300);
+    assert_eq!(registered["result"]["indexed"], 300);
+    assert_eq!(registered["result"]["registration_truncated"], false);
+    assert_eq!(
+        registered["result"]["stats"]["workspace"]["registered_files"],
+        300
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scale_profile_accepts_one_megabyte_plus_source_and_reports_oversize_explicitly() {
+    let root = workspace();
+    let large = format!("// {}\n", "x".repeat(1_100_000));
+    fs::write(root.join("src/large.js"), &large).unwrap();
+    let oversized = format!("// {}\n", "x".repeat(5 * 1024 * 1024));
+    fs::write(root.join("src/oversized.js"), oversized).unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let accepted = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/large.js"]}),
+    );
+    assert_eq!(accepted["ok"], true);
+    assert_eq!(accepted["result"]["indexed"], 1);
+    assert_eq!(accepted["result"]["registration_truncated"], false);
+    let rejected = call(
+        &mut service,
+        2,
+        "register_paths",
+        json!({"paths": ["src/oversized.js"]}),
+    );
+    assert_eq!(rejected["ok"], true);
+    assert_eq!(rejected["result"]["indexed"], 0);
+    assert_eq!(rejected["result"]["registration_truncated"], true);
+    assert_eq!(rejected["result"]["outcomes"][0]["error"], "source_limit");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scale_profile_evicts_least_recently_used_live_documents() {
+    let root = workspace();
+    for index in 0..9 {
+        fs::write(
+            root.join(format!("src/doc_{index}.js")),
+            format!("export function doc_{index}() {{}}\n"),
+        )
+        .unwrap();
+    }
+    let mut service = Service::new_scaled(&root).unwrap();
+    for index in 0..9 {
+        let relative = format!("src/doc_{index}.js");
+        let opened = call(&mut service, index as u64 + 1, "context", json!({"path": relative}));
+        assert_eq!(opened["ok"], true);
+    }
+    let stats = call(&mut service, 99, "stats", json!({}));
+    assert!(stats["result"]["documents"]["open"].as_u64().unwrap() <= 8);
+    assert_eq!(stats["result"]["documents"]["max_live_source_bytes"], 40 * 1024 * 1024);
+    let reopened = call(&mut service, 100, "context", json!({"path": "src/doc_0.js"}));
+    assert_eq!(reopened["ok"], true);
+    fs::remove_dir_all(root).unwrap();
+}
+
+
+#[test]
+fn scale_profile_reports_workspace_rejected_outcomes_as_unindexed() {
+    let root = workspace();
+    let long_name = "n".repeat(600);
+    fs::write(
+        root.join("src/too_long_name.js"),
+        format!("export function {long_name}() {{}}\n"),
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/too_long_name.js"]}),
+    );
+    assert_eq!(registered["ok"], true);
+    assert_eq!(registered["result"]["processed"], 1);
+    assert_eq!(registered["result"]["indexed"], 0);
+    assert_eq!(registered["result"]["registration_truncated"], false);
+    assert_eq!(
+        registered["result"]["outcomes"][0]["outcome"]["state"],
+        "rejected"
+    );
+    assert_eq!(
+        registered["result"]["outcomes"][0]["outcome"]["reason"],
+        "name_limit"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+
+#[test]
+fn scale_profile_reports_rejected_changed_source_as_incomplete_refresh() {
+    let root = workspace();
+    let relative = "src/changed_reject.js";
+    fs::write(
+        root.join(relative),
+        format!("export function {}() {{}}\n", "n".repeat(600)),
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let response = call(
+        &mut service,
+        1,
+        "sync_paths",
+        json!({"changed": [relative], "deleted": []}),
+    );
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error"]["code"], "workspace_refresh_incomplete");
+    fs::remove_dir_all(root).unwrap();
+}
+
+
+#[test]
+fn scale_profile_sync_reuses_parsed_outline_for_trivia_tail_comment_change() {
+    let root = workspace();
+    let relative = "src/trivia.js";
+    let original = "export function helper(x) { return x; }\n";
+    fs::write(root.join(relative), original).unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": [relative]}),
+    );
+    assert_eq!(registered["result"]["indexed"], 1);
+    let opened = call(
+        &mut service,
+        2,
+        "context",
+        json!({"path": relative}),
+    );
+    assert_eq!(opened["ok"], true);
+    fs::write(root.join(relative), format!("{original}// trailing comment\n")).unwrap();
+    let synced = call(
+        &mut service,
+        3,
+        "sync",
+        json!({"path": relative}),
+    );
+    assert_eq!(synced["ok"], true);
+    assert_eq!(synced["result"]["changed"], true);
+    assert_eq!(synced["result"]["edit_feedback"]["changed"], true);
+    assert_eq!(
+        synced["result"]["edit_feedback"]["structural_delta"]["changes"],
+        json!([])
+    );
+    assert_eq!(
+        synced["result"]["edit_feedback"]["structural_delta"]["coverage_uncertain"],
+        false
+    );
+    assert_eq!(
+        synced["result"]["edit_feedback"]["relationship_delta"]["coverage_uncertain"],
+        false
+    );
+    fs::remove_dir_all(root).unwrap();
+}

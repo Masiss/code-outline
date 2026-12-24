@@ -14,6 +14,10 @@ pub(super) const MAX_BATCH_SOURCE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const MAX_ITEMS: usize = 32;
 pub(super) const DEFAULT_SOURCE_WINDOW: usize = 3_072;
 pub(super) const MAX_SOURCE_WINDOW: usize = 4_096;
+pub(super) const SCALE_MAX_PATHS_PER_REQUEST: usize = 4_096;
+pub(super) const SCALE_MAX_FILES: usize = 50_000;
+pub(super) const SCALE_MAX_SOURCE_BYTES: usize = 5 * 1024 * 1024;
+pub(super) const MAX_LIVE_DOCUMENTS: usize = 8;
 
 #[derive(Clone, Copy)]
 pub(super) struct ServiceError {

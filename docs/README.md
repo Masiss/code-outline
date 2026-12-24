@@ -84,6 +84,7 @@ with Gate C/F2/F3 OPEN / NOT PASS. See qualification and roadmap.
 | [M20-LIVE-CODING-QUALIFICATION.md](M20-LIVE-CODING-QUALIFICATION.md) | Frozen finite M20 coding-agent tasks, native/baseline/candidate Pi RPC trials, correctness/feedback/tokens/resources and bounded readiness | Frozen scope + results; bounded dogfooding only |
 | [M20-BONUS-ROI.md](M20-BONUS-ROI.md) | Frozen bonus E4 background indexing parsed-reuse hypothesis, paired 148-file measurement, rejection and revert | Frozen scope + result; rejected below threshold |
 | [M21-SCOPE.md](M21-SCOPE.md) | M21 deep engine optimization and intelligence quality: R1 memory forensic, E5–E9 experiments, R4 harder coding suite and results | Frozen research/experiments + results |
+| [M22-SCALE.md](M22-SCALE.md) | M22 adaptive scale envelope, compact/lazy index evolution, 1k/10k/50k scale, edit/cross-file latency, stress and large-file results | Frozen scope + results; achieved vs stretch gates explicit |
 | [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Predeclared measurement protocol and host evidence requirements | Normative core; dated appendices are preserved protocol history |
 | [ROADMAP.md](ROADMAP.md) | Completed scope boundaries, remaining backlog, entry/reconsideration conditions | Living; reprioritized only with evidence |
 | [CHANGELOG.md](CHANGELOG.md) | Milestone chronology from pre-campaign baseline through M3, committed M4, post-M4 hardening, M5–M12, M13-A/M13-B and M14 application-runtime closeouts | Append-only history |

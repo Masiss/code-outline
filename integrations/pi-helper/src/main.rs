@@ -5,11 +5,16 @@ use code_outline_pi_helper::{MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Service};
 use serde_json::{Value, json};
 
 fn main() {
-    let Some(root) = parse_root_arg() else {
-        eprintln!("usage: code-outline-pi-helper --root <workspace>");
+    let Some((root, scale)) = parse_root_arg() else {
+        eprintln!("usage: code-outline-pi-helper --root <workspace> [--scale]");
         std::process::exit(2);
     };
-    let mut service = match Service::new(root) {
+    let created = if scale {
+        Service::new_scaled(root)
+    } else {
+        Service::new(root)
+    };
+    let mut service = match created {
         Ok(service) => service,
         Err(_) => {
             eprintln!("code-outline helper: invalid workspace root");
@@ -72,14 +77,19 @@ fn main() {
     }
 }
 
-fn parse_root_arg() -> Option<PathBuf> {
+fn parse_root_arg() -> Option<(PathBuf, bool)> {
     let mut args = std::env::args_os().skip(1);
     let flag = args.next()?;
     let root = args.next()?;
+    let scale = match args.next() {
+        None => false,
+        Some(flag) if flag == "--scale" => true,
+        Some(_) => return None,
+    };
     if flag != "--root" || args.next().is_some() {
         return None;
     }
-    Some(PathBuf::from(root))
+    Some((PathBuf::from(root), scale))
 }
 
 fn read_bounded_line<R: BufRead>(reader: &mut R, output: &mut Vec<u8>) -> Result<bool, ()> {

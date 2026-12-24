@@ -7,10 +7,12 @@
 
 mod delta;
 mod extract;
+mod index;
 mod lexical;
 mod types;
 mod workspace;
 
+pub use index::{RelationshipIndex, RelationshipUpdateContext};
 pub use types::{
     AffectedUsage, CrossFileAffectedUsage, RelationshipChange, RelationshipChangeKind,
     RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,
@@ -49,4 +51,66 @@ pub fn relationship_delta(
     let old = extract::snapshot(before_source, language, before, limits);
     let new = extract::snapshot(after_source, language, after, limits);
     delta::delta_between(&old, &new, limits)
+}
+
+/// Conservative source-level fast-path predicate: sources differ only in
+/// trailing whitespace/comment lines after an identical code prefix. Such a
+/// change leaves lexical usage names, declaration ranges and totals unchanged.
+#[must_use]
+pub fn trivia_only_tail_change(before: &str, after: &str, language: Language) -> bool {
+    if !extract::lexical_supported(language) || before == after {
+        return false;
+    }
+    let common = before
+        .bytes()
+        .zip(after.bytes())
+        .take_while(|(old, new)| old == new)
+        .count();
+    if !before.is_char_boundary(common)
+        || !after.is_char_boundary(common)
+        || before[..common] != after[..common]
+    {
+        return false;
+    }
+    let boundary = before[..common]
+        .rfind('\n')
+        .map_or(0, |newline| newline + 1);
+    before.is_char_boundary(boundary)
+        && after.is_char_boundary(boundary)
+        && before[..boundary] == after[..boundary]
+        && trivia_only(language, &before[boundary..])
+        && trivia_only(language, &after[boundary..])
+}
+
+fn trivia_only(language: Language, text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut index = 0usize;
+    while index < bytes.len() {
+        if bytes[index].is_ascii_whitespace() {
+            index += 1;
+            continue;
+        }
+        if language == Language::Python && bytes[index] == b'#' {
+            while index < bytes.len() && bytes[index] != b'\n' {
+                index += 1;
+            }
+            continue;
+        }
+        if bytes[index..].starts_with(b"//") {
+            index += 2;
+            while index < bytes.len() && bytes[index] != b'\n' {
+                index += 1;
+            }
+            continue;
+        }
+        if bytes[index..].starts_with(b"/*") {
+            let Some(end) = text[index + 2..].find("*/") else {
+                return false;
+            };
+            index += 2 + end + 2;
+            continue;
+        }
+        return false;
+    }
+    true
 }

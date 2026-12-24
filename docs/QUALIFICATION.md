@@ -919,3 +919,19 @@ helper tests 23 passed, extension tests 13 passed. R1 forensic, paired
 E7/E8/E8b/E5/E6 measurements and R4 harder-suite receipts are recorded in
 `docs/EVIDENCE.md` and `.cache/m21-20261223/`. Historical M5/M16 gates are
 unchanged; M21 readiness is bounded-scope only.
+
+
+## M22 partial scale checkpoint verification (2026-12-24)
+
+Baseline M21 `3005791`: retained. Final M22 partial checkpoint source:
+`tools/check.sh` exit 0 (fmt, architecture rules, all feature Clippy
+combinations `-D warnings`, default/analysis/application/application-serde/
+mixed tests, grammar-dev qualification 7 tests, package hygiene); helper
+tests 29 passed, extension tests 14 passed, application relationship tests
+10 passed, workspace tests 12 passed (`final-helper-tests.log`,
+`final-extension-tests.log`, `m22-tools-check.log`). Metric receipts and
+shared-host caveats are in `.cache/m22-scale/receipts/final-*` and
+[M22-SCALE.md](M22-SCALE.md). Primary scale gates pass; stretch 50k RSS target
+and 5 MiB edit latency/memory are unmet and explicitly recorded. M22 is
+PARTIAL: no completion tag is created; verified improvements are committed and
+pushed. Historical M5/M16/M17–M21 qualification debt is unchanged.

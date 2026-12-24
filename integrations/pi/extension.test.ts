@@ -563,3 +563,38 @@ test("post-edit feedback renders compact cross-file candidates when present", ()
   });
   assert.equal(silent, undefined);
 });
+
+
+test("scale workspace registration batches beyond the legacy 512-path range", async () => {
+  const { copyFile, mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { execFileSync } = await import("node:child_process");
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "code-outline-pi-batch-"));
+  const helperDirectory = path.join(workspace, "integrations", "pi-helper", "target", "debug");
+  await mkdir(helperDirectory, { recursive: true });
+  await copyFile(helper, path.join(helperDirectory, "code-outline-pi-helper"));
+  execFileSync("git", ["init", "-q"], { cwd: workspace });
+  await mkdir(path.join(workspace, "src"), { recursive: true });
+  for (let index = 0; index < 520; index++) {
+    await writeFile(
+      path.join(workspace, "src", `batch_${String(index).padStart(3, "0")}.js`),
+      `export function batch_target_${index}() { return ${index}; }\n`,
+      "utf8",
+    );
+  }
+  const tools = new Map<string, any>();
+  const handlers = new Map<string, (event: any, context: any) => any>();
+  registerCodeOutline({
+    registerTool(tool: any) { tools.set(tool.name, tool); },
+    on(name: string, handler: (event: any, context: any) => any) { handlers.set(name, handler); return () => {}; },
+  } as any);
+  const tool = tools.get("code_outline");
+  const context = { cwd: workspace };
+  try {
+    const result = await tool.execute("batch-search", { symbol: "batch_target_519" }, undefined, () => {}, context);
+    assert.equal(result.isError, undefined);
+    assert.match(result.content[0].text, /batch_519\.js/);
+  } finally {
+    await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

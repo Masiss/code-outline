@@ -2,9 +2,9 @@
 
 use code_outline::Language;
 use code_outline::application::{
-    RelationshipChangeKind, RelationshipError, RelationshipEvidence, RelationshipLimits,
-    RelationshipSnapshot, RelationshipWorkspace, UsageForm, relationship_delta,
-    relationship_snapshot,
+    RelationshipChangeKind, RelationshipError, RelationshipEvidence, RelationshipIndex,
+    RelationshipLimits, RelationshipSnapshot, RelationshipUpdateContext, RelationshipWorkspace,
+    UsageForm, relationship_delta, relationship_snapshot,
 };
 use code_outline::parse_outline;
 
@@ -905,5 +905,275 @@ fn cross_file_precision_excludes_qualified_members_and_local_bindings() {
             .affected_usages
             .iter()
             .all(|usage| usage.evidence != RelationshipEvidence::LocalBinding)
+    );
+}
+
+fn scaled_relationship_limits() -> RelationshipLimits {
+    RelationshipLimits {
+        max_source_bytes: 5 * 1024 * 1024,
+        max_declarations_per_file: 131_072,
+        max_usages_per_file: 1_048_576,
+        max_workspace_files: 1_000,
+        max_retained_bytes: 64 * 1024 * 1024,
+        ..RelationshipLimits::default()
+    }
+}
+
+#[test]
+fn compact_scale_index_matches_full_delta_and_lazy_cross_file_semantics() {
+    use std::collections::HashMap;
+
+    let limits = scaled_relationship_limits();
+    let sources: HashMap<String, String> = [
+        (
+            "src/a.js",
+            "export function helper(x) { return x; }\n".to_owned(),
+        ),
+        (
+            "src/b.js",
+            "export function caller() { return helper(1); }\n".to_owned(),
+        ),
+        (
+            "src/c.js",
+            "export function shadow() { let helper = 1; return helper; }\n".to_owned(),
+        ),
+        (
+            "src/d.js",
+            "export function member(obj) { return obj.helper(); }\n".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .map(|(path, source)| (path.to_owned(), source))
+    .collect();
+    let mut full = RelationshipWorkspace::new(limits);
+    let mut compact = RelationshipIndex::new(limits);
+    for (number, (path, source)) in sources.iter().enumerate() {
+        let parsed = parse_outline(source, Language::JavaScript).unwrap();
+        full.upsert_parsed(
+            path,
+            Language::JavaScript,
+            number as u64 + 1,
+            source,
+            &parsed,
+        )
+        .unwrap();
+        compact
+            .index_snapshot_parsed(
+                path,
+                Language::JavaScript,
+                number as u64 + 1,
+                source,
+                &parsed,
+            )
+            .unwrap();
+    }
+    assert_eq!(compact.file_count(), 4);
+    assert!(compact.name_count() > 0);
+    assert!(compact.remote_usage_count() >= 1);
+    assert!(compact.matches_source("src/a.js", &sources["src/a.js"]));
+
+    let mut updated = sources.clone();
+    updated.insert(
+        "src/a.js".to_owned(),
+        "export function assist(x) { return x; }\n".to_owned(),
+    );
+    let old_source = &sources["src/a.js"];
+    let new_source = &updated["src/a.js"];
+    let old_parsed = parse_outline(old_source, Language::JavaScript).unwrap();
+    let new_parsed = parse_outline(new_source, Language::JavaScript).unwrap();
+    let full_update = full
+        .upsert_parsed("src/a.js", Language::JavaScript, 5, new_source, &new_parsed)
+        .unwrap();
+    let compact_update = compact
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            5,
+            new_source,
+            &new_parsed,
+            RelationshipUpdateContext {
+                before: Some((old_source, &old_parsed)),
+                source_provider: &|path| updated.get(path).cloned(),
+            },
+        )
+        .unwrap();
+    assert_eq!(compact_update.delta, full_update.delta);
+    assert_eq!(
+        compact_update.cross_file_affected,
+        full_update.cross_file_affected
+    );
+    assert!(!compact_update.cross_file_truncated);
+    assert_eq!(compact_update.cross_file_affected.len(), 1);
+    assert_eq!(compact_update.cross_file_affected[0].path, "src/b.js");
+    assert_eq!(compact_update.cross_file_affected[0].name, "helper");
+    assert_eq!(
+        compact_update.cross_file_affected[0].evidence,
+        RelationshipEvidence::Unresolved
+    );
+    assert_eq!(
+        compact_update.cross_file_affected[0].change_kind,
+        RelationshipChangeKind::Renamed
+    );
+
+    // Lazy source verification: externally changed candidate source is not
+    // reported from stale cached positions and is explicitly marked truncated.
+    let mut stale_index = RelationshipIndex::new(limits);
+    for (number, (path, source)) in sources.iter().enumerate() {
+        let parsed = parse_outline(source, Language::JavaScript).unwrap();
+        stale_index
+            .index_snapshot_parsed(
+                path,
+                Language::JavaScript,
+                number as u64 + 1,
+                source,
+                &parsed,
+            )
+            .unwrap();
+    }
+    let mut stale = sources.clone();
+    stale.insert(
+        "src/b.js".to_owned(),
+        "export function caller() { return helper(2); }\n// shifted\n".to_owned(),
+    );
+    let stale_update = stale_index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            6,
+            &updated["src/a.js"],
+            &new_parsed,
+            RelationshipUpdateContext {
+                before: Some((old_source, &old_parsed)),
+                source_provider: &|path| stale.get(path).cloned(),
+            },
+        )
+        .unwrap();
+    assert!(stale_update.cross_file_affected.is_empty());
+    assert!(stale_update.cross_file_truncated);
+
+    assert!(compact.remove("src/b.js"));
+    assert!(!compact.remove("src/b.js"));
+    let mut tight = RelationshipIndex::new(RelationshipLimits {
+        max_retained_bytes: 1,
+        ..limits
+    });
+    assert_eq!(
+        tight.index_snapshot_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            1,
+            &sources["src/a.js"],
+            &parse_outline(&sources["src/a.js"], Language::JavaScript).unwrap(),
+        ),
+        Err(RelationshipError::RetainedBytesLimit)
+    );
+    assert_eq!(tight.file_count(), 0);
+    let mut tiny = RelationshipIndex::new(RelationshipLimits {
+        max_source_bytes: 8,
+        ..limits
+    });
+    assert_eq!(
+        tiny.index_snapshot("src/a.js", Language::JavaScript, 1, &sources["src/a.js"]),
+        Err(RelationshipError::SourceTooLarge)
+    );
+    compact.clear();
+    assert_eq!(compact.file_count(), 0);
+    assert_eq!(compact.retained_bytes(), 0);
+}
+
+#[test]
+fn compact_scale_index_reuses_exact_remote_names_for_trivia_only_appends() {
+    let limits = scaled_relationship_limits();
+    let old_a = "export function helper(x) { return x; }\n";
+    let new_a = "export function helper(x) { return x; }\n// trailing comment\n";
+    let caller = "export function caller() { return helper(1); }\n";
+    let old_parsed = parse_outline(old_a, Language::JavaScript).unwrap();
+    let new_parsed = parse_outline(new_a, Language::JavaScript).unwrap();
+    let caller_parsed = parse_outline(caller, Language::JavaScript).unwrap();
+    let mut compact = RelationshipIndex::new(limits);
+    let mut full = RelationshipWorkspace::new(limits);
+    compact
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 1, old_a, &old_parsed)
+        .unwrap();
+    full.upsert_parsed("src/a.js", Language::JavaScript, 1, old_a, &old_parsed)
+        .unwrap();
+    compact
+        .index_snapshot_parsed(
+            "src/caller.js",
+            Language::JavaScript,
+            1,
+            caller,
+            &caller_parsed,
+        )
+        .unwrap();
+    full.upsert_parsed(
+        "src/caller.js",
+        Language::JavaScript,
+        1,
+        caller,
+        &caller_parsed,
+    )
+    .unwrap();
+    let remote_before = compact.remote_usage_count();
+    let retained_before = compact.retained_bytes();
+    let provider = |path: &str| match path {
+        "src/a.js" => Some(new_a.to_owned()),
+        "src/caller.js" => Some(caller.to_owned()),
+        _ => None,
+    };
+    let compact_update = compact
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            2,
+            new_a,
+            &new_parsed,
+            RelationshipUpdateContext {
+                before: Some((old_a, &old_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let full_update = full
+        .upsert_parsed("src/a.js", Language::JavaScript, 2, new_a, &new_parsed)
+        .unwrap();
+    assert_eq!(compact_update.delta, full_update.delta);
+    assert_eq!(compact.remote_usage_count(), remote_before);
+    assert_eq!(compact.retained_bytes(), retained_before);
+    assert!(compact.matches_source("src/a.js", new_a));
+    assert_eq!(
+        compact_update.cross_file_affected,
+        full_update.cross_file_affected
+    );
+
+    // Non-trivia appended source must not reuse cached name facts.
+    let changed_a = format!("{new_a}export function extra() {{ return 1; }}\n");
+    let changed_parsed = parse_outline(&changed_a, Language::JavaScript).unwrap();
+    let changed_update = compact
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            3,
+            &changed_a,
+            &changed_parsed,
+            RelationshipUpdateContext {
+                before: Some((new_a, &new_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        changed_update.delta.changes.len(),
+        full.upsert_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            3,
+            &changed_a,
+            &changed_parsed
+        )
+        .unwrap()
+        .delta
+        .changes
+        .len()
     );
 }

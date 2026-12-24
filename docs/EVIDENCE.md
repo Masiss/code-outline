@@ -1046,3 +1046,27 @@ identical); reverted, no source effect. Receipt
 - E5/E6 accepted: `quality-baseline.json` -> `quality-e5.json` / `quality-e6.json` (member and local-binding false positives removed, positives preserved; E6 corpus retained bytes -0.8%, extraction +3.2%).
 - R4 harder suite `.cache/m21/r4/summary.json` and `results-initial/`: initial native/baseline/candidate 5/6 each; H1 failure exposed duplicate-path display; E9 test and post-E9 candidate H1 pass recorded.
 - Baseline M18–M20 canonical confirmation: `.cache/m21-20261223/receipts/baseline-tools-check.log` exit 0.
+
+
+## M22 adaptive scale evidence (2026-12-24)
+
+- Final scale/latency/stress/large-file receipts: `.cache/m22-scale/receipts/`
+  (`final-idle.log`, `final-scale-256.log`, `final-scale-1k.log`,
+  `final-scale-5k.log`, `final-scale-10k.log`,
+  `final-scale-50k.log`, `final-edit-10k.log`, `final-cross-10k.log`,
+  `final-stress-10k.log`, `final-stress-1k-100k.log`,
+  `final-large-profile-1m.log`, `final-large-edit-1m.log`,
+  `final-large-profile-5m.log`, `final-large-edit-5m.log`,
+  `final-large-register-5m.log`, `final-host-before.log`,
+  `final-host-after.log`, `final-measurements.exit`=0).
+- Key achieved values: idle 3.19 MiB RSS; 1k 9.81 MiB; 10k 53.52 MiB / 3.15 s /
+  0 rejections; 50k 243.19 MiB / 22.5 s / 0 rejections (stretch >128 target,
+  <256 max); 10k edit p95 0.253 ms; cross p95 2.471 ms; 1 MiB edit p95
+  40.10 ms; stress 0% RSS growth (10k×10k and 1k×100k); 5 MiB register
+  31.50 MiB/335.6 ms accepted, edit p95 426.20 ms / 475.25 MiB explicit
+  stretch limitation. Shared host before/after load 5.00/4.52; single final
+  run, RSS/PSS per process.
+- Comparison baseline receipts retained: `scale-helper-10k-initial.json`
+  (271 MiB RSS / 99.46 MB retained at 10k), `scale-helper-1k-initial.log`,
+  `rel-compact-50k.log`. See [M22-SCALE.md](M22-SCALE.md) for gates and
+  limitations.

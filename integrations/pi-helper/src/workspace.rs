@@ -9,8 +9,7 @@ use code_outline::application::{
 use serde_json::{Value, json};
 
 use crate::protocol::{
-    MAX_BATCH_SOURCE_BYTES, MAX_SOURCE_BYTES, ServiceError, excluded_component, required_path,
-    validate_relative,
+    MAX_LIVE_DOCUMENTS, ServiceError, excluded_component, required_path, validate_relative,
 };
 use crate::service::Service;
 
@@ -39,6 +38,7 @@ pub(super) struct DocumentState {
     pub(super) revision: DocumentRevision,
     pub(super) language: Language,
     pub(super) source: String,
+    pub(super) parsed: Option<code_outline::ParseResult>,
 }
 
 impl Service {
@@ -58,7 +58,7 @@ impl Service {
         let mut truncated = false;
         for relative in changed {
             match self.source_len(relative) {
-                Ok(bytes) if source_bytes.saturating_add(bytes) <= MAX_BATCH_SOURCE_BYTES => {
+                Ok(bytes) if source_bytes.saturating_add(bytes) <= self.limits.max_batch_source_bytes => {
                     source_bytes += bytes;
                 }
                 Ok(_) => {
@@ -78,7 +78,16 @@ impl Service {
                 Err(error) => return Err(error),
             }
             match self.sync_index_path(relative) {
-                Ok(Some(_)) => updates += 1,
+                Ok(Some(outcome)) => {
+                    if outcome.get("state").and_then(Value::as_str) == Some("indexed") {
+                        updates += 1;
+                    } else {
+                        return Err(ServiceError::new(
+                            "workspace_refresh_incomplete",
+                            "changed source was rejected by the workspace index",
+                        ));
+                    }
+                }
                 Ok(None) => {}
                 Err(error)
                     if error.code == "not_found"
@@ -107,6 +116,7 @@ impl Service {
         self.indexed.remove(relative);
         if let Some(state) = self.documents.remove(relative) {
             let _ = self.runtime.close(state.id, state.revision);
+            self.document_order.retain(|path| path != relative);
         }
         self.relationship.remove(relative);
         Ok(removed_index)
@@ -138,14 +148,8 @@ impl Service {
         };
         let outcome =
             indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
-        let file_limit = matches!(
-            outcome,
-            IndexOutcome::Rejected {
-                reason: code_outline::application::IndexRejection::FileLimit,
-                ..
-            }
-        );
-        if !file_limit {
+        let accepted = matches!(outcome, IndexOutcome::Indexed { .. });
+        if accepted {
             self.indexed.insert(relative.to_owned(), identity);
             let revision = self
                 .index
@@ -164,6 +168,7 @@ impl Service {
                 self.relationship.remove(relative);
             }
         } else {
+            self.indexed.remove(relative);
             self.relationship.remove(relative);
         }
         Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))
@@ -194,7 +199,7 @@ impl Service {
                 "only regular non-symlink files are supported",
             ));
         }
-        if metadata.len() > MAX_SOURCE_BYTES as u64 {
+        if metadata.len() > self.limits.max_source_bytes as u64 {
             return Err(ServiceError::new(
                 "source_limit",
                 "source exceeds the per-file limit",
@@ -217,7 +222,7 @@ impl Service {
                 "only regular non-symlink files are supported",
             ));
         }
-        if metadata.len() > MAX_SOURCE_BYTES as u64 {
+        if metadata.len() > self.limits.max_source_bytes as u64 {
             return Err(ServiceError::new(
                 "source_limit",
                 "source exceeds the per-file limit",
@@ -226,13 +231,13 @@ impl Service {
         let mut source = String::new();
         File::open(&absolute)
             .and_then(|file| {
-                file.take((MAX_SOURCE_BYTES + 1) as u64)
+                file.take((self.limits.max_source_bytes + 1) as u64)
                     .read_to_string(&mut source)
             })
             .map_err(|_| {
                 ServiceError::new("invalid_source", "source must be readable UTF-8 text")
             })?;
-        if source.len() > MAX_SOURCE_BYTES {
+        if source.len() > self.limits.max_source_bytes {
             return Err(ServiceError::new(
                 "source_limit",
                 "source exceeds the per-file limit",
@@ -306,8 +311,12 @@ impl Service {
             "documents": {
                 "open": self.documents.len(),
                 "live_source_bytes": self.runtime.stats().live_source_bytes,
-                "max_open": 8,
-                "max_live_source_bytes": 4 * 1024 * 1024,
+                "max_open": MAX_LIVE_DOCUMENTS,
+                "max_live_source_bytes": if self.limits.scale {
+                    40 * 1024 * 1024
+                } else {
+                    4 * 1024 * 1024
+                },
             },
             "registration_truncated": self.registration_truncated,
         })

@@ -88,7 +88,7 @@ export class HelperClient {
     if (!this.binary) throw new HelperError("helper_missing", "Build integrations/pi-helper before using code-outline tools.");
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(this.binary, ["--root", this.root], {
+      child = spawn(this.binary, ["--root", this.root, "--scale"], {
         cwd: this.root,
         env: { PATH: process.env.PATH ?? "", LANG: process.env.LANG ?? "C.UTF-8" },
         stdio: ["pipe", "pipe", "pipe"],

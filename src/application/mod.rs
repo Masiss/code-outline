@@ -18,9 +18,10 @@ pub use feedback::{
 pub use relationship::{
     AffectedUsage, CrossFileAffectedUsage, MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipChange,
     RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
-    RelationshipError, RelationshipEvidence, RelationshipLimits, RelationshipSnapshot,
-    RelationshipUpdate, RelationshipUsage, RelationshipWorkspace, UsageForm, relationship_delta,
-    relationship_snapshot,
+    RelationshipError, RelationshipEvidence, RelationshipIndex, RelationshipLimits,
+    RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
+    RelationshipWorkspace, UsageForm, relationship_delta, relationship_snapshot,
+    trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

@@ -778,3 +778,63 @@ fn qualified_lookup_covers_supported_language_separators() {
         );
     }
 }
+
+#[test]
+fn compact_workspace_fast_path_preserves_metadata_and_text_changes() {
+    let mut index = WorkspaceIndex::with_defaults(WorkspaceRoot::new("compact-fast-path").unwrap());
+    let mut source = String::new();
+    for number in 0..1_500 {
+        source.push_str(&format!(
+            "pub fn item_{number}(value: i32) -> i32 {{ value + {number} }}\n"
+        ));
+    }
+    assert!(matches!(
+        index.upsert("src/lib.rs", Language::Rust, &source).unwrap(),
+        IndexOutcome::Indexed {
+            declarations: 1_500,
+            ..
+        }
+    ));
+    let initial_stats = index.stats();
+    let first_candidate = index.lookup("item_1234").candidates.remove(0);
+    let with_comment = format!("{source}// trailing comment\n");
+    assert!(matches!(
+        index
+            .upsert("src/lib.rs", Language::Rust, &with_comment)
+            .unwrap(),
+        IndexOutcome::Indexed {
+            declarations: 1_500,
+            ..
+        }
+    ));
+    let after_comment = index.stats();
+    assert_eq!(after_comment.declarations, initial_stats.declarations);
+    assert_eq!(
+        after_comment.retained_logical_bytes,
+        initial_stats.retained_logical_bytes
+    );
+    assert_eq!(index.lookup("item_1234").candidates.len(), 1);
+    let current_candidate = index.lookup("item_1234").candidates.remove(0);
+    assert!(index.context(&first_candidate, &with_comment).is_err());
+    assert_eq!(
+        index
+            .context(&current_candidate, &with_comment)
+            .unwrap()
+            .candidate,
+        current_candidate
+    );
+
+    // Same-length identifier text change must not take the metadata fast path.
+    let renamed = source.replace("item_1234", "item_9999");
+    assert!(matches!(
+        index
+            .upsert("src/lib.rs", Language::Rust, &renamed)
+            .unwrap(),
+        IndexOutcome::Indexed {
+            declarations: 1_500,
+            ..
+        }
+    ));
+    assert!(index.lookup("item_1234").candidates.is_empty());
+    assert_eq!(index.lookup("item_9999").candidates.len(), 1);
+}

@@ -661,3 +661,16 @@ Reopen M16 only with the required Pi Lens/memory target available and a new
 frozen, resource-sampled matched pair that can test the existing token and
 task-success thresholds; do not infer parity from syntax feedback. M5 Gate C,
 F2 and F3 remain OPEN / NOT PASS. No new M17 work is implied by this closeout.
+
+
+## 2026-12-24 status — M22 adaptive scale evolution
+
+M22 is **PARTIAL**: it passed the frozen primary scale envelope for the 11-language lexical
+relationship engine: 1k/10k-file workspaces, 1 MiB file edit within the 50 ms
+max, 10k cross-file impact p95 within target, 100k-edit accelerated stability,
+and explicit scale/coverage/incomplete reporting. Stretch limits remain open:
+50k-file RSS 243 MiB (target 128 MiB, below 256 MiB max) and 5 MiB file edit
+p95 426 ms / 475 MiB RSS (explicit limitation); no coverage reduction or
+language/dependency/default change was used to claim targets. See
+[M22-SCALE.md](M22-SCALE.md). Historical M5 Gate C / F2 / F3 remain
+OPEN / NOT PASS; no new milestone is implied by this closeout.

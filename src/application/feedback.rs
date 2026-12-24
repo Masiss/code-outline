@@ -174,6 +174,36 @@ pub fn structural_delta(
 ) -> StructuralDelta {
     use std::collections::BTreeMap;
 
+    if before.declarations == after.declarations
+        && before
+            .declarations
+            .iter()
+            .zip(&after.declarations)
+            .all(|(old, new)| {
+                old.name.text(before_source) == new.name.text(after_source)
+                    && old.signature.text(before_source) == new.signature.text(after_source)
+            })
+    {
+        let mut unique = true;
+        let mut names = std::collections::HashSet::with_capacity(before.declarations.len());
+        for declaration in &before.declarations {
+            let Some(name) = declaration.name.text(before_source) else {
+                unique = false;
+                break;
+            };
+            if !names.insert(name) {
+                unique = false;
+                break;
+            }
+        }
+        if unique {
+            return StructuralDelta {
+                changes: Vec::new(),
+                coverage_uncertain: !before.diagnostics.is_empty() || !after.diagnostics.is_empty(),
+            };
+        }
+    }
+
     #[derive(Clone)]
     struct Fact {
         kind: super::types::AppSymbolKind,

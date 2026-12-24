@@ -217,3 +217,20 @@ excluded from same-document affected usages and cross-file candidates.
 Cross-file candidates also exclude qualified/member usages (explicit
 limitation: module-path qualified targets are not cross-file candidates).
 See [M21 scope and results](M21-SCOPE.md).
+
+
+## M22 scale profile and compact indexes
+
+`WorkspaceIndex` retains compact arena/index storage and exact declaration
+metadata fast paths with unchanged default 256-file/1 MiB behavior.
+`RelationshipIndex` (application feature) is the compact lazy cross-file
+index used by the helper's explicit `--scale` profile: it retains only
+distinct cross-file names per file plus source fingerprints, lazily recovers
+candidate positions with explicit stale/truncation reporting, and keeps
+lexical evidence as candidates. Scale profile exposes 50,000 files, 5 MiB
+sources, 40 MiB live-document limits, 8 LRU documents and 4,096 paths/request
+while default helper limits remain unchanged. Rejected workspace outcomes and
+changed-source rejections are explicit incomplete coverage, and trivia-tail
+comment edits reuse parsed/relationship facts only when code prefix and
+declarations are provably unchanged. See
+[M22 scale evolution and results](M22-SCALE.md).

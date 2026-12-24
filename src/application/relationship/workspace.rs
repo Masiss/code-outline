@@ -98,7 +98,7 @@ impl RelationshipWorkspace {
         source: &str,
     ) -> Result<(), RelationshipError> {
         validate_path(path)?;
-        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+        if source.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
@@ -147,7 +147,7 @@ impl RelationshipWorkspace {
         parsed: &crate::outline::ParseResult,
     ) -> Result<(), RelationshipError> {
         validate_path(path)?;
-        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+        if source.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
@@ -209,7 +209,7 @@ impl RelationshipWorkspace {
         source: &str,
     ) -> Result<RelationshipUpdate, RelationshipError> {
         validate_path(path)?;
-        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+        if source.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
@@ -247,7 +247,7 @@ impl RelationshipWorkspace {
         parsed: &crate::outline::ParseResult,
     ) -> Result<RelationshipUpdate, RelationshipError> {
         validate_path(path)?;
-        if source.len() > MAX_RELATIONSHIP_SOURCE_BYTES {
+        if source.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
