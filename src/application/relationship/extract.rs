@@ -188,11 +188,13 @@ pub(super) fn snapshot_impl(
         exports_truncated,
         mut bindings_truncated,
         mut returns,
+        mut return_expressions,
         mut declaration_types,
         mut variables,
         mut flow,
         mut unreachable,
         mut assignments,
+        mut heritage,
         semantics_truncated,
     ) = if lexical_usages {
         let analysis = analyze(
@@ -512,11 +514,13 @@ pub(super) fn snapshot_impl(
             }
         }
         let returns = analysis.returns;
+        let return_expressions = analysis.return_expressions;
         let declaration_types = analysis.declaration_types;
         let variables = analysis.variables;
         let flow = analysis.flow;
         let unreachable = analysis.unreachable;
         let assignments = analysis.assignments;
+        let heritage = analysis.heritage;
         let semantics_truncated = analysis.semantics_truncated;
         (
             analysis.imports,
@@ -526,11 +530,13 @@ pub(super) fn snapshot_impl(
             exports_truncated,
             bindings_truncated,
             returns,
+            return_expressions,
             declaration_types,
             variables,
             flow,
             unreachable,
             assignments,
+            heritage,
             semantics_truncated,
         )
     } else {
@@ -547,6 +553,8 @@ pub(super) fn snapshot_impl(
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
             false,
         )
     };
@@ -556,11 +564,13 @@ pub(super) fn snapshot_impl(
         bindings.clear();
         bindings_truncated = false;
         returns.clear();
+        return_expressions.clear();
         declaration_types.clear();
         variables.clear();
         flow.clear();
         unreachable.clear();
         assignments.clear();
+        heritage.clear();
     }
     if !remote_only && !names_only && !bindings.is_empty() {
         semantics::apply_binding_evidence(&bindings, &mut usages);
@@ -578,6 +588,8 @@ pub(super) fn snapshot_impl(
             flow,
             unreachable,
             assignments,
+            return_expressions,
+            heritage,
         )
     } else {
         None

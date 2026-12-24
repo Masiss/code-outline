@@ -3,7 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::application::relationship::{ReturnFact, ReturnValue, TypeKind};
+use crate::application::relationship::{
+    RelationshipEvidence, RelationshipUsage, ResolvedCallTarget, ReturnExprFact, ReturnExprKind,
+    ReturnFact, ReturnValue, SymbolSource, TypeKind, UsageForm, resolve_call_usage,
+};
+use crate::application::types::AppSymbolKind;
 
 use super::{CheckEvidence, CheckFinding, CheckKind, CheckState};
 
@@ -45,7 +49,7 @@ pub(super) fn types_compatible(
     false
 }
 
-pub(super) fn check_return_rules(state: &mut CheckState<'_>) {
+pub(super) fn check_return_rules(state: &mut CheckState<'_>, sources: &[SymbolSource<'_>]) {
     let path = state.path;
     let language = state.language;
     let snapshot = state.snapshot;
@@ -110,8 +114,21 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>) {
             });
         }
         for fact in returns {
-            let ReturnValue::Value(actual) = fact.value else {
-                continue;
+            let actual = match fact.value {
+                ReturnValue::Bare => continue,
+                ReturnValue::Value(kind) if kind.is_concrete_value() => kind,
+                ReturnValue::Value(_) => {
+                    let Some(expr) = semantics.return_expressions.iter().find(|expr| {
+                        expr.declaration == declaration_index && expr.range == fact.range
+                    }) else {
+                        continue;
+                    };
+                    let kind = return_expression_type(state, declaration_index, expr, sources);
+                    if !kind.is_concrete_value() {
+                        continue;
+                    }
+                    kind
+                }
             };
             if contract.return_type == TypeKind::Void && actual.is_concrete_value() {
                 state.push(CheckFinding {
@@ -139,6 +156,133 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>) {
                     uncertain,
                 });
             }
+        }
+    }
+}
+
+fn binding_in_scope(
+    snapshot: &crate::application::relationship::RelationshipSnapshot,
+    name: &str,
+    position: u32,
+) -> Option<usize> {
+    let mut best: Option<(usize, u32)> = None;
+    for (index, binding) in snapshot.bindings.iter().enumerate() {
+        if binding.name != name
+            || binding.range.start > position
+            || binding.scope_range.start > position
+            || binding.scope_range.end < position
+        {
+            continue;
+        }
+        let span = binding
+            .scope_range
+            .end
+            .saturating_sub(binding.scope_range.start);
+        if best.is_none_or(|(_, best_span)| span <= best_span) {
+            best = Some((index, span));
+        }
+    }
+    best.map(|(index, _)| index)
+}
+
+fn identifier_expression_type(state: &CheckState<'_>, name: &str, position: u32) -> TypeKind {
+    let snapshot = state.snapshot;
+    let assignments = snapshot
+        .semantics
+        .as_ref()
+        .map_or(&[][..], |semantics| semantics.assignments.as_slice());
+    if let Some(binding) = binding_in_scope(snapshot, name, position) {
+        let binding_id = u32::try_from(binding).unwrap_or(u32::MAX);
+        if let Some(latest) = assignments
+            .iter()
+            .filter(|fact| fact.binding == Some(binding_id) && fact.target_range.start < position)
+            .max_by_key(|fact| fact.target_range.start)
+        {
+            return latest.value_kind;
+        }
+        if let Some(fact) = snapshot.variable_fact_for_binding(binding_id) {
+            if fact.initializer_kind.is_concrete_value() {
+                return fact.initializer_kind;
+            }
+            if fact.declared_type.is_concrete_value() {
+                return fact.declared_type;
+            }
+        }
+        return TypeKind::Unknown;
+    }
+    let declaration = snapshot
+        .declarations
+        .iter()
+        .enumerate()
+        .filter(|(_, declaration)| {
+            declaration.kind == AppSymbolKind::Value
+                && declaration.name == name
+                && declaration.name_range.start <= position
+        })
+        .max_by_key(|(_, declaration)| declaration.name_range.start);
+    let Some((declaration_index, _)) = declaration else {
+        return TypeKind::Unknown;
+    };
+    let declaration_id = u32::try_from(declaration_index).unwrap_or(u32::MAX);
+    if let Some(latest) = assignments
+        .iter()
+        .filter(|fact| {
+            fact.declaration == Some(declaration_id) && fact.target_range.start < position
+        })
+        .max_by_key(|fact| fact.target_range.start)
+    {
+        return latest.value_kind;
+    }
+    let Some(fact) = snapshot.variable_fact_for_declaration(declaration_id) else {
+        return TypeKind::Unknown;
+    };
+    if fact.initializer_kind.is_concrete_value() {
+        fact.initializer_kind
+    } else if fact.declared_type.is_concrete_value() {
+        fact.declared_type
+    } else {
+        TypeKind::Unknown
+    }
+}
+
+fn return_expression_type(
+    state: &CheckState<'_>,
+    declaration_index: u32,
+    expr: &ReturnExprFact,
+    sources: &[SymbolSource<'_>],
+) -> TypeKind {
+    match expr.kind {
+        ReturnExprKind::Identifier => {
+            identifier_expression_type(state, &expr.name, expr.expression_range.start)
+        }
+        ReturnExprKind::Call => {
+            let usage = RelationshipUsage {
+                name: expr.name.clone(),
+                range: expr.expression_range,
+                form: if expr.qualifier.is_empty() {
+                    UsageForm::Call
+                } else {
+                    UsageForm::QualifiedCall
+                },
+                enclosing: Some(declaration_index),
+                target: None,
+                qualifier: expr.qualifier.clone(),
+                evidence: RelationshipEvidence::Unresolved,
+                argument_count: expr.argument_count,
+                argument_literals: expr.argument_literals,
+            };
+            let resolved =
+                resolve_call_usage(state.path, state.language, state.snapshot, &usage, sources);
+            let ResolvedCallTarget::Symbol(symbol) = resolved else {
+                return TypeKind::Unknown;
+            };
+            let Some(source) = sources.iter().find(|source| source.path == symbol.path) else {
+                return TypeKind::Unknown;
+            };
+            source
+                .snapshot
+                .contract_for_declaration(symbol.declaration)
+                .map_or(TypeKind::Unknown, |contract| contract.return_type)
         }
     }
 }

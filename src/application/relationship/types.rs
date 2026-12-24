@@ -483,6 +483,22 @@ impl RelationshipSnapshot {
                     .iter()
                     .map(|fact| fact.name.capacity())
                     .sum::<usize>()
+                + semantics.return_expressions.capacity() * std::mem::size_of::<ReturnExprFact>()
+                + semantics
+                    .return_expressions
+                    .iter()
+                    .map(|fact| {
+                        fact.name.capacity()
+                            + fact.qualifier.capacity() * std::mem::size_of::<String>()
+                            + fact.qualifier.iter().map(String::capacity).sum::<usize>()
+                    })
+                    .sum::<usize>()
+                + semantics.heritage.capacity() * std::mem::size_of::<HeritageFact>()
+                + semantics
+                    .heritage
+                    .iter()
+                    .map(|fact| fact.name.capacity())
+                    .sum::<usize>()
         });
         std::mem::size_of::<Self>()
             + declaration_names

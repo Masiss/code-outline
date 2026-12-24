@@ -5,9 +5,9 @@ use crate::language::Language;
 
 use super::super::lexical::callable_type_info;
 use super::super::types::{
-    AssignmentFact, CallableContract, DeclarationTypeFact, FunctionFlowFact, RelationshipBinding,
-    RelationshipDeclaration, RelationshipEvidence, RelationshipSemantics, RelationshipUsage,
-    ReturnFact, TypeKind, UnreachableFact, VariableFact,
+    AssignmentFact, CallableContract, DeclarationTypeFact, FunctionFlowFact, HeritageFact,
+    RelationshipBinding, RelationshipDeclaration, RelationshipEvidence, RelationshipSemantics,
+    RelationshipUsage, ReturnExprFact, ReturnFact, TypeKind, UnreachableFact, VariableFact,
 };
 
 pub(super) fn build_semantics(
@@ -20,6 +20,8 @@ pub(super) fn build_semantics(
     flow: Vec<FunctionFlowFact>,
     unreachable: Vec<UnreachableFact>,
     assignments: Vec<AssignmentFact>,
+    return_expressions: Vec<ReturnExprFact>,
+    heritage: Vec<HeritageFact>,
 ) -> Option<Box<RelationshipSemantics>> {
     let mut contracts = Vec::new();
     for (index, declaration) in declarations.iter().enumerate() {
@@ -34,7 +36,34 @@ pub(super) fn build_semantics(
             declaration.signature_range,
             declaration.member,
         );
-        if info.return_type != TypeKind::Unknown
+        let declaration_id = u32::try_from(index).unwrap_or(u32::MAX);
+        let mut return_type = info.return_type;
+        if return_type == TypeKind::Unknown {
+            let mut inferred: Option<TypeKind> = None;
+            let mut complete = true;
+            let mut count = 0usize;
+            for fact in returns
+                .iter()
+                .filter(|fact| fact.declaration == declaration_id)
+            {
+                count += 1;
+                match fact.value {
+                    crate::application::relationship::types::ReturnValue::Value(kind)
+                        if kind.is_concrete_value() =>
+                    {
+                        if inferred.is_some_and(|existing| existing != kind) {
+                            complete = false;
+                        }
+                        inferred = Some(kind);
+                    }
+                    _ => complete = false,
+                }
+            }
+            if complete && count > 0 {
+                return_type = inferred.unwrap_or(TypeKind::Unknown);
+            }
+        }
+        if return_type != TypeKind::Unknown
             || info
                 .parameter_types
                 .iter()
@@ -56,7 +85,7 @@ pub(super) fn build_semantics(
             };
             contracts.push(CallableContract {
                 declaration: u32::try_from(index).unwrap_or(u32::MAX),
-                return_type: info.return_type,
+                return_type,
                 parameter_types: info.parameter_types,
                 has_body,
             });
@@ -69,6 +98,8 @@ pub(super) fn build_semantics(
         && flow.is_empty()
         && unreachable.is_empty()
         && assignments.is_empty()
+        && return_expressions.is_empty()
+        && heritage.is_empty()
     {
         None
     } else {
@@ -80,6 +111,8 @@ pub(super) fn build_semantics(
             flow,
             unreachable,
             assignments,
+            return_expressions,
+            heritage,
         }))
     }
 }

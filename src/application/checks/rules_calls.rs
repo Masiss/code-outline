@@ -7,8 +7,11 @@ use crate::language::Language;
 use super::helpers::target_uncertain;
 use super::{CheckEvidence, CheckFinding, CheckKind, CheckState, CheckTarget};
 use crate::application::relationship::{
-    CallableSignature, RelationshipEvidence, ResolvedCallTarget, SymbolSource, resolve_call_target,
+    CallableSignature, RelationshipEvidence, ResolvedCallTarget, ResolvedSymbol, SymbolSource,
+    ancestor_indices_public, resolve_call_target, resolve_heritage_type,
+    type_member_locations_public,
 };
+use crate::application::types::AppSymbolKind;
 
 fn describe_arity(signature: CallableSignature) -> String {
     if signature.variadic || signature.max_args == u16::MAX {
@@ -77,6 +80,10 @@ pub(super) fn check_call_rules(
         };
         let resolved = resolve_call_target(path, language, snapshot, index, sources);
         let mut non_callable: Option<(String, String)> = None;
+        if let ResolvedCallTarget::Overloads(symbols) = &resolved {
+            check_overload_set(state, usage, args, symbols, sources, language);
+            continue;
+        }
         let (target_signature, target_path, target_range, target_uncertain, contract_source) =
             match &resolved {
                 ResolvedCallTarget::LocalBinding {
@@ -152,7 +159,11 @@ pub(super) fn check_call_rules(
                         source,
                     )
                 }
-                ResolvedCallTarget::Ambiguous | ResolvedCallTarget::Unresolved => continue,
+                ResolvedCallTarget::Unresolved => {
+                    check_missing_self_member(state, usage, sources, language, path, snapshot);
+                    continue;
+                }
+                ResolvedCallTarget::Overloads(_) | ResolvedCallTarget::Ambiguous => continue,
             };
         if let Some((name, type_label)) = non_callable {
             state.push(CheckFinding {
@@ -220,4 +231,216 @@ pub(super) fn check_call_rules(
             uncertain,
         });
     }
+}
+
+fn check_overload_set(
+    state: &mut CheckState<'_>,
+    usage: &crate::application::relationship::RelationshipUsage,
+    args: u16,
+    symbols: &[ResolvedSymbol],
+    sources: &[SymbolSource<'_>],
+    language: Language,
+) {
+    if symbols.is_empty() {
+        return;
+    }
+    let mut any_unknown = false;
+    let mut arity_match: Option<(
+        &ResolvedSymbol,
+        usize,
+        crate::application::relationship::TypeKind,
+        crate::application::relationship::TypeKind,
+    )> = None;
+    let mut first_symbol = &symbols[0];
+    let mut first_signature = None;
+    let mut uncertain = false;
+    for symbol in symbols {
+        let source = sources.iter().find(|source| source.path == symbol.path);
+        let contract =
+            source.and_then(|source| source.snapshot.contract_for_declaration(symbol.declaration));
+        let signature = symbol.signature;
+        let target_uncertain = symbol.coverage_uncertain
+            || source.is_some_and(|source| {
+                target_uncertain(&CheckTarget {
+                    path: source.path,
+                    language: source.language,
+                    snapshot: source.snapshot,
+                })
+            });
+        uncertain |= target_uncertain;
+        if signature.is_none() && contract.is_none() {
+            any_unknown = true;
+            continue;
+        }
+        if signature.is_some_and(|signature| !signature.accepts(args)) {
+            continue;
+        }
+        if first_signature.is_none() {
+            first_signature = signature;
+            first_symbol = symbol;
+        }
+        let mut mismatch = None;
+        if let Some(contract) = contract {
+            for (arg_index, expected) in contract.parameter_types.iter().enumerate() {
+                if arg_index >= usize::from(args) {
+                    break;
+                }
+                let actual = usage.argument_literals.get(arg_index);
+                if expected.is_concrete_value()
+                    && actual.is_concrete_value()
+                    && !super::rules_types::types_compatible(language, *expected, actual)
+                {
+                    mismatch = Some((arg_index, *expected, actual));
+                    break;
+                }
+            }
+        }
+        if let Some((arg_index, expected, actual)) = mismatch {
+            if arity_match.is_none() {
+                arity_match = Some((symbol, arg_index, expected, actual));
+            }
+            continue;
+        }
+        return;
+    }
+    if any_unknown {
+        return;
+    }
+    let target_uncertain = uncertain;
+    if let Some((symbol, arg_index, expected, _actual)) = arity_match {
+        state.push(CheckFinding {
+            kind: CheckKind::WrongArgumentType,
+            name: usage.name.clone(),
+            range: usage.range,
+            related_path: Some(symbol.path.clone()),
+            related_range: Some(symbol.name_range),
+            suggestion: Some(format!(
+                "argument {} expects {}",
+                arg_index + 1,
+                super::rules_types::type_label(expected)
+            )),
+            evidence: CheckEvidence::TypeFact,
+            uncertain: target_uncertain,
+        });
+        return;
+    }
+    let suggestion = first_signature
+        .map(describe_arity)
+        .unwrap_or_else(|| "match an overload signature".to_owned());
+    state.push(CheckFinding {
+        kind: CheckKind::WrongArity,
+        name: usage.name.clone(),
+        range: usage.range,
+        related_path: Some(first_symbol.path.clone()),
+        related_range: Some(first_symbol.name_range),
+        suggestion: Some(suggestion),
+        evidence: CheckEvidence::SignatureFact,
+        uncertain: target_uncertain,
+    });
+}
+
+fn check_missing_self_member(
+    state: &mut CheckState<'_>,
+    usage: &crate::application::relationship::RelationshipUsage,
+    sources: &[SymbolSource<'_>],
+    language: Language,
+    path: &str,
+    snapshot: &crate::application::relationship::RelationshipSnapshot,
+) {
+    if !matches!(
+        language,
+        Language::Java | Language::CSharp | Language::TypeScript | Language::Vue | Language::Svelte
+    ) || !usage.form.is_qualified()
+    {
+        return;
+    }
+    let Some(qualifier) = usage.qualifier.last() else {
+        return;
+    };
+    if !matches!(qualifier.as_str(), "this" | "self") {
+        return;
+    }
+    if usage.name.starts_with("__")
+        || matches!(
+            usage.name.as_str(),
+            "toString"
+                | "valueOf"
+                | "hasOwnProperty"
+                | "isPrototypeOf"
+                | "propertyIsEnumerable"
+                | "toLocaleString"
+                | "constructor"
+                | "equals"
+                | "hashCode"
+                | "getClass"
+                | "clone"
+                | "finalize"
+                | "notify"
+                | "notifyAll"
+                | "wait"
+                | "ToString"
+                | "Equals"
+                | "GetHashCode"
+                | "GetType"
+                | "MemberwiseClone"
+                | "ReferenceEquals"
+                | "Finalize"
+        )
+    {
+        return;
+    }
+    let Some(enclosing) = usage.enclosing.map(|index| index as usize) else {
+        return;
+    };
+    let class_index = std::iter::once(enclosing)
+        .chain(ancestor_indices_public(snapshot, enclosing))
+        .find(|index| {
+            snapshot
+                .declarations
+                .get(*index)
+                .is_some_and(|declaration| declaration.kind == AppSymbolKind::Class)
+        });
+    let Some(class_index) = class_index else {
+        return;
+    };
+    let class_declaration = &snapshot.declarations[class_index];
+    // Unresolved base types could provide the member; stay conservative.
+    if let Some(semantics) = snapshot.semantics.as_ref() {
+        for base in semantics
+            .heritage
+            .iter()
+            .filter(|fact| fact.declaration == u32::try_from(class_index).unwrap_or(u32::MAX))
+        {
+            if resolve_heritage_type(path, language, snapshot, &base.name, sources).is_none() {
+                return;
+            }
+        }
+    }
+    if !type_member_locations_public(
+        path,
+        language,
+        snapshot,
+        &class_declaration.name,
+        Some(class_index),
+        &usage.name,
+        sources,
+    )
+    .is_empty()
+    {
+        return;
+    }
+    let uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
+    state.push(CheckFinding {
+        kind: CheckKind::MissingMember,
+        name: usage.name.clone(),
+        range: usage.range,
+        related_path: None,
+        related_range: Some(class_declaration.name_range),
+        suggestion: Some(format!(
+            "declare member {} on {}",
+            usage.name, class_declaration.name
+        )),
+        evidence: CheckEvidence::HeritageFact,
+        uncertain,
+    });
 }

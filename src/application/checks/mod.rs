@@ -14,6 +14,7 @@ use super::types::ByteRange;
 mod helpers;
 mod rules_calls;
 mod rules_duplicates;
+mod rules_heritage;
 mod rules_imports;
 mod rules_types;
 mod rules_usages;
@@ -22,6 +23,7 @@ mod typo;
 use helpers::resolved_targets;
 use rules_calls::check_call_rules;
 use rules_duplicates::check_duplicate_rules;
+use rules_heritage::check_heritage_rules;
 use rules_imports::check_import_rules;
 use rules_types::{check_flow_rules, check_return_rules, check_variable_rules};
 use rules_usages::check_usage_rules;
@@ -44,6 +46,9 @@ pub enum CheckKind {
     WrongAssignmentType,
     CallNonCallable,
     UnreachableCode,
+    MissingInterfaceMember,
+    IncompatibleOverride,
+    MissingMember,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +63,7 @@ pub enum CheckEvidence {
     ReturnFact,
     FlowFact,
     AssignmentFact,
+    HeritageFact,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -178,9 +184,10 @@ pub fn check_file(
     check_usage_rules(&mut state, &resolved_by_import);
     check_duplicate_rules(&mut state);
     check_call_rules(&mut state, &sources, &resolved_by_import);
-    check_return_rules(&mut state);
+    check_return_rules(&mut state, &sources);
     check_variable_rules(&mut state);
     check_flow_rules(&mut state);
+    check_heritage_rules(&mut state, &sources);
 
     let mut findings = state.findings;
     let truncated = state.truncated;

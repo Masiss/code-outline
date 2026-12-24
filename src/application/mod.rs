@@ -21,15 +21,15 @@ pub use feedback::{
 };
 pub use relationship::{
     AffectedUsage, ArgumentLiterals, BindingKind, CallableContract, CallableSignature,
-    CrossFileAffectedUsage, DeclarationTypeFact, MAX_RELATIONSHIP_SOURCE_BYTES,
+    CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, MAX_RELATIONSHIP_SOURCE_BYTES,
     RelationshipBinding, RelationshipChange, RelationshipChangeKind, RelationshipCoverage,
     RelationshipDeclaration, RelationshipDelta, RelationshipError, RelationshipEvidence,
     RelationshipExport, RelationshipExportKind, RelationshipImport, RelationshipImportKind,
     RelationshipIndex, RelationshipLimits, RelationshipSemantics, RelationshipSnapshot,
     RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage, RelationshipWorkspace,
-    ResolvedCallTarget, ResolvedSymbol, ReturnFact, ReturnValue, SymbolSource, SymbolVisibility,
-    TypeKind, UsageForm, import_resolves_to, relationship_delta, relationship_snapshot,
-    resolve_call_target, trivia_only_tail_change,
+    ResolvedCallTarget, ResolvedSymbol, ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue,
+    SymbolSource, SymbolVisibility, TypeKind, UsageForm, import_resolves_to, relationship_delta,
+    relationship_snapshot, resolve_call_target, trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

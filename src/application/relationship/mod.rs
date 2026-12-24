@@ -16,15 +16,19 @@ mod workspace;
 
 pub use index::{RelationshipIndex, RelationshipUpdateContext};
 pub use resolution::{ResolvedCallTarget, ResolvedSymbol, SymbolSource, resolve_call_target};
+pub(crate) use resolution::{
+    ancestor_indices_public, resolve_call_usage, resolve_heritage_type,
+    type_member_locations_public,
+};
 pub use resolve::import_resolves_to;
 pub use types::{
     AffectedUsage, ArgumentLiterals, BindingKind, CallableContract, CallableSignature,
-    CrossFileAffectedUsage, DeclarationTypeFact, RelationshipBinding, RelationshipChange,
-    RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
-    RelationshipError, RelationshipEvidence, RelationshipExport, RelationshipExportKind,
-    RelationshipImport, RelationshipImportKind, RelationshipLimits, RelationshipSemantics,
-    RelationshipSnapshot, RelationshipUpdate, RelationshipUsage, ReturnFact, ReturnValue,
-    SymbolVisibility, TypeKind, UsageForm,
+    CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, RelationshipBinding,
+    RelationshipChange, RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration,
+    RelationshipDelta, RelationshipError, RelationshipEvidence, RelationshipExport,
+    RelationshipExportKind, RelationshipImport, RelationshipImportKind, RelationshipLimits,
+    RelationshipSemantics, RelationshipSnapshot, RelationshipUpdate, RelationshipUsage,
+    ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue, SymbolVisibility, TypeKind, UsageForm,
 };
 pub use workspace::{MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipWorkspace};
 

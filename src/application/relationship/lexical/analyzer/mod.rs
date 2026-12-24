@@ -50,6 +50,7 @@ mod args;
 mod bindings;
 mod control;
 mod facts;
+mod heritage;
 mod nested;
 mod returns;
 mod setup;
@@ -504,10 +505,10 @@ pub(in crate::application::relationship) fn analyze<'a>(
     analyzer.run();
     let mut nested_ranges = std::mem::take(&mut analyzer.nested_ranges);
     nested::collect_closure_ranges(source, language, tokens, declarations, &mut nested_ranges);
-    let (returns, returns_truncated) = if annotate_semantics {
+    let (returns, return_expressions, returns_truncated) = if annotate_semantics {
         returns::collect_returns(source, language, tokens, declarations, &nested_ranges)
     } else {
-        (Vec::new(), false)
+        (Vec::new(), Vec::new(), false)
     };
     let mut site_usages = Vec::new();
     for import in &imports {
@@ -551,10 +552,12 @@ pub(in crate::application::relationship) fn analyze<'a>(
         annotations::annotate_declarations(source, language, tokens, declarations);
     let variables =
         annotations::collect_variable_facts(source, language, tokens, &bindings, declarations);
-    let (flow, unreachable, assignments, semantics_truncated) = if annotate_semantics {
+    let (flow, unreachable, assignments, heritage, semantics_truncated) = if annotate_semantics {
         let (assignments, assignments_truncated) =
             values::collect_assignments(source, language, tokens, &bindings, declarations);
         let control = control::collect_control_flow(source, language, tokens, declarations);
+        let (heritage, heritage_truncated) =
+            heritage::collect_heritage(source, language, tokens, declarations);
         values::infer_argument_types(
             source,
             tokens,
@@ -568,10 +571,17 @@ pub(in crate::application::relationship) fn analyze<'a>(
             control.flow,
             control.unreachable,
             assignments,
-            returns_truncated || control.truncated || assignments_truncated,
+            heritage,
+            returns_truncated || control.truncated || assignments_truncated || heritage_truncated,
         )
     } else {
-        (Vec::new(), Vec::new(), Vec::new(), returns_truncated)
+        (
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            returns_truncated,
+        )
     };
     Analysis {
         usages,
@@ -579,11 +589,13 @@ pub(in crate::application::relationship) fn analyze<'a>(
         exports,
         bindings,
         returns,
+        return_expressions,
         declaration_types,
         variables,
         flow,
         unreachable,
         assignments,
+        heritage,
         imports_truncated,
         exports_truncated,
         bindings_truncated: analyzer.bindings_truncated,

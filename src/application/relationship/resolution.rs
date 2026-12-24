@@ -12,6 +12,7 @@ use super::types::{
 };
 
 mod export;
+mod heritage;
 mod typed;
 
 use export::{ExportLookup, find_exported_symbol};
@@ -52,6 +53,9 @@ pub enum ResolvedCallTarget {
         range: ByteRange,
     },
     Symbol(ResolvedSymbol),
+    /// Multiple callable declarations with the same name (language overloads
+    /// or duplicate signatures) that must be checked as one candidate set.
+    Overloads(Vec<ResolvedSymbol>),
     Ambiguous,
     Unresolved,
 }
@@ -114,6 +118,24 @@ pub(super) fn make_symbol(
         evidence,
         coverage_uncertain: source_uncertain(source.snapshot),
     })
+}
+
+pub(super) fn overloads_from_indices(
+    source: &SymbolSource<'_>,
+    indices: &[usize],
+    evidence: RelationshipEvidence,
+) -> Option<ResolvedCallTarget> {
+    if indices.len() < 2 {
+        return None;
+    }
+    let mut symbols = Vec::with_capacity(indices.len());
+    for &index in indices {
+        if source.snapshot.declarations.get(index)?.kind != AppSymbolKind::Function {
+            return None;
+        }
+        symbols.push(make_symbol(source, index, evidence)?);
+    }
+    Some(ResolvedCallTarget::Overloads(symbols))
 }
 
 pub(super) fn resolved_sources<'a>(
@@ -364,6 +386,47 @@ fn same_file_qualified(
     Lookup::from_indices(&indices)
 }
 
+fn same_file_qualified_member(
+    snapshot: &RelationshipSnapshot,
+    usage: &super::types::RelationshipUsage,
+    index: usize,
+) -> bool {
+    let Some(qualifier) = usage.qualifier.last() else {
+        return false;
+    };
+    if matches!(qualifier.as_str(), "self" | "this" | "Self") {
+        return usage
+            .enclosing
+            .and_then(|enclosing| {
+                ancestor_indices(snapshot, enclosing as usize)
+                    .into_iter()
+                    .chain(std::iter::once(enclosing as usize))
+                    .find(|candidate| {
+                        snapshot
+                            .declarations
+                            .get(*candidate)
+                            .is_some_and(|declaration| {
+                                matches!(
+                                    declaration.kind,
+                                    AppSymbolKind::Class
+                                        | AppSymbolKind::Interface
+                                        | AppSymbolKind::Enum
+                                )
+                            })
+                    })
+            })
+            .is_some_and(|class_index| {
+                snapshot.declarations[index].parent == Some(class_index as u32)
+            });
+    }
+    ancestor_indices(snapshot, index).iter().any(|ancestor| {
+        snapshot
+            .declarations
+            .get(*ancestor)
+            .is_some_and(|parent| parent.name == *qualifier)
+    })
+}
+
 fn resolve_import_symbol(
     path: &str,
     language: Language,
@@ -469,13 +532,63 @@ fn resolve_qualified_symbol(
             RelationshipEvidence::QualifiedCandidate,
         )
         .map_or(ResolvedCallTarget::Unresolved, ResolvedCallTarget::Symbol),
-        Lookup::Many => ResolvedCallTarget::Ambiguous,
+        Lookup::Many => overloads_from_indices(
+            &SymbolSource {
+                path,
+                language,
+                snapshot,
+            },
+            &declarations_named(snapshot, &usage.name)
+                .into_iter()
+                .filter(|index| {
+                    snapshot.declarations[*index].kind == AppSymbolKind::Function
+                        && same_file_qualified_member(snapshot, usage, *index)
+                })
+                .collect::<Vec<_>>(),
+            RelationshipEvidence::QualifiedCandidate,
+        )
+        .unwrap_or(ResolvedCallTarget::Ambiguous),
         Lookup::None => ResolvedCallTarget::Unresolved,
     }
 }
 
 /// Resolve one usage to a local binding or a uniquely identified declaration.
 #[must_use]
+pub(crate) fn ancestor_indices_public(snapshot: &RelationshipSnapshot, index: usize) -> Vec<usize> {
+    ancestor_indices(snapshot, index)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn type_member_locations_public(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    type_name: &str,
+    class_index: Option<usize>,
+    member_name: &str,
+    sources: &[SymbolSource<'_>],
+) -> Vec<(String, usize)> {
+    heritage::type_member_locations(
+        path,
+        language,
+        snapshot,
+        type_name,
+        class_index,
+        member_name,
+        sources,
+    )
+}
+
+pub(crate) fn resolve_heritage_type(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    name: &str,
+    sources: &[SymbolSource<'_>],
+) -> Option<(String, usize)> {
+    heritage::resolve_type_reference(path, language, snapshot, name, sources)
+}
+
 pub fn resolve_call_target(
     path: &str,
     language: Language,
@@ -486,6 +599,17 @@ pub fn resolve_call_target(
     let Some(usage) = snapshot.usages.get(usage_index) else {
         return ResolvedCallTarget::Unresolved;
     };
+    resolve_call_usage(path, language, snapshot, usage, sources)
+}
+
+/// Resolve an arbitrary usage-shaped expression against the bounded sources.
+pub(crate) fn resolve_call_usage(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    usage: &super::types::RelationshipUsage,
+    sources: &[SymbolSource<'_>],
+) -> ResolvedCallTarget {
     if usage.form.is_qualified() {
         return resolve_qualified_symbol(path, language, snapshot, usage, sources);
     }
@@ -511,7 +635,30 @@ pub fn resolve_call_target(
             )
             .map_or(ResolvedCallTarget::Unresolved, ResolvedCallTarget::Symbol);
         }
-        Lookup::Many => return ResolvedCallTarget::Ambiguous,
+        Lookup::Many => {
+            let callable: Vec<usize> = declarations_named(snapshot, &usage.name)
+                .into_iter()
+                .filter(|index| {
+                    let declaration = &snapshot.declarations[*index];
+                    declaration.kind == AppSymbolKind::Function
+                        && (!is_member_declaration(snapshot, *index)
+                            || matches!(
+                                language,
+                                Language::Java | Language::CSharp | Language::Cpp
+                            ))
+                })
+                .collect();
+            return overloads_from_indices(
+                &SymbolSource {
+                    path,
+                    language,
+                    snapshot,
+                },
+                &callable,
+                RelationshipEvidence::LexicalCandidate,
+            )
+            .unwrap_or(ResolvedCallTarget::Ambiguous);
+        }
         Lookup::None => {}
     }
     resolve_import_symbol(path, language, snapshot, usage, sources)

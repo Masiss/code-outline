@@ -1,6 +1,8 @@
 //! Lightweight return-statement facts attributed to callable declarations.
 
-use crate::application::relationship::types::{ReturnFact, ReturnValue, TypeKind};
+use crate::application::relationship::types::{
+    ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue, TypeKind,
+};
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
@@ -15,7 +17,7 @@ pub(super) fn collect_returns(
     tokens: &[Token],
     declarations: &[RelationshipDeclaration],
     nested_ranges: &[ByteRange],
-) -> (Vec<ReturnFact>, bool) {
+) -> (Vec<ReturnFact>, Vec<ReturnExprFact>, bool) {
     let functions: Vec<(usize, ByteRange)> = declarations
         .iter()
         .enumerate()
@@ -23,6 +25,7 @@ pub(super) fn collect_returns(
         .map(|(index, declaration)| (index, declaration.range))
         .collect();
     let mut returns = Vec::new();
+    let mut expressions = Vec::new();
     let mut truncated = false;
     for (index, token) in tokens.iter().enumerate() {
         if token.kind != TokenKind::Ident || token.text(source) != "return" {
@@ -46,12 +49,20 @@ pub(super) fn collect_returns(
             break;
         }
         let value = return_value(source, language, tokens, index);
+        let range = ByteRange {
+            start: token.start,
+            end: token.end,
+        };
+        let declaration_id = u32::try_from(*declaration).unwrap_or(u32::MAX);
+        if matches!(value, ReturnValue::Value(TypeKind::Unknown))
+            && let Some(expr) =
+                return_expression(source, language, tokens, index, declaration_id, range)
+        {
+            expressions.push(expr);
+        }
         returns.push(ReturnFact {
-            declaration: u32::try_from(*declaration).unwrap_or(u32::MAX),
-            range: ByteRange {
-                start: token.start,
-                end: token.end,
-            },
+            declaration: declaration_id,
+            range,
             value,
         });
     }
@@ -79,7 +90,7 @@ pub(super) fn collect_returns(
             }
         }
     }
-    (returns, truncated)
+    (returns, expressions, truncated)
 }
 
 fn return_value(source: &str, language: Language, tokens: &[Token], index: usize) -> ReturnValue {
@@ -176,4 +187,146 @@ fn previous_index(tokens: &[Token], target: Token) -> usize {
         .iter()
         .position(|token| token.start == target.start && token.end == target.end)
         .unwrap_or(tokens.len())
+}
+
+fn is_js_like(language: Language) -> bool {
+    matches!(
+        language,
+        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
+    )
+}
+
+fn is_terminator_after_expression(
+    tokens: &[Token],
+    source: &str,
+    language: Language,
+    index: usize,
+) -> bool {
+    let Some(next) = tokens.get(index) else {
+        return true;
+    };
+    if next.kind == TokenKind::Punct && matches!(next.text(source), ";" | "}" | ")" | ",") {
+        return true;
+    }
+    if next.has_line_break_before()
+        && (language == Language::Python || is_js_like(language) || language == Language::Go)
+    {
+        return true;
+    }
+    false
+}
+
+fn return_expression(
+    source: &str,
+    language: Language,
+    tokens: &[Token],
+    return_index: usize,
+    declaration: u32,
+    range: ByteRange,
+) -> Option<ReturnExprFact> {
+    let first_index = return_index + 1;
+    let first = tokens.get(first_index)?;
+    if first.kind != TokenKind::Ident {
+        return None;
+    }
+    let first_word = first.text(source);
+    if matches!(
+        first_word,
+        "true"
+            | "false"
+            | "True"
+            | "False"
+            | "null"
+            | "None"
+            | "undefined"
+            | "not"
+            | "await"
+            | "new"
+            | "yield"
+    ) {
+        return None;
+    }
+    let mut chain_indices = vec![first_index];
+    let mut cursor = first_index;
+    loop {
+        let separator = tokens.get(cursor + 1);
+        let next_ident = tokens.get(cursor + 2);
+        if separator.is_some_and(|token| {
+            token.kind == TokenKind::Punct && matches!(token.text(source), "." | "::")
+        }) && next_ident.is_some_and(|token| token.kind == TokenKind::Ident)
+        {
+            cursor += 2;
+            chain_indices.push(cursor);
+        } else {
+            break;
+        }
+    }
+    let last_index = *chain_indices.last()?;
+    let last_token = tokens[last_index];
+    let after = tokens.get(last_index + 1);
+    let is_call =
+        after.is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == "(");
+    if is_call {
+        let open_index = last_index + 1;
+        let (argument_count, argument_literals, _) =
+            super::args::call_argument_shape(tokens, source, open_index, language)?;
+        let mut end = last_token.end;
+        let mut close_index = None;
+        let mut depth = 0usize;
+        for (offset, token) in tokens.iter().enumerate().skip(open_index) {
+            if token.kind == TokenKind::Punct {
+                match token.text(source) {
+                    "(" => depth += 1,
+                    ")" => {
+                        depth = depth.saturating_sub(1);
+                        end = token.end;
+                        if depth == 0 {
+                            close_index = Some(offset);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let close_index = close_index?;
+        if !is_terminator_after_expression(tokens, source, language, close_index + 1) {
+            return None;
+        }
+        let mut qualifier = Vec::new();
+        for &chain_index in &chain_indices[..chain_indices.len().saturating_sub(1)] {
+            qualifier.push(tokens[chain_index].text(source).to_owned());
+        }
+        return Some(ReturnExprFact {
+            declaration,
+            range,
+            expression_range: ByteRange {
+                start: first.start,
+                end,
+            },
+            name: last_token.text(source).to_owned(),
+            qualifier,
+            kind: ReturnExprKind::Call,
+            argument_count: Some(argument_count),
+            argument_literals,
+        });
+    }
+    if chain_indices.len() == 1
+        && is_terminator_after_expression(tokens, source, language, last_index + 1)
+    {
+        return Some(ReturnExprFact {
+            declaration,
+            range,
+            expression_range: ByteRange {
+                start: first.start,
+                end: first.end,
+            },
+            name: first_word.to_owned(),
+            qualifier: Vec::new(),
+            kind: ReturnExprKind::Identifier,
+            argument_count: None,
+            argument_literals: crate::application::relationship::types::ArgumentLiterals::empty(),
+        });
+    }
+    None
 }

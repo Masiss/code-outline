@@ -105,6 +105,30 @@ pub struct ReturnFact {
     pub value: ReturnValue,
 }
 
+/// Non-literal return expression captured for same-file/cross-file return
+/// type propagation. Only simple identifier and call shapes are recorded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum ReturnExprKind {
+    Identifier,
+    Call,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct ReturnExprFact {
+    pub declaration: u32,
+    /// Range of the return keyword (or Rust tail token), matching `ReturnFact`.
+    pub range: ByteRange,
+    pub expression_range: ByteRange,
+    pub name: String,
+    pub qualifier: Vec<String>,
+    pub kind: ReturnExprKind,
+    pub argument_count: Option<u16>,
+    pub argument_literals: ArgumentLiterals,
+}
+
 /// Declared/inferred simple type name for a variable-like declaration.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
@@ -159,6 +183,14 @@ pub struct AssignmentFact {
     pub value_kind: TypeKind,
 }
 
+/// Simple base-class/interface name observed on a class/interface header.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct HeritageFact {
+    pub declaration: u32,
+    pub name: String,
+}
+
 /// Sparse semantic side table kept only for full snapshots; compact index
 /// snapshots leave this empty to preserve M27 memory ceilings.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -171,4 +203,6 @@ pub struct RelationshipSemantics {
     pub flow: Vec<FunctionFlowFact>,
     pub unreachable: Vec<UnreachableFact>,
     pub assignments: Vec<AssignmentFact>,
+    pub return_expressions: Vec<ReturnExprFact>,
+    pub heritage: Vec<HeritageFact>,
 }
