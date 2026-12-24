@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use code_outline::Language;
 use code_outline::application::{
@@ -16,19 +17,26 @@ use crate::service::Service;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ContentIdentity {
     len: usize,
-    fnv1a_64: u64,
+    content_hash: u64,
 }
 
 impl ContentIdentity {
     pub(super) fn of(source: &str) -> Self {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for byte in source.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        let bytes = source.as_bytes();
+        let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
+        let (chunks, remainder) = bytes.as_chunks::<8>();
+        for chunk in chunks {
+            hash ^= u64::from_le_bytes(*chunk);
+            hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
         }
+        for byte in remainder {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash ^= hash >> 33;
+        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
         Self {
             len: source.len(),
-            fnv1a_64: hash,
+            content_hash: hash ^ (hash >> 33),
         }
     }
 }
@@ -37,8 +45,8 @@ pub(super) struct DocumentState {
     pub(super) id: DocumentId,
     pub(super) revision: DocumentRevision,
     pub(super) language: Language,
-    pub(super) source: String,
-    pub(super) parsed: Option<code_outline::ParseResult>,
+    pub(super) source: Arc<str>,
+    pub(super) parsed: Option<Arc<code_outline::ParseResult>>,
 }
 
 impl Service {
@@ -128,7 +136,7 @@ impl Service {
         language: Language,
         source: &str,
     ) -> Result<Value, ServiceError> {
-        self.index_source_parsed(relative, language, source, None)
+        self.index_source_parsed(relative, language, source, None, true)
     }
 
     pub(super) fn index_source_parsed(
@@ -137,6 +145,7 @@ impl Service {
         language: Language,
         source: &str,
         parsed: Option<&code_outline::ParseResult>,
+        refresh_relationship: bool,
     ) -> Result<Value, ServiceError> {
         let identity = ContentIdentity::of(source);
         if self.indexed.get(relative).copied() == Some(identity) {
@@ -151,21 +160,23 @@ impl Service {
         let accepted = matches!(outcome, IndexOutcome::Indexed { .. });
         if accepted {
             self.indexed.insert(relative.to_owned(), identity);
-            let revision = self
-                .index
-                .file_revision(relative)
-                .map(|revision| revision.0)
-                .unwrap_or(0);
-            let stored = match parsed {
-                Some(parsed) => self.relationship.index_snapshot_parsed(
-                    relative, language, revision, source, parsed,
-                ),
-                None => self
-                    .relationship
-                    .index_snapshot(relative, language, revision, source),
-            };
-            if stored.is_err() {
-                self.relationship.remove(relative);
+            if refresh_relationship {
+                let revision = self
+                    .index
+                    .file_revision(relative)
+                    .map(|revision| revision.0)
+                    .unwrap_or(0);
+                let stored = match parsed {
+                    Some(parsed) => self.relationship.index_snapshot_parsed(
+                        relative, language, revision, source, parsed,
+                    ),
+                    None => self
+                        .relationship
+                        .index_snapshot(relative, language, revision, source),
+                };
+                if stored.is_err() {
+                    self.relationship.remove(relative);
+                }
             }
         } else {
             self.indexed.remove(relative);

@@ -935,3 +935,19 @@ shared-host caveats are in `.cache/m22-scale/receipts/final-*` and
 and 5 MiB edit latency/memory are unmet and explicitly recorded. M22 is
 PARTIAL: no completion tag is created; verified improvements are committed and
 pushed. Historical M5/M16/M17–M21 qualification debt is unchanged.
+
+
+## M23 scale continuation verification (2026-12-24)
+
+Baseline `758641d`: preserved. Final M23 partial checkpoint source:
+`tools/check.sh` exit 0 (fmt, architecture rules, all feature Clippy
+combinations `-D warnings`, default/analysis/application/application-serde/
+mixed tests, grammar-dev qualification 7 passed in 287.6 s, package hygiene);
+helper tests 29 passed + helper Clippy exit 0; extension tests 14 passed;
+application relationship tests 10 passed; workspace tests 12 passed
+(`m23-helper-tests.log`, `m23-helper-clippy.log`,
+`m23-extension-tests.log`, `m23-relationship-tests.log`,
+`m23-tools-check.log`). H1–H3 accepted results and remaining 5 MiB/50k
+stretch limits are recorded in
+[M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md) and
+`.cache/m22-scale/receipts/m23-*`. M23 remains PARTIAL; no completion tag.

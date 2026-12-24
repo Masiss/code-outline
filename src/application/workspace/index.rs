@@ -21,19 +21,26 @@ use storage::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ContentIdentity {
     len: usize,
-    fnv1a_64: u64,
+    content_hash: u64,
 }
 
 impl ContentIdentity {
     fn of(source: &str) -> Self {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for byte in source.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        let bytes = source.as_bytes();
+        let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
+        let (chunks, remainder) = bytes.as_chunks::<8>();
+        for chunk in chunks {
+            hash ^= u64::from_le_bytes(*chunk);
+            hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
         }
+        for byte in remainder {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        hash ^= hash >> 33;
+        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
         Self {
             len: source.len(),
-            fnv1a_64: hash,
+            content_hash: hash ^ (hash >> 33),
         }
     }
 }

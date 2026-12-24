@@ -7,7 +7,7 @@ use crate::language::Language;
 use super::super::extract;
 use super::super::types::{
     CrossFileAffectedUsage, RelationshipChangeKind, RelationshipDelta, RelationshipError,
-    RelationshipEvidence, RelationshipSnapshot, fnv1a,
+    RelationshipEvidence, RelationshipSnapshot, content_fingerprint,
 };
 use super::RelationshipIndex;
 
@@ -167,7 +167,7 @@ pub(super) fn replace_file(
             language,
             revision,
             source_bytes: u32::try_from(source.len()).unwrap_or(u32::MAX),
-            source_fingerprint: fnv1a(source),
+            source_fingerprint: content_fingerprint(source),
             coverage_uncertain: metadata.coverage_uncertain,
             remote_usage_count: u32::try_from(metadata.usage_count).unwrap_or(u32::MAX),
             remote_names,
@@ -286,7 +286,9 @@ pub(super) fn cross_file(
             truncated = true;
             continue;
         };
-        if source.len() != file.source_bytes as usize || fnv1a(&source) != file.source_fingerprint {
+        if source.len() != file.source_bytes as usize
+            || content_fingerprint(&source) != file.source_fingerprint
+        {
             truncated = true;
             continue;
         }

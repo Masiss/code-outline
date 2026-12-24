@@ -68,7 +68,8 @@ never be silently misreported.
 **Status: M22 PARTIAL — frozen primary scale envelope PASS; stretch gates are
 explicitly not fully met** (50k-file RSS target 128 MiB missed; 5 MiB edit
 latency and memory exceed limits). Verified primary-scale improvements are
-commit-ready/pushed without a milestone completion tag. No language, dependency or default-profile change was added.
+commit-ready/pushed without a milestone completion tag. Subsequent verified
+continuation is recorded in [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md). No language, dependency or default-profile change was added.
 All interval/scope claims remain bounded to the workloads below.
 
 ### Architectural changes

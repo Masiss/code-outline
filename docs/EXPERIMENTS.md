@@ -882,3 +882,26 @@ reverted per frozen criteria. Receipt:
 - **Unresolved stretch:** 50k RSS target 128 MiB missed (243.19 MiB under
   256 MiB max); 5 MiB edit p95 426.20 ms and 475.25 MiB RSS exceed 50 ms target
   with no coverage reduction; retained as explicit limitation for future work.
+
+
+## M23 — scale continuation (large-document evolution)
+
+- **H1 accepted:** scale-only Core limits 4M tokens / 4M nodes / 50M steps
+  turn the frozen 5 MiB document from ResourceExceeded(max_tokens) into
+  Complete with full 104,694-node/5.14 MB incremental reuse; isolated apply
+  297 -> 114 ms, RSS 335 -> 238 MiB; default limits unchanged.
+- **H2 accepted:** helper document source/parsed Arc ownership removes
+  per-sync legacy outline/source clones; 5 MiB helper edit p95 211.7 -> 187.5 ms,
+  RSS 430.9 -> 393.5 MiB; helper tests pass.
+- **H3 accepted:** internal source identity fast 64-bit word hash (public
+  snapshot FNV unchanged), skip redundant passive relationship index in sync,
+  skip structural delta for identical parsed Arc; relationship active
+  23.0 -> 6.6 ms, workspace replace 12.0 -> 5.1 ms (isolated profile); final
+  5 MiB edit p95 144.34 ms / 384.28 MiB, 10k edit p95 0.137 ms, 10k cross
+  p95 1.737 ms.
+- **Deferred/evidence frontier:** 5 MiB apply still 122 ms (lex prefix copy
+  53 ms, reuse collection 22 ms, parser 33 ms, assign 10 ms); 50k workspace
+  is 188 MiB index + 57 MiB relationship (243 MiB helper) requiring deep
+  columnar/name-index representation work; explicit import-alias binding facts
+  deferred to avoid qualified/member false-positive regression. No completion
+  tag; M23 PARTIAL.

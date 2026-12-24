@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
@@ -117,7 +118,7 @@ impl HelperLimits {
 
 pub(super) enum RelationshipStore {
     Bounded(RelationshipWorkspace),
-    Scale(RelationshipIndex),
+    Scale(Box<RelationshipIndex>),
 }
 
 impl RelationshipStore {
@@ -256,9 +257,9 @@ impl Service {
                     max_source_bytes: 5 * 1024 * 1024,
                     parse_limits: ParseLimits {
                         max_source_bytes: (5 * 1024 * 1024) as u64,
-                        max_steps: 25_000_000,
-                        max_tokens: 2_000_000,
-                        max_nodes: 2_000_000,
+                        max_steps: 50_000_000,
+                        max_tokens: 4_000_000,
+                        max_nodes: 4_000_000,
                         max_diagnostics: 128,
                         max_depth: 128,
                         max_inspected_bytes: 20 * 1024 * 1024,
@@ -271,7 +272,7 @@ impl Service {
             }),
             index: WorkspaceIndex::new(workspace_root, index_limits),
             relationship: if limits.scale {
-                RelationshipStore::Scale(RelationshipIndex::new(relationship_limits))
+                RelationshipStore::Scale(Box::new(RelationshipIndex::new(relationship_limits)))
             } else {
                 RelationshipStore::Bounded(RelationshipWorkspace::new(relationship_limits))
             },
@@ -375,9 +376,16 @@ impl Service {
         let relative = required_path(request)?;
         let max_bytes = source_window_limit(request)?;
         let (language, source) = self.load_source(relative)?;
+        let source: Arc<str> = Arc::from(source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
-        let _ = self.update_document(relative, language, source, parsed.as_ref())?;
+        let _ = self.index_source_parsed(
+            relative,
+            language,
+            &source,
+            parsed.as_deref(),
+            true,
+        )?;
+        let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
         let source = self
             .documents
             .get(relative)
@@ -459,9 +467,16 @@ impl Service {
     fn outline(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
+        let source: Arc<str> = Arc::from(source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
-        let _ = self.update_document(relative, language, source, parsed.as_ref())?;
+        let _ = self.index_source_parsed(
+            relative,
+            language,
+            &source,
+            parsed.as_deref(),
+            true,
+        )?;
+        let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
         let state = self
             .documents
             .get(relative)
@@ -521,7 +536,7 @@ impl Service {
             ));
         }
         let (_, source) = self.load_source(relative)?;
-        if source != state.source {
+        if source != state.source.as_ref() {
             return Err(ServiceError::new(
                 "stale_revision",
                 "disk source changed after context was captured",
@@ -572,11 +587,16 @@ impl Service {
     fn sync(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
+        let source: Arc<str> = Arc::from(source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let feedback =
-            self.update_document(relative, language, source.clone(), parsed.as_ref())?;
+        let feedback = self.update_document(
+            relative,
+            language,
+            Arc::clone(&source),
+            parsed.clone(),
+        )?;
         let index_outcome =
-            self.index_source_parsed(relative, language, &source, parsed.as_ref())?;
+            self.index_source_parsed(relative, language, &source, parsed.as_deref(), false)?;
         let state = self.documents.get(relative).ok_or_else(|| {
             ServiceError::new("document_unavailable", "document session was not opened")
         })?;
@@ -599,11 +619,11 @@ impl Service {
         relative: &str,
         language: Language,
         source: &str,
-    ) -> Option<ParseResult> {
+    ) -> Option<Arc<ParseResult>> {
         let document_current = self
             .documents
             .get(relative)
-            .is_some_and(|state| state.source == source);
+            .is_some_and(|state| state.source.as_ref() == source);
         if document_current {
             None
         } else if let Some(state) = self.documents.get(relative)
@@ -611,9 +631,9 @@ impl Service {
             && code_outline::application::trivia_only_tail_change(&state.source, source, language)
             && let Some(parsed) = state.parsed.as_ref()
         {
-            Some(parsed.clone())
+            Some(Arc::clone(parsed))
         } else {
-            parse_outline(source, language).ok()
+            parse_outline(source, language).ok().map(Arc::new)
         }
     }
 
@@ -645,21 +665,21 @@ impl Service {
         &mut self,
         relative: &str,
         language: Language,
-        source: String,
-        parsed: Option<&ParseResult>,
+        source: Arc<str>,
+        parsed: Option<Arc<ParseResult>>,
     ) -> Result<Value, ServiceError> {
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
-            let opened = match parsed {
+            let opened = match parsed.as_deref() {
                 Some(parsed) => self
                     .runtime
-                    .open_with_parsed(language, source.clone(), parsed),
-                None => self.runtime.open(language, source.clone()),
+                    .open_with_parsed(language, source.to_string(), parsed),
+                None => self.runtime.open(language, source.to_string()),
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
-            let relationship = match parsed {
+            let relationship = match parsed.as_deref() {
                 Some(parsed) => {
                     let root = &self.root;
                     let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
@@ -694,7 +714,7 @@ impl Service {
                     Err(_) => None,
                 },
             };
-            let parsed_cache = parsed.cloned();
+            let parsed_cache = parsed.clone();
             self.documents.insert(
                 relative.to_owned(),
                 DocumentState {
@@ -712,14 +732,14 @@ impl Service {
                 "relationship_delta": compact_relationship(relationship.as_ref(), parsed.is_some()),
             }));
         };
-        if state.source == source {
+        if state.source.as_ref() == source.as_ref() {
             return Ok(json!({ "changed": false, "opened": false }));
         }
 
         let id = state.id;
         let revision = state.revision;
         let language = state.language;
-        let old_source = state.source.clone();
+        let old_source = Arc::clone(&state.source);
         let cached_old_parse = self
             .documents
             .get_mut(relative)
@@ -728,17 +748,17 @@ impl Service {
             .runtime
             .snapshot(id)
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
-        let old_parse = cached_old_parse.or_else(|| parse_outline(&old_source, language).ok());
+        let old_parse = cached_old_parse.or_else(|| {
+            parse_outline(&old_source, language)
+                .ok()
+                .map(Arc::new)
+        });
         let edit = minimal_edit(&old_source, &source)?;
-        let parsed_owned;
         let new_parse = match parsed {
             Some(parsed) => Some(parsed),
-            None => {
-                parsed_owned = parse_outline(&source, language).ok();
-                parsed_owned.as_ref()
-            }
+            None => parse_outline(&source, language).ok().map(Arc::new),
         };
-        let applied = match new_parse {
+        let applied = match new_parse.as_deref() {
             Some(parsed) => self
                 .runtime
                 .apply_edit_with_parsed(id, revision, edit.clone(), parsed),
@@ -753,7 +773,13 @@ impl Service {
             before.status,
             after.status,
         );
-        let structural = match (old_parse.as_ref(), new_parse) {
+        let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
+            (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
+                code_outline::application::StructuralDelta {
+                    changes: Vec::new(),
+                    coverage_uncertain: !old.diagnostics.is_empty(),
+                }
+            }
             (Some(old), Some(new)) => structural_delta(&old_source, old, &source, new),
             _ => code_outline::application::StructuralDelta {
                 changes: Vec::new(),
@@ -767,7 +793,7 @@ impl Service {
             .take(MAX_ITEMS)
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
-        let relationship = match new_parse {
+        let relationship = match new_parse.as_deref() {
             Some(new) => {
                 let root = &self.root;
                 let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
@@ -779,7 +805,7 @@ impl Service {
                         &source,
                         new,
                         RelationshipUpdateContext {
-                            before: old_parse.as_ref().map(|old| (old_source.as_str(), old)),
+                            before: old_parse.as_deref().map(|old| (old_source.as_ref(), old)),
                             source_provider: &provider,
                         },
                     )
@@ -797,7 +823,7 @@ impl Service {
             .expect("document checked above");
         state.revision = after.revision;
         state.source = source;
-        state.parsed = new_parse.cloned();
+        state.parsed = new_parse;
         self.touch_document(relative);
         Ok(json!({
             "changed": true,

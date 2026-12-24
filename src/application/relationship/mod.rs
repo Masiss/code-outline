@@ -61,11 +61,17 @@ pub fn trivia_only_tail_change(before: &str, after: &str, language: Language) ->
     if !extract::lexical_supported(language) || before == after {
         return false;
     }
-    let common = before
-        .bytes()
-        .zip(after.bytes())
-        .take_while(|(old, new)| old == new)
-        .count();
+    let before_bytes = before.as_bytes();
+    let after_bytes = after.as_bytes();
+    let limit = before_bytes.len().min(after_bytes.len());
+    let mut common = 0usize;
+    while common + 8 <= limit && before_bytes[common..common + 8] == after_bytes[common..common + 8]
+    {
+        common += 8;
+    }
+    while common < limit && before_bytes[common] == after_bytes[common] {
+        common += 1;
+    }
     if !before.is_char_boundary(common)
         || !after.is_char_boundary(common)
         || before[..common] != after[..common]

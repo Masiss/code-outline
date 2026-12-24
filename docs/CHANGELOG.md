@@ -479,3 +479,20 @@ are in [EVIDENCE.md](EVIDENCE.md).
   growth; 50k files accepted 243.19 MiB RSS (target 128, under 256 max), 5 MiB
   edit p95 426 ms / 475 MiB remains an explicit stretch limitation. See
   [M22-SCALE.md](M22-SCALE.md).
+
+
+## 2026-12-24 — M23 scale continuation (partial checkpoint)
+
+- Accepted H1: scale-only Core limits allow 5 MiB documents to complete
+  incremental state (104,694 reused nodes) instead of ResourceExceeded.
+- Accepted H2: helper source/parsed Arc ownership removes legacy parse/source
+  clones during refresh.
+- Accepted H3: fast internal source identities, skipped redundant passive
+  relationship indexing in sync and Arc-identical structural delta; public
+  relationship FNV snapshot fingerprints remain unchanged.
+- Final results: 5 MiB edit p95 426.20 -> 144.34 ms and RSS 475.25 ->
+  384.28 MiB; 1 MiB p95 40.10 -> 33.60 ms; 10k edit p95 0.253 -> 0.137 ms;
+  10k cross p95 2.471 -> 1.737 ms; 50k 243.16 MiB / 16.86 s; stress 0% RSS
+  growth. M23 PARTIAL: 5 MiB still exceeds stretch latency/memory and 50k
+  remains above 128 MiB target; no tag. See
+  [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md).

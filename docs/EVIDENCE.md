@@ -1070,3 +1070,29 @@ identical); reverted, no source effect. Receipt
   (271 MiB RSS / 99.46 MB retained at 10k), `scale-helper-1k-initial.log`,
   `rel-compact-50k.log`. See [M22-SCALE.md](M22-SCALE.md) for gates and
   limitations.
+
+
+## M23 scale continuation evidence (2026-12-24)
+
+- Frozen hypotheses/profile/state: `.cache/m22-scale/CAMPAIGN-STATE.md`
+  (H1 scale Core limits, H2 Arc ownership, H3 fast internal identity/component
+  skips; baseline `758641d`).
+- Isolated probes: `h1-runtime-profile-5m.log`, `h1-helper-profile-5m.log`,
+  `h1-large-edit-5m.log` (426.2 -> 211.7 ms, ResourceExceeded -> Complete),
+  `h2-helper-profile-5m.log`, `h2-large-edit-5m.log` (187.5 ms,
+  393.5 MiB), `h3-components-5m.log`, `h3-helper-profile-5m.log`,
+  `h3-large-edit-5m.log` (160.8 ms, 393.6 MiB), `h3-edit-10k.log`.
+- Final M23 receipts `.cache/m22-scale/receipts/m23-*.log`:
+  `m23-large-edit-5m.log` = p95 144.34 ms / RSS 384.28 MiB (M22 baseline
+  426.20 ms / 475.25 MiB), `m23-large-edit-1m.log` = 33.60 ms / 80.90 MiB,
+  `m23-helper-profile-5m.log` sync 131–150 ms Complete with 104,694 reused
+  nodes, `m23-scale-50k.log` 243.16 MiB / 16.86 s / 50,000 indexed,
+  `m23-scale-10k.log` 53.46 MiB, `m23-edit-10k.log` p95 0.137 ms,
+  `m23-cross-10k.log` p95 1.737 ms, stress 10k/100k zero RSS growth;
+  host before/after load 4.12/3.83; single final run, per-process RSS/PSS.
+- Core apply phase trace (temporary, reverted): 5 MiB source 3.0 ms, lex
+  53.1 ms, reuse collection 22.4 ms, parser 33.1 ms, assignment 10.1 ms;
+  50k components `h3-index-50k.log` 188 MiB + `h3-rel-50k.log` 57 MiB.
+  Canonical verification `m23-tools-check.log` exit 0; helper/extension final
+  tests saved after checkpoint. See
+  [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md).

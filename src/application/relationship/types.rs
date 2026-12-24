@@ -270,6 +270,24 @@ impl RelationshipSnapshot {
     }
 }
 
+/// Fast deterministic internal source fingerprint for compact index caches.
+/// Public snapshot fingerprints continue to use `fnv1a` for compatibility.
+pub(crate) fn content_fingerprint(text: &str) -> u64 {
+    let bytes = text.as_bytes();
+    let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        hash ^= u64::from_le_bytes(*chunk);
+        hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
+    }
+    for byte in remainder {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    hash ^ (hash >> 33)
+}
+
 pub(crate) fn fnv1a(text: &str) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     for byte in text.as_bytes() {

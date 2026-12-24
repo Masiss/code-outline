@@ -234,3 +234,17 @@ changed-source rejections are explicit incomplete coverage, and trivia-tail
 comment edits reuse parsed/relationship facts only when code prefix and
 declarations are provably unchanged. See
 [M22 scale evolution and results](M22-SCALE.md).
+
+
+## M23 large-document scale refinements
+
+The explicit helper `--scale` profile now permits 4M Core tokens/nodes and
+50M steps so the frozen 5 MiB workload reaches Complete incremental state
+(default limits are unchanged). Helper document state shares source and
+parsed outlines through `Arc`, avoiding per-sync full legacy ParseResult/source
+clones. Internal source identities for helper refreshes, workspace metadata
+and compact relationship caches use a deterministic fast 64-bit word hash;
+public relationship snapshot fingerprints remain FNV-1a. Sync skips redundant
+passive relationship indexing after active update and skips structural-delta
+work when the parsed Arc is unchanged. See
+[M23 scale continuation](M23-SCALE-CONTINUATION.md).

@@ -674,3 +674,16 @@ p95 426 ms / 475 MiB RSS (explicit limitation); no coverage reduction or
 language/dependency/default change was used to claim targets. See
 [M22-SCALE.md](M22-SCALE.md). Historical M5 Gate C / F2 / F3 remain
 OPEN / NOT PASS; no new milestone is implied by this closeout.
+
+
+## 2026-12-24 continuation — M23 scale evolution (partial)
+
+M23 is **PARTIAL**: H1–H3 passed frozen acceptance criteria and reduced
+5 MiB helper edit p95 from 426.20 ms / 475.25 MiB to 144.34 ms / 384.28 MiB
+with Complete incremental reuse, plus 10k/1 MiB/50k registration improvements;
+stretch ceilings remain unmet (5 MiB latency/memory, 50k RSS 243 MiB) and no
+completion tag exists. Remaining ranked candidates: in-place append lexer,
+O(edit) reuse/root rebuild, 50k workspace columnar/name-index redesign, and
+explicit import-alias binding facts. See
+[M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md). Historical M5/M16 and
+M17–M22 qualification debt unchanged.

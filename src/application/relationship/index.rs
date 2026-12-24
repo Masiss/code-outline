@@ -13,7 +13,8 @@ use crate::outline::ParseResult;
 
 use super::extract;
 use super::types::{
-    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate, fnv1a,
+    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate,
+    content_fingerprint, fnv1a,
 };
 
 mod storage;
@@ -92,7 +93,8 @@ impl RelationshipIndex {
     #[must_use]
     pub fn matches_source(&self, path: &str, source: &str) -> bool {
         self.files.get(path).is_some_and(|file| {
-            file.source_bytes as usize == source.len() && file.source_fingerprint == fnv1a(source)
+            file.source_bytes as usize == source.len()
+                && file.source_fingerprint == content_fingerprint(source)
         })
     }
 
@@ -237,7 +239,7 @@ impl RelationshipIndex {
                 self.files.get(path).is_some_and(|cached| {
                     cached.language == language
                         && cached.source_bytes as usize == old_source.len()
-                        && cached.source_fingerprint == fnv1a(old_source)
+                        && cached.source_fingerprint == content_fingerprint(old_source)
                 }) && super::trivia_only_tail_change(old_source, source, language)
                     && !old_parsed.diagnostics.is_empty() == !parsed.diagnostics.is_empty()
             });
@@ -250,7 +252,7 @@ impl RelationshipIndex {
             if let Some(cached) = self.files.get_mut(path) {
                 cached.revision = revision;
                 cached.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
-                cached.source_fingerprint = fnv1a(source);
+                cached.source_fingerprint = content_fingerprint(source);
             }
             return Ok(RelationshipUpdate {
                 path: path.to_owned(),
