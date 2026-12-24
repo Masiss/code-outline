@@ -74,6 +74,26 @@ impl RelationshipIndex {
         self.names.len()
     }
 
+    /// Paths whose indexed usage/declaration name set contains `name`,
+    /// sorted and bounded. Used by live checks to locate candidate callers for
+    /// member signature changes whose receiver is a typed local binding.
+    #[must_use]
+    pub fn files_using_name(&self, name: &str, limit: usize) -> Vec<String> {
+        let Some(id) = self.names.find(name) else {
+            return Vec::new();
+        };
+        let mut files = Vec::new();
+        self.names.copy_files(id, &mut files);
+        let mut paths: Vec<String> = files
+            .into_iter()
+            .filter_map(|file_id| self.files.path_of(file_id).map(str::to_owned))
+            .collect();
+        paths.sort();
+        paths.dedup();
+        paths.truncate(limit);
+        paths
+    }
+
     pub fn paths(&self) -> impl Iterator<Item = (&str, Language)> + '_ {
         self.files
             .entries()

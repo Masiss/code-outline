@@ -124,6 +124,7 @@ pub(super) fn collect_nested_bindings(
     max_name_bytes: usize,
     decl_ranges: &[(u32, u32)],
     declaration_names: &[(u32, u32)],
+    nested_ranges: &mut Vec<ByteRange>,
 ) {
     let source_len = u32::try_from(source.len()).unwrap_or(u32::MAX);
     let mut push = |name: String,
@@ -141,6 +142,8 @@ pub(super) fn collect_nested_bindings(
             kind,
             range,
             scope_range,
+            type_name: None,
+            callable: None,
         });
     };
     let mut index = 0usize;
@@ -166,6 +169,16 @@ pub(super) fn collect_nested_bindings(
                 {
                     let open = cursor;
                     if let Some(close) = matching(tokens, source, open, "(", ")") {
+                        if tokens.get(close + 1).is_some_and(|next| {
+                            next.kind == TokenKind::Punct && next.text(source) == "{"
+                        }) && let Some(body_close) =
+                            matching(tokens, source, close + 1, "{", "}")
+                        {
+                            nested_ranges.push(ByteRange {
+                                start: tokens[close + 1].start,
+                                end: tokens[body_close].end,
+                            });
+                        }
                         add_params(
                             source,
                             language,
@@ -202,6 +215,15 @@ pub(super) fn collect_nested_bindings(
                 if let Some(close) = matching(tokens, source, open, "(", ")") {
                     let scope =
                         enclosing_scope(decl_ranges, name_token.start, name_token.end, source_len);
+                    if tokens.get(close + 1).is_some_and(|next| {
+                        next.kind == TokenKind::Punct && next.text(source) == "{"
+                    }) && let Some(body_close) = matching(tokens, source, close + 1, "{", "}")
+                    {
+                        nested_ranges.push(ByteRange {
+                            start: tokens[close + 1].start,
+                            end: tokens[body_close].end,
+                        });
+                    }
                     push(
                         name_token.text(source).to_owned(),
                         BindingKind::Local,
@@ -264,6 +286,7 @@ pub(super) fn collect_nested_bindings(
                 start: token.start,
                 end: scope_end,
             };
+            nested_ranges.push(scope_range);
             if let Some((open, close)) = open_close {
                 add_params(
                     source,
@@ -361,6 +384,78 @@ fn add_params(
         );
         if let Some(slot) = skipped.get_mut(token_index) {
             *slot = true;
+        }
+    }
+}
+
+pub(super) fn collect_closure_ranges(
+    source: &str,
+    language: Language,
+    tokens: &[Token],
+    declarations: &[crate::application::relationship::types::RelationshipDeclaration],
+    nested_ranges: &mut Vec<ByteRange>,
+) {
+    if matches!(language, Language::Go) {
+        let function_ranges: Vec<(u32, u32)> = declarations
+            .iter()
+            .filter(|declaration| {
+                declaration.kind == crate::application::types::AppSymbolKind::Function
+            })
+            .map(|declaration| (declaration.signature_range.end, declaration.range.end))
+            .collect();
+        for (index, token) in tokens.iter().enumerate() {
+            if token.kind != TokenKind::Ident || token.text(source) != "func" {
+                continue;
+            }
+            if !function_ranges
+                .iter()
+                .any(|(start, end)| token.start > *start && token.start < *end)
+            {
+                continue;
+            }
+            let Some(open) = tokens
+                .get(index + 1)
+                .filter(|next| next.kind == TokenKind::Punct && next.text(source) == "(")
+            else {
+                continue;
+            };
+            let _ = open;
+            let Some(close) = matching(tokens, source, index + 1, "(", ")") else {
+                continue;
+            };
+            let mut cursor = close + 1;
+            while let Some(next) = tokens.get(cursor) {
+                if next.kind == TokenKind::Punct && next.text(source) == "{" {
+                    if let Some(body_close) = matching(tokens, source, cursor, "{", "}") {
+                        nested_ranges.push(ByteRange {
+                            start: next.start,
+                            end: tokens[body_close].end,
+                        });
+                    }
+                    break;
+                }
+                if next.kind == TokenKind::Punct && next.text(source) == ";" {
+                    break;
+                }
+                cursor += 1;
+            }
+        }
+    }
+    if matches!(language, Language::Java | Language::CSharp) {
+        for (index, token) in tokens.iter().enumerate() {
+            if token.kind != TokenKind::Punct || !matches!(token.text(source), "->" | "=>") {
+                continue;
+            }
+            if let Some(body_open) = tokens
+                .get(index + 1)
+                .filter(|next| next.kind == TokenKind::Punct && next.text(source) == "{")
+                && let Some(body_close) = matching(tokens, source, index + 1, "{", "}")
+            {
+                nested_ranges.push(ByteRange {
+                    start: body_open.start,
+                    end: tokens[body_close].end,
+                });
+            }
         }
     }
 }

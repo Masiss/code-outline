@@ -91,6 +91,8 @@ impl<'s, 't> Analyzer<'s, 't> {
                         end: token.end,
                     },
                     scope_range,
+                    type_name: None,
+                    callable: None,
                 });
                 if self.language != Language::Python
                     && let Some(indices) = self.brace_scope_bindings.last_mut()

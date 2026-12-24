@@ -7,8 +7,7 @@ use crate::language::Language;
 use crate::outline::ParseResult;
 
 use super::super::types::{AppSymbolKind, ByteRange};
-use super::lexical::parameter_shape;
-use super::lexical::{RawHint, analyze};
+use super::lexical::{RawHint, analyze, parameter_shape};
 use super::types::{
     RelationshipBinding, RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence,
     RelationshipLimits, RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
@@ -21,54 +20,14 @@ use helpers::{
     line_start, python_class_line_start, signature_digest,
 };
 
-pub(super) fn lexical_supported(language: Language) -> bool {
-    matches!(
-        language,
-        Language::Rust
-            | Language::JavaScript
-            | Language::TypeScript
-            | Language::Python
-            | Language::Go
-            | Language::Java
-            | Language::CSharp
-            | Language::C
-            | Language::Cpp
-            | Language::Vue
-            | Language::Svelte
-    )
-}
+pub(super) use helpers::lexical_supported;
 
-pub(super) fn snapshot(
-    source: &str,
-    language: Language,
-    parsed: &ParseResult,
-    limits: RelationshipLimits,
-) -> RelationshipSnapshot {
-    snapshot_impl(source, language, parsed, limits, false, false).0
-}
+mod api;
+mod semantics;
 
-pub(super) fn remote_snapshot(
-    source: &str,
-    language: Language,
-    parsed: &ParseResult,
-    limits: RelationshipLimits,
-) -> RelationshipSnapshot {
-    snapshot_impl(source, language, parsed, limits, true, false).0
-}
+pub(super) use api::{remote_name_index, remote_snapshot, snapshot};
 
-/// Extract only distinct cross-file usage names and the total lexical usage
-/// count for passive/live index maintenance. Full ranges/forms are recovered
-/// lazily from source for bounded cross-file queries.
-pub(super) fn remote_name_index(
-    source: &str,
-    language: Language,
-    parsed: &ParseResult,
-    limits: RelationshipLimits,
-) -> (RelationshipSnapshot, usize) {
-    snapshot_impl(source, language, parsed, limits, true, true)
-}
-
-fn snapshot_impl(
+pub(super) fn snapshot_impl(
     source: &str,
     language: Language,
     parsed: &ParseResult,
@@ -228,8 +187,18 @@ fn snapshot_impl(
         imports_truncated,
         exports_truncated,
         mut bindings_truncated,
+        mut returns,
+        mut returns_truncated,
+        mut declaration_types,
+        mut variables,
     ) = if lexical_usages {
-        let analysis = analyze(source, language, &declarations, limits);
+        let analysis = analyze(
+            source,
+            language,
+            &declarations,
+            limits,
+            !remote_only && !names_only,
+        );
         let imports_truncated = analysis.imports_truncated;
         let exports_truncated = analysis.exports_truncated;
         let mut by_name: HashMap<&str, Candidates> = HashMap::new();
@@ -357,6 +326,7 @@ fn snapshot_impl(
                                 .collect(),
                             evidence: RelationshipEvidence::LocalBinding,
                             argument_count: raw.argument_count,
+                            argument_literals: raw.argument_literals,
                         });
                     }
                     continue;
@@ -386,6 +356,7 @@ fn snapshot_impl(
                                 .collect(),
                             evidence: RelationshipEvidence::Unresolved,
                             argument_count: raw.argument_count,
+                            argument_literals: raw.argument_literals,
                         });
                     }
                     continue;
@@ -489,6 +460,7 @@ fn snapshot_impl(
                         .collect(),
                     evidence,
                     argument_count: raw.argument_count,
+                    argument_literals: raw.argument_literals,
                 });
             }
         }
@@ -506,6 +478,8 @@ fn snapshot_impl(
                     qualifier: Vec::new(),
                     evidence: RelationshipEvidence::Unresolved,
                     argument_count: None,
+                    argument_literals:
+                        crate::application::relationship::types::ArgumentLiterals::empty(),
                 })
                 .collect();
             declarations.clear();
@@ -529,9 +503,15 @@ fn snapshot_impl(
                     kind: raw.kind,
                     range: raw.range,
                     scope_range: raw.scope_range,
+                    type_name: raw.type_name,
+                    callable: raw.callable,
                 });
             }
         }
+        let returns = analysis.returns;
+        let returns_truncated = analysis.returns_truncated;
+        let declaration_types = analysis.declaration_types;
+        let variables = analysis.variables;
         (
             analysis.imports,
             analysis.exports,
@@ -539,39 +519,52 @@ fn snapshot_impl(
             imports_truncated,
             exports_truncated,
             bindings_truncated,
+            returns,
+            returns_truncated,
+            declaration_types,
+            variables,
         )
     } else {
-        (Vec::new(), Vec::new(), Vec::new(), false, false, false)
+        (
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+            false,
+            Vec::new(),
+            false,
+            Vec::new(),
+            Vec::new(),
+        )
     };
     if names_only {
         imports.clear();
         exports.clear();
         bindings.clear();
         bindings_truncated = false;
+        returns.clear();
+        returns_truncated = false;
+        declaration_types.clear();
+        variables.clear();
     }
     if !remote_only && !names_only && !bindings.is_empty() {
-        for usage in &mut usages {
-            if usage.form.is_qualified()
-                || matches!(
-                    usage.evidence,
-                    RelationshipEvidence::LocalBinding | RelationshipEvidence::ImportedCandidate
-                )
-            {
-                continue;
-            }
-            if bindings.iter().any(|binding| {
-                binding.name == usage.name
-                    && binding.range.start <= usage.range.start
-                    && binding.scope_range.start <= usage.range.start
-                    && binding.scope_range.end >= usage.range.end
-            }) {
-                usage.evidence = RelationshipEvidence::LocalBinding;
-                usage.target = None;
-            }
-        }
+        semantics::apply_binding_evidence(&bindings, &mut usages);
     }
     let _ = &mut imports;
     let _ = &mut exports;
+    let semantics = if !remote_only && !names_only {
+        semantics::build_semantics(
+            source,
+            language,
+            &declarations,
+            returns,
+            declaration_types,
+            variables,
+        )
+    } else {
+        None
+    };
     (
         RelationshipSnapshot {
             language_id: language_id(language),
@@ -582,6 +575,7 @@ fn snapshot_impl(
             imports,
             exports,
             bindings,
+            semantics,
             coverage: RelationshipCoverage {
                 lexical_usages,
                 declarations_truncated,
@@ -589,6 +583,7 @@ fn snapshot_impl(
                 imports_truncated,
                 exports_truncated,
                 bindings_truncated,
+                semantics_truncated: returns_truncated,
                 parse_uncertain: !parsed.diagnostics.is_empty(),
             },
         },

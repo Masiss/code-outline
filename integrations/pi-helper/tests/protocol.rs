@@ -1544,3 +1544,130 @@ fn live_checks_filter_preexisting_uncertain_noise_on_unrelated_edits() {
     }), "{items:?}");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn live_checks_surface_semantic_contract_findings() {
+    let root = workspace();
+    let file = root.join("src/a.ts");
+    fs::write(
+        &file,
+        "export function wrongArg(x: number): number { return x; }\n\
+         export function missing(): number { const x = 1; }\n\
+         export function wrongReturn(): number { return \"s\"; }\n\
+         const n: number = \"s\";\n\
+         wrongArg(\"s\");\n\
+         missing();\n\
+         n();\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let context = call(&mut service, 1, "context", json!({"path": "src/a.ts"}));
+    assert_eq!(context["ok"], true, "{context}");
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    for (kind, name) in [
+        ("wrong_argument_type", "wrongArg"),
+        ("missing_return", "missing"),
+        ("wrong_return_type", "wrongReturn"),
+        ("wrong_initializer_type", "n"),
+        ("call_non_callable", "n"),
+    ] {
+        assert!(
+            items
+                .iter()
+                .any(|item| item["kind"] == kind && item["name"] == name),
+            "missing {kind}:{name} in {items:?}"
+        );
+    }
+    assert!(
+        items
+            .iter()
+            .any(|item| item["kind"] == "wrong_return_type"
+                && item["evidence"] == "type_fact"
+                && item["uncertain"] == false),
+        "{items:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scale_mode_checks_surface_cross_file_type_contracts() {
+    let root = workspace();
+    let exporter = root.join("src/a.ts");
+    let consumer = root.join("src/b.ts");
+    fs::write(
+        &exporter,
+        "export function helper(x: number): number { return x; }\n",
+    )
+    .unwrap();
+    fs::write(
+        &consumer,
+        "import { helper } from './a';\nexport function run() { return helper(\"s\"); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let exporter_context = call(&mut service, 10, "context", json!({"path": "src/a.ts"}));
+    assert_eq!(exporter_context["ok"], true, "{exporter_context}");
+    let context = call(&mut service, 1, "context", json!({"path": "src/b.ts"}));
+    assert_eq!(context["ok"], true, "{context}");
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    assert!(
+        items.iter().any(|item| {
+            item["kind"] == "wrong_argument_type"
+                && item["name"] == "helper"
+                && item["related_path"] == "src/a.ts"
+        }),
+        "{items:?}"
+    );
+    fs::write(
+        &consumer,
+        "import { helper } from './a';\nexport function run() { return helper(1); }\n",
+    )
+    .unwrap();
+    let fixed = call(&mut service, 2, "sync", json!({"path": "src/b.ts"}));
+    assert_eq!(fixed["ok"], true, "{fixed}");
+    let items = fixed["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        items.iter().all(|item| item["kind"] != "wrong_argument_type"),
+        "{items:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scale_mode_member_signature_change_checks_typed_receiver_callers() {
+    let root = workspace();
+    let exporter = root.join("src/a.py");
+    let consumer = root.join("src/b.py");
+    fs::write(&exporter, "class A:\n    def m(self, x: int) -> int:\n        return x\n").unwrap();
+    fs::write(
+        &consumer,
+        "from .a import A\ndef one():\n    a: A = A()\n    return a.m(1)\n",
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let exporter_context = call(&mut service, 10, "context", json!({"path": "src/a.py"}));
+    assert_eq!(exporter_context["ok"], true, "{exporter_context}");
+    let consumer_context = call(&mut service, 11, "context", json!({"path": "src/b.py"}));
+    assert_eq!(consumer_context["ok"], true, "{consumer_context}");
+    fs::write(
+        &exporter,
+        "class A:\n    def m(self, x: int, y: int) -> int:\n        return x + y\n",
+    )
+    .unwrap();
+    let changed = call(&mut service, 1, "sync", json!({"path": "src/a.py"}));
+    assert_eq!(changed["ok"], true, "{changed}");
+    let items = changed["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        items.iter().any(|item| {
+            item["kind"] == "wrong_arity"
+                && item["name"] == "m"
+                && item["related_path"] == "src/a.py"
+        }),
+        "{items:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}

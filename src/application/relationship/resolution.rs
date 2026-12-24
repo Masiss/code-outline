@@ -12,8 +12,10 @@ use super::types::{
 };
 
 mod export;
+mod typed;
 
 use export::{ExportLookup, find_exported_symbol};
+use typed::resolve_typed_receiver;
 
 /// One immutable relationship source visible to resolution.
 #[derive(Clone, Copy, Debug)]
@@ -46,6 +48,8 @@ pub enum ResolvedCallTarget {
         binding: u32,
         name: String,
         kind: BindingKind,
+        signature: Option<CallableSignature>,
+        range: ByteRange,
     },
     Symbol(ResolvedSymbol),
     Ambiguous,
@@ -91,7 +95,7 @@ fn source_uncertain(snapshot: &RelationshipSnapshot) -> bool {
     snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain
 }
 
-fn make_symbol(
+pub(super) fn make_symbol(
     source: &SymbolSource<'_>,
     index: usize,
     evidence: RelationshipEvidence,
@@ -177,7 +181,7 @@ fn effective_parent(snapshot: &RelationshipSnapshot, index: usize) -> Option<usi
     best.map(|(index, _)| index)
 }
 
-fn is_member_declaration(snapshot: &RelationshipSnapshot, index: usize) -> bool {
+pub(super) fn is_member_declaration(snapshot: &RelationshipSnapshot, index: usize) -> bool {
     if snapshot.declarations.get(index).is_some_and(|d| d.member) {
         return true;
     }
@@ -200,7 +204,7 @@ fn is_member_declaration(snapshot: &RelationshipSnapshot, index: usize) -> bool 
     false
 }
 
-fn ancestor_indices(snapshot: &RelationshipSnapshot, mut index: usize) -> Vec<usize> {
+pub(super) fn ancestor_indices(snapshot: &RelationshipSnapshot, mut index: usize) -> Vec<usize> {
     let mut ancestors = Vec::new();
     while let Some(parent) = effective_parent(snapshot, index) {
         if parent >= snapshot.declarations.len() || ancestors.contains(&parent) {
@@ -212,19 +216,17 @@ fn ancestor_indices(snapshot: &RelationshipSnapshot, mut index: usize) -> Vec<us
     ancestors
 }
 
-fn resolve_binding(
+pub(super) fn binding_named_in_scope(
     snapshot: &RelationshipSnapshot,
-    usage: &super::types::RelationshipUsage,
-) -> Option<(u32, String, BindingKind)> {
-    if usage.form.is_qualified() {
-        return None;
-    }
+    name: &str,
+    usage_range: ByteRange,
+) -> Option<usize> {
     let mut best: Option<(usize, u32)> = None;
     for (index, binding) in snapshot.bindings.iter().enumerate() {
-        if binding.name != usage.name
-            || binding.range.start > usage.range.start
-            || binding.scope_range.start > usage.range.start
-            || binding.scope_range.end < usage.range.end
+        if binding.name != name
+            || binding.range.start > usage_range.start
+            || binding.scope_range.start > usage_range.start
+            || binding.scope_range.end < usage_range.end
         {
             continue;
         }
@@ -241,12 +243,30 @@ fn resolve_binding(
             best = Some((index, span));
         }
     }
-    best.map(|(index, _)| {
+    best.map(|(index, _)| index)
+}
+
+fn resolve_binding(
+    snapshot: &RelationshipSnapshot,
+    usage: &super::types::RelationshipUsage,
+) -> Option<(
+    u32,
+    String,
+    BindingKind,
+    Option<CallableSignature>,
+    ByteRange,
+)> {
+    if usage.form.is_qualified() {
+        return None;
+    }
+    binding_named_in_scope(snapshot, &usage.name, usage.range).map(|index| {
         let binding = &snapshot.bindings[index];
         (
             u32::try_from(index).unwrap_or(u32::MAX),
             binding.name.clone(),
             binding.kind,
+            binding.callable,
+            binding.range,
         )
     })
 }
@@ -434,6 +454,10 @@ fn resolve_qualified_symbol(
             return ResolvedCallTarget::Ambiguous;
         }
     }
+    match resolve_typed_receiver(path, language, snapshot, usage, sources) {
+        ResolvedCallTarget::Unresolved => {}
+        resolved => return resolved,
+    }
     match same_file_qualified(snapshot, usage) {
         Lookup::One(index) => make_symbol(
             &SymbolSource {
@@ -465,11 +489,13 @@ pub fn resolve_call_target(
     if usage.form.is_qualified() {
         return resolve_qualified_symbol(path, language, snapshot, usage, sources);
     }
-    if let Some((binding, name, kind)) = resolve_binding(snapshot, usage) {
+    if let Some((binding, name, kind, signature, range)) = resolve_binding(snapshot, usage) {
         return ResolvedCallTarget::LocalBinding {
             binding,
             name,
             kind,
+            signature,
+            range,
         };
     }
     match same_file_unqualified(snapshot, language, usage) {

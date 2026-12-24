@@ -35,6 +35,7 @@ impl<'s, 't> Analyzer<'s, 't> {
         let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
         let mut bindings = Vec::new();
         let mut bindings_truncated = false;
+        let mut nested_ranges = Vec::new();
         for (index, declaration) in declarations.iter().enumerate() {
             for (name, start, end) in parameter_names(source, language, declaration) {
                 if bindings.len() < max_bindings && name.len() <= max_name_bytes {
@@ -46,6 +47,8 @@ impl<'s, 't> Analyzer<'s, 't> {
                             start: declaration.range.start,
                             end: declaration.range.end,
                         },
+                        type_name: None,
+                        callable: None,
                     });
                 } else {
                     bindings_truncated = true;
@@ -84,6 +87,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 max_name_bytes,
                 &decl_ranges,
                 &declaration_names,
+                &mut nested_ranges,
             );
         }
         Self {
@@ -109,6 +113,7 @@ impl<'s, 't> Analyzer<'s, 't> {
             usages: Vec::new(),
             round_depth: 0,
             square_depth: 0,
+            nested_ranges,
         }
     }
 }

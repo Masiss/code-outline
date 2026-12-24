@@ -1264,3 +1264,36 @@ identical); reverted, no source effect. Receipt
   M28 3/3; candidate check note exposed all 3 hidden paths vs M27 truncation.
   T13 scale re-export false `missing_module?` bug found and fixed during the
   study; helper scale re-export test added.
+
+
+## M28 fourth iteration evidence (2026-12-24)
+
+- Foundation: semantic side table and checks in
+  `src/application/relationship/types/semantics.rs`,
+  `src/application/relationship/extract/semantics.rs`,
+  `src/application/relationship/lexical/analyzer/{annotations.rs,annotations/variables.rs,returns.rs,nested.rs}`,
+  `src/application/relationship/lexical/syntax/contract.rs`,
+  `src/application/relationship/resolution/typed.rs`,
+  `src/application/checks/{rules_types.rs,rules_calls.rs,mod.rs}`,
+  `src/application/relationship/index.rs` (`files_using_name`),
+  `integrations/pi-helper/src/service.rs` (container-name candidate discovery),
+  `integrations/pi/extension.test.ts`; tests in
+  `tests/application_semantic_contracts.rs` and helper
+  `scale_mode_member_signature_change_checks_typed_receiver_callers`.
+- Probes/receipts: `semantic-probe-current.jsonl` (35/35 bad detected, 0/35
+  clean false), `resolution-probe-current.jsonl` (14/14 nested/typed receiver),
+  `limits-probe.jsonl` (13 documented gaps, 0 findings),
+  `corpus-checks16.txt` (148 files, 76 uncertain MissingModule, 0 certain),
+  `semantic-measurements.txt` (host load 4.55→6.33; corpus 114.580 ms,
+  synthetic 0.779 ms, HWM 19,088 KiB; helper 10k HWM 31,436 KiB, 50k HWM
+  141,404 KiB = 138.1 MiB, retained logical 164,875,148, 0 rejected).
+- Live trials: `live-semantic-trials.json` and
+  `semantic-trials/{run1,run2,run3,visible1,visible2}/` (T21–T23 3 repeats,
+  T24–T25 2 repeats): hidden native 0/9, M27 baseline 0/9, M28 candidate 9/9
+  (9 notes, all 3 hidden paths); visible 4/4 all conditions; candidate hidden
+  calls/tokens 107/142,901 vs baseline 75/112,938 vs native 53/74,545
+  (`totalTokens`).
+- Tests: `m28-extension-tests-v4.log` (17 passed), `m28-helper-tests-v4.log`
+  (38 protocol + 3 process passed); canonical gate `m28-tools-check-v4.log`
+  (exit 0; see receipt for clippy/architecture/default/analysis/application/
+  mixed/serde/qualification/hygiene counts).

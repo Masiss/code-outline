@@ -2,7 +2,10 @@
 
 use crate::application::types::ByteRange;
 
-use super::super::super::types::{BindingKind, RelationshipExport, RelationshipImport};
+use super::super::super::types::{
+    ArgumentLiterals, BindingKind, CallableSignature, DeclarationTypeFact, RelationshipExport,
+    RelationshipImport, ReturnFact, VariableFact,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::application::relationship) enum RawHint {
@@ -22,6 +25,7 @@ pub(in crate::application::relationship) struct RawUsage<'a> {
     pub call: bool,
     pub hint: RawHint,
     pub argument_count: Option<u16>,
+    pub argument_literals: ArgumentLiterals,
 }
 
 #[derive(Clone, Debug)]
@@ -30,6 +34,8 @@ pub(in crate::application::relationship) struct RawBinding {
     pub kind: BindingKind,
     pub range: ByteRange,
     pub scope_range: ByteRange,
+    pub type_name: Option<String>,
+    pub callable: Option<CallableSignature>,
 }
 
 pub(in crate::application::relationship) struct Analysis<'a> {
@@ -37,7 +43,11 @@ pub(in crate::application::relationship) struct Analysis<'a> {
     pub imports: Vec<RelationshipImport>,
     pub exports: Vec<RelationshipExport>,
     pub bindings: Vec<RawBinding>,
+    pub returns: Vec<ReturnFact>,
+    pub declaration_types: Vec<DeclarationTypeFact>,
+    pub variables: Vec<VariableFact>,
     pub imports_truncated: bool,
     pub exports_truncated: bool,
     pub bindings_truncated: bool,
+    pub returns_truncated: bool,
 }

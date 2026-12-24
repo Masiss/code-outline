@@ -301,3 +301,20 @@ pub(super) fn declaration_chain(
     chain.reverse();
     chain
 }
+
+pub(in crate::application::relationship) fn lexical_supported(language: Language) -> bool {
+    matches!(
+        language,
+        Language::Rust
+            | Language::JavaScript
+            | Language::TypeScript
+            | Language::Python
+            | Language::Go
+            | Language::Java
+            | Language::CSharp
+            | Language::C
+            | Language::Cpp
+            | Language::Vue
+            | Language::Svelte
+    )
+}

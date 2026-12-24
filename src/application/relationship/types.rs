@@ -9,6 +9,10 @@ use crate::language::Language;
 
 use super::super::types::{AppSymbolKind, ByteRange};
 
+mod semantics;
+
+pub use semantics::*;
+
 /// Explicit evidence state; numeric confidence is intentionally not used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
@@ -111,6 +115,10 @@ pub struct RelationshipBinding {
     pub kind: BindingKind,
     pub range: ByteRange,
     pub scope_range: ByteRange,
+    /// Simple declared/inferred receiver type name when syntactically unique.
+    pub type_name: Option<String>,
+    /// Callable signature for nested/local function bindings when observed.
+    pub callable: Option<CallableSignature>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -154,6 +162,8 @@ pub struct RelationshipUsage {
     /// Top-level call argument count when syntactically unambiguous; spread or
     /// variadic call syntax yields `None`.
     pub argument_count: Option<u16>,
+    /// Literal-kind bitset aligned with top-level call arguments.
+    pub argument_literals: ArgumentLiterals,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -166,6 +176,8 @@ pub struct RelationshipCoverage {
     pub imports_truncated: bool,
     pub exports_truncated: bool,
     pub bindings_truncated: bool,
+    /// Semantic contract/return side table hit its bound.
+    pub semantics_truncated: bool,
     /// Outline parser reported diagnostics/recovery for this source.
     pub parse_uncertain: bool,
 }
@@ -178,6 +190,7 @@ impl RelationshipCoverage {
             || self.imports_truncated
             || self.exports_truncated
             || self.bindings_truncated
+            || self.semantics_truncated
             || self.parse_uncertain
     }
 }
@@ -245,6 +258,8 @@ pub struct RelationshipSnapshot {
     pub imports: Vec<RelationshipImport>,
     pub exports: Vec<RelationshipExport>,
     pub bindings: Vec<RelationshipBinding>,
+    /// Sparse contracts/return facts; absent in compact index snapshots.
+    pub semantics: Option<Box<RelationshipSemantics>>,
     pub coverage: RelationshipCoverage,
 }
 
@@ -428,8 +443,34 @@ impl RelationshipSnapshot {
         let binding_bytes = self
             .bindings
             .iter()
-            .map(|binding| binding.name.capacity())
+            .map(|binding| {
+                binding.name.capacity() + binding.type_name.as_ref().map_or(0, String::capacity)
+            })
             .sum::<usize>();
+        let semantics_bytes = self.semantics.as_ref().map_or(0, |semantics| {
+            std::mem::size_of::<RelationshipSemantics>()
+                + semantics.contracts.capacity() * std::mem::size_of::<CallableContract>()
+                + semantics
+                    .contracts
+                    .iter()
+                    .map(|contract| {
+                        contract.parameter_types.capacity() * std::mem::size_of::<TypeKind>()
+                    })
+                    .sum::<usize>()
+                + semantics.returns.capacity() * std::mem::size_of::<ReturnFact>()
+                + semantics
+                    .declaration_types
+                    .iter()
+                    .map(|fact| {
+                        std::mem::size_of::<DeclarationTypeFact>() + fact.type_name.capacity()
+                    })
+                    .sum::<usize>()
+                + semantics
+                    .variables
+                    .iter()
+                    .map(|fact| std::mem::size_of::<VariableFact>() + fact.name.capacity())
+                    .sum::<usize>()
+        });
         std::mem::size_of::<Self>()
             + declaration_names
             + usage_names
@@ -446,6 +487,54 @@ impl RelationshipSnapshot {
             + self.imports.capacity() * std::mem::size_of::<RelationshipImport>()
             + self.exports.capacity() * std::mem::size_of::<RelationshipExport>()
             + self.bindings.capacity() * std::mem::size_of::<RelationshipBinding>()
+            + semantics_bytes
+    }
+
+    #[must_use]
+    pub fn contract_for_declaration(&self, declaration: u32) -> Option<&CallableContract> {
+        let contracts = &self.semantics.as_ref()?.contracts;
+        contracts
+            .binary_search_by_key(&declaration, |contract| contract.declaration)
+            .ok()
+            .map(|index| &contracts[index])
+    }
+
+    pub fn returns_for_declaration(
+        &self,
+        declaration: u32,
+    ) -> impl Iterator<Item = &ReturnFact> + '_ {
+        self.semantics
+            .iter()
+            .flat_map(|semantics| semantics.returns.iter())
+            .filter(move |fact| fact.declaration == declaration)
+    }
+
+    #[must_use]
+    pub fn variable_fact_for_declaration(&self, declaration: u32) -> Option<&VariableFact> {
+        self.semantics
+            .as_ref()?
+            .variables
+            .iter()
+            .find(|fact| fact.declaration == Some(declaration))
+    }
+
+    #[must_use]
+    pub fn variable_fact_for_binding(&self, binding: u32) -> Option<&VariableFact> {
+        self.semantics
+            .as_ref()?
+            .variables
+            .iter()
+            .find(|fact| fact.binding == Some(binding))
+    }
+
+    #[must_use]
+    pub fn declaration_type_name(&self, declaration: u32) -> Option<&str> {
+        self.semantics
+            .as_ref()?
+            .declaration_types
+            .iter()
+            .find(|fact| fact.declaration == declaration)
+            .map(|fact| fact.type_name.as_str())
     }
 }
 

@@ -9,8 +9,8 @@ use super::super::types::{BindingKind, RelationshipDeclaration, RelationshipLimi
 use super::imports::scan_imports;
 use super::syntax::{
     BindingToken, c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
-    is_brace_language, is_js_like, is_keyword, js_declarator_names, parameter_names,
-    python_assignment_names, python_for_names, rust_pattern_names,
+    is_brace_language, is_js_like, is_keyword, is_primitive_type, js_declarator_names,
+    parameter_names, python_assignment_names, python_for_names, rust_pattern_names,
 };
 use super::token::{Token, TokenKind, tokenize};
 
@@ -42,15 +42,18 @@ struct Analyzer<'s, 't> {
     usages: Vec<RawUsage<'s>>,
     round_depth: usize,
     square_depth: usize,
+    nested_ranges: Vec<ByteRange>,
 }
 
+mod annotations;
 mod args;
 mod bindings;
 mod facts;
 mod nested;
+mod returns;
 mod setup;
 
-use args::call_argument_count;
+use args::call_argument_shape;
 pub(in crate::application::relationship) use facts::{Analysis, RawBinding, RawHint, RawUsage};
 
 impl<'s, 't> Analyzer<'s, 't> {
@@ -307,7 +310,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 language,
                 Language::C | Language::Cpp | Language::Java | Language::CSharp
             ) && at_statement_start
-                && !is_keyword(language, word)
+                && (!is_keyword(language, word) || is_primitive_type(word))
                 && let Some(name_index) = c_like_decl_name(tokens, source, index, language)
             {
                 let name_token = tokens[name_index];
@@ -373,10 +376,19 @@ impl<'s, 't> Analyzer<'s, 't> {
                         && self.round_depth == 0
                         && self.square_depth == 0)
             });
-            let argument_count = if call {
-                call_argument_count(tokens, source, index + 1, language)
+            let (argument_count, argument_literals) = if call {
+                call_argument_shape(tokens, source, index + 1, language).map_or(
+                    (
+                        None,
+                        crate::application::relationship::types::ArgumentLiterals::empty(),
+                    ),
+                    |(count, literals)| (Some(count), literals),
+                )
             } else {
-                None
+                (
+                    None,
+                    crate::application::relationship::types::ArgumentLiterals::empty(),
+                )
             };
             self.usages.push(RawUsage {
                 name: word,
@@ -387,6 +399,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 call,
                 hint,
                 argument_count,
+                argument_literals,
             });
             if qualified {
                 chain.push(word);
@@ -406,6 +419,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
     language: Language,
     declarations: &[RelationshipDeclaration],
     limits: RelationshipLimits,
+    annotate_semantics: bool,
 ) -> Analysis<'a> {
     let stream = tokenize(source, language);
     let tokens = &stream.tokens;
@@ -483,6 +497,13 @@ pub(in crate::application::relationship) fn analyze<'a>(
         limits,
     );
     analyzer.run();
+    let mut nested_ranges = std::mem::take(&mut analyzer.nested_ranges);
+    nested::collect_closure_ranges(source, language, tokens, declarations, &mut nested_ranges);
+    let (returns, returns_truncated) = if annotate_semantics {
+        returns::collect_returns(source, language, tokens, declarations, &nested_ranges)
+    } else {
+        (Vec::new(), false)
+    };
     let mut site_usages = Vec::new();
     for import in &imports {
         if let Some(range) = import.name_range
@@ -499,6 +520,8 @@ pub(in crate::application::relationship) fn analyze<'a>(
                 call: false,
                 hint: RawHint::ImportedCandidate,
                 argument_count: None,
+                argument_literals: crate::application::relationship::types::ArgumentLiterals::empty(
+                ),
             });
         }
     }
@@ -517,13 +540,22 @@ pub(in crate::application::relationship) fn analyze<'a>(
     usages.extend(site);
     let mut bindings = analyzer.bindings;
     bindings.sort_by_key(|binding| (binding.range.start, binding.range.end));
+    annotations::annotate_bindings(source, language, tokens, &mut bindings);
+    let declaration_types =
+        annotations::annotate_declarations(source, language, tokens, declarations);
+    let variables =
+        annotations::collect_variable_facts(source, language, tokens, &bindings, declarations);
     Analysis {
         usages,
         imports,
         exports,
         bindings,
+        returns,
+        declaration_types,
+        variables,
         imports_truncated,
         exports_truncated,
         bindings_truncated: analyzer.bindings_truncated,
+        returns_truncated,
     }
 }

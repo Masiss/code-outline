@@ -1,6 +1,6 @@
 # M28 — Intelligence Depth & Live Coding Effectiveness Report
 
-Status: third-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
+Status: fourth-iteration research + implementation checkpoint. Baseline M27 `bd076f0` is
 preserved; scope, hypotheses, and completion criteria live in
 [M28-SCOPE.md](M28-SCOPE.md). Raw receipts are in `.cache/m28/receipts/`
 (ignored, not committed).
@@ -223,19 +223,144 @@ error-reduction result for M28 over M27, scoped to the hidden-caller/truncation
 task. T13 also exposed and fixed the scale-mode re-export false-module bug
 during the study.
 
+## Fourth iteration — semantic contracts, typed receivers and control-flow boundaries
+
+### Root-cause research
+
+The third iteration gave the engine scoped bindings, arity and public
+resolution, but live checks still could not reason about value types, return
+contracts, initializer compatibility, callable-valued variables, typed
+receivers or nested callable signatures. The relationship snapshot had no
+callable contracts, return facts, declaration/variable type facts or binding
+receiver type names. Scale mode had a second structural limit: compact index
+name buckets exclude qualified member usages by design, so changing a class
+method signature/type produced no candidate files even though same-file typed
+resolution existed; keeping member names in the index would threaten M27
+memory ceilings.
+
+A limits probe (`limits-probe.jsonl`) confirms the remaining boundary: 13
+cases (partial return paths, unreachable code, assignment flow, cross-file
+return propagation, generics, overloads, interface/inheritance conformance,
+nullability, macros, unbound names) still produce 0 findings without CFG,
+type inference or workspace type graphs.
+
+### Foundation changes
+
+- Added sparse `RelationshipSemantics` (callable contracts, return facts,
+  declaration type facts, variable facts) to full snapshots only; compact
+  index snapshots keep the side table empty. Split semantic types/extraction
+  into `relationship/types/semantics.rs` and
+  `relationship/extract/semantics.rs`.
+- Conservative primitive `TypeKind` (`string`/`number`/`bool`/`void`/
+  `unknown`) with literal-only inference and permissive unknown/void handling;
+  bool/number implicit conversion only for Python/C/C++. Added syntactic
+  callable return/parameter type parsing, return facts (including bare `return`
+  and `return;`), declaration type facts, variable annotation/literal
+  initializer facts, binding receiver type names and callable variable facts.
+- Nested JS/TS function/arrow callable signatures are extracted and bound to
+  nested ranges; outer return facts are isolated from nested callables and
+  closure bodies. Typed receiver resolution handles local/parameter type
+  annotations, constructor inference, same-file members and imported
+  class/interface members across typed languages.
+- Added live checks `WrongArgumentType`, `WrongReturnType`, `MissingReturn`,
+  `UnexpectedReturnValue`, `WrongInitializerType`, `CallNonCallable` (in
+  addition to `WrongArity`) with related target/declaration ranges and evidence.
+- Helper scale mode now discovers candidate callers for member changes by
+  collecting the changed declaration and enclosing container names from the
+  live `ParseResult` and querying `files_using_name` on the compact index;
+  bounded on-demand snapshot reconstruction remains within existing
+  `MAX_CHECK_ITEMS`/source limits and retains no member names.
+- Optimized return-rule evaluation by grouping returns once and iterating
+  contracts (O(C+R)); callable contract lookup uses binary search.
+
+### Precision, performance and resource evidence
+
+- Semantic probe (`semantic-probe-current.jsonl`): 35/35 bad cases detected
+  (argument/return/initializer/callability/non-callable across typed
+  languages), 0/35 clean false findings.
+- Resolution probe (`resolution-probe-current.jsonl`): 14/14 nested-callable
+  and typed-receiver arity cases detected.
+- Limits probe (`limits-probe.jsonl`): 13/13 documented fundamental gaps still
+  yield 0 findings; recorded as explicit limits, not silent passes.
+- 148-file corpus (`corpus-checks16.txt`): 0 certain findings; 76 uncertain
+  `MissingModule` (subset imports), no new false positives from semantic rules.
+- Helper scale test added for typed receiver member signature changes
+  (`scale_mode_member_signature_change_checks_typed_receiver_callers`).
+
+### Expanded live agent trials
+
+Five new tasks were run with the same model (`gpt-6-luna`) and three
+conditions: `native` (no extension), `baseline_m27` (`bd076f0` extension and
+helper), and `candidate_m28` (current extension and helper). Hidden-caller
+tasks T21–T23 were repeated 3× each; visible repair tasks T24–T25 were repeated
+2× each. Tokens below sum `totalTokens` from each trial JSON (the harness AGG
+line also sums component fields, double-counting `totalTokens`; use result
+files for this table).
+
+| Task (repeats) | native | M27 baseline | M28 candidate |
+|---|---:|---:|---:|
+| T21 hidden argument-type callers (3) | 0/3 | 0/3 | **3/3**, 3 notes |
+| T22 hidden typed-receiver arity (3) | 0/3 | 0/3 | **3/3**, 3 notes |
+| T23 hidden typed-receiver argument type (3) | 0/3 | 0/3 | **3/3**, 3 notes |
+| **Hidden-caller total (9 each)** | **0/9** | **0/9** | **9/9** |
+| T24 nested-callable repair (2) | 2/2 | 2/2 | 2/2 |
+| T25 visible contract repair (2) | 2/2 | 2/2 | 2/2 |
+| **Visible repair total (4 each)** | **4/4** | **4/4** | **4/4** |
+
+Hidden-caller resource totals (9 trials per condition): native 53 tool calls
+/ 74,545 tokens; M27 baseline 75 / 112,938; M28 candidate 107 / 142,901 with 9
+check notes. Candidate consumes more calls/tokens because after feedback it
+repairs all three hidden callers; baseline/native stop after editing `src/a.py`
+and fail verification. Candidate notes exposed all three paths
+(`src/mango.py`, `src/quartz.py`, `src/zebra.py`) with `wrong_argument_type`
+(T21/T23) or `wrong_arity` (T22). Visible tasks T24/T25 passed 4/4 in every
+condition (candidate 8 calls / 13,908 tokens), showing no regression but not
+distinguishing conditions.
+
+Combined with the repeated T20 hidden-random-caller arity trial from the third
+iteration (candidate 3/3, baseline 0/3, native 0/3), M28 now has repeated
+evidence on four hidden-caller tasks (T20–T23): candidate 12/12 vs M27 baseline
+0/12 vs native 0/12. This remains a constructed-task result; broader
+coding-error-rate reduction is not claimed.
+
+### Final precision, performance and resource measurements
+
+Single-run measurements (`semantic-measurements.txt`; host load 4.55 before /
+6.33 after, unrelated `zg` process at ~106% CPU):
+
+- 148-file corpus: 114.580 ms check pass, 76 findings (all uncertain
+  `MissingModule`), no new certain findings.
+- Synthetic 37,615-byte file: 0.779 ms mean check pass; check bench HWM
+  19,088 KiB.
+- Helper scale mode: 10k HWM 31,436 KiB (30.7 MiB, elapsed 5,381 ms); 50k HWM
+  141,404 KiB (138.1 MiB ≤ 160 MiB ceiling, elapsed 25,620 ms), retained
+  logical bytes 164,875,148, 0 rejected files. Memory remains within the M27
+  ceiling; this single run measured lower than the prior 159,016 KiB run and is
+  reported without claiming a deterministic reduction.
+
+
 ## Known limitations / next frontier
 
-- Checks are lexical/structural candidates, not type checking: no type
-  mismatch, return-path, data-flow, macro expansion, overload/generic
-  resolution, or full inheritance semantics. Java/C# inherited members are
-  intentionally not reported as missing; C/C++ macros/implicit declarations can
-  mask or cause candidates. Nested JS/TS function bindings are retained, but
-  nested declarations/signatures are not yet synthesized for arity checks;
-  Python unbound class-method arity is skipped; spread/keyword/generic call
-  shapes are conservative (`None`/unknown). Bindings are bounded per file and
-  reconstructed on demand in scale mode rather than persisted in compact
-  index. Live trials remain small (one model; T20 is the only repeated
-  distinguishing task); full-suite correctness is equal for M27 and M28.
+- Checks remain lexical/structural rather than full type checking. Primitive
+  annotated/literal contracts, return presence/value compatibility, variable
+  initializer compatibility, callability, typed receiver members and nested
+  JS/TS callable signatures are now covered, but CFG/path-completeness
+  (partial returns), unreachable code, assignment flow, cross-file return
+  propagation, generics/overloads, interface/inheritance conformance,
+  nullability, macro expansion and unbound-name resolution are not. The limits
+  probe records 13 such cases with 0 findings; the unbound-call probe (3,058
+  candidates) remains an architecture gap. Java/C# inherited members are
+  intentionally not reported as missing; C/C++ macros/implicit declarations
+  can mask or cause candidates; Python unbound class-method arity is skipped;
+  spread/keyword/generic call shapes are conservative (`None`/unknown).
+- Typed receiver resolution is syntactic: local/parameter type annotations and
+  literal constructor inference, same-file or imported class/interface
+  members. It does not track reassignment/data-flow, aliases through arbitrary
+  expressions, or inferred return types. Scale-mode candidate discovery uses
+  changed declaration and enclosing container names in the compact name index,
+  so member changes can add bounded extra callers for same-named containers and
+  can miss callers reachable only through aliases or unindexed names; it stays
+  bounded to 8 affected paths/targets and skips >2 MiB files with uncertainty.
 - Go duplicate methods and Python redefinition/overload-like cases are
   intentionally not flagged; Go/Java/C# missing-import suggestions are skipped
   for implicit package/namespace visibility, relying on export/qualified-member
@@ -244,10 +369,11 @@ during the study.
   bounded to registered compact-index paths/targets (Go/Java/C# cross-file
   target resolution may be conservative when workspace paths are incomplete),
   and large edited files >2 MiB skip semantic checks with coverage uncertainty.
-- Live trials are small (9 tasks, one trial per condition, one model); native
-  and M27 baseline were not universally successful, but incremental M28 error
-  reduction over M27 was not established. Larger repeated trials and scoped
-  binding/arity/data-flow depth remain the next frontier.
+- Live trials remain small and use one model; repeated hidden-caller tasks
+  now show clear M28 error-reduction over M27/M26, while visible repair tasks
+  remain equal across conditions. General coding-error-rate reduction beyond
+  these constructed tasks is not established. CFG/data-flow/type-graph depth
+  remains the next frontier.
 - Full canonical `tools/check.sh` passed for the second iteration (exit 0,
   `m28-tools-check-v2.log`): rustfmt, architecture rules, all clippy feature
   matrices, default/analysis tests, application/mixed/serde suites, grammar
@@ -260,3 +386,10 @@ during the study.
   `tools/check.sh` result recorded after the foundation changes; foundation 6,
   live checks 7, helper 35, extension 16 passed (`m28-foundation-tests.log`,
   `m28-helper-tests-v3.log`, `m28-extension-tests-v3.log`).
+
+- Fourth-iteration canonical gate `m28-tools-check-v4.log`: full
+  `tools/check.sh` exit 0 (rustfmt, architecture rules 5, all clippy feature
+  matrices, default/analysis tests, application/mixed/serde suites including
+  semantic contracts 8, grammar qualification 7, package hygiene); extension
+  17 passed (`m28-extension-tests-v4.log`), helper protocol 38 + process 3
+  passed (`m28-helper-tests-v4.log`).

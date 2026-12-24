@@ -166,3 +166,46 @@ full LSP or depending on zg. Neovim remains a future application.
   limited to the hidden-caller/truncation task; full 16-task suite still shows
   equal correctness for baseline and candidate. Next: nested declaration
   signatures, overload/generic/type depth, and larger repeated trials.
+
+- 2026-12-24 (fourth iteration — semantic intelligence depth): researched why
+  scoped/arity checks still missed type, return, initializer, callability,
+  typed-receiver and nested-callable errors. Root causes: relationship
+  snapshots stored names/imports/arity/bindings but no callable contracts,
+  return facts, variable type facts, typed receiver bindings, or nested callable
+  signatures; compact scale index intentionally excludes qualified member usages
+  from name buckets, so member signature/type edits could not discover typed
+  callers in scale mode.
+- Added sparse semantic side table retained only for full snapshots (contracts,
+  returns, declaration types, variables; compact index snapshots stay empty),
+  conservative primitive `TypeKind`/callable/return/variable facts, nested
+  JS/TS callable signatures and outer-return isolation, typed receiver
+  resolution through local/parameter annotations, constructor inference and
+  same-file/imported class/interface members, and checks `WrongArgumentType`,
+  `WrongReturnType`, `MissingReturn`, `UnexpectedReturnValue`,
+  `WrongInitializerType`, `CallNonCallable` alongside `WrongArity`.
+- Scale-mode candidate discovery now derives changed declaration and enclosing
+  container names from the live `ParseResult`, queries the compact name index
+  with `files_using_name`, and reconstructs bounded caller/target snapshots on
+  demand without retaining member names (memory ceiling preserved).
+- Precision boundary: 148-file corpus remains 0 certain findings (76 uncertain
+  `MissingModule`), 0 new false positives; semantic probe 35/35 bad cases
+  detected with 0/35 clean false findings; resolution probe 14/14 nested and
+  typed-receiver cases detected. Limits probe records 13 fundamental gaps with
+  0 findings (CFG/partial returns/unreachable/assignment flow/cross-file return
+  propagation/generics/overloads/interfaces/inheritance/nullability/unbound
+  names).
+- Expanded live trials: repeated hidden-caller tasks T21 (argument type),
+  T22 (typed receiver arity), T23 (typed receiver argument type) 3× each and
+  visible contract-repair tasks T24/T25 2× each. Hidden total: native 0/9,
+  M27 baseline 0/9, M28 candidate 9/9 (9 notes exposing all 3 caller paths);
+  visible total: 4/4 in all conditions. Combined with repeated T20, candidate
+  12/12 vs baseline 0/12 vs native 0/12 on hidden-caller tasks.
+- Final measurements (`semantic-measurements.txt`): corpus 114.6 ms / 76
+  uncertain findings / 0 certain; synthetic 37.6 KB 0.779 ms; helper HWM 50k
+  141,404 KiB (138.1 MiB ≤160 MiB), 10k 31,436 KiB; retained logical bytes
+  164,875,148, 0 rejected.
+
+- Qualification: canonical `tools/check.sh` exit 0 (`m28-tools-check-v4.log`),
+  extension 17 passed, helper 38 protocol + 3 process passed; architecture
+  file-size guardrails preserved by splitting semantic/resolution/extraction
+  modules under 600 lines.

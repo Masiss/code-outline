@@ -15,6 +15,7 @@ mod helpers;
 mod rules_calls;
 mod rules_duplicates;
 mod rules_imports;
+mod rules_types;
 mod rules_usages;
 mod typo;
 
@@ -22,6 +23,7 @@ use helpers::resolved_targets;
 use rules_calls::check_call_rules;
 use rules_duplicates::check_duplicate_rules;
 use rules_imports::check_import_rules;
+use rules_types::{check_return_rules, check_variable_rules};
 use rules_usages::check_usage_rules;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,6 +36,12 @@ pub enum CheckKind {
     PossibleTypo,
     DuplicateDeclaration,
     WrongArity,
+    WrongArgumentType,
+    WrongReturnType,
+    MissingReturn,
+    UnexpectedReturnValue,
+    WrongInitializerType,
+    CallNonCallable,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,6 +52,8 @@ pub enum CheckEvidence {
     DeclarationFact,
     LexicalCandidate,
     SignatureFact,
+    TypeFact,
+    ReturnFact,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -164,6 +174,8 @@ pub fn check_file(
     check_usage_rules(&mut state, &resolved_by_import);
     check_duplicate_rules(&mut state);
     check_call_rules(&mut state, &sources, &resolved_by_import);
+    check_return_rules(&mut state);
+    check_variable_rules(&mut state);
 
     let mut findings = state.findings;
     let truncated = state.truncated;

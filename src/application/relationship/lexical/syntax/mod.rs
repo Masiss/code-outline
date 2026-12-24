@@ -1,12 +1,14 @@
 //! Language syntax helpers: reserved words, parameter extraction and
 //! conservative local-binding pattern recognition.
 
+mod contract;
 mod keywords;
 mod params;
 mod patterns;
 
 use super::token::Token;
 
+pub(in crate::application::relationship) use contract::{callable_type_info, classify_type_word};
 pub(super) use keywords::{
     is_brace_language, is_js_like, is_keyword, is_modifier, is_primitive_type,
 };

@@ -690,3 +690,48 @@ test("post-edit feedback renders bounded live checks and stays silent when check
   });
   assert.equal(silent, undefined);
 });
+
+test("post-edit feedback renders semantic type and return contract findings", () => {
+  const note = postEditFeedback({
+    snapshot: { revision: 5, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], truncated: false, coverage_uncertain: false },
+      relationship_delta: { changes: [], affected_usages: [], cross_file_affected: [], coverage_uncertain: false },
+      checks: {
+        items: [
+          {
+            path: "src/a.ts",
+            kind: "wrong_argument_type",
+            name: "helper",
+            range: { start: 10, end: 16 },
+            related_path: "src/b.ts",
+            related_range: { start: 4, end: 10 },
+            suggestion: "argument 1 expects number",
+            evidence: "type_fact",
+            uncertain: false,
+          },
+          {
+            path: "src/a.ts",
+            kind: "missing_return",
+            name: "run",
+            range: { start: 20, end: 23 },
+            related_path: "src/a.ts",
+            related_range: null,
+            suggestion: "return number",
+            evidence: "return_fact",
+            uncertain: false,
+          },
+        ],
+        truncated: false,
+        coverage_uncertain: false,
+      },
+    },
+  });
+  assert.ok(note);
+  assert.match(note!, /wrong_argument_type=1, missing_return=1/);
+  assert.match(note!, /wrong_argument_type:helper->argument 1 expects numbe/);
+  assert.match(note!, /@src\/a\.ts->src\/b\.ts/);
+  assert.match(note!, /missing_return:run->return number@src\/a\.ts/);
+  assert.ok(note!.length <= 400);
+});

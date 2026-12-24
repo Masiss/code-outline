@@ -84,6 +84,39 @@ fn compact_checks(
     })
 }
 
+fn container_names_for(parsed: &ParseResult, source: &str, name: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for declaration in &parsed.declarations {
+        let Some(declaration_name) = declaration.name.text(source) else {
+            continue;
+        };
+        if declaration_name != name {
+            continue;
+        }
+        let mut parent: Option<(u32, &str)> = None;
+        for candidate in &parsed.declarations {
+            if candidate.range == declaration.range {
+                continue;
+            }
+            if candidate.range.start() <= declaration.range.start()
+                && candidate.range.end() >= declaration.range.end()
+            {
+                let span = candidate.range.end().saturating_sub(candidate.range.start());
+                if parent.is_none_or(|(best, _)| span < best)
+                    && let Some(parent_name) = candidate.name.text(source)
+                {
+                    parent = Some((span, parent_name));
+                }
+            }
+        }
+        let resolved = parent.map_or(declaration_name, |(_, parent_name)| parent_name);
+        if !resolved.is_empty() && !names.iter().any(|existing| existing == resolved) {
+            names.push(resolved.to_owned());
+        }
+    }
+    names
+}
+
 fn compact_relationship(update: Option<&RelationshipUpdate>, requested: bool) -> Value {
     let empty_delta = RelationshipDelta::default();
     let delta = update.map(|update| &update.delta).unwrap_or(&empty_delta);
@@ -917,7 +950,7 @@ impl Service {
             }
         };
         let relationship_json = compact_relationship(relationship.as_ref(), new_parse.is_some());
-        let affected_paths: Vec<String> = relationship
+        let mut affected_paths: Vec<String> = relationship
             .as_ref()
             .map(|update| {
                 update
@@ -927,6 +960,44 @@ impl Service {
                     .collect()
             })
             .unwrap_or_default();
+        if let Some(update) = relationship.as_ref()
+            && let RelationshipStore::Scale(index) = &self.relationship
+        {
+            let mut seen: std::collections::BTreeSet<String> =
+                affected_paths.iter().cloned().collect();
+            for change in &update.delta.changes {
+                if !matches!(
+                    change.kind,
+                    code_outline::application::RelationshipChangeKind::SignatureChanged
+                        | code_outline::application::RelationshipChangeKind::Added
+                        | code_outline::application::RelationshipChangeKind::Removed
+                ) {
+                    continue;
+                }
+                let mut names = vec![change.name.clone()];
+                if let Some(parsed) = new_parse.as_deref() {
+                    for container in container_names_for(parsed, &source, &change.name) {
+                        if !names.contains(&container) {
+                            names.push(container);
+                        }
+                    }
+                }
+                'names: for name in names {
+                    for candidate in index.files_using_name(&name, MAX_CHECK_ITEMS) {
+                        if candidate == relative || !seen.insert(candidate.clone()) {
+                            continue;
+                        }
+                        affected_paths.push(candidate);
+                        if affected_paths.len() >= MAX_CHECK_ITEMS {
+                            break 'names;
+                        }
+                    }
+                }
+                if affected_paths.len() >= MAX_CHECK_ITEMS {
+                    break;
+                }
+            }
+        }
         let edit_window = (
             edit.start,
             edit.start.saturating_add(edit.replacement.len() as u32),
