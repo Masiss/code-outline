@@ -6,8 +6,8 @@ use crate::language::Language;
 use super::super::lexical::callable_type_info;
 use super::super::types::{
     AssignmentFact, CallableContract, DeclarationTypeFact, FunctionFlowFact, HeritageFact,
-    RelationshipBinding, RelationshipDeclaration, RelationshipEvidence, RelationshipSemantics,
-    RelationshipUsage, ReturnExprFact, ReturnFact, TypeKind, UnreachableFact, VariableFact,
+    RelationshipDeclaration, RelationshipSemantics, ReturnExprFact, ReturnFact, TypeKind,
+    UnreachableFact, VariableFact,
 };
 
 pub(super) fn build_semantics(
@@ -114,30 +114,5 @@ pub(super) fn build_semantics(
             return_expressions,
             heritage,
         }))
-    }
-}
-
-pub(super) fn apply_binding_evidence(
-    bindings: &[RelationshipBinding],
-    usages: &mut [RelationshipUsage],
-) {
-    for usage in usages.iter_mut() {
-        if usage.form.is_qualified()
-            || matches!(
-                usage.evidence,
-                RelationshipEvidence::LocalBinding | RelationshipEvidence::ImportedCandidate
-            )
-        {
-            continue;
-        }
-        if bindings.iter().any(|binding| {
-            binding.name == usage.name
-                && binding.range.start <= usage.range.start
-                && binding.scope_range.start <= usage.range.start
-                && binding.scope_range.end >= usage.range.end
-        }) {
-            usage.evidence = RelationshipEvidence::LocalBinding;
-            usage.target = None;
-        }
     }
 }

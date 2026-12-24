@@ -16,20 +16,40 @@ fn is_type_declaration(snapshot: &RelationshipSnapshot, index: usize) -> bool {
     })
 }
 
+fn has_members(snapshot: &RelationshipSnapshot, class_index: usize) -> bool {
+    snapshot.declarations.iter().enumerate().any(|(index, _)| {
+        is_member_declaration(snapshot, index)
+            && ancestor_indices(snapshot, index)
+                .into_iter()
+                .find(|ancestor| is_type_declaration(snapshot, *ancestor))
+                == Some(class_index)
+    })
+}
+
 fn find_local_type(snapshot: &RelationshipSnapshot, name: &str) -> Option<usize> {
-    let mut candidates = snapshot
+    let candidates: Vec<usize> = snapshot
         .declarations
         .iter()
         .enumerate()
         .filter(|(index, declaration)| {
             declaration.name == name && is_type_declaration(snapshot, *index)
         })
-        .map(|(index, _)| index);
-    let first = candidates.next()?;
-    if candidates.next().is_some() {
-        None
-    } else {
-        Some(first)
+        .map(|(index, _)| index)
+        .collect();
+    match candidates.as_slice() {
+        [] => None,
+        [one] => Some(*one),
+        _ => {
+            let with_members: Vec<usize> = candidates
+                .iter()
+                .copied()
+                .filter(|index| has_members(snapshot, *index))
+                .collect();
+            match with_members.as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            }
+        }
     }
 }
 

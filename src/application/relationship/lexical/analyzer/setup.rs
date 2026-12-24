@@ -117,3 +117,51 @@ impl<'s, 't> Analyzer<'s, 't> {
         }
     }
 }
+
+pub(super) fn merge_site_usages<'s>(
+    source: &'s str,
+    language: Language,
+    tokens: &[super::super::token::Token],
+    declarations: &[RelationshipDeclaration],
+    imports: &[crate::application::relationship::types::RelationshipImport],
+    limits: RelationshipLimits,
+    main_usages: Vec<RawUsage<'s>>,
+) -> Vec<RawUsage<'s>> {
+    let _ = (language, tokens, declarations);
+    let mut site_usages = Vec::new();
+    for import in imports {
+        if let Some(range) = import.name_range
+            && let Some(name) = source.get(range.start as usize..range.end as usize)
+            && !name.is_empty()
+            && name.len() <= limits.max_name_bytes
+        {
+            site_usages.push(RawUsage {
+                name,
+                start: range.start,
+                end: range.end,
+                qualified: false,
+                qualifier: Vec::new(),
+                call: false,
+                hint: RawHint::ImportedCandidate,
+                argument_count: None,
+                argument_literals: crate::application::relationship::types::ArgumentLiterals::empty(
+                ),
+                argument_spans: Vec::new(),
+            });
+        }
+    }
+    site_usages.sort_by_key(|usage| usage.start);
+    let mut main = main_usages.into_iter().peekable();
+    let mut site = site_usages.into_iter().peekable();
+    let mut usages = Vec::with_capacity(main.len() + site.len());
+    while let (Some(left), Some(right)) = (main.peek(), site.peek()) {
+        if left.start <= right.start {
+            usages.push(main.next().expect("peeked"));
+        } else {
+            usages.push(site.next().expect("peeked"));
+        }
+    }
+    usages.extend(main);
+    usages.extend(site);
+    usages
+}

@@ -1,32 +1,24 @@
 //! Bounded relationship snapshot extraction from existing outline declarations
 //! and the scope-aware lexical analyzer. No syntax tree or source is retained.
-
-use std::collections::HashMap;
-
-use crate::language::Language;
-use crate::outline::ParseResult;
-
 use super::super::types::{AppSymbolKind, ByteRange};
 use super::lexical::{RawHint, analyze, parameter_shape};
 use super::types::{
-    RelationshipBinding, RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence,
-    RelationshipLimits, RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
+    RelationshipCoverage, RelationshipDeclaration, RelationshipEvidence, RelationshipLimits,
+    RelationshipSnapshot, RelationshipUsage, UsageForm, fnv1a, language_id,
 };
-
+use crate::language::Language;
+use crate::outline::ParseResult;
+use std::collections::HashMap;
 mod helpers;
-
+pub(super) use helpers::lexical_supported;
 use helpers::{
     Candidates, chain_key, declaration_exported, declaration_member, declaration_visibility,
     line_start, python_class_line_start, signature_digest,
 };
-
-pub(super) use helpers::lexical_supported;
-
 mod api;
+mod finish;
 mod semantics;
-
 pub(super) use api::{remote_name_index, remote_snapshot, snapshot};
-
 pub(super) fn snapshot_impl(
     source: &str,
     language: Language,
@@ -174,7 +166,6 @@ pub(super) fn snapshot_impl(
             }
         }
     }
-
     let lexical_usages = lexical_supported(language);
     let mut usages = Vec::new();
     let mut unique_remote: HashMap<String, ()> = HashMap::new();
@@ -489,30 +480,13 @@ pub(super) fn snapshot_impl(
                 .collect();
             declarations.clear();
         }
-        let mut bindings = Vec::new();
-        let mut bindings_truncated = analysis.bindings_truncated;
-        if remote_only || names_only {
-            bindings_truncated = false;
-        } else {
-            for raw in analysis.bindings {
-                if bindings.len() >= limits.max_bindings_per_file {
-                    bindings_truncated = true;
-                    break;
-                }
-                if raw.name.len() > limits.max_name_bytes {
-                    bindings_truncated = true;
-                    continue;
-                }
-                bindings.push(RelationshipBinding {
-                    name: raw.name,
-                    kind: raw.kind,
-                    range: raw.range,
-                    scope_range: raw.scope_range,
-                    type_name: raw.type_name,
-                    callable: raw.callable,
-                });
-            }
-        }
+        let (bindings, bindings_truncated) = finish::finalize_bindings(
+            analysis.bindings,
+            analysis.bindings_truncated,
+            remote_only,
+            names_only,
+            limits,
+        );
         let returns = analysis.returns;
         let return_expressions = analysis.return_expressions;
         let declaration_types = analysis.declaration_types;
@@ -559,24 +533,24 @@ pub(super) fn snapshot_impl(
         )
     };
     if names_only {
-        imports.clear();
-        exports.clear();
-        bindings.clear();
-        bindings_truncated = false;
-        returns.clear();
-        return_expressions.clear();
-        declaration_types.clear();
-        variables.clear();
-        flow.clear();
-        unreachable.clear();
-        assignments.clear();
-        heritage.clear();
+        finish::clear_name_only(
+            &mut imports,
+            &mut exports,
+            &mut bindings,
+            &mut bindings_truncated,
+            &mut returns,
+            &mut return_expressions,
+            &mut declaration_types,
+            &mut variables,
+            &mut flow,
+            &mut unreachable,
+            &mut assignments,
+            &mut heritage,
+        );
     }
-    if !remote_only && !names_only && !bindings.is_empty() {
-        semantics::apply_binding_evidence(&bindings, &mut usages);
+    if !remote_only && !names_only {
+        finish::apply_binding_evidence(&bindings, &mut usages);
     }
-    let _ = &mut imports;
-    let _ = &mut exports;
     let semantics = if !remote_only && !names_only {
         semantics::build_semantics(
             source,
