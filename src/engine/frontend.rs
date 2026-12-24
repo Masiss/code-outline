@@ -7,7 +7,7 @@ use crate::engine::diagnostics::{
 use crate::engine::document::{apply_item_status_flags, mark_top_item};
 use crate::engine::events::event_buffer_to_green;
 use crate::engine::lex::{BufferedLexer, LexedSource, LosslessToken, validate_lossless_tokens};
-use crate::engine::lex_incremental::{IncrementalLex, LexDocument};
+use crate::engine::lex_incremental::{IncrementalLex, LexDocument, PrefixPreservingLex};
 pub use crate::engine::parse_plan::{DocumentParse, ItemParse, ParsePlan};
 pub use crate::engine::reuse::{ReuseCandidate, ReuseCandidates, ReuseDescriptor, ReuseUnitKind};
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TOKEN_ERROR, TokenFlags};
@@ -160,6 +160,17 @@ pub trait Frontend: Send + Sync {
         _new_source: &str,
     ) -> Result<IncrementalLex, &'static str> {
         Err("frontend_lexer_not_incremental")
+    }
+
+    /// Attempt prefix-preserving in-place lexing; `None` uses the generic path.
+    fn lex_prefix_in_place(
+        &self,
+        _old_source: &str,
+        _old: &mut LexDocument,
+        _edit: &crate::engine::source::Edit,
+        _new_source: &str,
+    ) -> Result<Option<PrefixPreservingLex>, &'static str> {
+        Ok(None)
     }
 
     /// Document-level mixed-language regions (templates, embedded scripts,

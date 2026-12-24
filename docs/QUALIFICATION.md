@@ -951,3 +951,17 @@ application relationship tests 10 passed; workspace tests 12 passed
 stretch limits are recorded in
 [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md) and
 `.cache/m22-scale/receipts/m23-*`. M23 remains PARTIAL; no completion tag.
+
+
+## M24 prefix-preserving lex verification (2026-12-24)
+
+Baseline `4a8b84c` preserved. `tools/check.sh` exit 0 on final M24 source:
+fmt, architecture rules (size budget satisfied via
+`src/engine/lex_incremental/prefix.rs`), all feature Clippy combinations
+`-D warnings`, default/analysis/application/application-serde/mixed tests,
+grammar-dev qualification 7 passed in 327.7 s, package hygiene. Helper tests
+29 passed, extension tests 14 passed, incremental-lex tests 11 passed and
+core-engine tests 17 passed (including randomized edit sequences and JSON
+reuse/plan cases). M24 remains PARTIAL; H5 accepted results and remaining
+tree/50k/import frontiers are in
+[M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).

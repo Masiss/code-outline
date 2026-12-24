@@ -1100,3 +1100,24 @@ identical); reverted, no source effect. Receipt
   Canonical verification `m23-tools-check.log` exit 0; helper/extension final
   tests saved after checkpoint. See
   [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md).
+
+
+## M24 prefix-preserving lex evidence (2026-12-24)
+
+- Frozen H5 and M24 state in `.cache/m22-scale/CAMPAIGN-STATE.md`;
+  implementation `src/engine/lex_incremental.rs`,
+  `src/engine/frontend.rs`, `src/engine/frontends/javascript/frontend.rs`,
+  `src/engine/session.rs`.
+- Lex parity (`lexprobe`, `large-5m`): general incremental lex 60.16 ms vs
+  prefix-preserving 0.011 ms, identical tokens/states, scanned 10–11 bytes;
+  append probe 9.95 ms scanning 17 bytes.
+- Application measurements: `h5c-large-edit-5m.log` p50 79.65 ms / p95
+  143.16 ms / RSS 307.68 MiB (M23 112.77 / 144.34 / 384.28); per-sample list
+  shows 18/20 steady 75–89 ms; `h5b-large-edit-1m.log` p95 34.54 ms / RSS
+  65.77 MiB; `h5b-edit-10k.log`; `h5b-large-profile-5m.log`; helper profile
+  `h5-helper-profile-5m.log`.
+- Coverage: `tests/core_incremental_lex.rs` now 11 tests (append in-place,
+  same-length suffix document preservation, merge fallback, session fresh-tree
+  equivalence/reuse); helper 29 passed; extension 14 passed; canonical
+  verification `m24-tools-check.log`/`.exit` exit 0 including grammar-dev
+  qualification 7 passed (327.7 s).

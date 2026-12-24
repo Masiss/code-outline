@@ -471,3 +471,164 @@ fn forced_non_incremental_frontend_falls_back_without_reuse() {
     assert_eq!(result.diagnostics.len(), fresh.diagnostics.len());
     assert_eq!(result.status, fresh.status);
 }
+
+#[test]
+fn js_append_preserves_old_token_prefix_in_place_without_recopying() {
+    let frontend = js_frontend();
+    let old_source = js_source(80);
+    let mut document = frontend.tokenize_document(&old_source);
+    let old_tokens = document.lexed.tokens.clone();
+    let old_checkpoints = document.checkpoints.len();
+    let edit = Edit::new(
+        old_source.len() as u32,
+        old_source.len() as u32,
+        "// tail note\n",
+    );
+    let new_source = edit.apply(&old_source).unwrap();
+    let appended = frontend
+        .lex_prefix_in_place(&old_source, &mut document, &edit, &new_source)
+        .unwrap_or_else(|error| panic!("append-in-place failed: {error}"))
+        .expect("append after newline must preserve the old token prefix");
+    assert!(appended.converged);
+    assert_eq!(appended.old_token_count, old_tokens.len());
+    assert_eq!(
+        &document.lexed.tokens[..old_tokens.len()],
+        old_tokens.as_slice()
+    );
+    assert!(document.lexed.tokens.len() > old_tokens.len());
+    assert!(old_checkpoints > 0 && document.checkpoints.len() > old_checkpoints);
+    assert_eq!(
+        appended.reused_segments,
+        vec![code_outline::engine::lex_incremental::ReusedTokenSegment {
+            old_start: 0,
+            old_end: old_tokens.len(),
+            new_start: 0,
+            new_end: old_tokens.len(),
+            span_delta: 0,
+        }]
+    );
+    let fresh = frontend.tokenize_document(&new_source);
+    let mismatch = token_mismatch(&document.lexed.tokens, &fresh.lexed.tokens);
+    assert!(mismatch.is_empty(), "{mismatch}");
+    assert_eq!(document.lexed.diagnostics, fresh.lexed.diagnostics);
+    assert_checkpoint_offsets(&document, &new_source, "in-place append");
+    assert_checkpoint_state_parity(&document, &fresh, "in-place append");
+    assert!(
+        appended.bytes_scanned < new_source.len() as u64 / 8,
+        "append must scan only the suffix, scanned={} len={}",
+        appended.bytes_scanned,
+        new_source.len()
+    );
+}
+
+#[test]
+fn js_append_that_changes_last_token_uses_generic_path() {
+    let frontend = js_frontend();
+    let old_source = "function f() {}\nconst value";
+    let mut document = frontend.tokenize_document(old_source);
+    let edit = Edit::new(old_source.len() as u32, old_source.len() as u32, "s");
+    let new_source = edit.apply(old_source).unwrap();
+    assert!(
+        frontend
+            .lex_prefix_in_place(old_source, &mut document, &edit, &new_source)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn session_append_after_newline_matches_fresh_and_reuses_nodes() {
+    let frontend = js_frontend();
+    let old_source = (0..80)
+        .map(|index| format!("function f{index}(a) {{ return a + {index}; }}\n"))
+        .collect::<String>();
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        old_source.clone(),
+        ParseLimits::default(),
+    )
+    .expect("open session");
+    let insert_at = old_source.len() as u32;
+    let result = session
+        .apply_edit(Edit::new(insert_at, insert_at, "// tail note\n"))
+        .expect("append edit");
+    assert_eq!(
+        result.status,
+        code_outline::engine::diagnostics::ParseStatus::Complete
+    );
+    assert!(session.last_lex_converged());
+    assert_eq!(session.last_fallback_reason(), None);
+    assert!(result.work.reused_nodes > 0);
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+}
+
+#[test]
+fn js_same_length_comment_edit_preserves_whole_lex_document_in_place() {
+    let frontend = js_frontend();
+    let old_source = format!("{}// marker 0\n", js_source(20));
+    let mut document = frontend.tokenize_document(&old_source);
+    let old_tokens = document.lexed.tokens.clone();
+    let old_states = document.states.clone();
+    let edit_at = old_source.rfind('0').unwrap() as u32;
+    let edit = Edit::new(edit_at, edit_at + 1, "1");
+    let new_source = edit.apply(&old_source).unwrap();
+    let reused = frontend
+        .lex_prefix_in_place(&old_source, &mut document, &edit, &new_source)
+        .unwrap()
+        .expect("same-length comment text edit must preserve the lex document");
+    assert!(reused.converged);
+    assert_eq!(reused.old_token_count, old_tokens.len());
+    assert!(reused.bytes_scanned < new_source.len() as u64 / 8);
+    assert_eq!(document.lexed.tokens, old_tokens);
+    assert_eq!(document.states, old_states);
+    let fresh = frontend.tokenize_document(&new_source);
+    let mismatch = token_mismatch(&document.lexed.tokens, &fresh.lexed.tokens);
+    assert!(mismatch.is_empty(), "{mismatch}");
+    assert_eq!(document.lexed.diagnostics, fresh.lexed.diagnostics);
+    assert_checkpoint_state_parity(&document, &fresh, "same-length suffix");
+}
+
+#[test]
+fn session_same_length_comment_edit_converges_and_reuses_nodes() {
+    let frontend = js_frontend();
+    let old_source = format!(
+        "{}// marker 0\n",
+        (0..80)
+            .map(|index| format!("function f{index}(a) {{ return a + {index}; }}\n"))
+            .collect::<String>()
+    );
+    let edit_at = old_source.rfind('0').unwrap() as u32;
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        old_source,
+        ParseLimits::default(),
+    )
+    .expect("open session");
+    let result = session
+        .apply_edit(Edit::new(edit_at, edit_at + 1, "1"))
+        .expect("suffix-preserving edit");
+    assert_eq!(
+        result.status,
+        code_outline::engine::diagnostics::ParseStatus::Complete
+    );
+    assert!(session.last_lex_converged());
+    assert_eq!(session.last_fallback_reason(), None);
+    assert!(result.work.reused_nodes > 0);
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+}

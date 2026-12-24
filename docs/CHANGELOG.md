@@ -498,3 +498,13 @@ are in [EVIDENCE.md](EVIDENCE.md).
   high-water retention). M23 PARTIAL: 5 MiB still exceeds stretch
   latency/memory and 50k remains above 128 MiB target; no tag. See
   [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md).
+
+
+## 2026-12-24 — M24 prefix-preserving incremental lexing (partial)
+
+- Added JS/TS in-place prefix-preserving lexing for EOF append and
+  same-length suffix-equal edits; general incremental/fresh paths remain the
+  fallback. Isolated 5 MiB marker lex 60.16 -> 0.011 ms; helper 5 MiB p50
+  112.77 -> 79.65 ms and RSS 384.28 -> 307.68 MiB. M24 PARTIAL: p95 5 MiB
+  unchanged due two changed-boundary samples, 50k RSS and tree reconstruct
+  frontier remain; see [M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).

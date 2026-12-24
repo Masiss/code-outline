@@ -687,3 +687,14 @@ O(edit) reuse/root rebuild, 50k workspace columnar/name-index redesign, and
 explicit import-alias binding facts. See
 [M23-SCALE-CONTINUATION.md](M23-SCALE-CONTINUATION.md). Historical M5/M16 and
 M17–M22 qualification debt unchanged.
+
+
+## 2026-12-24 — M24 prefix-preserving lex checkpoint (partial)
+
+M24 accepted H5 in-place prefix-preserving JS/TS lexing: isolated 5 MiB lex
+60.16 -> 0.011 ms, helper 5 MiB p50 112.77 -> 79.65 ms, RSS 384.28 ->
+307.68 MiB, with 11 incremental-lex tests and canonical check required.
+Remaining ranked frontiers: direct tree reuse for token-identical edits,
+suffix span merge appends, columnar 50k representation, explicit import-alias
+binding facts; M24 PARTIAL, no tag. See
+[M24-SCALE-EVOLUTION.md](M24-SCALE-EVOLUTION.md).

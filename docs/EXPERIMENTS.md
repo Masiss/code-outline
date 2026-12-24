@@ -909,3 +909,18 @@ reverted per frozen criteria. Receipt:
   columnar/name-index representation work; explicit import-alias binding facts
   deferred to avoid qualified/member false-positive regression. No completion
   tag; M23 PARTIAL.
+
+
+## M24 — prefix-preserving incremental lexing
+
+- **H5 accepted:** `Frontend::lex_prefix_in_place` (JS/TS) avoids copying the
+  2.198M-token/checkpoint/state prefix on pure EOF appends and preserves whole
+  documents for same-length suffix-equal edits; non-preserving edits fall back
+  unchanged. Isolated 5 MiB marker lex 60.16 ms -> 0.011 ms (>99.9%); helper
+  5 MiB p50 112.77 -> 79.65 ms, RSS 384.28 -> 307.68 MiB (-20%); 1 MiB RSS
+  80.90 -> 65.77 MiB; p95 5 MiB 143.16 vs 144.34 (two changed-boundary samples
+  still general; OR criterion met via lex phase).
+- **Open frontier:** fast tree reuse for document-invariant edits (~50 ms
+  collect/parse remains), suffix span replacement for whitespace-merge appends,
+  50k columnar representation, qualified/import recall; grammar qualification
+  preserved unchanged.

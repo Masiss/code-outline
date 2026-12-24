@@ -16,7 +16,9 @@ use crate::engine::source::Edit;
 use crate::span::Span;
 
 mod checkpoint;
+mod prefix;
 pub use checkpoint::{LexCheckpoint, LexDocument};
+pub use prefix::{PrefixPreservingLex, incremental_lex_document_prefix_in_place};
 
 #[derive(Clone, Debug)]
 pub struct LexStep {
@@ -70,7 +72,7 @@ pub struct IncrementalLex {
     pub converged: bool,
 }
 
-fn append_checkpoint(
+pub(super) fn append_checkpoint(
     checkpoints: &mut Vec<LexCheckpoint>,
     states: &mut Vec<u8>,
     horizon: u32,
