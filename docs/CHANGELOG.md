@@ -519,3 +519,12 @@ are in [EVIDENCE.md](EVIDENCE.md).
   1 MiB p50 18.64 -> 11.27 ms. M25 PARTIAL: changed-boundary p95 and 50k/
   import/tree-reuse frontiers remain; see
   [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).
+
+
+## 2026-12-24 — M26 literal reuse and suffix convergence (partial)
+
+- Extended verified direct tree reuse to parse-invariant same-length JS/TS
+  number/string/regex literal edits; added early relex convergence for
+  same-length in-place suffix validation. Middle 5 MiB number edit 76.18 ->
+  6.75 ms; identifier 130.11 -> 61.66 ms; insertion/deletion remain ~107–115 ms
+  general path. M26 PARTIAL; see [M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).

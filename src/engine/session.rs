@@ -263,6 +263,7 @@ impl IncrementalSession {
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
         let mut document_unchanged = false;
+        let mut parse_tree_invariant = false;
         let (bytes_scanned, segments, fallback_reason, converged) = match self
             .frontend
             .lex_prefix_in_place(&self.source, &mut self.lex_document, &edit, &new_source)
@@ -270,6 +271,7 @@ impl IncrementalSession {
             Ok(Some(appended)) => {
                 reused_old_prefix = Some(appended.old_token_count);
                 document_unchanged = appended.document_unchanged;
+                parse_tree_invariant = appended.parse_tree_invariant;
                 (
                     appended.bytes_scanned,
                     appended.reused_segments,
@@ -313,9 +315,8 @@ impl IncrementalSession {
             None => &self.lex_document.lexed.tokens,
         };
 
-        let direct_trivia_reuse = document_unchanged
-            && self.parser_state.is_none()
-            && edit_touches_only_trivia(current_tokens, &edit);
+        let direct_trivia_reuse =
+            document_unchanged && self.parser_state.is_none() && parse_tree_invariant;
         let result = if direct_trivia_reuse {
             let mut work = self.work.clone();
             work.input_bytes = new_source.len() as u64;
@@ -463,24 +464,6 @@ impl IncrementalSession {
     ) -> Result<Vec<Capture>, QueryError> {
         query.execute(&self.tree, &self.source, range, limits)
     }
-}
-
-fn edit_touches_only_trivia(tokens: &[LosslessToken], edit: &Edit) -> bool {
-    if edit.end <= edit.start {
-        return false;
-    }
-    let start_index = tokens.partition_point(|token| token.span.end <= edit.start);
-    let mut found = false;
-    for token in &tokens[start_index..] {
-        if token.span.start >= edit.end {
-            break;
-        }
-        found = true;
-        if !token.is_trivia() {
-            return false;
-        }
-    }
-    found
 }
 
 #[cfg(test)]

@@ -1136,3 +1136,21 @@ identical); reverted, no source effect. Receipt
 - Canonical verification `m25-tools-check.log`/`.exit` exit 0 including
   grammar-dev qualification 7 passed (293.5 s); helper 29 passed, extension
   14 passed (`m25-helper-tests.log`, `m25-extension-tests.log`). See [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).
+
+
+## M26 literal reuse and suffix convergence evidence (2026-12-24)
+
+- H7/H8 frozen in `.cache/m22-scale/CAMPAIGN-STATE.md`; implementation
+  `src/engine/lex_incremental/prefix.rs`,
+  `src/engine/frontends/javascript/frontend.rs`, `src/engine/session.rs`,
+  `tests/core_incremental_lex.rs` (12 tests).
+- Representative 5 MiB middle-edit profile `m26-editprobe-5m.log`:
+  number 76.18 -> 6.75 ms (`bytes_reparsed=0`), identifier 130.11 -> 61.66 ms
+  (normal parse, lex 10 bytes), insertion newline 103.83/114.95 ms, deletion
+  space 111.35/106.68 ms; demonstrates H7/H8 gains and explicitly leaves
+  general reconstruction as next frontier.
+- Canonical verification `m26-tools-check.log`/`.exit` exit 0 (qualification
+  7 passed, 315.2 s); helper 29 passed, extension 14 passed
+  (`m26-helper-tests.log`, `m26-extension-tests.log`). Concurrent profile
+  rerun in receipt shows host sensitivity; quieter pre-verification values are
+  used in the report table. See [M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).

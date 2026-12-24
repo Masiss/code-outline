@@ -709,3 +709,13 @@ tests pass. Remaining: changed-boundary suffix-span replacement, localized
 general reuse/tree reconstruction, 50k columnar representation, explicit
 import-alias binding facts. M25 PARTIAL, no tag; see
 [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).
+
+
+## 2026-12-24 — M26 parse-invariant literal reuse and suffix convergence (partial)
+
+M26 accepted H7/H8: middle literal edits reuse verified tree directly and
+same-length suffix lexing converges early; 5 MiB middle number 76.18 -> 6.75 ms,
+identifier 130.11 -> 61.66 ms while insertion/deletion remain 107–115 ms.
+Remaining: localized non-trivia insertion/deletion tree reconstruction, 50k
+columnar representation, explicit relationship import/qualified binding facts.
+M26 PARTIAL, no tag; see [M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).

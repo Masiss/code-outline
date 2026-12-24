@@ -977,3 +977,15 @@ extension tests 14 passed, core-engine 17 passed, incremental lex/session 12
 passed (including middle-of-file trivia direct reuse, middle code edit normal
 parse and randomized fresh-tree equivalence). M25 remains PARTIAL; see
 [M25-SCALE-EVOLUTION.md](M25-SCALE-EVOLUTION.md).
+
+
+## M26 literal reuse and suffix convergence verification (2026-12-24)
+
+Baseline `243e01d` preserved. `tools/check.sh` exit 0 on final M26 source:
+fmt, architecture rules, all feature Clippy combinations `-D warnings`,
+default/analysis/application/application-serde/mixed tests, grammar-dev
+qualification 7 passed in 315.2 s, package hygiene. Helper tests 29 passed,
+extension tests 14 passed; core-engine 17 and incremental lex/session 12
+passed (including middle comment/number direct reuse, identifier normal
+reparse, randomized fresh-tree equivalence). M26 PARTIAL; see
+[M26-SCALE-EVOLUTION.md](M26-SCALE-EVOLUTION.md).

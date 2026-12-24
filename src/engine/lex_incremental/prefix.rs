@@ -16,6 +16,8 @@ pub struct PrefixPreservingLex {
     pub converged: bool,
     /// True when the entire lex document (tokens/checkpoints/states) is unchanged.
     pub document_unchanged: bool,
+    /// True when changed bytes are guaranteed not to affect parser decisions.
+    pub parse_tree_invariant: bool,
 }
 
 /// Lex an end-of-source append or same-length suffix-preserving edit in
@@ -41,6 +43,10 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
     if !old.has_checkpoints() || old.checkpoints.len() != old.lexed.tokens.len() + 1 {
         return Ok(None);
     }
+    let edit_end = edit
+        .start
+        .checked_add(u32::try_from(edit.replacement.len()).map_err(|_| "edit_too_large")?)
+        .ok_or("edit_overflow")?;
     let old_token_count = old.lexed.tokens.len();
     let mut restart_index = None;
     for index in (0..=old_token_count).rev() {
@@ -122,6 +128,100 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                     || !new_source.is_char_boundary(token_end)
                 {
                     return Ok(None);
+                }
+                if !is_append && step.boundary >= edit_end && step.boundary >= resume_offset {
+                    let boundary = step.boundary as usize;
+                    let old_index = old
+                        .lexed
+                        .tokens
+                        .partition_point(|token| token.span.start < step.boundary);
+                    let source_suffix_equal = old_index >= c
+                        && new_source.as_bytes().get(boundary..)
+                            == old_source.as_bytes().get(boundary..);
+                    let old_state_matches = source_suffix_equal
+                        && old.checkpoint_byte_offset(old_index) == Some(step.boundary)
+                        && old.checkpoint_is_restartable(old_index) == Some(true)
+                        && old.state_bytes(old_index) == Some(state_buf.as_slice());
+                    if old_state_matches {
+                        append_checkpoint(
+                            &mut suffix_checkpoints,
+                            &mut suffix_states,
+                            step.horizon,
+                            &state_buf,
+                            marker,
+                        )?;
+                        let emitted = old_index - c;
+                        let old_end_marker = old
+                            .checkpoints
+                            .get(old_index)
+                            .map_or(0, |checkpoint| checkpoint.diagnostic_marker)
+                            as usize;
+                        let diagnostics_match = old_end_marker >= old_marker_c as usize
+                            && fresh_diagnostics
+                                == old.lexed.diagnostics[old_marker_c as usize
+                                    ..old_end_marker.min(old.lexed.diagnostics.len())];
+                        let mut tokens_match = diagnostics_match
+                            && suffix_tokens.len() == emitted
+                            && suffix_checkpoints.len() == emitted + 1;
+                        if tokens_match {
+                            for (offset, token) in suffix_tokens.iter().enumerate() {
+                                if *token != old.lexed.tokens[c + offset] {
+                                    tokens_match = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if tokens_match {
+                            for offset in 0..=emitted {
+                                let Some(new_cp) = suffix_checkpoints.get(offset) else {
+                                    tokens_match = false;
+                                    break;
+                                };
+                                let Some(old_cp) = old.checkpoints.get(c + offset) else {
+                                    tokens_match = false;
+                                    break;
+                                };
+                                let Some(old_state) = old.state_bytes(c + offset) else {
+                                    tokens_match = false;
+                                    break;
+                                };
+                                let ns = new_cp.state_start as usize;
+                                let ne = ns + new_cp.state_len as usize;
+                                if old_cp.horizon != new_cp.horizon
+                                    || old_cp.diagnostic_marker != new_cp.diagnostic_marker
+                                    || suffix_states.get(ns..ne) != Some(old_state)
+                                {
+                                    tokens_match = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if tokens_match {
+                            let reused_segments = if old_token_count > 0 {
+                                vec![ReusedTokenSegment {
+                                    old_start: 0,
+                                    old_end: old_token_count,
+                                    new_start: 0,
+                                    new_end: old_token_count,
+                                    span_delta: 0,
+                                }]
+                            } else {
+                                Vec::new()
+                            };
+                            return Ok(Some(PrefixPreservingLex {
+                                old_token_count,
+                                bytes_scanned: lexer.examined().saturating_sub(resume_offset)
+                                    as u64,
+                                reused_segments,
+                                converged: true,
+                                document_unchanged: true,
+                                parse_tree_invariant: edit_touches_only_trivia(
+                                    &old.lexed.tokens,
+                                    edit,
+                                ),
+                            }));
+                        }
+                    }
                 }
                 append_checkpoint(
                     &mut suffix_checkpoints,
@@ -231,6 +331,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
             reused_segments,
             converged: true,
             document_unchanged: true,
+            parse_tree_invariant: edit_touches_only_trivia(&old.lexed.tokens, edit),
         }));
     }
     for checkpoint in &mut suffix_checkpoints {
@@ -267,5 +368,24 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
         reused_segments,
         converged: true,
         document_unchanged: false,
+        parse_tree_invariant: false,
     }))
+}
+
+fn edit_touches_only_trivia(tokens: &[LosslessToken], edit: &Edit) -> bool {
+    if edit.end <= edit.start {
+        return false;
+    }
+    let start_index = tokens.partition_point(|token| token.span.end <= edit.start);
+    let mut found = false;
+    for token in &tokens[start_index..] {
+        if token.span.start >= edit.end {
+            break;
+        }
+        found = true;
+        if !token.is_trivia() {
+            return false;
+        }
+    }
+    found
 }

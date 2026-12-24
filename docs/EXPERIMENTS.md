@@ -939,3 +939,16 @@ reverted per frozen criteria. Receipt:
 - **Next:** suffix-span replacement, localized tree/reuse discovery, 50k
   columnar representation, explicit import binding facts; grammar coverage
   unchanged.
+
+
+## M26 — literal parse invariance and suffix convergence
+
+- **H7 accepted:** same-length literal-only edits (number/string/regex) with
+  unchanged lex document reuse the immutable tree directly; identifiers and
+  general code still reparse, preserving parse-text semantics.
+- **H8 accepted:** same-length in-place suffix validation stops at relexed
+  state/source convergence, eliminating full-suffix work for middle edits.
+  Middle 5 MiB number 76.18 -> 6.75 ms, identifier 130.11 -> 61.66 ms; insertion
+  newline/deletion space remain 107–115 ms general path (localized root/tree
+  reconstruction next). Fresh-tree/lossless/randomized suites pass; no coverage
+  narrowing or overfit to marker/append benchmarks.

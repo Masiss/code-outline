@@ -667,13 +667,29 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
     assert_eq!(result.diagnostics, fresh.diagnostics);
     assert_eq!(result.status, fresh.status);
 
-    let code_at = source.find("return a + 30").unwrap() as u32 + 11;
-    let code_new = comment_new.replace("return a + 30", "return a + 39");
+    let literal_at = comment_new.find("return a + 30").unwrap() as u32 + 11;
+    let literal_new = comment_new.replace("return a + 30", "return a + 39");
     let before_revision = session.revision();
     let result = session
-        .apply_edit(Edit::new(code_at, code_at + 2, "39"))
-        .expect("middle code edit");
+        .apply_edit(Edit::new(literal_at, literal_at + 2, "39"))
+        .expect("middle number literal edit");
     assert_eq!(session.revision(), before_revision + 1);
+    assert_eq!(session.source().as_ref(), literal_new);
+    assert_eq!(result.work.bytes_reparsed, 0);
+    let fresh = parse(
+        frontend,
+        &literal_new,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh literal parse");
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+
+    let code_at = literal_new.find("function f30(").unwrap() as u32 + "function ".len() as u32;
+    let code_new = literal_new.replace("function f30(", "function g30(");
+    let result = session
+        .apply_edit(Edit::new(code_at, code_at + 1, "g"))
+        .expect("middle identifier code edit");
     assert_eq!(session.source().as_ref(), code_new);
     assert!(result.work.bytes_reparsed > 0);
     let fresh = parse(

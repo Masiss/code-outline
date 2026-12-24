@@ -63,15 +63,22 @@ impl Frontend for JsFrontend {
         edit: &Edit,
         new_source: &str,
     ) -> Result<Option<PrefixPreservingLex>, &'static str> {
-        if self._typescript {
+        let mut result = if self._typescript {
             incremental_lex_document_prefix_in_place::<super::lexer::TsLexer<'_>>(
                 old_source, old, edit, new_source,
-            )
+            )?
         } else {
             incremental_lex_document_prefix_in_place::<super::lexer::JsLexer<'_>>(
                 old_source, old, edit, new_source,
-            )
+            )?
+        };
+        if let Some(result) = result.as_mut()
+            && result.document_unchanged
+            && edit_touches_only_parse_invariant_literals(&old.lexed.tokens, edit)
+        {
+            result.parse_tree_invariant = true;
         }
+        Ok(result)
     }
 
     fn parse_top_item(
@@ -133,4 +140,22 @@ fn parse_frontend_top_item<'a>(
         budget,
         parser.cursor.source_pos(),
     ))
+}
+
+fn edit_touches_only_parse_invariant_literals(tokens: &[LosslessToken], edit: &Edit) -> bool {
+    if edit.end <= edit.start {
+        return false;
+    }
+    let start_index = tokens.partition_point(|token| token.span.end <= edit.start);
+    let mut found = false;
+    for token in &tokens[start_index..] {
+        if token.span.start >= edit.end {
+            break;
+        }
+        found = true;
+        if !matches!(token.kind, TOK_NUMBER | TOK_STRING | TOK_REGEX) {
+            return false;
+        }
+    }
+    found
 }
