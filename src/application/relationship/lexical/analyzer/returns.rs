@@ -18,12 +18,13 @@ pub(super) fn collect_returns(
     declarations: &[RelationshipDeclaration],
     nested_ranges: &[ByteRange],
 ) -> (Vec<ReturnFact>, Vec<ReturnExprFact>, bool) {
-    let functions: Vec<(usize, ByteRange)> = declarations
+    let mut functions: Vec<(usize, ByteRange)> = declarations
         .iter()
         .enumerate()
         .filter(|(_, declaration)| declaration.kind == AppSymbolKind::Function)
         .map(|(index, declaration)| (index, declaration.range))
         .collect();
+    functions.sort_by_key(|(_, range)| range.start);
     let mut returns = Vec::new();
     let mut expressions = Vec::new();
     let mut truncated = false;
@@ -37,10 +38,11 @@ pub(super) fn collect_returns(
         {
             continue;
         }
-        let Some((declaration, _)) = functions
+        let candidate = functions.partition_point(|(_, range)| range.start <= token.start);
+        let Some((declaration, _)) = functions[..candidate]
             .iter()
-            .filter(|(_, range)| range.start <= token.start && range.end >= token.end)
-            .min_by_key(|(_, range)| range.end.saturating_sub(range.start))
+            .rev()
+            .find(|(_, range)| range.start <= token.start && range.end >= token.end)
         else {
             continue;
         };
@@ -90,6 +92,7 @@ pub(super) fn collect_returns(
             }
         }
     }
+    expressions.sort_by_key(|expr| (expr.declaration, expr.range.start));
     (returns, expressions, truncated)
 }
 

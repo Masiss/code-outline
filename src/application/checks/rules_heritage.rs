@@ -230,7 +230,7 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
     let Some(semantics) = snapshot.semantics.as_ref() else {
         return;
     };
-    let heritage = semantics.heritage.clone();
+    let heritage = &semantics.heritage;
     let mut processed_interface = BTreeSet::new();
     let mut processed_override = BTreeSet::new();
     for (class_index, class_declaration) in snapshot.declarations.iter().enumerate() {
@@ -302,6 +302,7 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
                             related_path: Some(member.path.clone()),
                             related_range: Some(member.name_range),
                             suggestion: Some(format!("implement {}", member.name)),
+                            fix: None,
                             evidence: CheckEvidence::HeritageFact,
                             uncertain: uncertain || member.path != path,
                         });
@@ -353,6 +354,7 @@ pub(super) fn check_heritage_rules(state: &mut CheckState<'_>, sources: &[Symbol
                         related_path: Some(base.path.clone()),
                         related_range: Some(base.name_range),
                         suggestion: Some(format!("match base signature of {}", base.name)),
+                        fix: None,
                         evidence: CheckEvidence::HeritageFact,
                         uncertain: uncertain || base.path != path,
                     });

@@ -440,3 +440,143 @@ fn cross_file_heritage_interface_and_inherited_member_contracts() {
             .findings
     );
 }
+
+#[test]
+fn container_element_types_detect_mismatched_array_literals() {
+    let cases: &[(Language, &str, &str, &str)] = &[
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(x: Array<number>): number { return x.length; }\nf([\"s\"]);\n",
+            "export function f(x: number[]): number { return x.length; }\nf([1]);\n",
+        ),
+        (
+            Language::Python,
+            "src/a.py",
+            "def f(x: List[int]) -> int:\n    return len(x)\nf([\"s\"])\n",
+            "def f(x: list[int]) -> int:\n    return len(x)\nf([1])\n",
+        ),
+        (
+            Language::Rust,
+            "src/a.rs",
+            "pub fn f(x: Vec<i32>) -> i32 { 0 }\npub fn run() { f(vec![\"s\"]); }\n",
+            "pub fn f(x: Vec<i32>) -> i32 { 0 }\npub fn run() { f(vec![1]); }\n",
+        ),
+        (
+            Language::Go,
+            "src/a.go",
+            "package p\nfunc f(x []int) int { return len(x) }\nfunc run() { _ = f(\"s\") }\n",
+            "package p\nfunc f(x []int) int { return len(x) }\nfunc run() { _ = f(nil) }\n",
+        ),
+        (
+            Language::Java,
+            "src/A.java",
+            "class A { int f(int[] x) { return x.length; } int run() { return f(\"s\"); } }\n",
+            "class A { int f(int[] x) { return x.length; } int run() { int[] a = null; return f(a); } }\n",
+        ),
+        (
+            Language::CSharp,
+            "src/A.cs",
+            "class A { int F(int[] x) { return x.Length; } int Run() { return F(\"s\"); } }\n",
+            "class A { int F(int[] x) { return x.Length; } int Run() { int[] a = null; return F(a); } }\n",
+        ),
+    ];
+    for (language, path, bad, clean) in cases {
+        // Some clean cases pass unknown array variables; only assert bad
+        // detection and no false positives on the clean source.
+        assert!(
+            findings(*language, path, bad)
+                .iter()
+                .any(|(kind, _)| matches!(
+                    kind,
+                    CheckKind::WrongArgumentType | CheckKind::WrongArity
+                )),
+            "{language:?} bad findings: {:?}",
+            findings(*language, path, bad)
+        );
+        assert!(
+            findings(*language, path, clean).is_empty(),
+            "{language:?} clean findings: {:?}",
+            findings(*language, path, clean)
+        );
+    }
+}
+
+#[test]
+fn rust_tail_expression_after_loop_is_not_missing_return() {
+    let source = "pub fn shell_unescape(escaped: &[u8]) -> Vec<u8> {\n    let mut out: Vec<u8> = Vec::new();\n    while let Some(b) = escaped.iter().next() {\n        out.push(*b);\n    }\n    out\n}\n";
+    assert!(
+        findings(Language::Rust, "src/a.rs", source).is_empty(),
+        "{:?}",
+        findings(Language::Rust, "src/a.rs", source)
+    );
+}
+
+#[test]
+fn conservative_nullable_access_checks() {
+    let bad_cases: &[(Language, &str, &str)] = &[
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(x: string | null): number { return x.length; }\n",
+        ),
+        (
+            Language::Vue,
+            "src/a.vue",
+            "<script lang=\"ts\">export function f(x: string | null): number { return x.length; }</script>\n",
+        ),
+        (
+            Language::Svelte,
+            "src/a.svelte",
+            "<script lang=\"ts\">export function f(x: string | null): number { return x.length; }</script>\n",
+        ),
+        (
+            Language::Python,
+            "src/a.py",
+            "from typing import Optional\ndef f(x: Optional[str]) -> int:\n    return len(x.upper())\n",
+        ),
+    ];
+    for (language, path, source) in bad_cases {
+        assert!(
+            findings(*language, path, source)
+                .iter()
+                .any(|(kind, name)| *kind == CheckKind::PossibleNullAccess && name == "x"),
+            "{language:?} bad findings: {:?}",
+            findings(*language, path, source)
+        );
+    }
+    let clean_cases: &[(Language, &str, &str)] = &[
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(x: string | null): number { if (x == null) return 0; return x.length; }\n",
+        ),
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(x: string | null): number { return x?.length ?? 0; }\n",
+        ),
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(x: string): number { return x.length; }\n",
+        ),
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(): number { let x: string | null = \"a\"; return x.length; }\n",
+        ),
+        (
+            Language::TypeScript,
+            "src/a.ts",
+            "export function f(): number { let x: string | null = null; x = \"a\"; return x.length; }\n",
+        ),
+    ];
+    for (language, path, source) in clean_cases {
+        assert!(
+            findings(*language, path, source).is_empty(),
+            "{language:?} clean findings: {:?}",
+            findings(*language, path, source)
+        );
+    }
+}

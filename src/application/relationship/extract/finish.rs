@@ -1,9 +1,10 @@
 //! Bounded extraction finalization helpers.
 
 use crate::application::relationship::types::{
-    AssignmentFact, DeclarationTypeFact, FunctionFlowFact, HeritageFact, RelationshipBinding,
-    RelationshipEvidence, RelationshipExport, RelationshipImport, RelationshipLimits,
-    RelationshipUsage, ReturnExprFact, ReturnFact, UnreachableFact, VariableFact,
+    AssignmentFact, DeclarationTypeFact, FunctionFlowFact, HeritageFact, NullableAccessFact,
+    RelationshipBinding, RelationshipEvidence, RelationshipExport, RelationshipImport,
+    RelationshipLimits, RelationshipUsage, ReturnExprFact, ReturnFact, UnreachableFact,
+    VariableFact,
 };
 
 use super::super::lexical::RawBinding;
@@ -80,6 +81,7 @@ pub(super) fn clear_name_only(
     unreachable: &mut Vec<UnreachableFact>,
     assignments: &mut Vec<AssignmentFact>,
     heritage: &mut Vec<HeritageFact>,
+    nullable_accesses: &mut Vec<NullableAccessFact>,
 ) {
     imports.clear();
     exports.clear();
@@ -93,4 +95,5 @@ pub(super) fn clear_name_only(
     unreachable.clear();
     assignments.clear();
     heritage.clear();
+    nullable_accesses.clear();
 }

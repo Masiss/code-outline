@@ -6,23 +6,39 @@ use crate::language::Language;
 use super::super::lexical::callable_type_info;
 use super::super::types::{
     AssignmentFact, CallableContract, DeclarationTypeFact, FunctionFlowFact, HeritageFact,
-    RelationshipDeclaration, RelationshipSemantics, ReturnExprFact, ReturnFact, TypeKind,
-    UnreachableFact, VariableFact,
+    NullableAccessFact, RelationshipDeclaration, RelationshipSemantics, ReturnExprFact, ReturnFact,
+    TypeKind, UnreachableFact, VariableFact,
 };
+
+pub(super) struct SemanticFacts {
+    pub returns: Vec<ReturnFact>,
+    pub declaration_types: Vec<DeclarationTypeFact>,
+    pub variables: Vec<VariableFact>,
+    pub flow: Vec<FunctionFlowFact>,
+    pub unreachable: Vec<UnreachableFact>,
+    pub assignments: Vec<AssignmentFact>,
+    pub return_expressions: Vec<ReturnExprFact>,
+    pub heritage: Vec<HeritageFact>,
+    pub nullable_accesses: Vec<NullableAccessFact>,
+}
 
 pub(super) fn build_semantics(
     source: &str,
     language: Language,
     declarations: &[RelationshipDeclaration],
-    returns: Vec<ReturnFact>,
-    declaration_types: Vec<DeclarationTypeFact>,
-    variables: Vec<VariableFact>,
-    flow: Vec<FunctionFlowFact>,
-    unreachable: Vec<UnreachableFact>,
-    assignments: Vec<AssignmentFact>,
-    return_expressions: Vec<ReturnExprFact>,
-    heritage: Vec<HeritageFact>,
+    facts: SemanticFacts,
 ) -> Option<Box<RelationshipSemantics>> {
+    let SemanticFacts {
+        returns,
+        declaration_types,
+        variables,
+        flow,
+        unreachable,
+        assignments,
+        return_expressions,
+        heritage,
+        nullable_accesses,
+    } = facts;
     let mut contracts = Vec::new();
     for (index, declaration) in declarations.iter().enumerate() {
         if declaration.kind != AppSymbolKind::Function {
@@ -100,6 +116,7 @@ pub(super) fn build_semantics(
         && assignments.is_empty()
         && return_expressions.is_empty()
         && heritage.is_empty()
+        && nullable_accesses.is_empty()
     {
         None
     } else {
@@ -113,6 +130,7 @@ pub(super) fn build_semantics(
             assignments,
             return_expressions,
             heritage,
+            nullable_accesses,
         }))
     }
 }

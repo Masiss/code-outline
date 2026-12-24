@@ -23,12 +23,13 @@ pub(crate) use resolution::{
 pub use resolve::import_resolves_to;
 pub use types::{
     AffectedUsage, ArgumentLiterals, BindingKind, CallableContract, CallableSignature,
-    CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, RelationshipBinding,
-    RelationshipChange, RelationshipChangeKind, RelationshipCoverage, RelationshipDeclaration,
-    RelationshipDelta, RelationshipError, RelationshipEvidence, RelationshipExport,
-    RelationshipExportKind, RelationshipImport, RelationshipImportKind, RelationshipLimits,
-    RelationshipSemantics, RelationshipSnapshot, RelationshipUpdate, RelationshipUsage,
-    ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue, SymbolVisibility, TypeKind, UsageForm,
+    CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, NullableAccessFact,
+    RelationshipBinding, RelationshipChange, RelationshipChangeKind, RelationshipCoverage,
+    RelationshipDeclaration, RelationshipDelta, RelationshipError, RelationshipEvidence,
+    RelationshipExport, RelationshipExportKind, RelationshipImport, RelationshipImportKind,
+    RelationshipLimits, RelationshipSemantics, RelationshipSnapshot, RelationshipUpdate,
+    RelationshipUsage, ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue, SymbolVisibility,
+    TypeKind, UsageForm,
 };
 pub use workspace::{MAX_RELATIONSHIP_SOURCE_BYTES, RelationshipWorkspace};
 

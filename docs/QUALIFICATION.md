@@ -1008,3 +1008,31 @@ limitations remain explicit in [M28-REPORT.md](M28-REPORT.md) and the scope
 closure record (no CFG/data-flow/type inference, 13 limits-probe gaps, 3,058
 unresolved-call candidates, syntactic typed receivers, bounded scale discovery,
 constructed/one-model live trials). Historical unresolved gates unchanged.
+
+
+## M29 system-wide intelligence evolution verification (2026-12-25)
+
+Implementation checkpoint baseline `e5d8d14` preserved. `tools/check.sh` exit 0
+(`.cache/m29/qualification/check.log`): rustfmt, architecture rules 5, all
+feature Clippy combinations `-D warnings`, default/analysis tests,
+application runtime/workspace, application+analysis adapter, application+mixed
+source maps, application-serde bounds, grammar-dev qualification 7 passed in
+280.70 s, package hygiene. Targeted suites: `application_semantic_depth` 10
+passed, `application_flow_analysis` 5 passed, `application_m29_qualification`
+3 passed (repeated 11-language repair workflows, 14 independent semantic tasks
+including both cross-file update orders, 148-file corpus zero certain false
+positives). Helper tests 41 protocol + 3 process passed; extension tests 17
+passed. Limits probe closes 11/13 M28 gaps (remaining: unbound identifier and
+implicit Go interface satisfaction, both requiring broader semantic models).
+Generated frontend real-world coverage 14 passed after adding modern Python/JS
+fixtures and JS object-pattern alias-default/rest-parameter grammar support
+(regenerated tables; JS 503 states, conflict count unchanged at 1); full
+grammar-dev suite (`cargo test --features grammar-dev -- --test-threads=1`) exit 0:
+347 passed, 0 failed, 25 ignored (`.cache/m29/qualification/grammar-dev-full.log`);
+`cargo check --no-default-features` exit 0.
+Measurements under noisy host load: check corpus +3.8–8.6% / synthetic
++2.5–4.3% in paired runs, full-snapshot HWM ~+6%; helper scale HWM 10k
+31,716 KiB (+0.9%), 50k 141,624 KiB (+0.16%, 138.3 MiB <= 160 MiB), retained
+logical bytes unchanged. M29 completion criteria met with explicit limits in
+[M29-SCOPE.md](M29-SCOPE.md) and [M29-REPORT.md](M29-REPORT.md); historical
+unresolved gates unchanged.

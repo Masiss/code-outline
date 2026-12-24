@@ -4,8 +4,8 @@ use crate::application::types::ByteRange;
 
 use super::super::super::types::{
     ArgumentLiterals, AssignmentFact, BindingKind, CallableSignature, DeclarationTypeFact,
-    FunctionFlowFact, HeritageFact, RelationshipExport, RelationshipImport, ReturnExprFact,
-    ReturnFact, UnreachableFact, VariableFact,
+    FunctionFlowFact, HeritageFact, NullableAccessFact, RelationshipExport, RelationshipImport,
+    ReturnExprFact, ReturnFact, UnreachableFact, VariableFact,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,6 +54,7 @@ pub(in crate::application::relationship) struct Analysis<'a> {
     pub unreachable: Vec<UnreachableFact>,
     pub assignments: Vec<AssignmentFact>,
     pub heritage: Vec<HeritageFact>,
+    pub nullable_accesses: Vec<NullableAccessFact>,
     pub imports_truncated: bool,
     pub exports_truncated: bool,
     pub bindings_truncated: bool,

@@ -132,6 +132,26 @@ fn string_literal_kind(token: Token, source: &str, language: Language) -> TypeKi
 }
 
 fn classify_argument(tokens: &[Token], source: &str, language: Language) -> TypeKind {
+    if let [open, element, close] = tokens
+        && open.kind == TokenKind::Punct
+        && open.text(source) == "["
+        && close.kind == TokenKind::Punct
+        && close.text(source) == "]"
+    {
+        return TypeKind::array_of(classify_argument(&[*element], source, language));
+    }
+    if let [name, bang, open, element, close] = tokens
+        && name.kind == TokenKind::Ident
+        && name.text(source) == "vec"
+        && bang.kind == TokenKind::Punct
+        && bang.text(source) == "!"
+        && open.kind == TokenKind::Punct
+        && open.text(source) == "["
+        && close.kind == TokenKind::Punct
+        && close.text(source) == "]"
+    {
+        return TypeKind::array_of(classify_argument(&[*element], source, language));
+    }
     match tokens {
         [token] if token.kind == TokenKind::String => string_literal_kind(*token, source, language),
         [token] if token.kind == TokenKind::Number => TypeKind::Number,

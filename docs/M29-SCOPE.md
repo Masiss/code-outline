@@ -98,3 +98,33 @@ bounded memory/latency, and lossless contracts intact.
 - Heritage extraction for class/interface headers (extends/implements/C#/C++ colon/Python bases), heritage-aware member lookup across local/imported bases (closes inherited-member arity gap), interface conformance `MissingInterfaceMember` (closes interface implementation gap), `IncompatibleOverride` arity/parameter/return compatibility (closes override gap), and conservative `MissingMember` for `this`/`self` calls with fully resolved heritage (closes missing-member gap).
 - Corpus precision remains 0 flow/return/heritage findings (`corpus_full`: only 76 uncertain MissingModule unchanged). Limits probe closes 9/13 cases (remaining: generic containers, nullability, unbound names, Go interface satisfaction).
 - Tests: `tests/application_semantic_depth.rs` 7 tests (return propagation across typed 10 languages, cross-file contracts, overloads, inherited methods, interface conformance, overrides, missing member, cross-file heritage, conservative compound expressions).
+
+### Iteration 3 (2026-12-25 ~01:00) — container element types and resolution hardening
+- Added primitive container/array annotation classification (`Array<T>`, `T[]`, `list`/`List`/`Sequence`/`Set`, `Vec<T>`, `[]T`, Java/C# `List`/`Collection` and boxed primitives) while keeping nested/compound containers `Unknown`.
+- Propagated array-literal element categories into function argument checks; `WrongArgumentType` now catches scalar-vs-array element mismatches across supported languages without claiming generic inference.
+- Added `tests/application_semantic_depth.rs` container coverage and retained clean conservative cases.
+
+### Iteration 4 (2026-12-25 ~01:35) — nullable access and repair-oriented lifecycle
+- Added `NullableAccessFact` with conservative annotation parsing (TS/Vue/Svelte `T | null/undefined`, Python `Optional[T]`) and `PossibleNullAccess` checks; guards, optional chaining, concrete initializers and prior assignments suppress the diagnostic.
+- Added machine-actionable `CheckFix {range, replacement}` for unambiguous typos; helper protocol emits `fix` and Pi post-edit/context feedback renders `=>replacement`; helper/extension tests verify applying the fix clears the finding.
+- Optimized hot paths: binary-search token/function/return-expression lookups, skip return-expression resolution for unknown expected returns, removed per-check heritage clone.
+- Limits probe now closes 11/13 M28 gaps (remaining: unbound identifier, Go interface satisfaction); corpus remains zero certain false positives with 76 uncertain `MissingModule`.
+
+### Iteration 5 (2026-12-25 ~01:50) — 11-frontend coverage and generated frontend evolution
+- Probed generated Python/JS frontends and found documentation stale: Python `match`/`case`, walrus expressions, triple-quoted strings and nested f-string format specs already parse; JS optional chaining/nullish/destructuring/defaults already parse.
+- Added `python_match.py`, `python_modern2.py`, `javascript_patterns.js` and `javascript_modern2.js` to lossless full/projection and incremental-parity qualification; replaced stale `python_gap.py` with actual gaps (`except*`, async comprehension).
+- Extended JS grammar with object-pattern property alias defaults and rest parameters; regenerated tables via `grammar_codegen` (503 states, 1 unchanged conflict), verified with the grammar-dev real-world coverage suite (14 passed).
+- Updated `README.md` generated-frontend capability table and gap list to verified behavior.
+
+### Iteration 6 (2026-12-25 ~02:00) — qualification, lifecycle tests, performance/memory
+- Added `tests/application_m29_qualification.rs`: repeated 11-language bad→repair→recheck workflows (3 cycles), independent 14-task semantic suite with both cross-file update orders, and 148-file corpus zero-certain-false-positive gate (all 3 passed).
+- Helper coverage: added end-to-end fix repair test, flow/heritage/nullability context checks and scale-mode schema coverage (41 protocol + 3 process tests passed); extension tests 17 passed with fix rendering.
+- Measurements recorded in `.cache/m29/qualification/measurements.txt`: paired check benchmark +3.8–8.6% corpus / +2.5–4.3% synthetic under noisy host load, full-snapshot HWM ~+6%; helper 10k/50k HWM +0.9%/+0.16% (141,624 KiB = 138.3 MiB <= 160 MiB), retained logical bytes unchanged, no throughput claim from single noisy run.
+- Canonical gate `tools/check.sh` and closure recorded in `docs/QUALIFICATION.md`, `docs/EVIDENCE.md` and [M29-REPORT.md](M29-REPORT.md).
+
+## Closure record
+
+- Status: **COMPLETED** at verified checkpoint; baseline `e5d8d14` preserved.
+- Acceptance gates: (1) control-flow/data-flow facts/checks delivered; (2) heritage/overload/interface/return/container semantics delivered conservatively; (3) all 11 languages covered and generated-frontend support expanded/verified; (4) `CheckFix`/Pi repair lifecycle delivered and helper scale ceilings preserved; (5) architecture size/clippy gates and bounded performance verified; (6) repeated/independent/corpus/helper/extension qualification and evidence receipts recorded.
+- Explicit remaining limits: unbound identifier (requires builtin/module/global model), implicit Go interface satisfaction (requires usage site), no full CFG/type inference/macros, bounded check latency overhead and documented generated-frontend gaps.
+- Budget: elapsed ~1.1h of 8h target; remaining budget not required to stop at gate completion. Historical unresolved gates unchanged.

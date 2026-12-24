@@ -14,13 +14,8 @@ pub(super) fn brace_function_flow(
     unreachable: &mut Vec<UnreachableFact>,
     truncated: &mut bool,
 ) -> Option<bool> {
-    let start = tokens
-        .iter()
-        .position(|token| token.start >= declaration.name_range.end)?;
-    let end = tokens
-        .iter()
-        .position(|token| token.start >= declaration.range.end)
-        .unwrap_or(tokens.len());
+    let start = tokens.partition_point(|token| token.start < declaration.name_range.end);
+    let end = tokens.partition_point(|token| token.start < declaration.range.end);
     let open = (start..end).find(|&index| {
         tokens[index].kind == TokenKind::Punct && tokens[index].text(source) == "{"
     })?;
@@ -110,11 +105,15 @@ impl<'a> BraceParser<'a> {
             if index >= end {
                 break;
             }
-            if self.language == Language::Rust && !self.has_top_level_semicolon(index, end) {
-                return self.parse_rust_tail(index, end);
-            }
             let statement_start = index;
-            let (flow, next) = self.parse_statement(index, end);
+            let (mut flow, next) = self.parse_statement(index, end);
+            if self.language == Language::Rust
+                && flow == Flow::FallsThrough
+                && next >= end
+                && self.is_rust_tail_expression(statement_start, end)
+            {
+                flow = Flow::Terminates;
+            }
             any = true;
             last_flow = flow;
             index = next.max(statement_start + 1);
@@ -167,57 +166,43 @@ impl<'a> BraceParser<'a> {
         if any { last_flow } else { Flow::FallsThrough }
     }
 
-    fn has_top_level_semicolon(&self, start: usize, end: usize) -> bool {
-        let (mut round, mut square, mut curly) = (0usize, 0usize, 0usize);
-        for index in start..end {
-            if self.tokens[index].kind != TokenKind::Punct {
-                continue;
-            }
-            match self.text(index) {
-                "(" => round += 1,
-                ")" => round = round.saturating_sub(1),
-                "[" => square += 1,
-                "]" => square = square.saturating_sub(1),
-                "{" => curly += 1,
-                "}" => curly = curly.saturating_sub(1),
-                ";" if round == 0 && square == 0 && curly == 0 => return true,
-                _ => {}
-            }
+    fn is_rust_tail_expression(&self, start: usize, end: usize) -> bool {
+        if start >= end {
+            return false;
         }
-        false
-    }
-
-    fn parse_rust_tail(&mut self, index: usize, end: usize) -> Flow {
-        if self.is_ident(index, "match") {
-            self.scan_nested_blocks(index, end);
-            return Flow::Unknown;
+        let token = self.tokens[start];
+        if token.kind == TokenKind::Punct && token.text(self.source) == "#" {
+            return false;
         }
-        let control_keyword = self.tokens[index].kind == TokenKind::Ident
+        if token.kind == TokenKind::Ident
             && matches!(
-                self.text(index),
-                "if" | "while" | "for" | "loop" | "return" | "break" | "continue"
-            );
-        let (flow, _) = self.parse_statement(index, end);
-        if flow == Flow::FallsThrough && !control_keyword {
-            Flow::Terminates
-        } else {
-            flow
+                token.text(self.source),
+                "if" | "while"
+                    | "for"
+                    | "loop"
+                    | "match"
+                    | "return"
+                    | "break"
+                    | "continue"
+                    | "fn"
+                    | "struct"
+                    | "enum"
+                    | "impl"
+                    | "trait"
+                    | "type"
+                    | "const"
+                    | "static"
+                    | "use"
+                    | "mod"
+                    | "pub"
+                    | "unsafe"
+                    | "async"
+                    | "extern"
+            )
+        {
+            return false;
         }
-    }
-
-    fn scan_nested_blocks(&mut self, start: usize, end: usize) {
-        let mut index = start;
-        while index < end {
-            if self.is_punct(index, "{")
-                && let Some(close) = matching(self.tokens, self.source, index, "{", "}")
-                && close <= end
-            {
-                self.scan_block(index + 1, close);
-                index = close + 1;
-                continue;
-            }
-            index += 1;
-        }
+        !self.tokens[end - 1].kind.eq(&TokenKind::Punct) || self.text(end - 1) != ";"
     }
 
     fn parse_statement(&mut self, index: usize, end: usize) -> (Flow, usize) {

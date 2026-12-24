@@ -45,6 +45,7 @@ pub(super) fn check_import_rules(
                     related_path: None,
                     related_range: None,
                     suggestion: None,
+                    fix: None,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: true,
                 });
@@ -116,6 +117,7 @@ pub(super) fn check_import_rules(
                 related_path,
                 related_range,
                 suggestion,
+                fix: None,
                 evidence: CheckEvidence::ImportFact,
                 uncertain: resolved.len() > 1,
             });
@@ -145,6 +147,7 @@ pub(super) fn check_import_rules(
                     related_path: None,
                     related_range: None,
                     suggestion: None,
+                    fix: None,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: true,
                 });
@@ -172,6 +175,7 @@ pub(super) fn check_import_rules(
                     target_private_declaration(target, local_name).map(|d| d.name_range)
                 }),
                 suggestion: None,
+                fix: None,
                 evidence: CheckEvidence::ImportFact,
                 uncertain: resolved.len() > 1,
             });
@@ -234,6 +238,7 @@ pub(super) fn check_import_rules(
                         target_private_declaration(target, &usage.name).map(|d| d.name_range)
                     }),
                     suggestion,
+                    fix: None,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: include_targets.len() > 1,
                 });
@@ -312,6 +317,7 @@ pub(super) fn check_import_rules(
                     related_range: target_private_declaration(target, &usage.name)
                         .map(|declaration| declaration.name_range),
                     suggestion,
+                    fix: None,
                     evidence: CheckEvidence::ImportFact,
                     uncertain: false,
                 });
@@ -357,6 +363,7 @@ pub(super) fn check_import_rules(
                         related_path: related_path.clone(),
                         related_range: Some(*related_range),
                         suggestion: Some(candidate.clone()),
+                        fix: None,
                         evidence: CheckEvidence::LexicalCandidate,
                         uncertain: false,
                     });

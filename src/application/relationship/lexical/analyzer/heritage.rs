@@ -174,13 +174,13 @@ pub(super) fn collect_heritage(
             {
                 names = base_names_in_range(tokens, source, colon + 1, last_index, true);
             }
-            if names.is_empty() {
-                if let Some((keyword, _)) = header.iter().find(|(_, token)| {
+            if names.is_empty()
+                && let Some((keyword, _)) = header.iter().find(|(_, token)| {
                     token.kind == TokenKind::Ident
                         && matches!(token.text(source), "extends" | "implements")
-                }) {
-                    names = base_names_in_range(tokens, source, keyword + 1, last_index, true);
-                }
+                })
+            {
+                names = base_names_in_range(tokens, source, keyword + 1, last_index, true);
             }
         } else {
             let mut scan = header

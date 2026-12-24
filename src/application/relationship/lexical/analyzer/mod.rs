@@ -52,6 +52,7 @@ mod control;
 mod facts;
 mod heritage;
 mod nested;
+mod nullable;
 mod returns;
 mod setup;
 mod values;
@@ -526,37 +527,53 @@ pub(in crate::application::relationship) fn analyze<'a>(
         annotations::annotate_declarations(source, language, tokens, declarations);
     let variables =
         annotations::collect_variable_facts(source, language, tokens, &bindings, declarations);
-    let (flow, unreachable, assignments, heritage, semantics_truncated) = if annotate_semantics {
-        let (assignments, assignments_truncated) =
-            values::collect_assignments(source, language, tokens, &bindings, declarations);
-        let control = control::collect_control_flow(source, language, tokens, declarations);
-        let (heritage, heritage_truncated) =
-            heritage::collect_heritage(source, language, tokens, declarations);
-        values::infer_argument_types(
-            source,
-            tokens,
-            &bindings,
-            declarations,
-            &variables,
-            &assignments,
-            &mut usages,
-        );
-        (
-            control.flow,
-            control.unreachable,
-            assignments,
-            heritage,
-            returns_truncated || control.truncated || assignments_truncated || heritage_truncated,
-        )
-    } else {
-        (
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            returns_truncated,
-        )
-    };
+    let (flow, unreachable, assignments, heritage, nullable_accesses, semantics_truncated) =
+        if annotate_semantics {
+            let (assignments, assignments_truncated) =
+                values::collect_assignments(source, language, tokens, &bindings, declarations);
+            let control = control::collect_control_flow(source, language, tokens, declarations);
+            let (heritage, heritage_truncated) =
+                heritage::collect_heritage(source, language, tokens, declarations);
+            let (nullable_accesses, nullable_truncated) = nullable::collect_nullable_accesses(
+                source,
+                language,
+                tokens,
+                &bindings,
+                &variables,
+                declarations,
+                &usages,
+            );
+            values::infer_argument_types(
+                source,
+                tokens,
+                &bindings,
+                declarations,
+                &variables,
+                &assignments,
+                &mut usages,
+            );
+            (
+                control.flow,
+                control.unreachable,
+                assignments,
+                heritage,
+                nullable_accesses,
+                returns_truncated
+                    || control.truncated
+                    || assignments_truncated
+                    || heritage_truncated
+                    || nullable_truncated,
+            )
+        } else {
+            (
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                returns_truncated,
+            )
+        };
     Analysis {
         usages,
         imports,
@@ -570,6 +587,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
         unreachable,
         assignments,
         heritage,
+        nullable_accesses,
         imports_truncated,
         exports_truncated,
         bindings_truncated: analyzer.bindings_truncated,

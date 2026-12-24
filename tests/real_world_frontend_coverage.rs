@@ -19,9 +19,13 @@ const JS_MODERN: &str = include_str!("fixtures/real_world/javascript_modern.js")
 const JS_GAP: &str = include_str!("fixtures/real_world/javascript_gap.js");
 const JS_REMAINING_GAP: &str = include_str!("fixtures/real_world/javascript_remaining_gap.js");
 const JS_TEMPLATES: &str = include_str!("fixtures/real_world/javascript_templates.js");
+const JS_PATTERNS: &str = include_str!("fixtures/real_world/javascript_patterns.js");
+const JS_MODERN2: &str = include_str!("fixtures/real_world/javascript_modern2.js");
 const PY_SUPPORTED: &str = include_str!("fixtures/real_world/python_supported.py");
 const PY_MODERN: &str = include_str!("fixtures/real_world/python_modern.py");
 const PY_FSTRINGS: &str = include_str!("fixtures/real_world/python_fstrings.py");
+const PY_MATCH: &str = include_str!("fixtures/real_world/python_match.py");
+const PY_MODERN2: &str = include_str!("fixtures/real_world/python_modern2.py");
 const PY_GAP: &str = include_str!("fixtures/real_world/python_gap.py");
 const PY_CLASS_PATTERNS: &str = include_str!("fixtures/real_world/python_class_patterns.py");
 const GO_SUPPORTED: &str = include_str!("fixtures/real_world/go_supported.go");
@@ -87,9 +91,13 @@ fn real_world_supported_fixtures_keep_complete_lossless_projection_contracts() {
         (js_generated(), JS_SUPPORTED),
         (js_generated(), JS_MODERN),
         (js_generated(), JS_TEMPLATES),
+        (js_generated(), JS_PATTERNS),
+        (js_generated(), JS_MODERN2),
         (py_generated(), PY_SUPPORTED),
         (py_generated(), PY_MODERN),
         (py_generated(), PY_FSTRINGS),
+        (py_generated(), PY_MATCH),
+        (py_generated(), PY_MODERN2),
         (go_generated(), GO_SUPPORTED),
     ] {
         let full = parse(
@@ -147,6 +155,18 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
         ),
         (
             js_generated(),
+            JS_MODERN2,
+            "const { nested: { value: renamed = 2 }, ...rest } = config;",
+            "const { nested: { value: renamed = 5 }, ...remaining } = config;",
+        ),
+        (
+            js_generated(),
+            JS_MODERN2,
+            "function greet(name = \"world\", ...parts) { return name + parts.length; }",
+            "function greet(name = \"hi\", ...rest) { return name + rest.length; }",
+        ),
+        (
+            js_generated(),
             JS_TEMPLATES,
             "const summary = `head ${entry} mid ${config.name} tail`;",
             "const summary = `head ${entry} / ${config.name}`;",
@@ -186,6 +206,30 @@ fn real_world_supported_fixtures_incremental_edits_match_fresh_parse() {
             PY_FSTRINGS,
             "formatted = f\"{total:04d}\"",
             "formatted = f\"{best:04d}\"",
+        ),
+        (
+            py_generated(),
+            PY_MATCH,
+            "if (n := len(items)) > 0:",
+            "if (n := len(items)) >= 0:",
+        ),
+        (
+            py_generated(),
+            PY_MATCH,
+            "values = [(x := 1), x]",
+            "values = [(x := 2), x]",
+        ),
+        (
+            py_generated(),
+            PY_MODERN2,
+            "return f\"{n:{width}} {m!r:>{width}}\"",
+            "return f\"{m:{width}} {n!r:>{width}}\"",
+        ),
+        (
+            py_generated(),
+            PY_MODERN2,
+            "case [first, *rest]:",
+            "case [first, *others]:",
         ),
         (
             py_generated(),

@@ -1358,6 +1358,7 @@ fn live_checks_surface_missing_exports_and_typos_in_feedback_and_context() {
         item["kind"] == "possible_typo"
             && item["name"] == "helpr"
             && item["suggestion"] == "helper"
+            && item["fix"]["replacement"] == "helper"
     }), "{items:?}");
 
     let context = call(&mut service, 6, "context", json!({"path": "src/b.js"}));
@@ -1464,6 +1465,7 @@ fn scale_mode_checks_run_on_demand_without_retaining_full_snapshots() {
         item["kind"] == "possible_typo"
             && item["name"] == "helpr"
             && item["suggestion"] == "helper"
+            && item["fix"]["replacement"] == "helper"
     }), "{items:?}");
 
     let pair_consumer = root.join("src/c.js");
@@ -1586,6 +1588,110 @@ fn live_checks_surface_semantic_contract_findings() {
                 && item["uncertain"] == false),
         "{items:?}"
     );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn live_checks_surface_flow_heritage_and_repair_fixes() {
+    let root = workspace();
+    let file = root.join("src/deep.ts");
+    fs::write(
+        &file,
+        "export function partial(c: boolean): number { if (c) { return 1; } }\n\
+         export function unreachable(): number { return 1; const x = 2; }\n\
+         export function assign(): void { let x: number = 1; x = \"s\"; }\n\
+         interface I { run(x: number): number; }\n\
+         class A implements I { }\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let context = call(&mut service, 1, "context", json!({"path": "src/deep.ts"}));
+    assert_eq!(context["ok"], true, "{context}");
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    for (kind, name) in [
+        ("missing_return", "partial"),
+        ("unreachable_code", "const"),
+        ("wrong_assignment_type", "x"),
+        ("missing_interface_member", "run"),
+    ] {
+        assert!(
+            items
+                .iter()
+                .any(|item| item["kind"] == kind && item["name"] == name),
+            "missing {kind}:{name} in {items:?}"
+        );
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn live_check_fix_field_applies_cleanly_to_repair_a_typo() {
+    let root = workspace();
+    let exporter = root.join("src/a.js");
+    let consumer = root.join("src/b.js");
+    fs::write(&exporter, "export function helper(x) { return x; }\n").unwrap();
+    let broken = "import { helper } from './a.js';\nexport function run() { return helpr(1); }\n";
+    fs::write(&consumer, broken).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let sync = call(&mut service, 1, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(sync["ok"], true, "{sync}");
+    let items = sync["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    let item = items
+        .iter()
+        .find(|item| item["kind"] == "possible_typo" && item["name"] == "helpr")
+        .expect("possible typo with fix");
+    let replacement = item["fix"]["replacement"].as_str().unwrap();
+    let start = item["fix"]["range"]["start"].as_u64().unwrap() as usize;
+    let end = item["fix"]["range"]["end"].as_u64().unwrap() as usize;
+    assert_eq!(replacement, "helper");
+    assert_eq!(&broken[start..end], "helpr");
+    let mut repaired = broken.to_owned();
+    repaired.replace_range(start..end, replacement);
+    fs::write(&consumer, repaired).unwrap();
+    let clean = call(&mut service, 2, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(clean["ok"], true, "{clean}");
+    let items = clean["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(
+        items.iter().all(|item| item["kind"] != "possible_typo"),
+        "{items:?}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn scale_mode_checks_surface_flow_heritage_and_nullability() {
+    let root = workspace();
+    let file = root.join("src/deep.ts");
+    fs::write(
+        &file,
+        "export function partial(c: boolean): number { if (c) { return 1; } }\n\
+         export function unreachable(): number { return 1; const x = 2; }\n\
+         export function nullable(x: string | null): number { return x.length; }\n\
+         interface I { run(x: number): number; }\n\
+         class A implements I { }\n",
+    )
+    .unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let context = call(&mut service, 1, "context", json!({"path": "src/deep.ts"}));
+    assert_eq!(context["ok"], true, "{context}");
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    for (kind, name) in [
+        ("missing_return", "partial"),
+        ("unreachable_code", "const"),
+        ("possible_null_access", "x"),
+        ("missing_interface_member", "run"),
+    ] {
+        assert!(
+            items
+                .iter()
+                .any(|item| item["kind"] == kind && item["name"] == name),
+            "missing {kind}:{name} in {items:?}"
+        );
+    }
     fs::remove_dir_all(root).unwrap();
 }
 

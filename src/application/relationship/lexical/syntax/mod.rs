@@ -1,6 +1,7 @@
 //! Language syntax helpers: reserved words, parameter extraction and
 //! conservative local-binding pattern recognition.
 
+mod containers;
 mod contract;
 mod keywords;
 mod params;

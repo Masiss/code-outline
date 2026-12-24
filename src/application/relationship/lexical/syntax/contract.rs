@@ -383,7 +383,7 @@ fn return_type(
     }
 }
 
-fn is_type_modifier(word: &str) -> bool {
+pub(super) fn is_type_modifier(word: &str) -> bool {
     matches!(
         word,
         "public"
@@ -428,6 +428,9 @@ fn classify_type_tokens(language: Language, tokens: &[Token], source: &str) -> T
         .collect();
     if texts.is_empty() {
         return TypeKind::Unknown;
+    }
+    if let Some(container) = super::containers::classify_container(language, &texts) {
+        return container;
     }
     if language == Language::Rust {
         return match texts.as_slice() {

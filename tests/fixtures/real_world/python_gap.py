@@ -1,9 +1,5 @@
 def classify(values):
-    match values:
-        case [first, *rest]:
-            return first
-        case {"kind": kind, **extra}:
-            return kind
-        case _:
-            return None
-    total := len(values)
+    try:
+        return [item async for item in values]
+    except* ValueError:
+        return None

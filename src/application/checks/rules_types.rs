@@ -17,6 +17,9 @@ pub(super) fn type_label(kind: TypeKind) -> &'static str {
         TypeKind::Number => "number",
         TypeKind::Bool => "bool",
         TypeKind::Void => "void",
+        TypeKind::StringArray => "string[]",
+        TypeKind::NumberArray => "number[]",
+        TypeKind::BoolArray => "bool[]",
         TypeKind::Unknown => "unknown",
     }
 }
@@ -33,6 +36,14 @@ pub(super) fn types_compatible(
         || expected == actual
     {
         return true;
+    }
+    if let (Some(expected_element), Some(actual_element)) =
+        (expected.array_element(), actual.array_element())
+    {
+        return types_compatible(language, expected_element, actual_element);
+    }
+    if expected.array_element().is_some() || actual.array_element().is_some() {
+        return false;
     }
     let bool_number = matches!(expected, TypeKind::Bool | TypeKind::Number)
         && matches!(actual, TypeKind::Bool | TypeKind::Number);
@@ -93,6 +104,7 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>, sources: &[SymbolSo
                 related_path: Some(path.to_owned()),
                 related_range: None,
                 suggestion: Some(format!("return {}", type_label(contract.return_type))),
+                fix: None,
                 evidence: CheckEvidence::ReturnFact,
                 uncertain,
             });
@@ -109,20 +121,27 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>, sources: &[SymbolSo
                     "return {} on all paths",
                     type_label(contract.return_type)
                 )),
+                fix: None,
                 evidence: CheckEvidence::FlowFact,
                 uncertain,
             });
+        }
+        if contract.return_type == TypeKind::Unknown {
+            continue;
         }
         for fact in returns {
             let actual = match fact.value {
                 ReturnValue::Bare => continue,
                 ReturnValue::Value(kind) if kind.is_concrete_value() => kind,
                 ReturnValue::Value(_) => {
-                    let Some(expr) = semantics.return_expressions.iter().find(|expr| {
-                        expr.declaration == declaration_index && expr.range == fact.range
-                    }) else {
+                    let key = (declaration_index, fact.range.start);
+                    let Ok(expr_index) = semantics
+                        .return_expressions
+                        .binary_search_by_key(&key, |expr| (expr.declaration, expr.range.start))
+                    else {
                         continue;
                     };
+                    let expr = &semantics.return_expressions[expr_index];
                     let kind = return_expression_type(state, declaration_index, expr, sources);
                     if !kind.is_concrete_value() {
                         continue;
@@ -138,6 +157,7 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>, sources: &[SymbolSo
                     related_path: Some(path.to_owned()),
                     related_range: Some(declaration.name_range),
                     suggestion: Some("return without a value".to_owned()),
+                    fix: None,
                     evidence: CheckEvidence::ReturnFact,
                     uncertain,
                 });
@@ -152,6 +172,7 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>, sources: &[SymbolSo
                     related_path: Some(path.to_owned()),
                     related_range: Some(declaration.name_range),
                     suggestion: Some(format!("return {}", type_label(contract.return_type))),
+                    fix: None,
                     evidence: CheckEvidence::TypeFact,
                     uncertain,
                 });
@@ -311,6 +332,7 @@ pub(super) fn check_variable_rules(state: &mut CheckState<'_>) {
             related_path: None,
             related_range: None,
             suggestion: Some(format!("initialize as {}", type_label(fact.declared_type))),
+            fix: None,
             evidence: CheckEvidence::TypeFact,
             uncertain,
         });
@@ -332,6 +354,7 @@ pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
             related_path: None,
             related_range: None,
             suggestion: Some("remove unreachable code".to_owned()),
+            fix: None,
             evidence: CheckEvidence::FlowFact,
             uncertain,
         });
@@ -362,6 +385,7 @@ pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
             related_path: None,
             related_range: Some(assignment.target_range),
             suggestion: Some(format!("assign {}", type_label(variable.declared_type))),
+            fix: None,
             evidence: CheckEvidence::AssignmentFact,
             uncertain,
         });

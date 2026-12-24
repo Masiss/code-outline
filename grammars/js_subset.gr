@@ -119,7 +119,8 @@ rule binding_pattern : IDENT %node(identifier) | object_pattern %transparent | a
 rule object_pattern : LBRACE object_pattern_entries RBRACE %node(object_pattern) ;
 rule object_pattern_entries : %empty %node(generated_object_pattern_entries) | object_pattern_entry_list %node(generated_object_pattern_entries) | object_pattern_entry_list COMMA %node(generated_object_pattern_entries) ;
 rule object_pattern_entry_list : object_pattern_entry_list COMMA object_pattern_entry %node(generated_object_pattern_entry_list) | object_pattern_entry %node(generated_object_pattern_entry_list) ;
-rule object_pattern_entry : IDENT COLON binding_pattern %node(property;key,0,value) | IDENT ASSIGN expr %node(property;key,0,value) | IDENT %node(property;value) | ELLIPSIS binding_pattern %node(spread_element;0,value) ;
+rule object_pattern_entry : IDENT COLON object_pattern_value %node(property;key,0,value) | IDENT ASSIGN expr %node(property;key,0,value) | IDENT %node(property;value) | ELLIPSIS binding_pattern %node(spread_element;0,value) ;
+rule object_pattern_value : binding_pattern %transparent | binding_pattern ASSIGN expr %node(assignment_expression;left,0,right) ;
 rule array_pattern : LBRACKET array_pattern_items RBRACKET %node(array_pattern;0,value,0) ;
 rule array_pattern_items : %empty %node(generated_array_pattern_items) | array_pattern_item_list %node(generated_array_pattern_items) | array_pattern_item_list COMMA %node(generated_array_pattern_items) ;
 rule array_pattern_item_list : array_pattern_item_list COMMA array_pattern_item %node(generated_array_pattern_item_list) | array_pattern_item %node(generated_array_pattern_item_list) ;
@@ -136,7 +137,7 @@ rule export_spec_list : export_spec_list COMMA export_spec %node(generated_expor
 rule export_spec : IDENT %node(generated_export_spec) | IDENT AS IDENT %node(generated_export_spec) ;
 rule params : param_list %node(formal_parameters) | %empty %node(formal_parameters) ;
 rule param_list : param_list COMMA param %node(generated_param_list) | param %node(generated_param_list) ;
-rule param : IDENT %transparent | IDENT ASSIGN expr %node(assignment_expression;left,0,right) | object_pattern %transparent | object_pattern ASSIGN expr %node(assignment_expression;left,0,right) | array_pattern %transparent | array_pattern ASSIGN expr %node(assignment_expression;left,0,right) ;
+rule param : IDENT %transparent | IDENT ASSIGN expr %node(assignment_expression;left,0,right) | object_pattern %transparent | object_pattern ASSIGN expr %node(assignment_expression;left,0,right) | array_pattern %transparent | array_pattern ASSIGN expr %node(assignment_expression;left,0,right) | ELLIPSIS binding_pattern %node(spread_element;0,value) ;
 rule class_decl : CLASS IDENT class_heritage LBRACE class_body RBRACE %node(class_declaration;0,name,superclass,0,body,0) ;
 rule class_heritage : EXTENDS IDENT %node(generated_class_heritage) | %empty %node(generated_class_heritage) ;
 rule class_body : class_members %node(class_body) | %empty %node(class_body) ;

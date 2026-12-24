@@ -12,7 +12,8 @@ mod types;
 mod workspace;
 
 pub use checks::{
-    CheckEvidence, CheckFinding, CheckKind, CheckLimits, CheckReport, CheckTarget, check_file,
+    CheckEvidence, CheckFinding, CheckFix, CheckKind, CheckLimits, CheckReport, CheckTarget,
+    check_file,
 };
 pub use feedback::{
     DiagnosticDelta, DiagnosticDeltaItem, DiagnosticDeltaKind, StructuralChange,
@@ -22,14 +23,15 @@ pub use feedback::{
 pub use relationship::{
     AffectedUsage, ArgumentLiterals, BindingKind, CallableContract, CallableSignature,
     CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, MAX_RELATIONSHIP_SOURCE_BYTES,
-    RelationshipBinding, RelationshipChange, RelationshipChangeKind, RelationshipCoverage,
-    RelationshipDeclaration, RelationshipDelta, RelationshipError, RelationshipEvidence,
-    RelationshipExport, RelationshipExportKind, RelationshipImport, RelationshipImportKind,
-    RelationshipIndex, RelationshipLimits, RelationshipSemantics, RelationshipSnapshot,
-    RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage, RelationshipWorkspace,
-    ResolvedCallTarget, ResolvedSymbol, ReturnExprFact, ReturnExprKind, ReturnFact, ReturnValue,
-    SymbolSource, SymbolVisibility, TypeKind, UsageForm, import_resolves_to, relationship_delta,
-    relationship_snapshot, resolve_call_target, trivia_only_tail_change,
+    NullableAccessFact, RelationshipBinding, RelationshipChange, RelationshipChangeKind,
+    RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,
+    RelationshipEvidence, RelationshipExport, RelationshipExportKind, RelationshipImport,
+    RelationshipImportKind, RelationshipIndex, RelationshipLimits, RelationshipSemantics,
+    RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
+    RelationshipWorkspace, ResolvedCallTarget, ResolvedSymbol, ReturnExprFact, ReturnExprKind,
+    ReturnFact, ReturnValue, SymbolSource, SymbolVisibility, TypeKind, UsageForm,
+    import_resolves_to, relationship_delta, relationship_snapshot, resolve_call_target,
+    trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

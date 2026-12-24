@@ -288,11 +288,14 @@ pub(super) fn infer_argument_types(
             if index >= argument_count || usage.argument_literals.get(index).is_concrete_value() {
                 continue;
             }
-            let Some(token) = tokens.iter().find(|token| {
-                token.start == span.start && token.end == span.end && token.kind == TokenKind::Ident
-            }) else {
+            let token_index = tokens.partition_point(|token| token.start < span.start);
+            let Some(token) = tokens.get(token_index).copied() else {
                 continue;
             };
+            if token.start != span.start || token.end != span.end || token.kind != TokenKind::Ident
+            {
+                continue;
+            }
             let name = token.text(source);
             let kind = if let Some(binding) = identifier_in_scope(bindings, name, token.start) {
                 binding_type_at(binding, token.start, variables, assignments)

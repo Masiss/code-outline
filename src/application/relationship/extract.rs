@@ -186,6 +186,7 @@ pub(super) fn snapshot_impl(
         mut unreachable,
         mut assignments,
         mut heritage,
+        mut nullable_accesses,
         semantics_truncated,
     ) = if lexical_usages {
         let analysis = analyze(
@@ -511,6 +512,7 @@ pub(super) fn snapshot_impl(
             unreachable,
             assignments,
             heritage,
+            analysis.nullable_accesses,
             semantics_truncated,
         )
     } else {
@@ -521,6 +523,7 @@ pub(super) fn snapshot_impl(
             false,
             false,
             false,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -546,24 +549,26 @@ pub(super) fn snapshot_impl(
             &mut unreachable,
             &mut assignments,
             &mut heritage,
+            &mut nullable_accesses,
         );
     }
-    if !remote_only && !names_only {
-        finish::apply_binding_evidence(&bindings, &mut usages);
-    }
     let semantics = if !remote_only && !names_only {
+        finish::apply_binding_evidence(&bindings, &mut usages);
         semantics::build_semantics(
             source,
             language,
             &declarations,
-            returns,
-            declaration_types,
-            variables,
-            flow,
-            unreachable,
-            assignments,
-            return_expressions,
-            heritage,
+            semantics::SemanticFacts {
+                returns,
+                declaration_types,
+                variables,
+                flow,
+                unreachable,
+                assignments,
+                return_expressions,
+                heritage,
+                nullable_accesses,
+            },
         )
     } else {
         None

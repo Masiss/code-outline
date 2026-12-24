@@ -96,6 +96,7 @@ pub(super) fn check_usage_rules(
                 related_path: Some(target_path.clone()),
                 related_range: Some(*range),
                 suggestion: None,
+                fix: None,
                 evidence: CheckEvidence::LexicalCandidate,
                 uncertain: false,
             });
@@ -182,6 +183,10 @@ pub(super) fn check_usage_rules(
                 related_path: related_path.clone(),
                 related_range: Some(*related_range),
                 suggestion: Some(candidate.clone()),
+                fix: Some(super::CheckFix {
+                    range: usage.range,
+                    replacement: candidate.clone(),
+                }),
                 evidence: CheckEvidence::LexicalCandidate,
                 uncertain: false,
             });

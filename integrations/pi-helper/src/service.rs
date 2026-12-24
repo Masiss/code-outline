@@ -73,6 +73,7 @@ fn compact_checks(
             "related_path": finding.related_path,
             "related_range": finding.related_range,
             "suggestion": finding.suggestion,
+            "fix": finding.fix,
             "evidence": finding.evidence,
             "uncertain": finding.uncertain,
         }));

@@ -182,8 +182,9 @@ function checkSummary(checks: any, primaryPath: string | undefined, maxSamples =
       const pathPart = externalPaths.length ? `@${externalPaths.slice(0, 3).map((path: string) => oneLine(path, 22)).join(",")}` : "";
       const rangePart = pathPart ? "" : (item.range ? `@${byteRange(item.range)}` : "");
       const suggestion = item.suggestion && item.suggestion !== item.name ? `->${oneLine(item.suggestion, 24)}` : "";
+      const fix = item.fix && typeof item.fix.replacement === "string" ? `=>${oneLine(item.fix.replacement, 24)}` : "";
       const related = item.related_path ? `->${oneLine(item.related_path, 22)}` : "";
-      return `${item.kind}${item.uncertain ? "?" : ""}:${oneLine(item.name, 24)}${suggestion}${pathPart || rangePart}${related}`;
+      return `${item.kind}${item.uncertain ? "?" : ""}:${oneLine(item.name, 24)}${suggestion}${fix}${pathPart || rangePart}${related}`;
     })
     .join("; ");
   const suffix = checks?.truncated || groups.size > maxSamples ? " (truncated)" : "";

@@ -210,10 +210,12 @@ for (const {pa} of items0) { v0 = pa; }
 for (const [pfirst] of items0) { v0 = pfirst; }
 const {aa0,} = obj0;
 const {pa, nb: nv, db = 2, outer: {inner}, list: [v], ...prest} = obj0;
+const {alias: renamed = 3, ...aliasRest} = obj0;
 const {} = obj0;
 const [pfirst, psecond = 1, ...ptail,] = arrFull0;
 const [] = arrFull0;
 function pp(a, b = 2, {c}, {d} = obj0, [e], [f] = arrFull0) { return a; }
+function pr(a, ...rest) { return rest; }
 const opt0 = obj0?.a?.b?.[0]?.(1);
 const nullish0 = a0 ?? b0;
 a0 ??= 2;

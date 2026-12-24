@@ -11,12 +11,12 @@ use super::super::super::syntax::classify_type_word;
 use super::super::super::token::{Token, TokenKind};
 use super::super::{RawBinding, RelationshipDeclaration};
 
-fn declared_type_for_token(
+fn declared_info_for_token(
     source: &str,
     language: Language,
     tokens: &[Token],
     index: usize,
-) -> TypeKind {
+) -> (TypeKind, bool) {
     let next = tokens.get(index + 1);
     if matches!(
         language,
@@ -24,27 +24,55 @@ fn declared_type_for_token(
     ) && next.is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == ":")
     {
         let Some(type_token) = tokens.get(index + 2) else {
-            return TypeKind::Unknown;
+            return (TypeKind::Unknown, false);
         };
+        if language == Language::Python
+            && type_token.kind == TokenKind::Ident
+            && type_token.text(source) == "Optional"
+            && tokens
+                .get(index + 3)
+                .is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == "[")
+            && let Some(inner) = tokens.get(index + 4)
+            && inner.kind == TokenKind::Ident
+        {
+            return (classify_type_word(language, inner.text(source)), true);
+        }
         if type_token.kind != TokenKind::Ident {
-            return TypeKind::Unknown;
+            return (TypeKind::Unknown, false);
         }
-        let after = tokens.get(index + 3);
-        if after.is_some_and(|token| {
-            token.kind == TokenKind::Punct
-                && matches!(token.text(source), "|" | "&" | "<" | "[" | "?" | ".")
-        }) {
-            return TypeKind::Unknown;
+        let base = classify_type_word(language, type_token.text(source));
+        let mut nullable = false;
+        let mut cursor = index + 3;
+        while let Some(token) = tokens.get(cursor) {
+            if token.kind == TokenKind::Punct && token.text(source) == "|" {
+                let Some(part) = tokens.get(cursor + 1) else {
+                    break;
+                };
+                if part.kind == TokenKind::Ident
+                    && matches!(part.text(source), "null" | "undefined" | "None")
+                {
+                    nullable = true;
+                    cursor += 2;
+                    continue;
+                }
+                return (TypeKind::Unknown, false);
+            }
+            if token.kind == TokenKind::Punct
+                && matches!(token.text(source), "&" | "<" | "[" | "?" | ".")
+            {
+                return (TypeKind::Unknown, false);
+            }
+            break;
         }
-        return classify_type_word(language, type_token.text(source));
+        return (base, nullable);
     }
     if language == Language::Go {
         if let Some(type_token) = next
             && type_token.kind == TokenKind::Ident
         {
-            return classify_type_word(language, type_token.text(source));
+            return (classify_type_word(language, type_token.text(source)), false);
         }
-        return TypeKind::Unknown;
+        return (TypeKind::Unknown, false);
     }
     if matches!(
         language,
@@ -57,10 +85,10 @@ fn declared_type_for_token(
             !(token.kind == TokenKind::Punct
                 && matches!(token.text(source), ":" | "." | "*" | "&" | "<" | ">"))
         }) {
-            return classify_type_word(language, previous.text(source));
+            return (classify_type_word(language, previous.text(source)), false);
         }
     }
-    TypeKind::Unknown
+    (TypeKind::Unknown, false)
 }
 
 fn literal_kind(token: Token, source: &str, language: Language) -> TypeKind {
@@ -188,7 +216,8 @@ pub(in crate::application::relationship) fn collect_variable_facts(
         let Some(&token_index) = index.get(&(binding.range.start, binding.range.end)) else {
             continue;
         };
-        let declared_type = declared_type_for_token(source, language, tokens, token_index);
+        let (declared_type, nullable) =
+            declared_info_for_token(source, language, tokens, token_index);
         let (initializer_range, initializer_kind) =
             initializer_for_token(source, language, tokens, token_index)
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
@@ -204,6 +233,7 @@ pub(in crate::application::relationship) fn collect_variable_facts(
             declared_type,
             initializer_range,
             initializer_kind,
+            nullable,
         });
     }
     for (declaration_index, declaration) in declarations.iter().enumerate() {
@@ -215,7 +245,8 @@ pub(in crate::application::relationship) fn collect_variable_facts(
         else {
             continue;
         };
-        let declared_type = declared_type_for_token(source, language, tokens, token_index);
+        let (declared_type, nullable) =
+            declared_info_for_token(source, language, tokens, token_index);
         let (initializer_range, initializer_kind) =
             initializer_for_token(source, language, tokens, token_index)
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
@@ -231,6 +262,7 @@ pub(in crate::application::relationship) fn collect_variable_facts(
             declared_type,
             initializer_range,
             initializer_kind,
+            nullable,
         });
     }
     facts

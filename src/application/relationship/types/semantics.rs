@@ -15,12 +15,43 @@ pub enum TypeKind {
     Number,
     Bool,
     Void,
+    StringArray,
+    NumberArray,
+    BoolArray,
 }
 
 impl TypeKind {
     #[must_use]
     pub const fn is_concrete_value(self) -> bool {
-        matches!(self, Self::String | Self::Number | Self::Bool)
+        matches!(
+            self,
+            Self::String
+                | Self::Number
+                | Self::Bool
+                | Self::StringArray
+                | Self::NumberArray
+                | Self::BoolArray
+        )
+    }
+
+    #[must_use]
+    pub const fn array_of(element: Self) -> Self {
+        match element {
+            Self::String => Self::StringArray,
+            Self::Number => Self::NumberArray,
+            Self::Bool => Self::BoolArray,
+            _ => Self::Unknown,
+        }
+    }
+
+    #[must_use]
+    pub const fn array_element(self) -> Option<Self> {
+        match self {
+            Self::StringArray => Some(Self::String),
+            Self::NumberArray => Some(Self::Number),
+            Self::BoolArray => Some(Self::Bool),
+            _ => None,
+        }
     }
 }
 
@@ -56,6 +87,9 @@ impl ArgumentLiterals {
             TypeKind::String => 1,
             TypeKind::Number => 2,
             TypeKind::Bool => 3,
+            TypeKind::StringArray => 4,
+            TypeKind::NumberArray => 5,
+            TypeKind::BoolArray => 6,
         };
         let shift = (index as u32) * Self::BITS_PER_ARGUMENT;
         let mask = 0b111u64 << shift;
@@ -72,6 +106,9 @@ impl ArgumentLiterals {
             1 => TypeKind::String,
             2 => TypeKind::Number,
             3 => TypeKind::Bool,
+            4 => TypeKind::StringArray,
+            5 => TypeKind::NumberArray,
+            6 => TypeKind::BoolArray,
             _ => TypeKind::Unknown,
         }
     }
@@ -148,6 +185,8 @@ pub struct VariableFact {
     pub declared_type: TypeKind,
     pub initializer_range: Option<ByteRange>,
     pub initializer_kind: TypeKind,
+    /// Annotation explicitly allows `null`/`undefined`/`None` (un-narrowed).
+    pub nullable: bool,
 }
 
 /// Conservative control-flow completeness observed for one callable body.
@@ -191,6 +230,16 @@ pub struct HeritageFact {
     pub name: String,
 }
 
+/// Member access observed directly on a conservatively nullable binding.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct NullableAccessFact {
+    pub binding: Option<u32>,
+    pub name: String,
+    pub member: String,
+    pub range: ByteRange,
+}
+
 /// Sparse semantic side table kept only for full snapshots; compact index
 /// snapshots leave this empty to preserve M27 memory ceilings.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -205,4 +254,66 @@ pub struct RelationshipSemantics {
     pub assignments: Vec<AssignmentFact>,
     pub return_expressions: Vec<ReturnExprFact>,
     pub heritage: Vec<HeritageFact>,
+    pub nullable_accesses: Vec<NullableAccessFact>,
+}
+
+impl RelationshipSemantics {
+    #[must_use]
+    pub(crate) fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.contracts.capacity() * std::mem::size_of::<CallableContract>()
+            + self
+                .contracts
+                .iter()
+                .map(|contract| {
+                    contract.parameter_types.capacity() * std::mem::size_of::<TypeKind>()
+                })
+                .sum::<usize>()
+            + self.returns.capacity() * std::mem::size_of::<ReturnFact>()
+            + self
+                .declaration_types
+                .iter()
+                .map(|fact| std::mem::size_of::<DeclarationTypeFact>() + fact.type_name.capacity())
+                .sum::<usize>()
+            + self
+                .variables
+                .iter()
+                .map(|fact| std::mem::size_of::<VariableFact>() + fact.name.capacity())
+                .sum::<usize>()
+            + self.flow.capacity() * std::mem::size_of::<FunctionFlowFact>()
+            + self.unreachable.capacity() * std::mem::size_of::<UnreachableFact>()
+            + self
+                .unreachable
+                .iter()
+                .map(|fact| fact.name.capacity())
+                .sum::<usize>()
+            + self.assignments.capacity() * std::mem::size_of::<AssignmentFact>()
+            + self
+                .assignments
+                .iter()
+                .map(|fact| fact.name.capacity())
+                .sum::<usize>()
+            + self.return_expressions.capacity() * std::mem::size_of::<ReturnExprFact>()
+            + self
+                .return_expressions
+                .iter()
+                .map(|fact| {
+                    fact.name.capacity()
+                        + fact.qualifier.capacity() * std::mem::size_of::<String>()
+                        + fact.qualifier.iter().map(String::capacity).sum::<usize>()
+                })
+                .sum::<usize>()
+            + self.heritage.capacity() * std::mem::size_of::<HeritageFact>()
+            + self
+                .heritage
+                .iter()
+                .map(|fact| fact.name.capacity())
+                .sum::<usize>()
+            + self.nullable_accesses.capacity() * std::mem::size_of::<NullableAccessFact>()
+            + self
+                .nullable_accesses
+                .iter()
+                .map(|fact| fact.name.capacity() + fact.member.capacity())
+                .sum::<usize>()
+    }
 }

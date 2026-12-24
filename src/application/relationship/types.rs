@@ -447,59 +447,10 @@ impl RelationshipSnapshot {
                 binding.name.capacity() + binding.type_name.as_ref().map_or(0, String::capacity)
             })
             .sum::<usize>();
-        let semantics_bytes = self.semantics.as_ref().map_or(0, |semantics| {
-            std::mem::size_of::<RelationshipSemantics>()
-                + semantics.contracts.capacity() * std::mem::size_of::<CallableContract>()
-                + semantics
-                    .contracts
-                    .iter()
-                    .map(|contract| {
-                        contract.parameter_types.capacity() * std::mem::size_of::<TypeKind>()
-                    })
-                    .sum::<usize>()
-                + semantics.returns.capacity() * std::mem::size_of::<ReturnFact>()
-                + semantics
-                    .declaration_types
-                    .iter()
-                    .map(|fact| {
-                        std::mem::size_of::<DeclarationTypeFact>() + fact.type_name.capacity()
-                    })
-                    .sum::<usize>()
-                + semantics
-                    .variables
-                    .iter()
-                    .map(|fact| std::mem::size_of::<VariableFact>() + fact.name.capacity())
-                    .sum::<usize>()
-                + semantics.flow.capacity() * std::mem::size_of::<FunctionFlowFact>()
-                + semantics.unreachable.capacity() * std::mem::size_of::<UnreachableFact>()
-                + semantics
-                    .unreachable
-                    .iter()
-                    .map(|fact| fact.name.capacity())
-                    .sum::<usize>()
-                + semantics.assignments.capacity() * std::mem::size_of::<AssignmentFact>()
-                + semantics
-                    .assignments
-                    .iter()
-                    .map(|fact| fact.name.capacity())
-                    .sum::<usize>()
-                + semantics.return_expressions.capacity() * std::mem::size_of::<ReturnExprFact>()
-                + semantics
-                    .return_expressions
-                    .iter()
-                    .map(|fact| {
-                        fact.name.capacity()
-                            + fact.qualifier.capacity() * std::mem::size_of::<String>()
-                            + fact.qualifier.iter().map(String::capacity).sum::<usize>()
-                    })
-                    .sum::<usize>()
-                + semantics.heritage.capacity() * std::mem::size_of::<HeritageFact>()
-                + semantics
-                    .heritage
-                    .iter()
-                    .map(|fact| fact.name.capacity())
-                    .sum::<usize>()
-        });
+        let semantics_bytes = self
+            .semantics
+            .as_ref()
+            .map_or(0, |semantics| semantics.retained_bytes());
         std::mem::size_of::<Self>()
             + declaration_names
             + usage_names

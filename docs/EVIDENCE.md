@@ -1322,3 +1322,27 @@ identical); reverted, no source effect. Receipt
   unresolved-call candidates, 76 uncertain MissingModule, syntactic typed
   receivers, bounded scale candidate discovery, and limited constructed live
   trials. Historical unresolved gates unchanged.
+
+
+## M29 system-wide intelligence evolution evidence (2026-12-25)
+
+- Scope/report: [M29-SCOPE.md](M29-SCOPE.md), [M29-REPORT.md](M29-REPORT.md).
+- Source areas: semantic flow/assignment/return propagation, containers,
+  heritage/interface/override/overload checks, nullable access checks,
+  `CheckFix` in application/helper/Pi extension; generated JS grammar
+  object-pattern alias defaults/rest parameters with regenerated tables.
+- Receipts: `.cache/m29/qualification/check.log` (`tools/check.sh` exit 0;
+  grammar qualification 7 passed in 280.70 s), `measurements.txt` (paired
+  check benchmark and helper 10k/50k scale memory; host state before/after),
+  `grammar-dev-full.log` (full suite exit 0: 347 passed, 25 ignored), targeted
+  application/helper/extension test logs, `no-default-check.log` (exit 0), and
+  `.cache/m29/probe` binaries for limits/corpus/frontend probes.
+- Key results: limits probe 11/13 M28 gaps closed; corpus zero certain
+  false positives (76 uncertain `MissingModule` unchanged); repeated
+  11-language workflows 3 cycles each and 14 independent semantic tasks pass;
+  generated frontend real-world coverage 14 pass (Python match/walrus/triple/
+  nested format and JS patterns/modern fixtures plus projections/incremental);
+  helper scale retained logical bytes unchanged and 50k HWM 141,624 KiB.
+- M29 completion criteria met with explicit remaining limits (unbound
+  identifiers, implicit Go interface satisfaction, no full CFG/type inference/
+  macros, bounded check latency overhead, documented generated-frontend gaps).

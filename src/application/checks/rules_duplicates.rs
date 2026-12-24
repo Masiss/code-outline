@@ -53,6 +53,7 @@ pub(super) fn check_duplicate_rules(state: &mut CheckState<'_>) {
                     related_path: None,
                     related_range: Some(*previous),
                     suggestion: None,
+                    fix: None,
                     evidence: CheckEvidence::DeclarationFact,
                     uncertain: false,
                 });

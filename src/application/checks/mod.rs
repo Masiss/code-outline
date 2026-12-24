@@ -16,6 +16,7 @@ mod rules_calls;
 mod rules_duplicates;
 mod rules_heritage;
 mod rules_imports;
+mod rules_nullability;
 mod rules_types;
 mod rules_usages;
 mod typo;
@@ -25,6 +26,7 @@ use rules_calls::check_call_rules;
 use rules_duplicates::check_duplicate_rules;
 use rules_heritage::check_heritage_rules;
 use rules_imports::check_import_rules;
+use rules_nullability::check_nullability_rules;
 use rules_types::{check_flow_rules, check_return_rules, check_variable_rules};
 use rules_usages::check_usage_rules;
 
@@ -49,6 +51,7 @@ pub enum CheckKind {
     MissingInterfaceMember,
     IncompatibleOverride,
     MissingMember,
+    PossibleNullAccess,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -78,6 +81,14 @@ impl Default for CheckLimits {
     }
 }
 
+/// Optional machine-applicable replacement for a finding range.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CheckFix {
+    pub range: ByteRange,
+    pub replacement: String,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct CheckFinding {
@@ -87,6 +98,7 @@ pub struct CheckFinding {
     pub related_path: Option<String>,
     pub related_range: Option<ByteRange>,
     pub suggestion: Option<String>,
+    pub fix: Option<CheckFix>,
     pub evidence: CheckEvidence,
     pub uncertain: bool,
 }
@@ -188,6 +200,7 @@ pub fn check_file(
     check_variable_rules(&mut state);
     check_flow_rules(&mut state);
     check_heritage_rules(&mut state, &sources);
+    check_nullability_rules(&mut state);
 
     let mut findings = state.findings;
     let truncated = state.truncated;

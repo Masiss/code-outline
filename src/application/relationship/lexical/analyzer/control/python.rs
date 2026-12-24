@@ -116,13 +116,15 @@ fn py_lines(source: &str, range: ByteRange) -> Vec<PyLine> {
         if trimmed_end.ends_with('\\') && triple.is_none() && quote.is_none() {
             continued_backslash = true;
         }
-        if triple.is_none() && quote.is_none() && bracket_depth == 0 && !continued_backslash {
-            if let Some(line) = current.take()
-                && !line.text.is_empty()
-                && !line.text.trim_start().starts_with('#')
-            {
-                lines.push(line);
-            }
+        if triple.is_none()
+            && quote.is_none()
+            && bracket_depth == 0
+            && !continued_backslash
+            && let Some(line) = current.take()
+            && !line.text.is_empty()
+            && !line.text.trim_start().starts_with('#')
+        {
+            lines.push(line);
         }
         if line_end == end {
             break;

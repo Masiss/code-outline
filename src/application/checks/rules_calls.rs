@@ -173,6 +173,7 @@ pub(super) fn check_call_rules(
                 related_path: target_path.clone(),
                 related_range: target_range,
                 suggestion: Some(format!("`{name}` is {type_label}, not callable")),
+                fix: None,
                 evidence: CheckEvidence::TypeFact,
                 uncertain: target_uncertain,
             });
@@ -206,6 +207,7 @@ pub(super) fn check_call_rules(
                             arg_index + 1,
                             super::rules_types::type_label(*expected)
                         )),
+                        fix: None,
                         evidence: CheckEvidence::TypeFact,
                         uncertain: target_uncertain,
                     });
@@ -227,6 +229,7 @@ pub(super) fn check_call_rules(
             related_path: target_path,
             related_range: target_range,
             suggestion: Some(describe_arity(signature)),
+            fix: None,
             evidence: CheckEvidence::SignatureFact,
             uncertain,
         });
@@ -319,6 +322,7 @@ fn check_overload_set(
                 arg_index + 1,
                 super::rules_types::type_label(expected)
             )),
+            fix: None,
             evidence: CheckEvidence::TypeFact,
             uncertain: target_uncertain,
         });
@@ -334,6 +338,7 @@ fn check_overload_set(
         related_path: Some(first_symbol.path.clone()),
         related_range: Some(first_symbol.name_range),
         suggestion: Some(suggestion),
+        fix: None,
         evidence: CheckEvidence::SignatureFact,
         uncertain: target_uncertain,
     });
@@ -440,6 +445,7 @@ fn check_missing_self_member(
             "declare member {} on {}",
             usage.name, class_declaration.name
         )),
+        fix: None,
         evidence: CheckEvidence::HeritageFact,
         uncertain,
     });

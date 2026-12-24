@@ -651,6 +651,7 @@ test("post-edit feedback renders bounded live checks and stays silent when check
             related_path: null,
             related_range: { start: 35, end: 41 },
             suggestion: "helper",
+            fix: { range: { start: 64, end: 69 }, replacement: "helper" },
             evidence: "lexical_candidate",
             uncertain: false,
           },
@@ -675,7 +676,7 @@ test("post-edit feedback renders bounded live checks and stays silent when check
   assert.match(note!, /post-edit \(syntax\/outline \+ live checks\)/);
   assert.match(note!, /checks: missing_export=1, possible_typo=1, wrong_arity=1/);
   assert.match(note!, /missing_export:helper@src\/b\.js->src\/a\.js/);
-  assert.match(note!, /possible_typo:helpr->helper@src\/b\.js/);
+  assert.match(note!, /possible_typo:helpr->helper=>helper@src\/b\.js/);
   assert.match(note!, /wrong_arity:helper->2 args@src\/b\.js->src\/a\.js/);
   assert.ok(note!.length <= 400);
 
