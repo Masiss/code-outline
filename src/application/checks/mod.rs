@@ -23,7 +23,7 @@ use helpers::resolved_targets;
 use rules_calls::check_call_rules;
 use rules_duplicates::check_duplicate_rules;
 use rules_imports::check_import_rules;
-use rules_types::{check_return_rules, check_variable_rules};
+use rules_types::{check_flow_rules, check_return_rules, check_variable_rules};
 use rules_usages::check_usage_rules;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,7 +41,9 @@ pub enum CheckKind {
     MissingReturn,
     UnexpectedReturnValue,
     WrongInitializerType,
+    WrongAssignmentType,
     CallNonCallable,
+    UnreachableCode,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,6 +56,8 @@ pub enum CheckEvidence {
     SignatureFact,
     TypeFact,
     ReturnFact,
+    FlowFact,
+    AssignmentFact,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -176,6 +180,7 @@ pub fn check_file(
     check_call_rules(&mut state, &sources, &resolved_by_import);
     check_return_rules(&mut state);
     check_variable_rules(&mut state);
+    check_flow_rules(&mut state);
 
     let mut findings = state.findings;
     let truncated = state.truncated;

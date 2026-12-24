@@ -188,9 +188,12 @@ pub(super) fn snapshot_impl(
         exports_truncated,
         mut bindings_truncated,
         mut returns,
-        mut returns_truncated,
         mut declaration_types,
         mut variables,
+        mut flow,
+        mut unreachable,
+        mut assignments,
+        semantics_truncated,
     ) = if lexical_usages {
         let analysis = analyze(
             source,
@@ -509,9 +512,12 @@ pub(super) fn snapshot_impl(
             }
         }
         let returns = analysis.returns;
-        let returns_truncated = analysis.returns_truncated;
         let declaration_types = analysis.declaration_types;
         let variables = analysis.variables;
+        let flow = analysis.flow;
+        let unreachable = analysis.unreachable;
+        let assignments = analysis.assignments;
+        let semantics_truncated = analysis.semantics_truncated;
         (
             analysis.imports,
             analysis.exports,
@@ -520,9 +526,12 @@ pub(super) fn snapshot_impl(
             exports_truncated,
             bindings_truncated,
             returns,
-            returns_truncated,
             declaration_types,
             variables,
+            flow,
+            unreachable,
+            assignments,
+            semantics_truncated,
         )
     } else {
         (
@@ -533,9 +542,12 @@ pub(super) fn snapshot_impl(
             false,
             false,
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
             false,
-            Vec::new(),
-            Vec::new(),
         )
     };
     if names_only {
@@ -544,9 +556,11 @@ pub(super) fn snapshot_impl(
         bindings.clear();
         bindings_truncated = false;
         returns.clear();
-        returns_truncated = false;
         declaration_types.clear();
         variables.clear();
+        flow.clear();
+        unreachable.clear();
+        assignments.clear();
     }
     if !remote_only && !names_only && !bindings.is_empty() {
         semantics::apply_binding_evidence(&bindings, &mut usages);
@@ -561,6 +575,9 @@ pub(super) fn snapshot_impl(
             returns,
             declaration_types,
             variables,
+            flow,
+            unreachable,
+            assignments,
         )
     } else {
         None
@@ -583,7 +600,7 @@ pub(super) fn snapshot_impl(
                 imports_truncated,
                 exports_truncated,
                 bindings_truncated,
-                semantics_truncated: returns_truncated,
+                semantics_truncated,
                 parse_uncertain: !parsed.diagnostics.is_empty(),
             },
         },

@@ -84,3 +84,10 @@ bounded memory/latency, and lossless contracts intact.
 
 ### Budget log
 - Start: 2026-12-25T00:02+07:00. Remaining target: 8h; hard remaining: 10h.
+
+### Iteration 1 (2026-12-25 ~00:50) — flow analysis, assignment and identifier argument flow
+- Implemented bounded statement-level control flow for brace languages and Python logical lines: definite fallthrough (partial return), unreachable statements, conservative unknown handling for switch/match, try/catch, loops with break, preprocessor directives, Go labels and Rust nested items/attributes.
+- Added assignment facts (simple literal assignments, invalidation on non-literal RHS) with `WrongAssignmentType`; flow-sensitive identifier argument classification using latest assignment/initializer/declaration type (invalidated conservatively); variable facts now retain unannotated literal bindings.
+- New CheckKinds/Evidence: `WrongAssignmentType`, `UnreachableCode`, `Evidence::FlowFact/AssignmentFact`.
+- Tests: `tests/application_flow_analysis.rs` 5 tests across 11 languages (positive/negative, assignments, identifier argument flow with reassignment, conservative clean cases).
+- Corpus precision: all findings reduced to 0 on 148-file corpus (`corpus-full5`: only MissingModule=76 unchanged; no new certain/uncertain flow findings; check benchmark ~99-112 ms within M28 range). Limits probe now closes 3/13 gaps (partial return, unreachable, assignment mismatch).

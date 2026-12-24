@@ -189,14 +189,14 @@ pub(in crate::application::relationship) fn collect_variable_facts(
             continue;
         };
         let declared_type = declared_type_for_token(source, language, tokens, token_index);
-        if !declared_type.is_concrete_value() {
-            continue;
-        }
         let (initializer_range, initializer_kind) =
             initializer_for_token(source, language, tokens, token_index)
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
                     (Some(range), kind)
                 });
+        if !declared_type.is_concrete_value() && !initializer_kind.is_concrete_value() {
+            continue;
+        }
         facts.push(VariableFact {
             declaration: None,
             binding: Some(u32::try_from(binding_index).unwrap_or(u32::MAX)),
@@ -216,14 +216,14 @@ pub(in crate::application::relationship) fn collect_variable_facts(
             continue;
         };
         let declared_type = declared_type_for_token(source, language, tokens, token_index);
-        if !declared_type.is_concrete_value() {
-            continue;
-        }
         let (initializer_range, initializer_kind) =
             initializer_for_token(source, language, tokens, token_index)
                 .map_or((None, TypeKind::Unknown), |(range, kind)| {
                     (Some(range), kind)
                 });
+        if !declared_type.is_concrete_value() && !initializer_kind.is_concrete_value() {
+            continue;
+        }
         facts.push(VariableFact {
             declaration: Some(u32::try_from(declaration_index).unwrap_or(u32::MAX)),
             binding: None,

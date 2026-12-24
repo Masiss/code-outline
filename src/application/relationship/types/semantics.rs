@@ -126,6 +126,39 @@ pub struct VariableFact {
     pub initializer_kind: TypeKind,
 }
 
+/// Conservative control-flow completeness observed for one callable body.
+/// `falls_through` is true only when a reachable path can fall off the body end
+/// without an explicit return/throw/raise/panic or Rust tail expression.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct FunctionFlowFact {
+    pub declaration: u32,
+    pub falls_through: bool,
+}
+
+/// Bounded statement known to follow an unconditional exit in the same block.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct UnreachableFact {
+    pub declaration: Option<u32>,
+    pub name: String,
+    pub range: ByteRange,
+}
+
+/// Simple assignment observation for a local binding (or top-level variable).
+/// `value_kind` is `Unknown` when the right-hand side is not a literal, which
+/// invalidates earlier literal-flow knowledge conservatively.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct AssignmentFact {
+    pub binding: Option<u32>,
+    pub declaration: Option<u32>,
+    pub name: String,
+    pub target_range: ByteRange,
+    pub value_range: ByteRange,
+    pub value_kind: TypeKind,
+}
+
 /// Sparse semantic side table kept only for full snapshots; compact index
 /// snapshots leave this empty to preserve M27 memory ceilings.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -135,4 +168,7 @@ pub struct RelationshipSemantics {
     pub returns: Vec<ReturnFact>,
     pub declaration_types: Vec<DeclarationTypeFact>,
     pub variables: Vec<VariableFact>,
+    pub flow: Vec<FunctionFlowFact>,
+    pub unreachable: Vec<UnreachableFact>,
+    pub assignments: Vec<AssignmentFact>,
 }

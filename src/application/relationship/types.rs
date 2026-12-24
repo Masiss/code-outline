@@ -470,6 +470,19 @@ impl RelationshipSnapshot {
                     .iter()
                     .map(|fact| std::mem::size_of::<VariableFact>() + fact.name.capacity())
                     .sum::<usize>()
+                + semantics.flow.capacity() * std::mem::size_of::<FunctionFlowFact>()
+                + semantics.unreachable.capacity() * std::mem::size_of::<UnreachableFact>()
+                + semantics
+                    .unreachable
+                    .iter()
+                    .map(|fact| fact.name.capacity())
+                    .sum::<usize>()
+                + semantics.assignments.capacity() * std::mem::size_of::<AssignmentFact>()
+                + semantics
+                    .assignments
+                    .iter()
+                    .map(|fact| fact.name.capacity())
+                    .sum::<usize>()
         });
         std::mem::size_of::<Self>()
             + declaration_names

@@ -77,6 +77,10 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>) {
             .iter()
             .any(|fact| matches!(fact.value, ReturnValue::Value(_)));
         let uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
+        let flow = semantics
+            .flow
+            .iter()
+            .find(|fact| fact.declaration == declaration_index);
         if contract.return_type.is_concrete_value() && !has_value {
             state.push(CheckFinding {
                 kind: CheckKind::MissingReturn,
@@ -86,6 +90,22 @@ pub(super) fn check_return_rules(state: &mut CheckState<'_>) {
                 related_range: None,
                 suggestion: Some(format!("return {}", type_label(contract.return_type))),
                 evidence: CheckEvidence::ReturnFact,
+                uncertain,
+            });
+        } else if contract.return_type.is_concrete_value()
+            && flow.is_some_and(|fact| fact.falls_through)
+        {
+            state.push(CheckFinding {
+                kind: CheckKind::MissingReturn,
+                name: declaration.name.clone(),
+                range: declaration.name_range,
+                related_path: Some(path.to_owned()),
+                related_range: None,
+                suggestion: Some(format!(
+                    "return {} on all paths",
+                    type_label(contract.return_type)
+                )),
+                evidence: CheckEvidence::FlowFact,
                 uncertain,
             });
         }
@@ -148,6 +168,57 @@ pub(super) fn check_variable_rules(state: &mut CheckState<'_>) {
             related_range: None,
             suggestion: Some(format!("initialize as {}", type_label(fact.declared_type))),
             evidence: CheckEvidence::TypeFact,
+            uncertain,
+        });
+    }
+}
+
+pub(super) fn check_flow_rules(state: &mut CheckState<'_>) {
+    let language = state.language;
+    let snapshot = state.snapshot;
+    let uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
+    let Some(semantics) = snapshot.semantics.as_ref() else {
+        return;
+    };
+    for fact in &semantics.unreachable {
+        state.push(CheckFinding {
+            kind: CheckKind::UnreachableCode,
+            name: fact.name.clone(),
+            range: fact.range,
+            related_path: None,
+            related_range: None,
+            suggestion: Some("remove unreachable code".to_owned()),
+            evidence: CheckEvidence::FlowFact,
+            uncertain,
+        });
+    }
+    for assignment in &semantics.assignments {
+        if !assignment.value_kind.is_concrete_value() {
+            continue;
+        }
+        let variable = if let Some(binding) = assignment.binding {
+            snapshot.variable_fact_for_binding(binding)
+        } else if let Some(declaration) = assignment.declaration {
+            snapshot.variable_fact_for_declaration(declaration)
+        } else {
+            None
+        };
+        let Some(variable) = variable else {
+            continue;
+        };
+        if !variable.declared_type.is_concrete_value()
+            || types_compatible(language, variable.declared_type, assignment.value_kind)
+        {
+            continue;
+        }
+        state.push(CheckFinding {
+            kind: CheckKind::WrongAssignmentType,
+            name: assignment.name.clone(),
+            range: assignment.value_range,
+            related_path: None,
+            related_range: Some(assignment.target_range),
+            suggestion: Some(format!("assign {}", type_label(variable.declared_type))),
+            evidence: CheckEvidence::AssignmentFact,
             uncertain,
         });
     }

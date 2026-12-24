@@ -48,10 +48,12 @@ struct Analyzer<'s, 't> {
 mod annotations;
 mod args;
 mod bindings;
+mod control;
 mod facts;
 mod nested;
 mod returns;
 mod setup;
+mod values;
 
 use args::call_argument_shape;
 pub(in crate::application::relationship) use facts::{Analysis, RawBinding, RawHint, RawUsage};
@@ -376,18 +378,20 @@ impl<'s, 't> Analyzer<'s, 't> {
                         && self.round_depth == 0
                         && self.square_depth == 0)
             });
-            let (argument_count, argument_literals) = if call {
+            let (argument_count, argument_literals, argument_spans) = if call {
                 call_argument_shape(tokens, source, index + 1, language).map_or(
                     (
                         None,
                         crate::application::relationship::types::ArgumentLiterals::empty(),
+                        Vec::new(),
                     ),
-                    |(count, literals)| (Some(count), literals),
+                    |(count, literals, spans)| (Some(count), literals, spans),
                 )
             } else {
                 (
                     None,
                     crate::application::relationship::types::ArgumentLiterals::empty(),
+                    Vec::new(),
                 )
             };
             self.usages.push(RawUsage {
@@ -400,6 +404,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 hint,
                 argument_count,
                 argument_literals,
+                argument_spans,
             });
             if qualified {
                 chain.push(word);
@@ -522,6 +527,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
                 argument_count: None,
                 argument_literals: crate::application::relationship::types::ArgumentLiterals::empty(
                 ),
+                argument_spans: Vec::new(),
             });
         }
     }
@@ -545,6 +551,28 @@ pub(in crate::application::relationship) fn analyze<'a>(
         annotations::annotate_declarations(source, language, tokens, declarations);
     let variables =
         annotations::collect_variable_facts(source, language, tokens, &bindings, declarations);
+    let (flow, unreachable, assignments, semantics_truncated) = if annotate_semantics {
+        let (assignments, assignments_truncated) =
+            values::collect_assignments(source, language, tokens, &bindings, declarations);
+        let control = control::collect_control_flow(source, language, tokens, declarations);
+        values::infer_argument_types(
+            source,
+            tokens,
+            &bindings,
+            declarations,
+            &variables,
+            &assignments,
+            &mut usages,
+        );
+        (
+            control.flow,
+            control.unreachable,
+            assignments,
+            returns_truncated || control.truncated || assignments_truncated,
+        )
+    } else {
+        (Vec::new(), Vec::new(), Vec::new(), returns_truncated)
+    };
     Analysis {
         usages,
         imports,
@@ -553,9 +581,12 @@ pub(in crate::application::relationship) fn analyze<'a>(
         returns,
         declaration_types,
         variables,
+        flow,
+        unreachable,
+        assignments,
         imports_truncated,
         exports_truncated,
         bindings_truncated: analyzer.bindings_truncated,
-        returns_truncated,
+        semantics_truncated,
     }
 }

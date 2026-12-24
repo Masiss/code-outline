@@ -3,8 +3,9 @@
 use crate::application::types::ByteRange;
 
 use super::super::super::types::{
-    ArgumentLiterals, BindingKind, CallableSignature, DeclarationTypeFact, RelationshipExport,
-    RelationshipImport, ReturnFact, VariableFact,
+    ArgumentLiterals, AssignmentFact, BindingKind, CallableSignature, DeclarationTypeFact,
+    FunctionFlowFact, RelationshipExport, RelationshipImport, ReturnFact, UnreachableFact,
+    VariableFact,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +27,8 @@ pub(in crate::application::relationship) struct RawUsage<'a> {
     pub hint: RawHint,
     pub argument_count: Option<u16>,
     pub argument_literals: ArgumentLiterals,
+    /// Byte spans for top-level call arguments (temporary; not retained).
+    pub argument_spans: Vec<ByteRange>,
 }
 
 #[derive(Clone, Debug)]
@@ -46,8 +49,11 @@ pub(in crate::application::relationship) struct Analysis<'a> {
     pub returns: Vec<ReturnFact>,
     pub declaration_types: Vec<DeclarationTypeFact>,
     pub variables: Vec<VariableFact>,
+    pub flow: Vec<FunctionFlowFact>,
+    pub unreachable: Vec<UnreachableFact>,
+    pub assignments: Vec<AssignmentFact>,
     pub imports_truncated: bool,
     pub exports_truncated: bool,
     pub bindings_truncated: bool,
-    pub returns_truncated: bool,
+    pub semantics_truncated: bool,
 }

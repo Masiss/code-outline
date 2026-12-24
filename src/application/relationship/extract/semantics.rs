@@ -5,9 +5,9 @@ use crate::language::Language;
 
 use super::super::lexical::callable_type_info;
 use super::super::types::{
-    CallableContract, DeclarationTypeFact, RelationshipBinding, RelationshipDeclaration,
-    RelationshipEvidence, RelationshipSemantics, RelationshipUsage, ReturnFact, TypeKind,
-    VariableFact,
+    AssignmentFact, CallableContract, DeclarationTypeFact, FunctionFlowFact, RelationshipBinding,
+    RelationshipDeclaration, RelationshipEvidence, RelationshipSemantics, RelationshipUsage,
+    ReturnFact, TypeKind, UnreachableFact, VariableFact,
 };
 
 pub(super) fn build_semantics(
@@ -17,6 +17,9 @@ pub(super) fn build_semantics(
     returns: Vec<ReturnFact>,
     declaration_types: Vec<DeclarationTypeFact>,
     variables: Vec<VariableFact>,
+    flow: Vec<FunctionFlowFact>,
+    unreachable: Vec<UnreachableFact>,
+    assignments: Vec<AssignmentFact>,
 ) -> Option<Box<RelationshipSemantics>> {
     let mut contracts = Vec::new();
     for (index, declaration) in declarations.iter().enumerate() {
@@ -63,6 +66,9 @@ pub(super) fn build_semantics(
         && returns.is_empty()
         && declaration_types.is_empty()
         && variables.is_empty()
+        && flow.is_empty()
+        && unreachable.is_empty()
+        && assignments.is_empty()
     {
         None
     } else {
@@ -71,6 +77,9 @@ pub(super) fn build_semantics(
             returns,
             declaration_types,
             variables,
+            flow,
+            unreachable,
+            assignments,
         }))
     }
 }

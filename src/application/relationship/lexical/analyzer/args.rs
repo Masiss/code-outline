@@ -1,6 +1,7 @@
 //! Call-argument count scanning for relationship usages.
 
 use crate::application::relationship::types::{ArgumentLiterals, TypeKind};
+use crate::application::types::ByteRange;
 use crate::language::Language;
 
 use super::super::token::{Token, TokenKind};
@@ -10,7 +11,7 @@ pub(super) fn call_argument_shape(
     source: &str,
     open_index: usize,
     language: Language,
-) -> Option<(u16, ArgumentLiterals)> {
+) -> Option<(u16, ArgumentLiterals, Vec<ByteRange>)> {
     let open = tokens.get(open_index)?;
     if open.kind != TokenKind::Punct || open.text(source) != "(" {
         return None;
@@ -25,6 +26,7 @@ pub(super) fn call_argument_shape(
     let mut has_token = false;
     let mut count = 0u16;
     let mut literals = ArgumentLiterals::empty();
+    let mut spans = Vec::new();
     let mut current: Vec<Token> = Vec::new();
     for token in tokens.iter().skip(open_index + 1) {
         if token.kind == TokenKind::Punct {
@@ -36,9 +38,15 @@ pub(super) fn call_argument_shape(
                             count as usize,
                             classify_argument(&current, source, language),
                         );
+                        if let (Some(first), Some(last)) = (current.first(), current.last()) {
+                            spans.push(ByteRange {
+                                start: first.start,
+                                end: last.end,
+                            });
+                        }
                         count = count.saturating_add(1);
                     }
-                    return Some((count, literals));
+                    return Some((count, literals, spans));
                 }
                 ")" => {
                     round = round.saturating_sub(1);
@@ -76,6 +84,12 @@ pub(super) fn call_argument_shape(
                             count as usize,
                             classify_argument(&current, source, language),
                         );
+                        if let (Some(first), Some(last)) = (current.first(), current.last()) {
+                            spans.push(ByteRange {
+                                start: first.start,
+                                end: last.end,
+                            });
+                        }
                         count = count.saturating_add(1);
                         has_token = false;
                         current.clear();
