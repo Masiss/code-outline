@@ -154,10 +154,37 @@ function evidenceLine(): string {
   return "evidence: candidate syntax/outline only; not resolved types, names, or compiler correctness.";
 }
 
+function checkItems(checks: any): any[] {
+  return Array.isArray(checks?.items) ? checks.items : [];
+}
+
+function checkSummary(checks: any, maxSamples = 3): string {
+  const items = checkItems(checks);
+  if (items.length === 0) return "";
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const label = `${item.kind}${item.uncertain ? "?" : ""}`;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const samples = items
+    .slice(0, maxSamples)
+    .map((item) => {
+      const loc = item.range ? `@${byteRange(item.range)}` : "";
+      const suggestion = item.suggestion && item.suggestion !== item.name ? `->${oneLine(item.suggestion, 24)}` : "";
+      const related = item.related_path ? ` (${oneLine(item.related_path, 28)})` : "";
+      return `${item.kind}${item.uncertain ? "?" : ""}:${oneLine(item.name, 24)}${suggestion}${loc}${related}`;
+    })
+    .join("; ");
+  const suffix = checks?.truncated || items.length > maxSamples ? " (truncated)" : "";
+  return `checks: ${[...counts].map(([kind, count]) => `${kind}=${count}`).join(", ")} [${samples}]${suffix}`;
+}
+
 function formatContextResult(result: any, options: { showFileCount?: boolean } = {}): string {
   const lines: string[] = [];
   lines.push(`code-outline context: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
   lines.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
+  const contextChecks = checkSummary(result.checks);
+  if (contextChecks) lines.push(contextChecks);
   if (options.showFileCount !== false) {
     lines.push(`declarations in file: ${result.declaration_count} (focused retrieval returns at most one declaration; use code_outline with outline=true for the full list)`);
   }
@@ -189,6 +216,8 @@ function formatOutlineResult(result: any): string {
   const header: string[] = [];
   header.push(`code-outline file outline: ${result.path} (revision ${result.revision}, language ${result.language_id}, backend ${result.backend}, ${result.source_bytes} source bytes)`);
   header.push(`status: ${statusText(result.status)}; diagnostics: ${diagnosticSummary(result)}; ${opaqueSummary(result)}`);
+  const outlineChecks = checkSummary(result.checks);
+  if (outlineChecks) header.push(outlineChecks);
   header.push(`declarations: ${result.declarations?.length ?? 0} shown of ${result.declaration_count}${result.declarations_truncated ? " (truncated)" : ""}; evidence: candidate`);
   const lines = [...header];
   let used = header.join("\n").length;
@@ -315,6 +344,8 @@ export function postEditFeedback(result: any): string | undefined {
   const actionableDiagnostics = diagnosticItems.filter((item) => item.kind !== "existing" || item.uncertain === true);
   const structuralChanges: any[] = Array.isArray(feedback.structural_delta?.changes) ? feedback.structural_delta.changes : [];
   const relationship = feedback.relationship_delta ?? {};
+  const checkReport = feedback.checks ?? {};
+  const checkFindings = checkItems(checkReport);
   const relationshipChanges: any[] = Array.isArray(relationship.changes) ? relationship.changes : [];
   const affectedUsages: any[] = Array.isArray(relationship.affected_usages) ? relationship.affected_usages : [];
   const crossFileUsages: any[] = Array.isArray(relationship.cross_file_affected) ? relationship.cross_file_affected : [];
@@ -331,7 +362,7 @@ export function postEditFeedback(result: any): string | undefined {
   );
   const status = statusText(result?.snapshot?.status);
   const statusNeedsAttention = !["complete", "outline_only"].includes(String(result?.snapshot?.status?.status));
-  if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention && !relationshipRelevant) {
+  if (actionableDiagnostics.length === 0 && structuralChanges.length === 0 && !coverageUncertain && !statusNeedsAttention && !relationshipRelevant && checkFindings.length === 0) {
     return undefined;
   }
   const counts = new Map<string, number>();
@@ -365,8 +396,9 @@ export function postEditFeedback(result: any): string | undefined {
     : "";
   const relationshipSummary = relationshipRelevant
     ? `; relationship: ${relationshipChanges.slice(0, 2).map((item: any) => `${item.kind}:${oneLine(item.name, 32)}${item.new_name ? `->${oneLine(item.new_name, 32)}` : ""}`).join(", ") || "none"}; affected_usage_candidates=${affectedUsages.length}${affectedUsages.length ? ` [${affectedUsages.slice(0, 2).map((item: any) => `${oneLine(item.name, 28)}@${item.range?.start ?? "?"}${evidenceTag(item)}`).join("; ")}]` : ""}${relationship.affected_truncated ? " (truncated)" : ""}${crossFileSummary} (lexical candidates, not semantic resolution)` : "";
+  const checksSummary = checkFindings.length ? `; ${checkSummary(checkReport)}` : "";
   const action = coverageUncertain || statusNeedsAttention ? " Refresh context before relying on this file." : "";
-  return `code-outline post-edit (syntax/outline only): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for semantic verification.`.slice(0, 400);
+  return `code-outline post-edit (syntax/outline + live checks): revision ${result?.snapshot?.revision}; status=${status}; diagnostic changes: ${diagnosticSummary}${samples ? ` [${samples}]` : ""}; structural changes: ${structural}${feedback.structural_delta?.truncated ? " (truncated)" : ""}${checksSummary}; coverage_uncertain=${coverageUncertain}.${relationshipSummary}${action} Use compiler/tests for full semantic verification.`.slice(0, 400);
 }
 
 /**
@@ -529,7 +561,7 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
     name: "code_outline",
     label: "Code outline structured lookup",
     defaultActive: false,
-    description: "Structural lookup: exact declarations (symbol/symbols; unresolved candidates; include_source=true adds one unambiguous match's bounded source), focused source (path+offset/source_start), or explicit file outline (path+outline=true). Returns exact byte and 1-based line ranges, signature, status/diagnostics, revision and source. Use native grep for text, native read for large files, compiler/LSP/tests for semantics.",
+    description: "Structural lookup: exact declarations (symbol/symbols; unresolved candidates; include_source=true adds one unambiguous match's bounded source), focused source (path+offset/source_start), or explicit file outline (path+outline=true). Returns exact byte and 1-based line ranges, signature, status/diagnostics, bounded live checks (missing imports/exports, possible typos, duplicate declarations), revision and source. Use native grep for text, native read for large files, compiler/LSP/tests for semantics.",
     promptSnippet: "Use code_outline for exact declarations/ranges and bounded source; native grep/read suit text and large files.",
     parameters: CodeOutlineParams,
     executionMode: "sequential",

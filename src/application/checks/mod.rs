@@ -1,0 +1,168 @@
+//! Conservative live integrity checks over relationship facts.
+//!
+//! Findings are lexical/structural candidates, not compiler diagnostics: each
+//! finding carries explicit evidence and uncertainty, and the pass stays
+//! bounded by finding count and existing snapshot limits.
+
+use std::collections::BTreeSet;
+
+use crate::language::Language;
+
+use super::relationship::RelationshipSnapshot;
+use super::types::ByteRange;
+
+mod helpers;
+mod rules_duplicates;
+mod rules_imports;
+mod rules_usages;
+mod typo;
+
+use helpers::resolved_targets;
+use rules_duplicates::check_duplicate_rules;
+use rules_imports::check_import_rules;
+use rules_usages::check_usage_rules;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum CheckKind {
+    MissingModule,
+    MissingExport,
+    MissingImport,
+    PossibleTypo,
+    DuplicateDeclaration,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "application-serde", serde(rename_all = "snake_case"))]
+pub enum CheckEvidence {
+    ImportFact,
+    DeclarationFact,
+    LexicalCandidate,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CheckLimits {
+    pub max_findings: usize,
+}
+
+impl Default for CheckLimits {
+    fn default() -> Self {
+        Self { max_findings: 16 }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CheckFinding {
+    pub kind: CheckKind,
+    pub name: String,
+    pub range: ByteRange,
+    pub related_path: Option<String>,
+    pub related_range: Option<ByteRange>,
+    pub suggestion: Option<String>,
+    pub evidence: CheckEvidence,
+    pub uncertain: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct CheckReport {
+    pub path: String,
+    pub findings: Vec<CheckFinding>,
+    pub truncated: bool,
+    pub coverage_uncertain: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct CheckTarget<'a> {
+    pub path: &'a str,
+    pub language: Language,
+    pub snapshot: &'a RelationshipSnapshot,
+}
+
+pub(super) struct CheckState<'a> {
+    pub(super) path: &'a str,
+    pub(super) language: Language,
+    pub(super) snapshot: &'a RelationshipSnapshot,
+    pub(super) targets: &'a [CheckTarget<'a>],
+    pub(super) limits: CheckLimits,
+    pub(super) findings: Vec<CheckFinding>,
+    pub(super) seen: BTreeSet<(u8, u32, u32, String)>,
+    pub(super) truncated: bool,
+    pub(super) coverage_uncertain: bool,
+}
+
+impl CheckState<'_> {
+    fn push(&mut self, finding: CheckFinding) {
+        let key = (
+            finding.kind as u8,
+            finding.range.start,
+            finding.range.end,
+            finding.name.clone(),
+        );
+        if !self.seen.insert(key) {
+            return;
+        }
+        if self.findings.len() >= self.limits.max_findings {
+            self.truncated = true;
+            return;
+        }
+        self.findings.push(finding);
+    }
+}
+
+pub fn check_file(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    targets: &[CheckTarget<'_>],
+    limits: CheckLimits,
+) -> CheckReport {
+    let mut coverage_uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
+    if !snapshot.coverage.lexical_usages {
+        coverage_uncertain = true;
+    }
+    let mut state = CheckState {
+        path,
+        language,
+        snapshot,
+        targets,
+        limits,
+        findings: Vec::new(),
+        seen: BTreeSet::new(),
+        truncated: false,
+        coverage_uncertain,
+    };
+
+    let mut resolved_by_import: Vec<Vec<&CheckTarget<'_>>> =
+        Vec::with_capacity(snapshot.imports.len());
+    for import in &snapshot.imports {
+        let resolved = resolved_targets(path, language, &import.specifier, targets);
+        resolved_by_import.push(resolved);
+    }
+
+    check_import_rules(&mut state, &resolved_by_import);
+    check_usage_rules(&mut state, &resolved_by_import);
+    check_duplicate_rules(&mut state);
+
+    let mut findings = state.findings;
+    let truncated = state.truncated;
+    coverage_uncertain = state.coverage_uncertain;
+    findings.sort_by_key(|finding| {
+        (
+            finding.range.start,
+            finding.range.end,
+            finding.kind as u8,
+            finding.name.clone(),
+        )
+    });
+    CheckReport {
+        path: path.to_owned(),
+        findings,
+        truncated,
+        coverage_uncertain,
+    }
+}

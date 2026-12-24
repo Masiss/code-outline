@@ -1310,3 +1310,61 @@ fn scale_profile_sync_reuses_parsed_outline_for_trivia_tail_comment_change() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn live_checks_surface_missing_exports_and_typos_in_feedback_and_context() {
+    let root = workspace();
+    let exporter = root.join("src/a.js");
+    let consumer = root.join("src/b.js");
+    fs::write(&exporter, "export function helper(x) { return x; }\n").unwrap();
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helper(1); }\n",
+    )
+    .unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let clean_a = call(&mut service, 1, "context", json!({"path": "src/a.js"}));
+    assert_eq!(clean_a["ok"], true);
+    assert_eq!(clean_a["result"]["checks"]["items"].as_array().unwrap().len(), 0);
+    let clean_b = call(&mut service, 2, "context", json!({"path": "src/b.js"}));
+    assert_eq!(clean_b["ok"], true);
+    assert_eq!(clean_b["result"]["checks"]["items"].as_array().unwrap().len(), 0);
+
+    fs::write(&exporter, "export function assist(x) { return x; }\n").unwrap();
+    let renamed = call(&mut service, 3, "sync", json!({"path": "src/a.js"}));
+    assert_eq!(renamed["ok"], true);
+    let checks = &renamed["result"]["edit_feedback"]["checks"];
+    let items = checks["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "missing_export"
+            && item["name"] == "helper"
+            && item["related_path"] == "src/a.js"
+    }), "{checks}");
+
+    fs::write(&exporter, "export function helper(x) { return x; }\n").unwrap();
+    let restored = call(&mut service, 4, "sync", json!({"path": "src/a.js"}));
+    assert_eq!(restored["ok"], true);
+    fs::write(
+        &consumer,
+        "import { helper } from './a.js';\nexport function run() { return helpr(1); }\n",
+    )
+    .unwrap();
+    let typo = call(&mut service, 5, "sync", json!({"path": "src/b.js"}));
+    assert_eq!(typo["ok"], true);
+    let items = typo["result"]["edit_feedback"]["checks"]["items"]
+        .as_array()
+        .unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "possible_typo"
+            && item["name"] == "helpr"
+            && item["suggestion"] == "helper"
+    }), "{items:?}");
+
+    let context = call(&mut service, 6, "context", json!({"path": "src/b.js"}));
+    assert_eq!(context["ok"], true);
+    let items = context["result"]["checks"]["items"].as_array().unwrap();
+    assert!(items.iter().any(|item| {
+        item["kind"] == "possible_typo" && item["name"] == "helpr"
+    }), "{items:?}");
+    fs::remove_dir_all(root).unwrap();
+}

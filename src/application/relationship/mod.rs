@@ -14,6 +14,7 @@ mod types;
 mod workspace;
 
 pub use index::{RelationshipIndex, RelationshipUpdateContext};
+pub(crate) use resolve::import_resolves_to;
 pub use types::{
     AffectedUsage, CrossFileAffectedUsage, RelationshipChange, RelationshipChangeKind,
     RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipError,

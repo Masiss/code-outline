@@ -1187,3 +1187,28 @@ identical); reverted, no source effect. Receipt
   reported as a limitation in the report).
 - Canonical gate receipt `m27-tools-check.log` (full `tools/check.sh` matrix)
   and helper/extension test receipts are preserved under `.cache/m27/receipts/`.
+
+
+## M28 live integrity checks evidence (2026-12-24)
+
+- Scope/report: [M28-SCOPE.md](M28-SCOPE.md), [M28-REPORT.md](M28-REPORT.md).
+  Implementation: `src/application/checks.rs`, `RelationshipWorkspace::checks`,
+  lexical comment skip and language-compatible check resolution,
+  helper `checks` responses (`integrations/pi-helper/src/service.rs`), and Pi
+  extension post-edit/context/outline rendering (`integrations/pi/extension.ts`).
+- Baseline `baseline-seeded.jsonl`: 0/11 languages detected seeded semantic
+  typos/missing imports/exports/duplicates with parser/relationship delta;
+  baseline facts had unresolved usages but no check consumer. Current
+  `workflow-current.jsonl`: clean 11/11, typo 11/11, missing export/import
+  11/11; `current-seeded-checks.jsonl` records per-language findings.
+- Precision/latency (`check-bench.txt`, `corpus-checks6.txt`): frozen 148-file
+  corpus 0 certain findings (74 uncertain MissingModule due subset corpus);
+  85.9 ms release for all 148 files; synthetic 37.6 KB/149-target check mean
+  0.61 ms.
+- Resources (`helper-scale-m28.jsonl`): 10k helper HWM 34,228 KiB; 50k helper
+  HWM 158,832 KiB (155.1 MiB ≤160 MiB), 50,000 indexed, 0 rejected.
+- Tests: `application_live_checks` 6; relationships 11; scenarios 6;
+  workspace 13; runtime 8; helper 32; extension 16. Canonical gate
+  `m28-tools-check.log` exit 0 (full `tools/check.sh`; grammar qualification
+  7 passed); final helper/extension receipts `m28-helper-tests.log`/
+  `m28-extension-tests.log`.

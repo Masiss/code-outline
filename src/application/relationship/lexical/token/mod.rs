@@ -78,7 +78,10 @@ impl<'a> Scanner<'a> {
                 index += 1;
                 continue;
             }
-            if is_js_like(self.language) && byte == b'/' && bytes.get(index + 1) == Some(&b'/') {
+            if self.language != Language::Python
+                && byte == b'/'
+                && bytes.get(index + 1) == Some(&b'/')
+            {
                 index += 2;
                 while index < end && bytes[index] != b'\n' && bytes[index] != b'\r' {
                     index += 1;

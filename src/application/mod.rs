@@ -4,12 +4,16 @@
 //! not crawl a filesystem, run background work, or replace language-specific
 //! frontends or the optional analysis layer.
 
+mod checks;
 mod feedback;
 mod relationship;
 mod runtime;
 mod types;
 mod workspace;
 
+pub use checks::{
+    CheckEvidence, CheckFinding, CheckKind, CheckLimits, CheckReport, CheckTarget, check_file,
+};
 pub use feedback::{
     DiagnosticDelta, DiagnosticDeltaItem, DiagnosticDeltaKind, StructuralChange,
     StructuralChangeKind, StructuralDelta, diagnostic_delta, mixed_diagnostics, mixed_queries,

@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
-    ApplicationRuntime, CrossFileAffectedUsage, DeclarationView, IndexLimits, RelationshipDelta,
-    RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex, WorkspaceRoot,
-    diagnostic_delta, structural_delta,
+    ApplicationRuntime, CheckLimits, CheckReport, CrossFileAffectedUsage, DeclarationView,
+    IndexLimits, RelationshipDelta, RelationshipIndex, RelationshipLimits, RelationshipUpdate,
+    RelationshipUpdateContext, RelationshipWorkspace, RuntimeLimits, SessionBackend,
+    WorkspaceIndex, WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
@@ -23,6 +23,36 @@ use crate::protocol::{
 use crate::workspace::DocumentState;
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
+const MAX_CHECK_ITEMS: usize = 8;
+
+fn compact_checks(reports: &[CheckReport], coverage_extra: bool) -> Value {
+    let mut items = Vec::new();
+    let mut truncated = reports.iter().any(|report| report.truncated);
+    for report in reports {
+        for finding in &report.findings {
+            if items.len() >= MAX_CHECK_ITEMS {
+                truncated = true;
+                break;
+            }
+            items.push(json!({
+                "path": report.path,
+                "kind": finding.kind,
+                "name": finding.name,
+                "range": finding.range,
+                "related_path": finding.related_path,
+                "related_range": finding.related_range,
+                "suggestion": finding.suggestion,
+                "evidence": finding.evidence,
+                "uncertain": finding.uncertain,
+            }));
+        }
+    }
+    json!({
+        "items": items,
+        "truncated": truncated,
+        "coverage_uncertain": coverage_extra || reports.iter().any(|report| report.coverage_uncertain),
+    })
+}
 
 fn compact_relationship(update: Option<&RelationshipUpdate>, requested: bool) -> Value {
     let empty_delta = RelationshipDelta::default();
@@ -384,6 +414,7 @@ impl Service {
             true,
         )?;
         let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
+        let checks_json = self.live_checks_json(relative, &[]);
         let source = self
             .documents
             .get(relative)
@@ -458,6 +489,7 @@ impl Service {
             "focus_selection": focus_selection,
             "focus": focus,
             "source": source_result,
+            "checks": checks_json,
             "index_file_revision": self.index.file_revision(relative).map(|revision| revision.0),
         }))
     }
@@ -475,6 +507,7 @@ impl Service {
             true,
         )?;
         let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
+        let checks_json = self.live_checks_json(relative, &[]);
         let state = self
             .documents
             .get(relative)
@@ -512,6 +545,7 @@ impl Service {
             "declaration_count": declaration_count,
             "declarations": items,
             "declarations_truncated": declaration_count > MAX_ITEMS,
+            "checks": checks_json,
         }))
     }
 
@@ -657,6 +691,28 @@ impl Service {
         self.document_order.push_back(relative.to_owned());
     }
 
+    fn live_checks_json(&self, path: &str, affected_paths: &[String]) -> Value {
+        let mut paths = BTreeSet::new();
+        paths.insert(path.to_owned());
+        for affected in affected_paths.iter().take(MAX_CHECK_ITEMS) {
+            paths.insert(affected.clone());
+        }
+        let mut reports = Vec::new();
+        let mut coverage_extra = false;
+        match &self.relationship {
+            RelationshipStore::Bounded(workspace) => {
+                for check_path in paths {
+                    match workspace.checks(&check_path, CheckLimits::default()) {
+                        Ok(report) => reports.push(report),
+                        Err(_) => coverage_extra = true,
+                    }
+                }
+            }
+            RelationshipStore::Scale(_) => coverage_extra = true,
+        }
+        compact_checks(&reports, coverage_extra)
+    }
+
     fn update_document(
         &mut self,
         relative: &str,
@@ -722,10 +778,12 @@ impl Service {
                 },
             );
             self.touch_document(relative);
+            let checks_json = self.live_checks_json(relative, &[]);
             return Ok(json!({
                 "changed": false,
                 "opened": true,
                 "relationship_delta": compact_relationship(relationship.as_ref(), parsed.is_some()),
+                "checks": checks_json,
             }));
         };
         if state.source.as_ref() == source.as_ref() {
@@ -813,6 +871,17 @@ impl Service {
             }
         };
         let relationship_json = compact_relationship(relationship.as_ref(), new_parse.is_some());
+        let affected_paths: Vec<String> = relationship
+            .as_ref()
+            .map(|update| {
+                update
+                    .cross_file_affected
+                    .iter()
+                    .map(|usage| usage.path.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let checks_json = self.live_checks_json(relative, &affected_paths);
         let state = self
             .documents
             .get_mut(relative)
@@ -832,6 +901,7 @@ impl Service {
                 "coverage_uncertain": structural.coverage_uncertain,
             },
             "relationship_delta": relationship_json,
+            "checks": checks_json,
         }))
     }
 

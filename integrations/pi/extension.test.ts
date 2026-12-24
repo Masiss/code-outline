@@ -130,7 +130,7 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
     await writeFile(file, "export const stable = () => 2;\nexport function extra() {}\n", "utf8");
     const postEdit = await handlers.get("tool_result")!({ type: "tool_result", toolCallId: "edit-3", toolName: "edit", input: { path: "src/edit.js" }, content: [{ type: "text", text: "edited" }], isError: false }, context);
     const note = postEdit.content.at(-1).text;
-    assert.match(note, /post-edit \(syntax\/outline only\)/);
+    assert.match(note, /post-edit \(syntax\/outline \+ live checks\)/);
     assert.match(note, /structural changes: added:extra/);
     const updatedBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-4", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(updatedBlock, undefined);
@@ -446,7 +446,7 @@ test("live relationship feedback reports affected usage candidates and stays sil
     await writeFile(file, "function assist() {}\nfunction caller() { helper(); }\n", "utf8");
     const renamed = await postEdit("rel-rename");
     const note = renamed.content.at(-1).text;
-    assert.match(note, /post-edit \(syntax\/outline only\)/);
+    assert.match(note, /post-edit \(syntax\/outline \+ live checks\)/);
     assert.match(note, /relationship: renamed:helper->assist/);
     assert.match(note, /affected_usage_candidates=1/);
     assert.match(note, /helper@\d+/);
@@ -620,4 +620,61 @@ test("scale workspace registration batches beyond the legacy 512-path range", as
     await handlers.get("session_shutdown")?.({ type: "session_shutdown" }, context);
     await rm(workspace, { recursive: true, force: true });
   }
+});
+
+
+test("post-edit feedback renders bounded live checks and stays silent when checks are empty", () => {
+  const note = postEditFeedback({
+    snapshot: { revision: 4, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], truncated: false, coverage_uncertain: false },
+      relationship_delta: { changes: [], affected_usages: [], cross_file_affected: [], coverage_uncertain: false },
+      checks: {
+        items: [
+          {
+            path: "src/b.js",
+            kind: "missing_export",
+            name: "helper",
+            range: { start: 9, end: 15 },
+            related_path: "src/a.js",
+            related_range: null,
+            suggestion: "helper",
+            evidence: "import_fact",
+            uncertain: false,
+          },
+          {
+            path: "src/b.js",
+            kind: "possible_typo",
+            name: "helpr",
+            range: { start: 64, end: 69 },
+            related_path: null,
+            related_range: { start: 35, end: 41 },
+            suggestion: "helper",
+            evidence: "lexical_candidate",
+            uncertain: false,
+          },
+        ],
+        truncated: false,
+        coverage_uncertain: false,
+      },
+    },
+  });
+  assert.ok(note);
+  assert.match(note!, /post-edit \(syntax\/outline \+ live checks\)/);
+  assert.match(note!, /checks: missing_export=1, possible_typo=1/);
+  assert.match(note!, /missing_export:helper@\[9,15\) \(src\/a\.js\)/);
+  assert.match(note!, /possible_typo:helpr->helper@\[64,69\)/);
+  assert.ok(note!.length <= 400);
+
+  const silent = postEditFeedback({
+    snapshot: { revision: 4, status: { status: "complete" } },
+    edit_feedback: {
+      diagnostic_delta: { items: [], coverage_uncertain: false },
+      structural_delta: { changes: [], truncated: false, coverage_uncertain: false },
+      relationship_delta: { changes: [], affected_usages: [], cross_file_affected: [], coverage_uncertain: false },
+      checks: { items: [], truncated: false, coverage_uncertain: false },
+    },
+  });
+  assert.equal(silent, undefined);
 });

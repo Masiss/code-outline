@@ -206,7 +206,7 @@ fn matches_include_path(consumer_path: &str, specifier: &str, changed_path: &str
     false
 }
 
-pub(super) fn import_resolves_to(
+pub(crate) fn import_resolves_to(
     consumer_path: &str,
     specifier: &str,
     language: Language,

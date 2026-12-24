@@ -61,6 +61,34 @@ impl RelationshipWorkspace {
         self.snapshots.get(path).map(|cached| &cached.snapshot)
     }
 
+    pub fn checks(
+        &self,
+        path: &str,
+        limits: super::super::checks::CheckLimits,
+    ) -> Result<super::super::checks::CheckReport, RelationshipError> {
+        let cached = self
+            .snapshots
+            .get(path)
+            .ok_or(RelationshipError::InvalidPath)?;
+        let targets: Vec<super::super::checks::CheckTarget<'_>> = self
+            .snapshots
+            .iter()
+            .filter(|(other, _)| other.as_str() != path)
+            .map(|(other, cached)| super::super::checks::CheckTarget {
+                path: other.as_str(),
+                language: cached.language,
+                snapshot: &cached.snapshot,
+            })
+            .collect();
+        Ok(super::super::checks::check_file(
+            path,
+            cached.language,
+            &cached.snapshot,
+            &targets,
+            limits,
+        ))
+    }
+
     #[must_use]
     pub fn revision(&self, path: &str) -> Option<u64> {
         self.snapshots.get(path).map(|cached| cached.revision)
