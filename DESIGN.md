@@ -16,23 +16,32 @@ where current behavior does not yet meet the PRODUCT target (see
 
 ### 1.1 Change-centric, advisory only (PRODUCT-01/02)
 
-Target behavior: Pi focuses on the current change, its dependencies and directly/
+Behavior: Pi focuses on the current change, its dependencies and directly/
 indirectly affected locations; it prioritizes new faults, worsened faults and
 change-related inconsistencies, and stays quiet about unrelated old faults.
-Code-outline stops at **Observe + Advise**: context/declarations/definitions/
+Semantic intelligence is **Observe + Advise**: context/declarations/definitions/
 references/relationships on request; pre/post-edit change and residual-issue
 feedback when useful; warnings, affected locations, stale context/revision and
-optional structured repair suggestions. It must **not** block edits, block task
-completion or modify source. Rejecting an invalid/stale *intelligence result*
-is different from blocking a coding action.
+optional structured repair suggestions. Semantic feedback must not block task
+completion or edit for intelligence reasons, and code-outline never modifies
+source on its own.
 
-**Current implementation mismatch (not changed by this audit):** the Pi
-extension's `tool_call` hook checks tracked document/index evidence and returns
-`{block: true}` for a stale tracked `edit`/`write` (`integrations/pi/extension.ts`
-`tool_call`). Historical M15/M20 records explicitly treated stale-edit blocking
-as a gate. This contradicts PRODUCT §3.1 and needs an owner decision: change the
-hook to advisory refresh/refusal of intelligence, or amend PRODUCT. Source is
-unchanged pending that decision.
+**Owner-approved source-integrity exception (M30):** conflicting-source-edit
+protection is retained. When a tracked source file has changed so an edit based
+on a stale revision could write incorrectly, the Pi `tool_call` hook may return
+`{block: true}` with a refresh instruction (`integrations/pi/extension.ts`).
+The three stale classes are distinct:
+
+| Class | Meaning | Current behavior |
+|---|---|---|
+| Stale analysis/snapshot | Analysis result belongs to an old document revision | `ApplicationRuntime` rejects the stale request before mutating source/revision (`StaleRevision`); old snapshots remain valid for old source only. |
+| Stale result/candidate | Intelligence returned from an earlier lookup/index no longer matches current source revision/fingerprint | Helper `verify`/`verify_index`, workspace context and symbol-source retrieval reject with `stale_revision`/`stale_candidate`; result headers carry revision; stale data is never presented as current. |
+| Conflicting source edit | Native `edit`/`write` targets tracked source whose disk/source identity changed since tracked evidence, risking an incorrect write | Pi `tool_call` blocks that edit and asks to refresh; untracked edits are never blocked, and shell tools only mark workspace dirty. |
+
+This blocking is source-integrity protection, not semantic intelligence
+blocking. Tests verify both rejection of stale intelligence and blocking of
+conflicting edits (`integrations/pi/extension.test.ts`, helper `protocol.rs`,
+`application_runtime.rs`).
 
 ### 1.2 Evidence and feedback (PRODUCT-05)
 
@@ -56,7 +65,8 @@ Current contract: every application request names the exact document revision;
 stale requests fail before mutation; results carry the revision they describe;
 snapshots/captures are detached DTOs. Helper/Pi reject stale candidates and
 verify tracked document/index revisions. Stale results are never presented as
-current. The stale-edit *blocking* behavior above remains a PRODUCT gap.
+current. Conflicting-source-edit blocking is owner-approved source-integrity
+protection (§1.1), not a semantic feedback block.
 
 ## 2. Library and engine interfaces
 
@@ -153,11 +163,12 @@ compiler fallback.
   evidence and optional `CheckFix` (imports/exports, duplicates, usages/typos,
   call/arity/type/nullability/heritage/return/flow/initializer). Limits apply
   (`CheckLimits`); scale mode bounds affected paths/targets and skips large files
-  with explicit uncertainty. **Current behavior:** checks are computed and
-  surfaced automatically by the Pi helper on sync/context/post-edit, including
-  L5a-style semantic rules, without a separate opt-in. PRODUCT treats L5a as
-  conditional only after independent qualification. This is an audit gap and
-  owner decision: qualify, label/experiment-gate, or make optional.
+  with explicit uncertainty. **Current behavior (owner decision M30):** L5a
+  live checks stay default ON and are computed/surfaced by the Pi helper on
+  sync/context/post-edit on the current implementation; they remain subject to
+  independent PRODUCT qualification before being called Qualified/Supported.
+  Do not disable or downgrade proactively; M30 evaluates ON/OFF behavior,
+  precision/recall, freshness and overhead.
 
 ### 3.4 Configuration, observability, cache and platform
 
@@ -237,10 +248,11 @@ semantics; compiler/LSP/tests remain authority for type/semantic correctness.
 
 - `tool_call` (edit/write): for untracked files, lazily captures pre-edit
   context; failure to capture never blocks an untracked edit. For tracked files,
-  verifies current document and index revisions; on mismatch current code
-  returns `block: true` with refresh instruction (PRODUCT mismatch above).
-  Bash/powershell edits mark workspace dirty; external mutation is detected at
-  edit time. Session switching/closing closes helper and clears tracked state.
+  verifies current document and index revisions; on mismatch returns
+  `block: true` with refresh instruction as conflicting-source-edit protection
+  (owner-approved M30). Bash/powershell edits mark workspace dirty; external
+  mutation is detected at edit time. Session switching/closing closes helper and
+  clears tracked state.
 - `tool_result` (successful edit/write unless bash/powershell): requests helper
   `sync`, updates tracked revisions, emits at most one compact ≤400-character
   post-edit note only if actionable (syntax/diagnostic/structural change with

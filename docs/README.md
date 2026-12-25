@@ -19,10 +19,15 @@ claims.
 
 ## Audit record
 
-- [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) — dated audit
-  (2026-12-25) comparing current implementation/evidence with PRODUCT 0.1
-  mandatory gates, with PASS/FAIL/NOT MEASURED statuses, conflicts and owner
-  decisions. Non-normative record; PRODUCT remains the gate authority.
+- [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) — updated PRODUCT
+  0.1 gap audit with M30 baseline evidence, PASS/FAIL/NOT MEASURED statuses,
+  conflicts and owner decisions. Non-normative record; PRODUCT remains the gate
+  authority.
+- [M30-SCOPE.md](M30-SCOPE.md) — frozen M30 measurement contracts, effective
+  configurations, corpora/oracles/denominators and execution order.
+- [M30-REPORT.md](M30-REPORT.md) — M30 baseline qualification report: L1–L4,
+  L5a ON/OFF, parser comparative, resource boundary attribution, adaptive/Pi
+  baseline, root causes and ranked remediation proposals.
 
 ## Historical records and evidence (non-normative)
 

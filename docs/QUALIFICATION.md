@@ -1056,3 +1056,50 @@ logical bytes unchanged (10k 31,799,968; 50k 164,875,148), zero rejected.
 M29 gates/limits audited in [M29-SCOPE.md](M29-SCOPE.md) and
 [M29-REPORT.md](M29-REPORT.md); remaining gaps/frontier explicitly recorded
 there. Historical unresolved gates unchanged.
+
+## M30 product baseline qualification (2026-12-25, docs baseline `80bf037`)
+
+Record-only M30 baseline; no source/feature changes. Scope/contracts:
+[M30-SCOPE.md](M30-SCOPE.md); report/root causes/remediation:
+[M30-REPORT.md](M30-REPORT.md); raw receipts ignored under
+`.cache/m30/receipts/`.
+
+- Frozen 148-file corpus L1 (grammar-dev frontends): all applicable parses
+  lossless/schema/yield valid 0 errors; Complete coverage far below 99%
+  (JS procedural 4/20, JS-generated 9/20, TS 9/12, Python procedural 20/20,
+  Python-generated 2/20, Go 4/20 with 1 ResourceExceeded, Rust 12/12,
+  C# 4/4, C 11/12, C++ 9/12, Java 11/12; Vue/Svelte 12/12 document Complete
+  with all template/style opaque).
+- Current-source suites: application check/semantic/flow/M29 35 passed;
+  application L3/L4 relationship/workspace/runtime/foundation 49 passed;
+  frontend/query/recovery/cross-language 30 passed; helper 42 protocol + 3
+  process; extension 17. M29 canonical `tools/check.sh` exit 0 and full serial
+  grammar-dev 347 passed/25 ignored remain valid at unchanged source.
+- L5a default ON baseline: 30/30 expected confirmed findings on seeded 11-ish
+  typed matrix, 0/30 clean false-alert cases, freshness before=1→after=0,
+  148-file corpus 76 uncertain `MissingModule`/0 certain; check pass 53–63 ms
+  vs relationship upsert 479–641 ms on corpus (host-sensitive single runs).
+  Formal PRODUCT independent qualification/denominator NOT MEASURED; 5 MiB
+  general edit component `relationship_snapshot` ~52.2 s and `check_file`
+  ~60.3 s (FAIL scalability).
+- Parser comparative M30 (cached pinned TS libs, frozen workloads, 1+3×100
+  samples, taskset CPU19, host load ~6.5→5.8): full/inc median+p95 ratios all
+  ≤1.00 for JS procedural/generated, Python procedural/generated and
+  Go-generated (full median 0.267/0.462, 0.312/0.566, 0.537; inc median
+  0.062/0.808, 0.027/0.083, 0.919). Other 8 languages, memory/query/recovery
+  comparison NOT MEASURED; M5 Gate C historical OPEN/NOT PASS preserved.
+- Resource M30 (current source): idle 3,064 KiB (2.99 MiB), 1k 8,364 KiB
+  (8.17 MiB), 10k 32,296 KiB (31.54 MiB) PASS; 50k helper HWM 144,032 KiB
+  (140.66 MiB) FAIL >128 MiB, application WorkspaceIndex 50k alone 133,716 KiB
+  (130.58 MiB) FAIL >128 MiB, compact RelationshipIndex 17,316 KiB; 10k edit
+  p95 0.844 ms and cross-file p95 10.22 ms PASS; 5 MiB trivia/append helper
+  p95 42.63 ms PASS, same-length identifier core p95 23.41 ms/application
+  p95 23.17 ms PASS but helper general sync unresolved >300 s (relationship
+  snapshot 52.2 s/check 60.3 s) FAIL at product helper boundary; 100k growth
+  reuses M22 0% evidence. Adaptive active cancellation API absent; no
+  background worker; Pi/shared-runtime per-session helper only (no shared
+  daemon); Pi product gate NOT MEASURED.
+- Owner decisions verified: stale-edit blocking is conflicting-source-edit
+  protection (semantic intelligence advisory), three stale classes tested;
+  L5a default ON retained pending qualification; 50k ≤128 MiB and 5 MiB
+  general p95 ≤50 ms targets unchanged. Historical unresolved gates unchanged.

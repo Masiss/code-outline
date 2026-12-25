@@ -1383,3 +1383,44 @@ identical); reverted, no source effect. Receipt
   actual Pi hidden-dependent trials native 1/9, checkpoint 7/9, candidate 9/9
   (small single-model sample); limits/frontiers recorded honestly in
   [M29-SCOPE.md](M29-SCOPE.md) and [M29-REPORT.md](M29-REPORT.md).
+
+
+## M30 product baseline qualification evidence (2026-12-25, docs baseline `80bf037`)
+
+- Scope/contracts: [M30-SCOPE.md](M30-SCOPE.md) sha256
+  `50221ba1c06942bdf539f214f18baafcf651f0efc17a19b2692800cb4eead27e`.
+  Report: [M30-REPORT.md](M30-REPORT.md) sha256
+  `21dc34abf42d96a2e4f4c8e3ef105f7ed5883d830cd3b7bfb25bd7cc13df91d1`.
+  Gap matrix: [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) sha256
+  `aad6dd0e698bd3cb979d597d3cf51b2d1e6e984890196773fef3691ac5eaacc9`.
+- Source baseline unchanged from M29 `849cfe4`/`93c3de1`; M30 changed
+  documentation records and added ignored measurement probes/receipts only.
+- Raw receipts (ignored) `.cache/m30/receipts/`: `l1-l5a-baseline-fixed.txt`
+  (148-file L1 coverage + L5a seeded/corpus/freshness), `l5a-overhead.txt`,
+  `l5a-pi-suites.txt` (35 application check/semantic/flow/M29 tests; helper 42
+  protocol + 3 process; extension 17), `frontend-suites.txt` (30
+  frontend/query/recovery tests), `l2-l4-app-suites.txt` (49 application
+  L2–L4 tests), `l2-l4-suites.txt` (core_engine 17/query 4/regressions 4),
+  `parser/` (per-child host/command/stdout/stderr + `summary.json`; probe
+  `parse_probe` sha256 `d5c8144a...`, cached Tree-sitter harness
+  `84e55842...`, frozen workload hashes from M5), `resource/*.json` (idle/
+  1k/10k/50k helper, application index 50k, compact relationship 50k, 5 MiB
+  edit distributions, 10k edit/cross), `resource/large-components.txt`
+  (5 MiB component attribution: parse ~0.2 s, relationship_snapshot 52.2 s,
+  check_file 60.3 s, workspace upsert 86.5 ms, relationship index 2.7 s), and
+  `resource/helper-10k-edit-current.txt` (10k p95 0.844 ms / cross 10.22 ms).
+- Probe identities (ignored `.cache/m30/probe/target/release/`): `l1_coverage`
+  `cb6a6ca8...`, `l5a_eval` `0fb4b20b...`, `resource_boundary` `db79694c...`,
+  `parse_probe` `d5c8144a...` (full hashes in M30-REPORT §1).
+- M30 key baseline outcomes: all 148 corpus parses lossless/schema/yield valid;
+  L1 Complete coverage far below 99% for most frontends; L5a seeded 30/30
+  expected confirmed, 0/30 clean FP, corpus 0 certain/76 uncertain, formal
+  independent gate NOT MEASURED; parser JS/Py/Go full+inc median/p95 ratios
+  all ≤1.00 vs pinned Tree-sitter in the current batch (other 8 languages/
+  memory/query/recovery NOT MEASURED); 50k helper HWM 144,032 KiB (140.66 MiB)
+  >128 MiB FAIL (app index alone 133,716 KiB = 130.58 MiB >128); 5 MiB
+  trivia/append p95 42.63 ms PASS, core/app p95 23.4/23.2 ms PASS, helper
+  general edit >300 s timeout FAIL due 52.2 s relationship snapshot/60.3 s
+  check; idle/1k/10k/edit/cross/100k-growth PASS within scope; adaptive active
+  cancellation absent; Pi no shared runtime; Pi product gate NOT MEASURED.
+  Historical M5 Gate C/F2/F3/M13–M29 verdicts unchanged.

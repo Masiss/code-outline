@@ -483,10 +483,20 @@ until independent qualification (see gap matrix and owner decision).
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro
   modeling are not implemented.
-- 50k workspace demo exceeds the PRODUCT 0.1 128 MiB target (current helper HWM
-  ~140.8–158 MiB); 5 MiB helper p95 edit remains above 50 ms; no shared daemon
-  across long-lived clients; no public plugin/package isolation ABI; no
-  persistent cache/CLI/Neovim implementation.
+- 50k workspace exceeds the PRODUCT 0.1 128 MiB target: M30 current helper HWM
+  140.66 MiB; application `WorkspaceIndex` alone 130.58 MiB plus ~9.8 MiB
+  helper overhead; compact `RelationshipIndex` alone ~16.9 MiB. Workspace
+  declaration storage is the dominant retained cost.
+- 5 MiB general (non-trivia) edits: core session p95 ~23.4 ms and application
+  edit p95 ~23.2 ms pass 50 ms, but helper sync stalls because
+  `relationship_snapshot` (~52 s) and direct `check_file` (~60 s) scale poorly
+  on 104k declarations/209k usages; helper scale skips >2 MiB semantic checks
+  with coverage uncertainty. Trivia/append-only helper edit distribution was
+  42.6 ms p95, so workloads must distinguish trivia vs general edits.
+- No shared daemon across long-lived clients; no public plugin/package
+  isolation ABI; no cooperative parser cancellation API; no persistent
+  cache/CLI/Neovim implementation. M30 baseline details:
+  [docs/M30-REPORT.md](docs/M30-REPORT.md).
 - See [docs/ROADMAP.md](docs/ROADMAP.md) for backlog, [docs/DECISIONS.md](docs/DECISIONS.md)
   for rationale, [docs/EVIDENCE.md](docs/EVIDENCE.md) for receipts and
   [docs/QUALIFICATION.md](docs/QUALIFICATION.md) for historical qualification.

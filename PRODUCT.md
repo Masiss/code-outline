@@ -66,14 +66,14 @@ Pi tập trung vào thay đổi đang thực hiện, bao gồm dependencies và 
 
 Codebase-centric analysis toàn workspace như một static analyzer là hướng có thể nghiên cứu ở v1.1/v2 hoặc khi phù hợp; hiện tại pending. Điều này không loại trừ workspace indexing và cross-file analysis cần cho change-centric intelligence.
 
-Code-outline dừng ở **Observe + Advise**:
+Code-outline dừng ở **Observe + Advise** đối với semantic intelligence:
 
 - Cung cấp context, declarations, definitions, references và relationships khi được yêu cầu.
 - Phân tích thay đổi trước/trong/sau edit và các vấn đề còn tồn tại trước khi task kết thúc, khi có đủ thông tin hữu ích.
 - Cảnh báo lỗi, affected locations, stale context/revision; có thể đưa ra structured repair suggestion để agent tự quyết định áp dụng.
-- Không chặn edit, không chặn agent kết thúc task, không tự ý sửa source. Trạng thái trung gian của refactor nhiều file không mặc nhiên là lý do can thiệp. Agent chịu trách nhiệm quyết định và thực thi.
+- Không chặn edit hoặc agent kết thúc task vì lý do semantic/intelligence; không tự ý sửa source. Trạng thái trung gian của refactor nhiều file không mặc nhiên là lý do can thiệp. Agent chịu trách nhiệm quyết định và thực thi.
 
-Stale result không được trình bày như dữ liệu hiện hành. Việc từ chối trả một kết quả intelligence không hợp lệ khác với việc chặn thao tác coding của agent.
+**Bảo vệ source integrity cho conflicting source edit:** khi source/file đã thay đổi so với revision mà edit dựa vào và việc tiếp tục edit có nguy cơ ghi đè/sai source, integration được phép bảo vệ concurrent edits bằng cách từ chối edit đó và yêu cầu refresh/verify lại (stale-edit blocking). Cơ chế này phân biệt rõ ba trường hợp: (a) **stale analysis/snapshot** — kết quả phân tích gắn revision cũ bị từ chối; (b) **stale result/candidate** — intelligence trả về không còn khớp source hiện hành và không được trình bày như dữ liệu hiện hành; (c) **conflicting source edit** — thao tác ghi dựa trên revision cũ bị chặn để bảo vệ source integrity. Stale result không được trình bày như dữ liệu hiện hành; việc từ chối trả một kết quả intelligence không hợp lệ khác với việc bảo vệ concurrent source edit. Semantic feedback vẫn advisory-only.
 
 ### 3.2. Evidence và feedback (PRODUCT-05)
 
@@ -100,7 +100,8 @@ Explicit queries có thể trả cả ba trạng thái. Automatic feedback ưu t
 | Token overhead trên clean workflows | ≤5% | 0% |
 | Latency overhead trên clean workflows | ≤5% | ≤1% |
 | Source bị tự ý thay đổi bởi code-outline | 0 | 0 |
-| Feedback chặn coding workflow | 0 | 0 |
+| Semantic feedback/analysis chặn coding workflow | 0 | 0 |
+| Conflicting-source-edit protection báo cáo riêng (không tính là semantic feedback) | Báo cáo đầy đủ; không bỏ sót âm thầm | — |
 
 **Detail:** Tối thiểu 55 coding tasks độc lập, ít nhất 5 task cho mỗi ngôn ngữ trong 11 ngôn ngữ hiện tại; tối thiểu 3 lần chạy mỗi task và mỗi điều kiện; ít nhất 2 model có năng lực coding khác nhau. Có workspace thực tế, không chỉ fixtures/seeded errors. Bao gồm clean edits, refactoring, bug fixing, cross-file changes và feature implementation. So sánh matched với native Pi. Kiểm chứng bằng tests và oracle độc lập, không dựa vào báo cáo tự đánh giá của agent. Có qualification tasks độc lập với development tasks.
 
@@ -320,4 +321,4 @@ Các điểm còn cần quyết định hoặc cụ thể hóa, không được 
 - Các ngưỡng adoption, multi-client và resource stretch đánh dấu Proposed. Mục tiêu hành vi tương ứng đã được chốt.
 - Cơ chế packaging/runtime discovery, isolation, API/package compatibility, cache/storage, editor interactions và timing cụ thể: DESIGN/ARCHITECTURE nghiên cứu dựa trên source, không khóa ở PRODUCT. Thời điểm ổn định public API, mở plugin ecosystem và mở các platform phụ chưa chốt.
 
-Các implementation hiện tại có thể chưa phù hợp hoàn toàn với đích sản phẩm (ví dụ behavior stale-edit blocking hoặc capability semantic mặc định cần kiểm tra lại). Đây là gap cần audit, không phải tuyên bố source đã thay đổi. Giữ nguyên evidence và trạng thái các gate lịch sử cho tới khi qualification đúng contract chứng minh khác đi.
+Owner đã xác nhận hướng từ `80bf037`: giữ stale-edit blocking cho conflicting source edit/source integrity, semantic intelligence vẫn advisory-only; giữ L5a default ON để kiểm thử và qualification trên implementation hiện tại (chưa tự động coi là Qualified); giữ nguyên resource, language, grammar và intelligence reliability targets. Các implementation/gap còn lại phải được đối chiếu bằng evidence đúng contract; giữ nguyên evidence và trạng thái các gate lịch sử cho tới khi qualification đúng contract chứng minh khác đi.
