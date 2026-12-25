@@ -1,4 +1,6 @@
-# Qualification — Current Matrix and Historical Records (through M14 COMPLETE)
+# Qualification — Historical Verification Ledger (through M29)
+
+> **Record only (non-normative).** Living commands/process are in [../AGENTS.md](../AGENTS.md); PRODUCT gates are in [../PRODUCT.md](../PRODUCT.md). Dated entries below are historical qualification evidence and must not be rewritten.
 
 Status: living qualification summary for the stabilized M3 source
 (`cd13f40d7be22c52e44bc34a3bd9be775abeaef5`, tag `m3-stabilized-framework`),
@@ -34,19 +36,14 @@ with Gate C **OPEN / NOT PASS**, F2/F3 **OPEN**. M14 is **COMPLETE within its
 frozen bounded application/workspace scope**; its application resource evidence
 does not replace M5 Gate C/F2/F3 qualification.
 
-## Required commands
+## Verification commands (historical snapshot)
 
-| Command | Requirement | What it covers |
-|---|---|---|
-| `tools/check.sh` | Mandatory for source changes | `cargo fmt --check`; architecture rules; Clippy `-D warnings` across default, `analysis`, `grammar-dev`, application/analysis/mixed/serde combinations; default/analysis tests; focused application runtime/workspace/analysis/mixed/serde tests; `core_grammar_qualification` (7 tests); package-list hygiene |
-| `cargo test --features grammar-dev -- --test-threads=1` | Required when changing core engine, generated frontends, grammar/table code, sessions, recovery, or shared contracts | Full grammar-dev suite: generated/real-world coverage, contextual terminals, projection/session parity, recovery/depth, fused/runtime contracts, stress/cross-language and architecture rules |
-| `cargo check --no-default-features` | Required when changing features/module gates or engine leaves | Featureless library compilation |
-| `cargo test --features analysis` | Covered inside `tools/check.sh`; run when touching analysis/unified surfaces | Analysis fact engine, deep JS/TS grammar, unified profiles |
-| `deslop-please --allow .deslop-allow --lang rust [--features grammar-dev] --json` | Manual hygiene check (not in `tools/check.sh`) | Wide-directory/file-size lint; `.deslop-allow` unchanged at M3 |
-
-Do not hand-edit `src/engine/grammar/generated_tables.rs`; regenerate it for
-intentional grammar changes with `grammar_codegen` and rerun the matrix. See
-[DEVELOPER-GUIDE.md](DEVELOPER-GUIDE.md).
+The canonical commands, feature matrices and qualification process are in
+[../AGENTS.md](../AGENTS.md). Receipts below were produced under the historical
+matrix (for example `tools/check.sh`, full serial grammar-dev tests,
+`cargo check --no-default-features`, analysis tests, manual deslop/oracle/
+measurement probes). Do not hand-edit `src/engine/grammar/generated_tables.rs`;
+regenerate via `grammar_codegen` for intentional grammar changes.
 
 ## Ignored probes and manual tools
 

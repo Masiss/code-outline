@@ -1,5 +1,7 @@
 # Performance and Measurement Methodology
 
+> **Record only (non-normative).** Measurement protocol referenced by qualification; PRODUCT gates live in [../PRODUCT.md](../PRODUCT.md) and execution rules in [../AGENTS.md](../AGENTS.md).
+
 Status: living normative protocol (renamed from `CORE-PERF-METHODOLOGY-20261217.md`
 during post-M3 documentation consolidation). The numbered sections and dated
 appendices below were predeclared before their respective measurements; they

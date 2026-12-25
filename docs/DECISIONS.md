@@ -1,5 +1,7 @@
 # Architecture Decisions
 
+> **Record only (non-normative).** ADR rationale ledger; current architecture/contracts are in [../ARCHITECTURE.md](../ARCHITECTURE.md).
+
 Status: consolidated decision record for the stabilized M3 baseline. Decisions
 are append-only when superseded; historical rationale remains in archived
 reports. Related evidence is in [EVIDENCE.md](EVIDENCE.md), rejected trials in

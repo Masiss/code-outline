@@ -1,5 +1,7 @@
 # Evidence and Reproducibility Register
 
+> **Record only (non-normative).** Evidence/receipt register; authoritative guidance is in the four root documents. Do not rewrite historical identities.
+
 Status: living index of source identities, report hashes, receipt bundles,
 benchmark/qualification history, and evidence limitations for the M3
 stabilization. Historical measurements are preserved with their original

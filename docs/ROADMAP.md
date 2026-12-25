@@ -1,5 +1,7 @@
 # Roadmap and Backlog — post-M3
 
+> **Record only (non-normative).** Backlog/milestone history; PRODUCT gates live in [../PRODUCT.md](../PRODUCT.md).
+
 Status: living backlog after M3 stabilization with committed/tagged M4
 (language-package manifests, shared generated artifact/token plumbing, the third
 opt-in Go subset, stateful checkpoint continuation/retention accounting, and

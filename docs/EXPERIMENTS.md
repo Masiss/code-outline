@@ -1,5 +1,7 @@
 # Failed, Rejected, Superseded, Inconclusive, and Deferred Experiments
 
+> **Record only (non-normative).** Experiment outcome ledger; authoritative guidance is in the four root documents.
+
 This ledger consolidates negative and uncertain research outcomes from the
 Phase 12/M2/M3 history. It distinguishes **Failed**, **Rejected**,
 **Superseded**, **Inconclusive**, and **Deferred** outcomes and records each

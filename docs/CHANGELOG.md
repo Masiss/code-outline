@@ -1,5 +1,7 @@
 # Changelog and Milestone History
 
+> **Record only (non-normative).** Historical change log; authoritative guidance is in the four root documents.
+
 This is the consolidated milestone history from the pre-campaign outline/Phase
 12 baseline through M3 stabilization, committed M4 (`6ea9bd3`, tag
 `m4-generalized-framework`), the post-M4 hardening audit increment, the

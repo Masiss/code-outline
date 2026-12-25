@@ -1,65 +1,154 @@
 # Repository Guidelines
 
-## Project Structure
+## Canonical documentation (four sources only)
 
-`code-outline` is a Rust 2024 library (Rust 1.98+) with distinct default, analysis, and optional application layers:
+Use exactly these four living sources for guidance; every fact has one owner:
 
-- Legacy range-only outline API (`parse_outline`, `src/outline.rs` value types, legacy language modules such as `src/python/`, `src/rust.rs`, `src/frontends/js_ts/outline/`, and `src/component/`) gated by the default `outline` feature.
-- Stabilized core engine under `src/engine/` (schema, lossless lexing, incremental lexing, events, persistent `CoreTree`, query/facts, document/session orchestration, recovery, projection, registry, procedural JS/TS/Python frontends, and opt-in grammar tooling). The shared dependency-free JS/TS scanner is `src/engine/js_lex/`; `src/frontends/js_ts/lex/engine.rs` is a compatibility re-export. Generated JS/Python frontends and grammar tables are opt-in under `grammar-dev`.
+| Source | Owns | Does not own |
+|---|---|---|
+| [PRODUCT.md](PRODUCT.md) | Product goals, users, scope, capabilities, quality/product gates, pending boundaries | Implementation, module details, commands |
+| [DESIGN.md](DESIGN.md) | Product-facing behavior, input/output, interfaces, interaction and UX | Module ownership, build commands, gates |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, modules, ownership, data flow, dependency boundaries, technical contracts | Product goals/gates, execution checklists |
+| [AGENTS.md](AGENTS.md) | Execution rules, build/test commands, qualification process, navigation | Product goals, architecture rationale |
 
-The analysis fact engine, deep JS/TS fact grammar (`src/analysis/js_deep/`), and unified profiles live behind the `analysis` feature (which implies `outline`). The opt-in application adapter (`src/application/`) adds revisioned document lifecycle, bounded explicit-registration workspace candidates, and edit feedback; `application` implies `outline`, while `application-serde` separately enables serialized application DTOs. The default `outline` build must stay independent of Serde; `serde_json` is dev-only; `serde` is optional for `analysis` or `application-serde`.
+All other files under `docs/` are **records, not parallel guidance**:
+[QUALIFICATION.md](docs/QUALIFICATION.md) (historical verification ledger),
+[EVIDENCE.md](docs/EVIDENCE.md) (source/report/receipt register),
+[DECISIONS.md](docs/DECISIONS.md) (accepted ADR rationales),
+[EXPERIMENTS.md](docs/EXPERIMENTS.md) (rejected/uncertain trials),
+[ROADMAP.md](docs/ROADMAP.md) (backlog/history),
+[PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) (measurement
+protocol), [CHANGELOG.md](docs/CHANGELOG.md), dated milestone scopes/reports,
+and frozen `docs/archive/` reports. `README.md` and `docs/README.md` are entry
+maps only. Historical files are not edited to match current source; record new
+results by adding to the owning record and linking it.
 
-Normative contracts are in `docs/CORE-CONTRACTS.md`; living architecture and allowed dependency edges are in `docs/ARCHITECTURE.md`; workflows are in `docs/DEVELOPER-GUIDE.md`; verification state/commands are in `docs/QUALIFICATION.md`; measurement rules are in `docs/PERFORMANCE-METHODOLOGY.md`; backlog is in `docs/ROADMAP.md`. Dated reports under `docs/archive/` are historical evidence, not current state.
+When sources conflict, stop and surface the conflict to the owner rather than
+picking the convenient document, lowering a gate, or rewriting history.
+Do not open a new milestone, change product goals/scope, or promote
+unqualified/experimental capability without owner direction. Implementation
+audits and proposed decisions go in a dated record (see
+[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md)).
 
-## Build and Development
+## Project structure
 
-Run from the repository root.
+`code-outline` is a Rust 2024 library (Rust 1.98+); see
+[ARCHITECTURE.md](ARCHITECTURE.md) for the full module map and contracts.
 
-- `cargo build` builds default (`outline`) features.
-- `cargo check --no-default-features` verifies the featureless leaf build.
-- `cargo test` runs legacy outline plus always-on core engine tests.
-- `cargo test --features analysis` also runs analysis, deep grammar, and unified profile suites.
-- `cargo test --features grammar-dev -- --test-threads=1` runs the complete grammar-dev suite, including generated frontend, recovered/checkpoint, and qualification tests.
-- `cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1` runs the grammar/E1 qualification smoke matrix.
-- `tools/check.sh` runs rustfmt, architecture rules, Clippy `-D warnings` in default/analysis/grammar-dev and application/analysis-adapter/mixed/serde combinations, default/analysis tests, application runtime/workspace/adapter suites, grammar qualification, and package-list hygiene.
+- Legacy range-only outline API (`parse_outline`, `src/outline.rs`, legacy
+  language modules under `src/{c,cpp,csharp,go,java,python}/`, `src/rust.rs`,
+  `src/frontends/js_ts/outline/`, `src/component/`): default `outline` feature.
+- Core engine (`src/engine/`): lossless lexing, immutable `CoreTree`, schema/
+  request/plan, queries/facts, incremental sessions, recovery, projection,
+  registry, procedural JS/TS/Python frontends, mixed regions, opt-in grammar
+  tooling. Shared JS/TS scanner: `src/engine/js_lex/` (legacy
+  `src/frontends/js_ts/lex/engine.rs` re-exports it). Generated frontends/tables
+  are `grammar-dev` only.
+- Analysis (`src/analysis/`, `src/unified.rs`): `analysis` feature (implies
+  `outline`, adds optional Serde). Default must stay Serde-free; `serde_json` is
+  dev-only.
+- Application (`src/application/`): `application` implies `outline`;
+  `application-serde` separately enables serialized DTOs. Revisioned lifecycle,
+  bounded explicit-registration workspace/relationship indexes, deltas and
+  conservative live checks.
+- Pi integration lives under `integrations/pi/` and `integrations/pi-helper/`;
+  it must not add a Pi dependency to the library or change defaults.
 
-Core/architecture rules enforced by `tests/architecture_rules.rs`: library source must contain no `unsafe`; production `.rs` files have a hard 800-line limit (only `@generated` `src/engine/grammar/generated_tables.rs` exempt) and files >600 lines require an explicit reviewed allowlist entry; engine code must not import legacy `analysis`/`frontends`/`component`/`lexer`/`outline`; frontends must not import legacy `analysis`; `src/outline.rs` is a leaf types module. Do not weaken these guardrails.
+## Build and verification commands
 
-## Coding Style
+Run from repository root. Report any command not run and why; report ignored/
+env-gated tests explicitly as not run.
 
-Use four-space indentation, `snake_case` modules/functions, `UpperCamelCase` types/variants, and `SCREAMING_SNAKE_CASE` constants. Format with `cargo fmt`. Treat Clippy warnings as errors in default, analysis, and grammar-dev configurations:
+- `cargo build` — default (`outline`) build.
+- `cargo check --no-default-features` — featureless leaf build.
+- `cargo test` — legacy outline + always-on core engine tests.
+- `cargo test --features analysis` — analysis, deep grammar, unified profiles.
+- `cargo test --features grammar-dev -- --test-threads=1` — full grammar-dev
+  suite (generated frontends, recovered/checkpoint, qualification); use serial
+  tests for grammar-dev or shared session/native resources.
+- `cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1`
+  — grammar/E1 qualification smoke matrix.
+- `cargo test --features application` — application runtime/workspace/
+  relationship/check suites; combine with `analysis`/`grammar-dev`/`serde` where
+  touched.
+- `tools/check.sh` — canonical gate: rustfmt, architecture rules, Clippy
+  `-D warnings` in default/analysis/grammar-dev/application/application+analysis/
+  application+grammar-dev/application-serde, default/analysis tests, application
+  runtime/workspace/adapter/mixed/serde suites, grammar qualification and
+  package-list hygiene. Run before reporting completion for code changes.
+- Clippy matrix (all `-D warnings`): default, `--features analysis`,
+  `--features grammar-dev`, `--features application`,
+  `--features application,analysis`, `--features application,grammar-dev`,
+  `--features application-serde`; plus `cargo fmt --check`.
+- Documentation-only changes require link/reference/ownership consistency
+  checks and `git diff --check`; runtime suites need not be rerun unless code/
+  tests/feature defaults changed. Do not claim a gate PASS from a docs-only change.
 
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo clippy --all-targets --features analysis -- -D warnings
-cargo clippy --all-targets --features grammar-dev -- -D warnings
-cargo clippy --all-targets --features application -- -D warnings
-cargo clippy --all-targets --features application,analysis -- -D warnings
-cargo clippy --all-targets --features application,grammar-dev -- -D warnings
-cargo clippy --all-targets --features application-serde -- -D warnings
-```
+Core/architecture guardrails enforced by `tests/architecture_rules.rs` and
+`tools/check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md) §4): no `unsafe` in
+library source; production `.rs` files ≤800 lines, >600 require reviewed
+allowlist entry (only `@generated` `src/engine/grammar/generated_tables.rs`
+exempt); engine must not import legacy `analysis`/`frontends`/`component`/
+`lexer`/`outline` or `application`; legacy frontends must not import `analysis`;
+`src/outline.rs` is a leaf; generated tables never hand-edited; package list
+excludes `.cache/` and stale `frontends/**`. Do not weaken these guardrails.
 
-Split files by responsibility rather than mechanical line count. Preserve immutable-tree, schema, request/plan, budget/accounting, projection, lossless, and fallback contracts. Do not change feature defaults, weaken gates, or rewrite historical receipts to match a change.
+## Coding style and testing
 
-## Testing Guidelines
+Four-space indentation, `snake_case` modules/functions, `UpperCamelCase` types/
+variants, `SCREAMING_SNAKE_CASE` constants; format with `cargo fmt`. Split files
+by responsibility, not mechanical line count. Preserve immutable-tree, schema,
+request/plan, budget/accounting, projection, lossless, fallback and revision
+contracts.
 
-Use Rust's built-in `#[test]` harness. Put parser regressions beside the implementation and reusable inputs in `tests/fixtures/`; real-world coverage and explicit gap fixtures live in `tests/fixtures/real_world/`. Name tests for the behavior they verify, such as `real_world_supported_fixtures_keep_complete_lossless_projection_contracts`.
+Use Rust's built-in `#[test]` harness. Parser regressions go beside the
+implementation; reusable inputs in `tests/fixtures/`; real-world coverage and
+explicit gap fixtures in `tests/fixtures/real_world/`. Name tests for verified
+behavior. For syntax changes assert complete/recovered status, expected
+diagnostics, schema validity, lossless yield and token inventory where
+applicable; range changes verify UTF-8 boundaries and selected source text;
+recovery changes include malformed input and later-declaration reachability;
+incremental/checkpoint changes verify structural equality with fresh parsing and
+inspect `WorkCounters`/fallback reasons; generated frontend/grammar changes run
+freshness/round-trip tests and regenerate via `grammar_codegen` (never hand-edit
+`generated_tables.rs`). Independent frontend conformance reference:
+`experiments/independent_frontend/` (frozen assets, not a production dependency).
 
-- For syntax changes, assert complete/recovered status, zero or expected diagnostics, schema validity, lossless yield, and token inventory where applicable.
-- For range changes, assert byte offsets fall on UTF-8 boundaries and select expected source text.
-- For recovery changes, include malformed input and verify lossless coverage and reachability of later declarations.
-- For incremental/checkpoint changes, verify structural equality with fresh parsing and inspect `WorkCounters`/fallback reasons.
-- For generated frontend or grammar changes, run grammar freshness/round-trip tests and regenerate artifacts with `grammar_codegen`; never hand-edit `src/engine/grammar/generated_tables.rs`.
-- Run tests serially (`--test-threads=1`) for full grammar-dev or suites touching shared session/native resources. Report ignored/env-gated tests explicitly as not run.
-- Independent frontend conformance reference: `experiments/independent_frontend/` (frozen experiment assets, not a production dependency).
+## Qualification contract
 
-## Documentation and Commits
+PRODUCT.md owns gates and capability lifecycle; this section owns process:
 
-Use the canonical docs linked from `docs/README.md`; update the owning document rather than appending a parallel report. Raw receipts stay ignored under `.cache/` and are cited in `docs/EVIDENCE.md`; only reports, hashes, manifests, and source checkpoints recorded in evidence belong in documentation. Frozen `docs/archive/` files are not edited.
+- **Goal + Gate + Detail:** owner sets product goals, acceptance targets, scope
+  and limits; agent researches root causes/alternatives/architecture/work
+  packages/implementation and may set experiment-level hypotheses/gates, but
+  must not change product/milestone gates.
+- Before formal qualification freeze scope, baseline, corpus/workloads, oracle,
+  denominator, sample size, measurement method, environment and exception
+  handling. Qualification sets are independent of development sets. Report
+  per-language/per-capability/per-workload; never use aggregate to mask a failed
+  gate. Preserve evidence sufficient for re-verification.
+- Track gates separately: **PASS** only with evidence matching the contract;
+  **OPEN/FAIL** when unmet; **NOT MEASURED** when no contract-valid evidence exists.
+  No PASS from improvement alone, empty output, or absent samples. Milestones
+  are COMPLETE only when mandatory assigned gates pass; otherwise PARTIAL with
+  explicit blocker/gap. Stretch gates remain direction while budget allows.
+- Do not rewrite historical receipts, scopes or frozen archived reports to match
+  a change. Add new evidence/decisions and link the old record. Raw receipts
+  remain ignored under `.cache/` and are cited in `docs/EVIDENCE.md`; only
+  reports/hashes/manifests/source checkpoints recorded there belong in docs.
+  Measurement rules (host capture, matched workloads, reporting caveats) follow
+  `docs/PERFORMANCE-METHODOLOGY.md` and must be applied when measuring; that
+  file is a protocol record, not a product gate source.
 
-Follow short imperative commit subjects, such as `docs: reconcile canonical project knowledge`. In the PR/commit description, identify affected languages/features and report results for default, analysis, and grammar-dev configurations where relevant. For output changes, include a minimal input and show declaration ranges or diagnostics/structural tree before and after. Do not merge/push/publish unless explicitly authorized.
+## Completion and commits
 
-## Completion Checks
-
-Before reporting completion: run `tools/check.sh` (or state exactly what could not run and why), review `git diff` for unrelated changes, and report unresolved gates/limitations honestly. Documentation-only changes require link/reference/consistency checks and do not need runtime test reruns unless they also change code.
+Before reporting completion: run the relevant verification above (normally
+`tools/check.sh`; state exactly what could not run and why), review `git diff`
+for unrelated changes/generated noise, verify docs/links/ownership if docs
+changed, and report unresolved gates/limitations honestly. Follow short
+imperative commit subjects (e.g. `docs: reconcile canonical project knowledge`);
+in the description identify affected languages/features and default/analysis/
+grammar-dev results where relevant; for output changes include minimal input and
+before/after ranges/diagnostics/structural tree. Do not merge, push or publish
+unless explicitly authorized by the owner (this audit's instruction authorizes
+commit/push for the verified documentation result only).

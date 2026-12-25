@@ -1,0 +1,296 @@
+# Code-outline — Design and Interaction Contracts
+
+**Authority:** This is the single living source for product-facing behavior,
+input/output contracts, interfaces, interaction and UX. Product goals/gates are
+in [PRODUCT.md](PRODUCT.md); implementation architecture/module contracts are in
+[ARCHITECTURE.md](ARCHITECTURE.md); execution rules/commands are in
+[AGENTS.md](AGENTS.md). Evidence and dated qualification reports are records.
+
+**Status vocabulary:** *Current* = verifiable in source/tests today. *Target* =
+required by PRODUCT.md. *Unqualified* = implemented but not qualified under
+PRODUCT gates. This document documents current behavior honestly and flags
+where current behavior does not yet meet the PRODUCT target (see
+[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md)).
+
+## 1. Product behavior principles
+
+### 1.1 Change-centric, advisory only (PRODUCT-01/02)
+
+Target behavior: Pi focuses on the current change, its dependencies and directly/
+indirectly affected locations; it prioritizes new faults, worsened faults and
+change-related inconsistencies, and stays quiet about unrelated old faults.
+Code-outline stops at **Observe + Advise**: context/declarations/definitions/
+references/relationships on request; pre/post-edit change and residual-issue
+feedback when useful; warnings, affected locations, stale context/revision and
+optional structured repair suggestions. It must **not** block edits, block task
+completion or modify source. Rejecting an invalid/stale *intelligence result*
+is different from blocking a coding action.
+
+**Current implementation mismatch (not changed by this audit):** the Pi
+extension's `tool_call` hook checks tracked document/index evidence and returns
+`{block: true}` for a stale tracked `edit`/`write` (`integrations/pi/extension.ts`
+`tool_call`). Historical M15/M20 records explicitly treated stale-edit blocking
+as a gate. This contradicts PRODUCT §3.1 and needs an owner decision: change the
+hook to advisory refresh/refusal of intelligence, or amend PRODUCT. Source is
+unchanged pending that decision.
+
+### 1.2 Evidence and feedback (PRODUCT-05)
+
+All outputs distinguish evidence/uncertainty rather than collapsing to "error"
+or "correct":
+
+| Product state | Application/design representation | Behavior |
+|---|---|---|
+| Confirmed | `ConfirmedSyntax` only for `Complete` parse, exact revision and supported syntax (or confirmed diagnostics); syntax facts are not type/module/compiler claims | Prefer actionable automatic feedback when change-related; repair suggestions are structured proposals the agent may accept or ignore. |
+| Candidate | `Candidate` declarations/workspace/relationship facts; lexical relationship states (`exact`, `suffix`, `qualified`, `ambiguous`, `unresolved`, `unsupported`, `local_binding`) | Provide with explicit uncertainty; never present as semantic resolution. |
+| Unknown | `coverage_uncertain`, opaque/unsupported regions, truncation flags, unresolved/unsupported states | State missing coverage; never infer "valid code" from no findings. |
+
+Automatic feedback should be short, located and actionable; no useful
+information means silence. When output is bounded, report truncation/coverage
+instead of silently omitting important locations. Explicit queries may return
+all three states.
+
+### 1.3 Stale data and revisions
+
+Current contract: every application request names the exact document revision;
+stale requests fail before mutation; results carry the revision they describe;
+snapshots/captures are detached DTOs. Helper/Pi reject stale candidates and
+verify tracked document/index revisions. Stale results are never presented as
+current. The stale-edit *blocking* behavior above remains a PRODUCT gap.
+
+## 2. Library and engine interfaces
+
+### 2.1 Parsing and analysis (`outline`, `analysis`, `engine`)
+
+- `parse_outline(source, Language)` returns legacy declaration ranges/spans;
+  no fallback parser; rejects source > `u32::MAX`. It does not expose a lossless
+  tree. All 11 languages have legacy outline entry; default engine full-syntax
+  frontends are JS/TS/Python only, with generated bounded subsets opt-in under
+  `grammar-dev`.
+- Engine one-shot/document APIs consume a validated request/plan (language,
+  outputs, included regions, plan `FullSyntax`/`Surface`/`Outline`, budgets,
+  optional previous snapshot+edits) and return a status (`Complete`, `Recovered`,
+  `Partial`, `Cancelled`, `Unsupported`, `ResourceExceeded`), diagnostics, opaque
+  regions/coverage and optionally a lossless `CoreTree`/facts. Limit exhaustion
+  and unsupported requests are explicit; partial results never claim completeness.
+- Incremental `IncrementalSession` validates `Edit` values against the current
+  revision, returns a new snapshot/session state and must be structurally
+  equivalent to a fresh parse; uncertainty widens/falls back rather than reusing
+  unsafely. Syntax reuse does not imply semantic reuse.
+- Structural queries: typed `query::Pattern` and bounded textual
+  `query_text::CompiledQuery`/`QueryLimits`; matches are read-only, deterministic,
+  source-ordered, bounded and include missing/error/opaque nodes; unsupported
+  queries fail at compile time with byte offset, runtime limit hits return
+  `LimitExceeded` rather than panic/silent truncation.
+- Facts/analysis: syntax facts and optional JS/TS analysis adapter return
+  existing fact/evidence semantics; no implicit compiler/type-resolution claim.
+- Mixed component APIs (`engine::mixed`) return region descriptors, embedded
+  parse results, source-mapped diagnostics/queries; spans crossing segment
+  boundaries are explicitly unmappable; opaque template/style is coverage
+  uncertainty.
+
+### 2.2 Standalone CLI
+
+Target PRODUCT includes a standalone parser/CLI with no daemon requirement.
+**Current:** the crate has library/examples only; there is no installed `bin`
+CLI or user configuration file. CLI remains an implementation gap.
+
+## 3. Application API (`code_outline::application`)
+
+Enabled by `application` (implies `outline`); `application-serde` adds
+serialization. It is request-driven, local and in-memory; no filesystem discovery,
+background worker, persistent DB, LSP, general semantic resolver/type inference or
+compiler fallback.
+
+### 3.1 Document runtime
+
+- `ApplicationRuntime` owns bounded active documents, monotonic per-document
+  revisions and parser sessions. Open/edit/replace/query/close require the
+  current revision. Stale/unknown revision returns a clear error; rejected edit/
+  replacement leaves source and revision unchanged; accepted mutation advances
+  once. Close releases session/accounting. Defaults: 8 documents, 4 MiB total
+  live source, 1 MiB per source plus core parse limits (`RuntimeLimits`).
+- Backend selection: JavaScript/TypeScript/Python use incremental Core; other
+  languages use legacy outline and report `OutlineOnly` (never synthetic
+  `Complete`). Under `grammar-dev` only, Rust also routes to generated Core.
+- Outputs: detached `ApplicationSnapshot` (revision, language, status, backend,
+  bytes, declarations/opaque regions/diagnostics/coverage), query captures and
+  diagnostic/structural deltas. Mutating a returned DTO cannot mutate runtime
+  state. Under `analysis`, `RevisionedAnalysis` passes through existing JS/TS
+  analysis without upgrading evidence or inventing undefined-variable findings.
+
+### 3.2 Workspace index
+
+- `WorkspaceIndex` is explicit-registration, in-memory, declarative and bounded.
+  Callers own file discovery, root/symlink checks and path normalization;
+  normalized relative paths are validated. No crawl/watch or global completeness
+  claim; `complete_for_registered_inputs` covers only registered inputs.
+- Registering/updating stores declaration candidates (not source/trees/sessions)
+  and a fast FNV-1a-64+length fingerprint (not cryptographic). Rejected/oversized
+  updates invalidate prior facts for that path and mark coverage incomplete.
+  Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
+  names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
+  32 scope frames; truncation/rejections are explicit.
+- Lookup/context returns path-sorted bounded candidates with file revision and
+  evidence; never a winner/resolved symbol. Context revalidates caller-visible
+  metadata against the canonical record so mutated DTOs cannot alter name/range/
+  evidence. Unrelated file updates do not stale a candidate; changed source
+  identity/revision does. Candidate source display is bounded and truncated
+  explicitly.
+
+### 3.3 Relationship and live checks (experimental/unqualified L5a)
+
+- `relationship_snapshot`/`relationship_delta`/`RelationshipWorkspace` (and
+  compact `RelationshipIndex` used by helper `--scale`) provide shared lexical
+  relationship facts and change-impact candidates across the 11 languages:
+  explicit imports/exports, parameter/local/block bindings, qualified facts and
+  conservative unresolved/ambiguous evidence. They retain no source/trees,
+  respect `RelationshipLimits`, expose coverage/truncation and label every usage
+  as a lexical candidate, not semantic binding. Local `let`/`const`/`var`
+  shadow and qualified/member usages are excluded from cross-file candidates by
+  design.
+- `check_file` and helper live checks emit conservative bounded findings with
+  evidence and optional `CheckFix` (imports/exports, duplicates, usages/typos,
+  call/arity/type/nullability/heritage/return/flow/initializer). Limits apply
+  (`CheckLimits`); scale mode bounds affected paths/targets and skips large files
+  with explicit uncertainty. **Current behavior:** checks are computed and
+  surfaced automatically by the Pi helper on sync/context/post-edit, including
+  L5a-style semantic rules, without a separate opt-in. PRODUCT treats L5a as
+  conditional only after independent qualification. This is an audit gap and
+  owner decision: qualify, label/experiment-gate, or make optional.
+
+### 3.4 Configuration, observability, cache and platform
+
+- **Current:** compile-time Cargo features (`outline`/`analysis`/`application`/
+  `application-serde`/`grammar-dev`); helper flags `--root <workspace>` and
+  `--scale`; no user config file, no persistent cache, no telemetry/network code,
+  no language-package auto-download. Runtime/helper expose stats/capability/limit
+  fields in snapshots/responses. Linux is the only development/verification
+  platform.
+- **Target (PRODUCT §6.4/§7):** an official simple configuration with documented
+  options, clear invalid-config errors, shared/targeted integration settings,
+  observable runtime/capability/resource usage, and user-controlled persistent
+  cache (freshness, size, eviction, inspect/delete/disable) if caching is added.
+  Current implementation does not yet provide that config/cache UX; lack of cache
+  means no stale/corrupt-cache path exists today. WebAssembly/mobile/macOS/Windows
+  are not implemented/qualified.
+
+## 4. Pi integration (opt-in, `integrations/pi` + `integrations/pi-helper`)
+
+### 4.1 Install, lifecycle and scope
+
+From repository root:
+
+```sh
+npm install --prefix integrations/pi --ignore-scripts --no-audit --no-fund
+cargo build --manifest-path integrations/pi-helper/Cargo.toml
+pi -e ./integrations/pi/extension.ts
+```
+
+`-e` loads the local extension; omitting disables it and changes no global Pi
+configuration. The Rust helper is launched lazily from `target/{debug,release}`
+or `integrations/pi-helper/target/{debug,release}`; it is per-session/per-project
+in this implementation (no shared daemon across Pi/Neovim). JSONL over stdio,
+no listener, no command-execution API; closed on session switch/shutdown. The
+helper owns explicit workspace registration and bounded runtime/index state;
+native Pi tools (`read`, `grep`, `edit`, etc.) remain available and are not
+replaced.
+
+### 4.2 Model-facing tool `code_outline`
+
+One tool, registered **inactive by default**; deterministic `before_agent_start`
+activation when the user prompt requests structure/declaration/signature/source
+span, with a one-request grace lease for short follow-ups; assistant/tool
+continuation and custom messages do not consume the lease; session
+start/switch/shutdown resets. Explicit user opt-in is never removed; native-only
+read/grep does not start the helper. Parameters (`CodeOutlineParams`):
+`symbol`, `symbols` (up to 8 exact names, metadata only), `path`, `offset`,
+`source_start`, `include_source`, `outline`, `max_bytes` (default 3,072/max
+4,096).
+
+Modes:
+
+1. **Exact declaration lookup** (`symbol`; optional `path` filter): returns
+   compact candidates (name/kind/path/exact byte + 1-based line range/evidence/
+   signature/enclosing scopes) with coverage/ambiguity; `include_source=true`
+   only for one unambiguous delta with exact evidence, bounded source. Ambiguous
+   matches return candidates without bodies. `symbols` batch returns metadata
+   only and does not combine with outline/offset/source. Stale candidate between
+   lookup and retrieval returns `stale_candidate` rather than mismatched source.
+2. **Focused source** (`path` + optional `offset` or `source_start` +
+   `max_bytes`): smallest enclosing declaration for `offset` or bounded explicit
+   range; no full declaration list fallback, no unrelated declaration when
+   offset has no enclosing declaration; oversized output reports `truncated` +
+   `next_offset` or native-read guidance.
+3. **Explicit outline** (`path` + `outline=true`): declaration items up to 32
+   with `declarations_truncated`, no source bodies; native read/symbol lookup for
+   the rest.
+
+Output is allowlisted compact text (not raw DTO JSON), bounded to 6,000 chars
+for focused/symbol implementation results, 14,000 for explicit outline and
+12,000 for symbol/batch lookup. Includes status/diagnostics/opaque coverage,
+revision and evidence; omits repeated metadata/internal indices/null bookkeeping
+and unrequested stats. Native tools remain fallback for free text/large files/
+semantics; compiler/LSP/tests remain authority for type/semantic correctness.
+
+### 4.3 Automatic Code Guard and post-edit feedback
+
+- `tool_call` (edit/write): for untracked files, lazily captures pre-edit
+  context; failure to capture never blocks an untracked edit. For tracked files,
+  verifies current document and index revisions; on mismatch current code
+  returns `block: true` with refresh instruction (PRODUCT mismatch above).
+  Bash/powershell edits mark workspace dirty; external mutation is detected at
+  edit time. Session switching/closing closes helper and clears tracked state.
+- `tool_result` (successful edit/write unless bash/powershell): requests helper
+  `sync`, updates tracked revisions, emits at most one compact ≤400-character
+  post-edit note only if actionable (syntax/diagnostic/structural change with
+  evidence, affected relationship candidates with bounded/truncated display,
+  live-check summary), otherwise stays silent. Display deduplicates cross-file
+  paths (up to two distinct affected files), uses exact evidence tags and
+  truncation markers. If feedback is unavailable, emits an explicit
+  availability/uncertainty note rather than claiming correctness.
+- Helper protocol (machine-facing, JSONL v1, request id, bounded 512 KiB
+  request/1 MiB response, no listener): operations `search`, `context`,
+  `outline`, `sync`, `verify`, `verify_index`, `register_paths`, `sync_paths`,
+  `invalidate_workspace`, `stats`/lifecycle controls as implemented. Paths are
+  normalized relative paths; source windows are UTF-8-safe and bounded
+  (default 3,072/max 4,096 bytes); batch path limits apply; validation errors
+  use stable error codes (`invalid_request`, `invalid_path`, `stale_*`,
+  `workspace_*`, etc.).
+
+### 4.4 Pi capability matrix and qualification status
+
+| Language | Default Pi/helper backend | Notes |
+|---|---|---|
+| JS, TS, Python | Incremental Core | Lossless/query/feedback where supported; generated JS/Python optional under `grammar-dev` |
+| Rust, C, C++, Java, C#, Go | Legacy outline (`OutlineOnly`) | Declaration/ranges only; generated Core opt-in under `grammar-dev` |
+| Vue, Svelte | Legacy outline / component structure | Template/style opaque; embedded JS/TS routed only under relevant capability |
+
+The Pi product gate in PRODUCT §3.3 (≥55 independent tasks, ≥5 per 11 languages,
+3 runs/task/condition, ≥2 models, real workspaces, independent oracle) has
+**not been measured**. Existing evidence (M20 6 JS/Rust tasks single model/single
+trial; M28/M29 small single-model repeated tasks) establishes bounded behavior
+only, not PRODUCT gates. M16 remains PARTIAL historically; M16-C/M16-D/M16-E
+partial checkpoints and later M20–M29 evidence are historical records, not a
+Pi gate PASS.
+
+## 5. Neovim and other integrations
+
+Neovim plugin is a PRODUCT target after Pi (not current implementation); no
+Neovim adapter, shared runtime service or editor protocol exists in this tree.
+Shared runtime/single-instance/multi-client behavior in PRODUCT §5.1/§6.2 is a
+target for official long-lived integrations; current Pi launches a per-session
+helper and is not that shared service. PRODUCT explicitly excludes Pi/Neovim/
+shared-service from core 0.1 release gates.
+
+## 6. Error, truncation and degradation behavior
+
+- Unsupported request/language/frontend: explicit `Unsupported`/`None`/error;
+  never fall back to an unrelated language/parser.
+- Limit/budget: explicit status/diagnostic/coverage; no silent truncation.
+- Missing helper/binary/source: extension/tool returns clear unavailable/error
+  text; native tools remain usable; automatic capture failure does not block
+  untracked edits; post-edit availability failure says correctness was not checked.
+- Opaque/unsupported regions: reported as coverage uncertainty, not syntax error.
+- Invalid paths/config/arguments: clear error/usage exit without crash; no
+  automatic package download or network access.

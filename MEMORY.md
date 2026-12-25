@@ -1,37 +1,28 @@
 # Project Memory — code-outline
 
-This file is only a concise durable pointer for coding agents. It is **not** a
-source of truth and must not accumulate per-iteration status or measurements.
+This is only a concise durable pointer for coding agents, not a source of truth.
 
-- Current architecture and module ownership: `docs/ARCHITECTURE.md`
-- Normative contracts and status of extensions: `docs/CORE-CONTRACTS.md`
-- Development workflows and constraints: `docs/DEVELOPER-GUIDE.md`
-- Verification commands, ignored probes, and current gate state:
-  `docs/QUALIFICATION.md`
-- Measurement rules: `docs/PERFORMANCE-METHODOLOGY.md`
-- Remaining backlog and reconsideration conditions: `docs/ROADMAP.md`
-- Milestone history: `docs/CHANGELOG.md`
-- Rationale for persistent choices: `docs/DECISIONS.md`
-- Negative/uncertain experiment outcomes: `docs/EXPERIMENTS.md`
-- Reports, receipts, checkpoints, and Git/tag identities: `docs/EVIDENCE.md`
-- Historical reports (not living state): `docs/archive/README.md`
+- Product goals/scope/gates: `PRODUCT.md`
+- Behavior/interfaces/UX: `DESIGN.md`
+- Architecture/modules/contracts: `ARCHITECTURE.md`
+- Execution rules/commands/qualification: `AGENTS.md`
+- Current PRODUCT 0.1 audit: `docs/PRODUCT-0.1-GAP-MATRIX.md`
+- Historical qualification ledger: `docs/QUALIFICATION.md`
+- Evidence register: `docs/EVIDENCE.md`
+- Decisions/experiments/backlog: `docs/DECISIONS.md`, `docs/EXPERIMENTS.md`, `docs/ROADMAP.md`
+- Frozen historical reports: `docs/archive/README.md`
 
-Durable invariants to keep in mind:
+Durable invariants:
 
-1. `GreenNode`/`CoreTree`, schema IDs, request/plan contracts, budgets,
-   lossless/source-map guarantees, and immutable-artifact validation remain the
-   core baseline; no structural core rewrite is authorized by the research
-   history.
-2. The canonical scalar LR/GLR semantic path is the correctness truth. Fused
-   compact tables are derived accelerations and must fall back on table
-   identity mismatch; the archived `engine::grammar::research` APIs are not
-   production interfaces.
-3. Generated JS/Python frontends remain opt-in behind `grammar-dev`; changing
-   production defaults or promoting experimental execution requires explicit
-   scope and full evidence per the contracts.
-4. Performance statements require matched, host-captured evidence. Unmatched
-   windows, noisy shared-host runs, exploratory probes, and ignored manual
-   tests are not definitive speedup or correctness claims.
-5. Documentation consists of living canonical documents plus frozen
-   `docs/archive/` reports. Raw receipts stay ignored in `.cache/`; do not
-   commit build outputs or receipts.
+1. Preserve immutable-tree, schema, request/plan, budget/accounting,
+   lossless/source-map, projection, fallback and revision contracts.
+2. Canonical scalar LR/GLR/CoreTree path is correctness truth; compact/fused
+   tables are fallback-guarded accelerations; `grammar::research` and
+   `SemanticTree` spike are not production surfaces.
+3. Feature defaults do not change without explicit owner scope/evidence;
+   default `outline` stays Serde-free and no `unsafe` in library source.
+4. Performance/resource claims require matched host-captured evidence with
+   stated metric/process boundary; ignored/manual tests and noisy probes are not
+   qualification.
+5. Historical records/archives are preserved; new evidence is appended and
+   linked, never rewritten to match current source.
