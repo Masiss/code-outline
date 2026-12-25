@@ -6,6 +6,7 @@ use super::super::token::{Token, TokenKind};
 use super::RawBinding;
 use crate::application::relationship::types::BindingKind;
 use crate::application::types::ByteRange;
+use crate::engine::cancel::CancelToken;
 use crate::language::Language;
 
 fn matching(
@@ -16,7 +17,7 @@ fn matching(
     close: &str,
 ) -> Option<usize> {
     let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate().skip(open_index) {
+    for (offset, token) in tokens[open_index..].iter().enumerate() {
         if token.kind != TokenKind::Punct {
             continue;
         }
@@ -25,7 +26,7 @@ fn matching(
             text if text == close => {
                 depth = depth.saturating_sub(1);
                 if depth == 0 {
-                    return Some(index);
+                    return Some(open_index + offset);
                 }
             }
             _ => {}
@@ -65,7 +66,7 @@ fn expression_scope_end(tokens: &[Token], source: &str, start_index: usize) -> u
     let mut round = 0usize;
     let mut square = 0usize;
     let mut curly = 0usize;
-    for token in tokens.iter().skip(start_index) {
+    for token in &tokens[start_index..] {
         if token.kind == TokenKind::Punct {
             match token.text(source) {
                 "(" => round += 1,
@@ -87,29 +88,61 @@ fn expression_scope_end(tokens: &[Token], source: &str, start_index: usize) -> u
     u32::try_from(source.len()).unwrap_or(u32::MAX)
 }
 
-fn enclosing_scope(
-    decl_ranges: &[(u32, u32)],
-    token_start: u32,
-    token_end: u32,
-    source_len: u32,
-) -> ByteRange {
-    let mut best: Option<(u32, u32)> = None;
-    for &(start, end) in decl_ranges {
-        if start <= token_start && end >= token_end {
-            let span = end.saturating_sub(start);
-            if best.is_none_or(|(best_start, best_end)| span < best_end.saturating_sub(best_start))
-            {
-                best = Some((start, end));
-            }
+struct RangeIndex {
+    ranges: Vec<(u32, u32)>,
+    prefix_max_end: Vec<u32>,
+}
+
+impl RangeIndex {
+    fn new(ranges: &[(u32, u32)]) -> Self {
+        let mut ranges = ranges.to_vec();
+        ranges.sort_unstable_by_key(|range| range.0);
+        let mut prefix_max_end = Vec::with_capacity(ranges.len());
+        let mut max_end = 0u32;
+        for &(_, end) in &ranges {
+            max_end = max_end.max(end);
+            prefix_max_end.push(max_end);
+        }
+        Self {
+            ranges,
+            prefix_max_end,
         }
     }
-    best.map_or(
-        ByteRange {
-            start: 0,
-            end: source_len,
-        },
-        |(start, end)| ByteRange { start, end },
-    )
+
+    fn enclosing(&self, token_start: u32, token_end: u32) -> Option<(u32, u32)> {
+        let upper = self.ranges.partition_point(|range| range.0 <= token_start);
+        if upper == 0 || self.prefix_max_end[upper - 1] < token_end {
+            return None;
+        }
+        let mut best: Option<(u32, u32)> = None;
+        let mut best_span = u32::MAX;
+        let mut cursor = upper;
+        while cursor > 0 {
+            cursor -= 1;
+            let (start, end) = self.ranges[cursor];
+            if token_end.saturating_sub(start) >= best_span {
+                break;
+            }
+            if end >= token_end {
+                let span = end.saturating_sub(start);
+                if span < best_span {
+                    best = Some((start, end));
+                    best_span = span;
+                }
+            }
+        }
+        best
+    }
+
+    fn enclosing_or_all(&self, token_start: u32, token_end: u32, source_len: u32) -> ByteRange {
+        self.enclosing(token_start, token_end).map_or(
+            ByteRange {
+                start: 0,
+                end: source_len,
+            },
+            |(start, end)| ByteRange { start, end },
+        )
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -125,8 +158,10 @@ pub(super) fn collect_nested_bindings(
     decl_ranges: &[(u32, u32)],
     declaration_names: &[(u32, u32)],
     nested_ranges: &mut Vec<ByteRange>,
+    cancel: Option<&CancelToken>,
 ) {
     let source_len = u32::try_from(source.len()).unwrap_or(u32::MAX);
+    let range_index = RangeIndex::new(decl_ranges);
     let mut push = |name: String,
                     kind: BindingKind,
                     range: ByteRange,
@@ -148,6 +183,9 @@ pub(super) fn collect_nested_bindings(
     };
     let mut index = 0usize;
     while index < tokens.len() {
+        if index & 1023 == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
+            return;
+        }
         let token = tokens[index];
         if token.kind == TokenKind::Ident && token.text(source) == "function" {
             let mut cursor = index + 1;
@@ -189,7 +227,7 @@ pub(super) fn collect_nested_bindings(
                             bindings,
                             bindings_truncated,
                             &mut push,
-                            decl_ranges,
+                            &range_index,
                             source_len,
                         );
                         index = close + 1;
@@ -203,7 +241,10 @@ pub(super) fn collect_nested_bindings(
                 start: name_token.start,
                 end: name_token.end,
             };
-            if declaration_names.contains(&(name_token.start, name_token.end)) {
+            if declaration_names
+                .binary_search(&(name_token.start, name_token.end))
+                .is_ok()
+            {
                 index = cursor;
                 continue;
             }
@@ -214,7 +255,7 @@ pub(super) fn collect_nested_bindings(
                 let open = cursor;
                 if let Some(close) = matching(tokens, source, open, "(", ")") {
                     let scope =
-                        enclosing_scope(decl_ranges, name_token.start, name_token.end, source_len);
+                        range_index.enclosing_or_all(name_token.start, name_token.end, source_len);
                     if tokens.get(close + 1).is_some_and(|next| {
                         next.kind == TokenKind::Punct && next.text(source) == "{"
                     }) && let Some(body_close) = matching(tokens, source, close + 1, "{", "}")
@@ -245,7 +286,7 @@ pub(super) fn collect_nested_bindings(
                         bindings,
                         bindings_truncated,
                         &mut push,
-                        decl_ranges,
+                        &range_index,
                         source_len,
                     );
                     index = close + 1;
@@ -298,7 +339,7 @@ pub(super) fn collect_nested_bindings(
                     bindings,
                     bindings_truncated,
                     &mut push,
-                    decl_ranges,
+                    &range_index,
                     source_len,
                 );
             } else if let Some((param_index, name)) = param_indices
@@ -338,7 +379,7 @@ fn add_params(
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
     push: &mut impl FnMut(String, BindingKind, ByteRange, ByteRange, &mut Vec<RawBinding>, &mut bool),
-    decl_ranges: &[(u32, u32)],
+    range_index: &RangeIndex,
     source_len: u32,
 ) {
     let params = parameter_names_from_tokens(source, language, tokens, open, close);
@@ -358,16 +399,17 @@ fn add_params(
             end: close.end,
         })
         .unwrap_or_else(|| {
-            enclosing_scope(
-                decl_ranges,
+            range_index.enclosing_or_all(
                 tokens[open].start,
                 tokens.get(close).map_or(tokens[open].end, |t| t.end),
                 source_len,
             )
         });
     for (name, start, end) in params {
-        let Some(token_index) = tokens.iter().position(|token| {
-            token.start == start && token.end == end && token.kind == TokenKind::Ident
+        let Some(token_index) = (open + 1..close).find(|&index| {
+            tokens.get(index).is_some_and(|token| {
+                token.start == start && token.end == end && token.kind == TokenKind::Ident
+            })
         }) else {
             continue;
         };

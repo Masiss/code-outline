@@ -235,6 +235,12 @@ These clauses are binding for current code and supersede the former standalone
   GLR branches, diagnostics, speculative work, recovery attempts and related
   work. Exhaustion returns explicit status/diagnostic, never silent truncation;
   zero-width insertions are guarded against repeating at the same state/position.
+- Cooperative cancellation uses normalized `engine::cancel::CancelToken` polled
+  by parser budgets and incremental/application edits/analysis/checks. A
+  cancelled parse/edit returns `ParseStatus::Cancelled`/`AppParseStatus::Cancelled`
+  and leaves committed source/revision/tree/index state unchanged; retrying with
+  larger limits or after cancellation clears is the recovery path and must not
+  mutate prior committed state on budget failure.
 - Events are balanced, field-valid per kind, source-ordered, monotonic and
   deterministic; streaming sinks support outline/facts/query without a
   persistent CST/token vector.
@@ -436,7 +442,10 @@ result without upgrading `Syntactic`/`Unresolved` references or inventing
 undefined-variable diagnostics.
 
 `WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
-watch/global completeness claim. `complete_for_registered_inputs` covers only
+watch/global completeness claim. Its name index is a keyless open-addressed
+table with 64-bit overflow bitmap, hash resolved from the owning symbol entry
+(no parallel 32-bit key array/bloom), compact 8-byte duplicate nodes and wide
+fallbacks; per-file declaration records stay adaptive `Tiny`/`Compact`/`Wide`. `complete_for_registered_inputs` covers only
 explicitly registered inputs; rejected/oversized updates invalidate previous
 facts and mark coverage incomplete. Lookup returns bounded path-sorted candidates,
 not a winner/resolution; candidate usable only for current file identity/revision
@@ -483,20 +492,17 @@ until independent qualification (see gap matrix and owner decision).
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro
   modeling are not implemented.
-- 50k workspace exceeds the PRODUCT 0.1 128 MiB target: M30 current helper HWM
-  140.66 MiB; application `WorkspaceIndex` alone 130.58 MiB plus ~9.8 MiB
-  helper overhead; compact `RelationshipIndex` alone ~16.9 MiB. Workspace
-  declaration storage is the dominant retained cost.
-- 5 MiB general (non-trivia) edits: core session p95 ~23.4 ms and application
-  edit p95 ~23.2 ms pass 50 ms, but helper sync stalls because
-  `relationship_snapshot` (~52 s) and direct `check_file` (~60 s) scale poorly
-  on 104k declarations/209k usages; helper scale skips >2 MiB semantic checks
-  with coverage uncertainty. Trivia/append-only helper edit distribution was
-  42.6 ms p95, so workloads must distinguish trivia vs general edits.
+- M31 closed the 50k/5 MiB resource gaps on the frozen scope: helper 50k HWM
+  120.0 MiB (app `WorkspaceIndex` 110.5 MiB); 5 MiB general edit p95 helper
+  30.9 ms/core 28.6 ms/application 29.4 ms; 10k general 0.64 ms; 10k cross-file
+  8.06 ms; idle/1k/10k HWM 3.26/7.88/27.84 MiB; 1k×100k edit RSS growth 0%. See
+  [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md) for current evidence.
+  Stretch targets 50k≤64 MiB, 5 MiB≤15 ms and cross-file≤5 ms remain unmet;
+  deferred scale helper sync (>2 MiB source) reports explicit deferred/coverage
+  uncertainty and refreshes on subsequent operations.
 - No shared daemon across long-lived clients; no public plugin/package
-  isolation ABI; no cooperative parser cancellation API; no persistent
-  cache/CLI/Neovim implementation. M30 baseline details:
-  [docs/M30-REPORT.md](docs/M30-REPORT.md).
+  isolation ABI; no persistent cache/CLI/Neovim implementation. M30 baseline
+  details: [docs/M30-REPORT.md](docs/M30-REPORT.md).
 - See [docs/ROADMAP.md](docs/ROADMAP.md) for backlog, [docs/DECISIONS.md](docs/DECISIONS.md)
   for rationale, [docs/EVIDENCE.md](docs/EVIDENCE.md) for receipts and
   [docs/QUALIFICATION.md](docs/QUALIFICATION.md) for historical qualification.

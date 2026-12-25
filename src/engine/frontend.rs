@@ -1,6 +1,7 @@
 //! Backend-neutral language frontend contract and module parsing driver.
 
 use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
+use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{
     CoreDiagnostic, DiagnosticKind, ParseStatus, normalize_diagnostics,
 };
@@ -342,6 +343,7 @@ pub(crate) fn parse_lexed_module(
         bytes_lexed,
         candidates,
         None,
+        None,
     )
 }
 
@@ -355,6 +357,7 @@ pub(crate) fn parse_lexed_module_with_state(
     bytes_lexed: u64,
     candidates: &mut ReuseCandidates,
     mut state: Option<&mut (dyn crate::engine::session_state::SessionParseState + '_)>,
+    cancel: Option<CancelToken>,
 ) -> Result<ParseOutcome, EngineError> {
     let _event_buffer_scope = crate::engine::events::EventBufferPoolGuard::new();
     let spec = frontend.spec();
@@ -364,7 +367,7 @@ pub(crate) fn parse_lexed_module_with_state(
     if source.len() > u32::MAX as usize || source.len() as u64 > limits.max_source_bytes {
         return Err(EngineError::SourceTooLarge);
     }
-    let mut budget = ParseBudget::new(limits, source.len());
+    let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel);
     budget.inspect(source.len() as u64);
     budget.record_lex_bytes(bytes_lexed);
 
@@ -751,6 +754,33 @@ pub fn parse(
 ) -> Result<CoreParseResult, EngineError> {
     let mut empty = ReuseCandidates::new();
     parse_module(frontend, source, plan, limits, &mut empty).map(|outcome| outcome.result)
+}
+
+/// Parse with cooperative cancellation. A cancelled parse returns a result
+/// with `ParseStatus::Cancelled`; callers must not treat it as complete.
+pub fn parse_cancellable(
+    frontend: &dyn Frontend,
+    source: &str,
+    plan: ParsePlan,
+    limits: ParseLimits,
+    cancel: &CancelToken,
+) -> Result<CoreParseResult, EngineError> {
+    let lexed = frontend.tokenize_document(source);
+    validate_lossless_tokens(source, &lexed.lexed.tokens)
+        .map_err(EngineError::InvalidTokenStream)?;
+    let mut candidates = ReuseCandidates::new();
+    let outcome = parse_lexed_module_with_state(
+        frontend,
+        source,
+        plan,
+        limits,
+        &lexed.lexed,
+        source.len() as u64,
+        &mut candidates,
+        None,
+        Some(cancel.clone()),
+    )?;
+    Ok(outcome.result)
 }
 
 /// Helper for frontends: convert a transactional event buffer into a green root.

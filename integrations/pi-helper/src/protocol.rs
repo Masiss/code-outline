@@ -232,22 +232,35 @@ pub(super) fn minimal_edit(before: &str, after: &str) -> Result<Edit, ServiceErr
             "source range exceeds the edit protocol",
         ));
     }
-    let mut prefix = before
-        .bytes()
-        .zip(after.bytes())
-        .take_while(|(left, right)| left == right)
-        .count();
+    let left_bytes = before.as_bytes();
+    let right_bytes = after.as_bytes();
+    let common = left_bytes.len().min(right_bytes.len());
+    let mut prefix = 0usize;
+    while prefix + 8 <= common
+        && left_bytes[prefix..prefix + 8] == right_bytes[prefix..prefix + 8]
+    {
+        prefix += 8;
+    }
+    while prefix < common && left_bytes[prefix] == right_bytes[prefix] {
+        prefix += 1;
+    }
     while prefix > 0 && (!before.is_char_boundary(prefix) || !after.is_char_boundary(prefix)) {
         prefix -= 1;
     }
-    let max_suffix = before.len().min(after.len()).saturating_sub(prefix);
-    let mut suffix = before
-        .bytes()
-        .rev()
-        .zip(after.bytes().rev())
-        .take(max_suffix)
-        .take_while(|(left, right)| left == right)
-        .count();
+    let max_suffix = common.saturating_sub(prefix);
+    let mut suffix = 0usize;
+    while suffix + 8 <= max_suffix
+        && left_bytes[left_bytes.len() - suffix - 8..left_bytes.len() - suffix]
+            == right_bytes[right_bytes.len() - suffix - 8..right_bytes.len() - suffix]
+    {
+        suffix += 8;
+    }
+    while suffix < max_suffix
+        && left_bytes[left_bytes.len() - 1 - suffix]
+            == right_bytes[right_bytes.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
     while suffix > 0
         && (!before.is_char_boundary(before.len() - suffix)
             || !after.is_char_boundary(after.len() - suffix))

@@ -13,7 +13,7 @@ mod workspace;
 
 pub use checks::{
     CheckEvidence, CheckFinding, CheckFix, CheckKind, CheckLimits, CheckReport, CheckTarget,
-    check_file,
+    check_file, check_file_cancellable,
 };
 pub use feedback::{
     DiagnosticDelta, DiagnosticDeltaItem, DiagnosticDeltaKind, StructuralChange,
@@ -30,8 +30,8 @@ pub use relationship::{
     RelationshipSnapshot, RelationshipUpdate, RelationshipUpdateContext, RelationshipUsage,
     RelationshipWorkspace, ResolvedCallTarget, ResolvedSymbol, ReturnExprFact, ReturnExprKind,
     ReturnFact, ReturnValue, SymbolSource, SymbolVisibility, TypeKind, UsageForm,
-    import_resolves_to, relationship_delta, relationship_snapshot, resolve_call_target,
-    trivia_only_tail_change,
+    import_resolves_to, relationship_delta, relationship_snapshot,
+    relationship_snapshot_cancellable, resolve_call_target, trivia_only_tail_change,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

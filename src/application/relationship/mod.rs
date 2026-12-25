@@ -49,6 +49,17 @@ pub fn relationship_snapshot(
     extract::snapshot(source, language, parsed, limits)
 }
 
+/// Extract a relationship snapshot with cooperative cancellation.
+pub fn relationship_snapshot_cancellable(
+    source: &str,
+    language: Language,
+    parsed: &ParseResult,
+    limits: RelationshipLimits,
+    cancel: &crate::engine::cancel::CancelToken,
+) -> Result<RelationshipSnapshot, RelationshipError> {
+    extract::snapshot_cancellable(source, language, parsed, limits, cancel)
+}
+
 /// Derive a conservative same-document change-impact delta from before/after
 /// source revisions. Declaration changes use syntax facts; affected usages are
 /// lexical candidates only.

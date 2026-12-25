@@ -46,20 +46,16 @@ impl<'s, 't> Analyzer<'s, 't> {
         {
             return;
         }
-        let entry = Binding {
-            name: binding.name.clone(),
-            from: token.start,
-        };
         let scope_range = if self.language == Language::Python {
             if let Some(&declaration) = self.decl_stack.last() {
-                self.decl_scopes[declaration].push(entry);
+                self.decl_scopes[declaration].insert(binding.name.clone(), ());
                 let range = self.decl_ranges[declaration];
                 Some(ByteRange {
                     start: range.0,
                     end: range.1,
                 })
             } else {
-                self.root_bindings.push(entry);
+                self.root_bindings.insert(binding.name.clone(), ());
                 Some(ByteRange {
                     start: 0,
                     end: u32::try_from(self.source.len()).unwrap_or(u32::MAX),
@@ -68,7 +64,7 @@ impl<'s, 't> Analyzer<'s, 't> {
         } else {
             let scope_index = self.brace_scopes.len().saturating_sub(1);
             if let Some(scope) = self.brace_scopes.last_mut() {
-                scope.push(entry);
+                scope.insert(binding.name.clone(), ());
             }
             Some(ByteRange {
                 start: self
@@ -108,29 +104,21 @@ impl<'s, 't> Analyzer<'s, 't> {
         }
     }
 
-    pub(super) fn is_locally_bound(&self, name: &str, offset: u32) -> bool {
-        for scope in self.brace_scopes.iter().rev() {
-            if scope
-                .iter()
-                .rev()
-                .any(|binding| binding.name == name && binding.from <= offset)
-            {
-                return true;
-            }
-        }
-        for &index in self.decl_stack.iter().rev() {
-            if self.decl_scopes[index]
-                .iter()
-                .rev()
-                .any(|binding| binding.name == name && binding.from <= offset)
-            {
-                return true;
-            }
-        }
-        self.root_bindings
+    pub(super) fn is_locally_bound(&self, name: &str, _offset: u32) -> bool {
+        // Bindings are inserted in scan order (or parameter setup for an
+        // enclosing declaration), so every entry in an active scope is at or
+        // before the current token. Name maps keep lookup O(active depth)
+        // instead of scanning every binding in the scope.
+        self.brace_scopes
             .iter()
             .rev()
-            .any(|binding| binding.name == name && binding.from <= offset)
+            .any(|scope| scope.contains_key(name))
+            || self
+                .decl_stack
+                .iter()
+                .rev()
+                .any(|&index| self.decl_scopes[index].contains_key(name))
+            || self.root_bindings.contains_key(name)
     }
 
     pub(super) fn is_qualifier_separator(&self, text: &str) -> bool {

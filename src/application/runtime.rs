@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::engine::api::Engine;
+use crate::engine::cancel::CancelToken;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::query::SyntaxQuery;
 use crate::engine::session::IncrementalSession;
@@ -162,7 +163,20 @@ impl ApplicationRuntime {
         expected: DocumentRevision,
         edit: Edit,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, None)
+        self.apply_edit_internal(id, expected, edit, None, None)
+    }
+
+    /// Apply an edit with cooperative cancellation. Cancellation leaves the
+    /// committed revision/source/tree unchanged and returns a snapshot with
+    /// `AppParseStatus::Cancelled`.
+    pub fn apply_edit_cancellable(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        cancel: &CancelToken,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, None, Some(cancel))
     }
 
     /// Apply an edit using an already parsed replacement outline for
@@ -174,7 +188,7 @@ impl ApplicationRuntime {
         edit: Edit,
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, Some(parsed))
+        self.apply_edit_internal(id, expected, edit, Some(parsed), None)
     }
 
     fn apply_edit_internal(
@@ -183,9 +197,15 @@ impl ApplicationRuntime {
         expected: DocumentRevision,
         edit: Edit,
         parsed_override: Option<&crate::outline::ParseResult>,
+        cancel: Option<&CancelToken>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            let mut snapshot = self.snapshot(id)?;
+            snapshot.status = AppParseStatus::Cancelled;
+            return Ok(snapshot);
+        }
         let revision = next_revision(id, entry.revision)?;
         let old_source = entry.source();
         edit.validate(&old_source)
@@ -203,21 +223,39 @@ impl ApplicationRuntime {
             });
         }
         let entry = self.documents.get_mut(&id).expect("entry checked above");
+        let mut cancelled = false;
         match &mut entry.backend {
             Backend::Core(session) => {
-                session.apply_edit(edit)?;
+                let result = match cancel {
+                    Some(token) => session.apply_edit_cancellable(edit, token)?,
+                    None => session.apply_edit(edit)?,
+                };
+                cancelled = result.status == crate::engine::diagnostics::ParseStatus::Cancelled;
             }
             Backend::Outline { source, parsed } => {
                 let new_source = edit
                     .apply(source)
                     .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
-                let new_parsed = match parsed_override {
-                    Some(parsed) => parsed.clone(),
-                    None => crate::parse_outline(&new_source, entry.language)?,
-                };
-                *source = Arc::from(new_source);
-                *parsed = new_parsed;
+                if cancel.is_some_and(CancelToken::is_cancelled) {
+                    cancelled = true;
+                } else {
+                    let new_parsed = match parsed_override {
+                        Some(parsed) => parsed.clone(),
+                        None => crate::parse_outline(&new_source, entry.language)?,
+                    };
+                    if cancel.is_some_and(CancelToken::is_cancelled) {
+                        cancelled = true;
+                    } else {
+                        *source = Arc::from(new_source);
+                        *parsed = new_parsed;
+                    }
+                }
             }
+        }
+        if cancelled {
+            let mut snapshot = self.snapshot(id)?;
+            snapshot.status = AppParseStatus::Cancelled;
+            return Ok(snapshot);
         }
         entry.revision = revision;
         *entry.outline_cache.borrow_mut() = None;

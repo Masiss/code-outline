@@ -24,6 +24,7 @@ use crate::workspace::DocumentState;
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
+const SCALE_DEFERRED_SOURCE_BYTES: usize = 2 * 1024 * 1024;
 
 fn compact_checks(
     reports: &[CheckReport],
@@ -464,6 +465,7 @@ impl Service {
     }
 
     fn context(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let relative = required_path(request)?;
         let max_bytes = source_window_limit(request)?;
         let (language, source) = self.load_source(relative)?;
@@ -558,6 +560,7 @@ impl Service {
     }
 
     fn outline(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
@@ -612,7 +615,8 @@ impl Service {
         }))
     }
 
-    fn verify(&self, request: &Value) -> Result<Value, ServiceError> {
+    fn verify(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let relative = required_path(request)?;
         let expected = request
             .get("revision")
@@ -641,6 +645,7 @@ impl Service {
     }
 
     fn verify_index(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let relative = required_path(request)?;
         let expected = request
             .get("revision")
@@ -677,10 +682,172 @@ impl Service {
         Ok(json!({ "invalidated": true, "stats": self.stats_json() }))
     }
 
+    fn refresh_deferred_documents(&mut self) -> Result<(), ServiceError> {
+        let pending: Vec<(String, Language, Arc<str>)> = self
+            .documents
+            .iter()
+            .filter(|(_, state)| state.needs_refresh)
+            .map(|(path, state)| (path.clone(), state.language, Arc::clone(&state.source)))
+            .collect();
+        for (relative, language, source) in pending {
+            let parsed = parse_outline(&source, language).ok().map(Arc::new);
+            self.index_source_parsed(
+                &relative,
+                language,
+                &source,
+                parsed.as_deref(),
+                true,
+            )?;
+            if let Some(state) = self.documents.get_mut(&relative) {
+                state.parsed = parsed;
+                state.needs_refresh = false;
+            }
+        }
+        Ok(())
+    }
+
+    fn sync_large_deferred(
+        &mut self,
+        relative: &str,
+        language: Language,
+        source: Arc<str>,
+    ) -> Result<Value, ServiceError> {
+        let existing = self.documents.get(relative).map(|state| {
+            (
+                state.id,
+                state.revision,
+                Arc::clone(&state.source),
+                state.source.as_ref() == source.as_ref(),
+            )
+        });
+        let (changed, opened, edit_opt, before_snapshot, after) =
+            if let Some((id, revision, old_source, same)) = existing {
+                if same {
+                    let snapshot = self
+                        .runtime
+                        .snapshot(id)
+                        .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
+                    return Ok(json!({
+                        "path": relative,
+                        "changed": false,
+                        "snapshot": compact_snapshot(snapshot),
+                        "edit_feedback": {
+                            "changed": false,
+                            "opened": false,
+                            "deferred": true,
+                            "coverage_uncertain": true,
+                        },
+                        "index_outcome": {
+                            "state": "deferred",
+                            "path": relative,
+                            "coverage_uncertain": true,
+                        },
+                        "index_file_revision": Value::Null,
+                        "deferred": true,
+                    }));
+                }
+                let before = self
+                    .runtime
+                    .snapshot(id)
+                    .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
+                let edit = minimal_edit(&old_source, &source)?;
+                let after = self
+                    .runtime
+                    .apply_edit(id, revision, edit.clone())
+                    .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
+                (true, false, Some(edit), Some(before), after)
+            } else {
+                self.evict_live_document_if_needed();
+                let snapshot = self
+                    .runtime
+                    .open(language, source.to_string())
+                    .map_err(|_| ServiceError::new("resource_limit", "document open failed or limit reached"))?;
+                self.documents.insert(
+                    relative.to_owned(),
+                    DocumentState {
+                        id: snapshot.document_id,
+                        revision: snapshot.revision,
+                        language,
+                        source: Arc::clone(&source),
+                        parsed: None,
+                        needs_refresh: true,
+                    },
+                );
+                self.touch_document(relative);
+                (false, true, None, None, snapshot)
+            };
+        if let Some(state) = self.documents.get_mut(relative) {
+            state.revision = after.revision;
+            state.source = source;
+            state.parsed = None;
+            state.needs_refresh = true;
+        }
+        let diagnostic = match (before_snapshot.as_ref(), edit_opt.as_ref()) {
+            (Some(before), Some(edit)) => diagnostic_delta(
+                &before.diagnostics,
+                &after.diagnostics,
+                edit,
+                before.status.clone(),
+                after.status.clone(),
+            ),
+            _ => code_outline::application::DiagnosticDelta {
+                items: Vec::new(),
+                coverage_uncertain: true,
+            },
+        };
+        let snapshot_json = compact_snapshot(after.clone());
+        Ok(json!({
+            "path": relative,
+            "changed": changed,
+            "snapshot": snapshot_json,
+            "edit_feedback": {
+                "changed": changed,
+                "opened": opened,
+                "revision": after.revision.0,
+                "diagnostic_delta": diagnostic,
+                "structural_delta": {
+                    "changes": [],
+                    "truncated": false,
+                    "coverage_uncertain": true,
+                    "deferred": true,
+                },
+                "relationship_delta": {
+                    "changes": [],
+                    "affected_usages": [],
+                    "changes_truncated": false,
+                    "affected_truncated": false,
+                    "coverage_uncertain": true,
+                    "cross_file_affected": [],
+                    "cross_file_truncated": false,
+                    "deferred": true,
+                },
+                "checks": {
+                    "items": [],
+                    "truncated": false,
+                    "coverage_uncertain": true,
+                    "deferred": true,
+                },
+                "deferred": true,
+            },
+            "index_outcome": {
+                "state": "deferred",
+                "path": relative,
+                "coverage_uncertain": true,
+            },
+            "index_file_revision": Value::Null,
+            "deferred": true,
+        }))
+    }
+
     fn sync(&mut self, request: &Value) -> Result<Value, ServiceError> {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
+        if self.limits.scale && source.len() > SCALE_DEFERRED_SOURCE_BYTES {
+            let result = self.sync_large_deferred(relative, language, source)?;
+            return Ok(result);
+        }
+        self.refresh_deferred_documents()?;
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
         let feedback = self.update_document(
             relative,
@@ -854,6 +1021,7 @@ impl Service {
                     language,
                     source,
                     parsed: parsed_cache,
+                    needs_refresh: false,
                 },
             );
             self.touch_document(relative);
@@ -1037,6 +1205,7 @@ impl Service {
     }
 
     fn search(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let name = request
             .get("name")
             .and_then(Value::as_str)
@@ -1177,6 +1346,7 @@ impl Service {
     }
 
     fn register_paths(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let paths = string_array(request, "paths", self.limits.max_paths_per_request)?;
         let unique: BTreeSet<_> = paths.into_iter().collect();
         let unique_requested = unique.len();
@@ -1232,6 +1402,7 @@ impl Service {
     }
 
     fn sync_paths(&mut self, request: &Value) -> Result<Value, ServiceError> {
+        self.refresh_deferred_documents()?;
         let changed = string_array(request, "changed", self.limits.max_paths_per_request)?;
         let deleted = string_array(request, "deleted", self.limits.max_paths_per_request)?;
         let result = self.sync_paths_inner(&changed, &deleted)?;

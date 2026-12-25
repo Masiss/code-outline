@@ -174,7 +174,10 @@ pub(super) fn check_usage_rules(
             }
         }
     }
-    for usage in &snapshot.usages {
+    for (usage_index, usage) in snapshot.usages.iter().enumerate() {
+        if usage_index & 255 == 0 && state.cancelled() {
+            return;
+        }
         if usage.form != UsageForm::Call || usage.evidence != RelationshipEvidence::Unresolved {
             continue;
         }

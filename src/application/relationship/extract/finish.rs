@@ -7,6 +7,8 @@ use crate::application::relationship::types::{
     VariableFact,
 };
 
+use std::collections::HashMap;
+
 use super::super::lexical::RawBinding;
 
 pub(super) fn finalize_bindings(
@@ -46,6 +48,28 @@ pub(super) fn apply_binding_evidence(
     bindings: &[RelationshipBinding],
     usages: &mut [RelationshipUsage],
 ) {
+    // Index bindings by name with prefix-maximum scope end. The original
+    // predicate requires binding.range.start <= usage.start,
+    // scope_range.start <= usage.start and scope_range.end >= usage.end;
+    // both start constraints collapse to max(start) <= usage.start, and the
+    // prefix maximum of scope ends answers the containment query in O(log n)
+    // per usage instead of scanning every binding.
+    let mut by_name: HashMap<&str, Vec<(u32, u32)>> = HashMap::new();
+    for binding in bindings {
+        let start = binding.range.start.max(binding.scope_range.start);
+        by_name
+            .entry(binding.name.as_str())
+            .or_default()
+            .push((start, binding.scope_range.end));
+    }
+    for entries in by_name.values_mut() {
+        entries.sort_unstable_by_key(|entry| entry.0);
+        let mut max_end = 0u32;
+        for entry in entries.iter_mut() {
+            max_end = max_end.max(entry.1);
+            entry.1 = max_end;
+        }
+    }
     for usage in usages.iter_mut() {
         if usage.form.is_qualified()
             || matches!(
@@ -55,12 +79,11 @@ pub(super) fn apply_binding_evidence(
         {
             continue;
         }
-        if bindings.iter().any(|binding| {
-            binding.name == usage.name
-                && binding.range.start <= usage.range.start
-                && binding.scope_range.start <= usage.range.start
-                && binding.scope_range.end >= usage.range.end
-        }) {
+        let Some(entries) = by_name.get(usage.name.as_str()) else {
+            continue;
+        };
+        let count = entries.partition_point(|entry| entry.0 <= usage.range.start);
+        if count > 0 && entries[count - 1].1 >= usage.range.end {
             usage.evidence = RelationshipEvidence::LocalBinding;
             usage.target = None;
         }

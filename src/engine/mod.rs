@@ -3,6 +3,7 @@
 //! registry, and incremental sessions.
 
 pub mod budget;
+pub mod cancel;
 pub mod diagnostics;
 mod document;
 pub mod events;

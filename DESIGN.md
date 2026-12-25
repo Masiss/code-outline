@@ -63,7 +63,10 @@ all three states.
 
 Current contract: every application request names the exact document revision;
 stale requests fail before mutation; results carry the revision they describe;
-snapshots/captures are detached DTOs. Helper/Pi reject stale candidates and
+snapshots/captures are detached DTOs. Cooperative cancellation (`CancelToken`)
+is opt-in on engine/application edit APIs, returns `Cancelled`, and preserves
+the last committed source/revision/tree; budget failures likewise preserve
+committed state and recover with larger limits or a retry. Helper/Pi reject stale candidates and
 verify tracked document/index revisions. Stale results are never presented as
 current. Conflicting-source-edit blocking is owner-approved source-integrity
 protection (§1.1), not a semantic feedback block.
@@ -168,7 +171,11 @@ compiler fallback.
   sync/context/post-edit on the current implementation; they remain subject to
   independent PRODUCT qualification before being called Qualified/Supported.
   Do not disable or downgrade proactively; M30 evaluates ON/OFF behavior,
-  precision/recall, freshness and overhead.
+  precision/recall, freshness and overhead. In helper `--scale` mode, edits to
+  sources >2 MiB return an explicit `deferred`/coverage-uncertain response after
+  runtime source update; parse/index refresh runs on a subsequent helper
+  operation; pending or failed parse/index refresh remains explicit
+  unavailable/uncertain rather than fresh complete analysis.
 
 ### 3.4 Configuration, observability, cache and platform
 

@@ -49,6 +49,9 @@ pub(super) fn check_call_rules(
         }
     }
     for (index, usage) in snapshot.usages.iter().enumerate() {
+        if index & 255 == 0 && state.cancelled() {
+            return;
+        }
         if !usage.form.is_call() {
             continue;
         }

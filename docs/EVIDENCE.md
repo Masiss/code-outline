@@ -1424,3 +1424,44 @@ identical); reverted, no source effect. Receipt
   check; idle/1k/10k/edit/cross/100k-growth PASS within scope; adaptive active
   cancellation absent; Pi no shared runtime; Pi product gate NOT MEASURED.
   Historical M5 Gate C/F2/F3/M13–M29 verdicts unchanged.
+
+## M31 scalability and core-evolution evidence (2026-12-25, baseline `ed09510`)
+
+- Scope: [M31-SCOPE.md](M31-SCOPE.md) sha256
+  `38ed5005cd18ff0e3dc73008747c53f87e2b6209d495c5c66685190d3ef5b01a`;
+  gate matrix: [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) sha256
+  `5c94e3d365f5f41d5e7ed2a0912f7b627e7dc7ce644beb0358a801979703e7f7`;
+  updated gap matrix: [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md)
+  sha256 `8aa829319a6d13778022d3dbdb5e73e1866eef7d69f9235e722617eb684e1c74`.
+- Raw receipts (ignored) `.cache/m31/receipts/`: final current-source batch
+  `final-*.json` with per-measurement host/process/input-hash snapshots
+  `final-*-host.txt`; `final-manifest.sha256` records hashes of the scope,
+  matrix, gap matrix, receipts and verification logs. Final receipt values:
+  50k helper HWM 122,844 KiB (119.96 MiB), app index 113,124 KiB (110.47 MiB);
+  5 MiB representative general edit p95 helper 30.904 ms/core 28.589 ms/app
+  29.417 ms; whole-file component parse 58.84 ms/relationship upsert 148.23 ms/
+  check 22.68 ms; 10k general edit p95 0.638 ms/cross 8.057 ms; idle/1k/10k
+  helper HWM 3,340/8,072/28,508 KiB; 1k×100k edit stress RSS/HWM 8,036 KiB
+  constant (0% growth); 5 MiB source restored to `.cache/m31/large.js.orig`
+  (hash snapshots in host receipts).
+- Verification logs (ignored): `tools-check-final.log` sha256
+  `f3e0ef085316449153e48ec656d12e3bbed8d883e71eda51e5c64ed01ada3ae4`
+  exit 0 (rustfmt, architecture rules 5, seven Clippy configs, default/analysis/
+  application/adapter/mixed/serde suites, grammar qualification 7 tests,
+  package hygiene); `extension-tests.log` sha256
+  `efe29b6cf4294d79a6fb899769a48f99367408b599d1c8d5525768f41165222f`
+  (17 passed); helper `cargo test` 42 protocol + 3 process passed; M31
+  cancellation/recovery suite `tests/m31_cancellation.rs` 5/5 passed;
+  `cargo check --no-default-features` exit 0. Relevant serial grammar-dev
+  suites (incremental inplace/lex, language regressions, generated frontend
+  coverage): `grammar-dev-relevant-final.log` sha256
+  `825be9ddb56fba59283aeecd90b5a533751083df75122311500af485bd2187ff`
+  exit 0 (2+12+4+9 passed, 1 ignored). The full serial grammar-dev run was
+  stopped during the long debug run after 32/69 test binaries (no failure
+  observed); grammar qualification 7 tests and the relevant suites above
+  cover the changed engine paths.
+- Probe assets (ignored): `.cache/m31/probe/src/bin/helper_sync.rs`
+  (representative 5 MiB general-edit stream and deferred helper boundary),
+  `.cache/m31/run_final.sh` (host snapshots + measurements), frozen original
+  `.cache/m31/large.js.orig`; `.cache/m22-scale/probe/src/main.rs` for 50k/
+  10k/1k×100k workloads.

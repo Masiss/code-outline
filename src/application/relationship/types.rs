@@ -384,6 +384,7 @@ pub enum RelationshipError {
     ParseFailure,
     FileLimit,
     RetainedBytesLimit,
+    Cancelled,
 }
 
 impl fmt::Display for RelationshipError {
@@ -396,6 +397,7 @@ impl fmt::Display for RelationshipError {
             Self::RetainedBytesLimit => {
                 formatter.write_str("relationship workspace retained-byte limit reached")
             }
+            Self::Cancelled => formatter.write_str("relationship analysis was cancelled"),
         }
     }
 }

@@ -346,7 +346,8 @@ impl WorkspaceIndex {
         let count = entry.symbols.len();
         self.files.insert(path, entry);
         for (hash, reference) in references {
-            self.names.push(hash, reference);
+            self.names
+                .push(hash, reference, &|value| reference_hash(&self.files, value));
         }
         self.retained_bytes = projected;
         self.declarations = new_total;
@@ -419,13 +420,16 @@ impl WorkspaceIndex {
             hashes.insert(hash_name(symbol.name(&entry.name_arena)));
         }
         for hash in hashes {
-            self.names.remove_file(hash, file_id);
+            self.names
+                .remove_file(hash, file_id, &|value| reference_hash(&self.files, value));
         }
     }
 
     fn name_refs(&self, name: &str) -> Vec<IndexRef> {
         let mut refs = Vec::new();
-        self.names.copy_refs(hash_name(name), &mut refs);
+        self.names.copy_refs(hash_name(name), &mut refs, &|value| {
+            reference_hash(&self.files, value)
+        });
         refs.retain(|reference| self.reference_name(*reference) == Some(name));
         refs
     }
@@ -467,7 +471,9 @@ impl WorkspaceIndex {
         hashes.extend(new_counts.keys().copied());
         let mut bucket_delta = 0isize;
         for hash in hashes {
-            let old_total = self.names.len(hash);
+            let old_total = self
+                .names
+                .len(hash, &|value| reference_hash(&self.files, value));
             let old_count = old_counts.get(&hash).copied().unwrap_or(0);
             let new_count = new_counts.get(&hash).copied().unwrap_or(0);
             let new_total = old_total
@@ -500,6 +506,14 @@ impl WorkspaceIndex {
             .map(WorkspaceRevision)
             .ok_or(WorkspaceError::RevisionExhausted)
     }
+}
+
+fn reference_hash(files: &WorkspaceFiles, reference: IndexRef) -> u32 {
+    files
+        .entry_by_id(u64::from(reference.file_id))
+        .and_then(|entry| entry.symbol_name(reference.symbol_index as usize))
+        .map(hash_name)
+        .unwrap_or(0)
 }
 
 fn new_symbol_name<'a>(symbol: SymbolRef<'_>, arena: &'a str) -> &'a str {

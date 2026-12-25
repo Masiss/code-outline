@@ -1,5 +1,6 @@
 //! Explicit parse-session resource accounting and limits.
 
+use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::ParseStatus;
 
 /// Hard ceiling for logical parser depth and LR state-stack depth.
@@ -124,11 +125,21 @@ pub struct ParseBudget {
     halted: bool,
     halt_reason: Option<&'static str>,
     status: ParseStatus,
+    cancel: Option<CancelToken>,
 }
 
 impl ParseBudget {
     #[must_use]
     pub fn new(limits: ParseLimits, input_bytes: usize) -> Self {
+        Self::new_with_cancel(limits, input_bytes, None)
+    }
+
+    #[must_use]
+    pub fn new_with_cancel(
+        limits: ParseLimits,
+        input_bytes: usize,
+        cancel: Option<CancelToken>,
+    ) -> Self {
         let counters = WorkCounters {
             input_bytes: input_bytes as u64,
             ..WorkCounters::default()
@@ -146,7 +157,29 @@ impl ParseBudget {
             halt_reason: (input_bytes as u64 > limits.max_source_bytes)
                 .then_some("max_source_bytes"),
             status,
+            cancel,
         }
+    }
+
+    #[inline]
+    fn cancel_requested(&self) -> bool {
+        self.cancel.as_ref().is_some_and(CancelToken::is_cancelled)
+    }
+
+    #[inline]
+    fn exhaust_cancelled(&mut self) -> bool {
+        self.halted = true;
+        self.halt_reason = Some("cancelled");
+        self.status = self.status.combine(ParseStatus::Cancelled);
+        false
+    }
+
+    #[inline]
+    fn poll_cancel(&mut self, progress: u64) -> bool {
+        if progress & 63 == 0 && self.cancel_requested() {
+            return self.exhaust_cancelled();
+        }
+        true
     }
 
     #[must_use]
@@ -219,7 +252,11 @@ impl ParseBudget {
         if self.halted {
             return false;
         }
-        self.work_counters.steps = self.work_counters.steps.saturating_add(1);
+        let next_step = self.work_counters.steps.saturating_add(1);
+        if !self.poll_cancel(next_step) {
+            return false;
+        }
+        self.work_counters.steps = next_step;
         if self.work_counters.steps > self.limits.max_steps {
             return self.exhaust("max_steps");
         }
@@ -280,7 +317,11 @@ impl ParseBudget {
         if self.halted {
             return false;
         }
-        self.work_counters.tokens = self.work_counters.tokens.saturating_add(1);
+        let next_token = self.work_counters.tokens.saturating_add(1);
+        if !self.poll_cancel(next_token) {
+            return false;
+        }
+        self.work_counters.tokens = next_token;
         self.work_counters.inspected_bytes =
             self.work_counters.inspected_bytes.saturating_add(inspector);
         if self.work_counters.tokens > self.limits.max_tokens {
@@ -302,6 +343,9 @@ impl ParseBudget {
             return false;
         }
         let next_tokens = self.work_counters.tokens.saturating_add(count);
+        if self.cancel_requested() {
+            return self.exhaust_cancelled();
+        }
         if next_tokens > self.limits.max_tokens {
             return self.exhaust("max_tokens");
         }
@@ -320,6 +364,9 @@ impl ParseBudget {
         if self.halted {
             return false;
         }
+        if self.cancel_requested() {
+            return self.exhaust_cancelled();
+        }
         self.work_counters.inspected_bytes =
             self.work_counters.inspected_bytes.saturating_add(bytes);
         if self.work_counters.inspected_bytes > self.limits.max_inspected_bytes {
@@ -336,7 +383,11 @@ impl ParseBudget {
         if self.halted {
             return false;
         }
-        self.work_counters.nodes = self.work_counters.nodes.saturating_add(1);
+        let next_node = self.work_counters.nodes.saturating_add(1);
+        if !self.poll_cancel(next_node) {
+            return false;
+        }
+        self.work_counters.nodes = next_node;
         if self.work_counters.nodes > self.limits.max_nodes {
             return self.exhaust("max_nodes");
         }
@@ -529,64 +580,4 @@ impl ParseBudget {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn budgets_stop_deterministically_and_report_reason() {
-        let limits = ParseLimits {
-            max_steps: 2,
-            ..ParseLimits::default()
-        };
-        let mut budget = ParseBudget::new(limits, 10);
-        assert!(budget.step());
-        assert!(budget.step());
-        assert!(!budget.step());
-        assert_eq!(budget.halt_reason(), Some("max_steps"));
-        assert_eq!(budget.status(), ParseStatus::ResourceExceeded("max_steps"));
-        assert!(budget.is_halted());
-    }
-
-    #[test]
-    fn diagnostics_cap_reports_suppressed_count() {
-        let limits = ParseLimits {
-            max_diagnostics: 1,
-            ..ParseLimits::default()
-        };
-        let mut budget = ParseBudget::new(limits, 0);
-        assert!(budget.diagnostic_slot());
-        assert!(!budget.diagnostic_slot());
-        assert_eq!(budget.counters().diagnostics_stored, 1);
-        assert_eq!(budget.counters().diagnostics_suppressed, 1);
-    }
-
-    #[test]
-    fn recursive_depth_has_a_native_stack_safe_ceiling() {
-        let mut budget = ParseBudget::new(ParseLimits::default(), 0);
-        for _ in 0..NATIVE_RECURSION_DEPTH_CEILING {
-            assert!(budget.enter_depth());
-        }
-        assert!(!budget.enter_depth());
-        assert_eq!(budget.counters().max_depth, NATIVE_RECURSION_DEPTH_CEILING);
-        assert_eq!(budget.halt_reason(), Some("max_depth"));
-    }
-
-    #[test]
-    fn depth_and_nodes_and_tokens_are_bounded() {
-        let limits = ParseLimits {
-            max_depth: 2,
-            max_nodes: 3,
-            max_tokens: 1,
-            ..ParseLimits::default()
-        };
-        let mut budget = ParseBudget::new(limits, 0);
-        assert!(budget.enter_depth());
-        assert!(budget.enter_depth());
-        assert!(!budget.enter_depth());
-        budget.leave_depth();
-        assert!(budget.is_halted());
-        let mut token_budget = ParseBudget::new(limits, 0);
-        assert!(token_budget.token(1));
-        assert!(!token_budget.token(1));
-    }
-}
+mod tests;

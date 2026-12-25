@@ -28,13 +28,17 @@ claims.
 - [M30-REPORT.md](M30-REPORT.md) — M30 baseline qualification report: L1–L4,
   L5a ON/OFF, parser comparative, resource boundary attribution, adaptive/Pi
   baseline, root causes and ranked remediation proposals.
+- [M31-SCOPE.md](M31-SCOPE.md) — frozen M31 scalability measurement contracts,
+  effective configurations and mandatory/stretch gates.
+- [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) — living M31 gate matrix and current
+  source evidence (mandatory PASS; stretch disposition).
 
 ## Historical records and evidence (non-normative)
 
 | Record | Purpose |
 |---|---|
-| [QUALIFICATION.md](QUALIFICATION.md) | Historical verification ledger through M29; gate dispositions and non-claims |
-| [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report/receipt hashes, manifests and evidence register |
+| [QUALIFICATION.md](QUALIFICATION.md) | Historical verification ledger through M31; gate dispositions and non-claims |
+| [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report/receipt hashes, manifests and evidence register (through M31) |
 | [DECISIONS.md](DECISIONS.md) | Accepted ADR rationales (why choices were made) |
 | [EXPERIMENTS.md](EXPERIMENTS.md) | Rejected/superseded/inconclusive/deferred experiment ledger |
 | [ROADMAP.md](ROADMAP.md) | Backlog, entry conditions and milestone history |

@@ -1,8 +1,6 @@
 //! Variable type/initializer facts derived from simple annotations and
 //! literal initializers.
 
-use std::collections::HashMap;
-
 use crate::application::relationship::types::{TypeKind, VariableFact};
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
@@ -181,7 +179,8 @@ fn simple_initializer_range(
         let open_index = cursor + 1;
         let mut depth = 0usize;
         let mut close_index = None;
-        for (offset, token) in tokens.iter().enumerate().skip(open_index) {
+        for (offset, token) in tokens[open_index..].iter().enumerate() {
+            let offset = open_index + offset;
             if token.kind == TokenKind::Punct {
                 match token.text(source) {
                     "(" => depth += 1,
@@ -302,14 +301,10 @@ pub(in crate::application::relationship) fn collect_variable_facts(
     bindings: &[RawBinding],
     declarations: &[RelationshipDeclaration],
 ) -> Vec<VariableFact> {
-    let index: HashMap<(u32, u32), usize> = tokens
-        .iter()
-        .enumerate()
-        .map(|(position, token)| ((token.start, token.end), position))
-        .collect();
     let mut facts = Vec::new();
     for (binding_index, binding) in bindings.iter().enumerate() {
-        let Some(&token_index) = index.get(&(binding.range.start, binding.range.end)) else {
+        let Some(token_index) = super::token_index(tokens, binding.range.start, binding.range.end)
+        else {
             continue;
         };
         let (declared_type, nullable) =
@@ -339,9 +334,11 @@ pub(in crate::application::relationship) fn collect_variable_facts(
         if declaration.kind != AppSymbolKind::Value {
             continue;
         }
-        let Some(&token_index) =
-            index.get(&(declaration.name_range.start, declaration.name_range.end))
-        else {
+        let Some(token_index) = super::token_index(
+            tokens,
+            declaration.name_range.start,
+            declaration.name_range.end,
+        ) else {
             continue;
         };
         let (declared_type, nullable) =

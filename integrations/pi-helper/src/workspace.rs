@@ -20,6 +20,7 @@ pub(super) struct DocumentState {
     pub(super) language: Language,
     pub(super) source: Arc<str>,
     pub(super) parsed: Option<Arc<code_outline::ParseResult>>,
+    pub(super) needs_refresh: bool,
 }
 
 impl Service {

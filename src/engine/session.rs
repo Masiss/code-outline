@@ -3,6 +3,7 @@
 //! and fresh-parse equivalence.
 
 use crate::engine::budget::{ParseLimits, WorkCounters};
+use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::frontend::{
     CoreParseResult, EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment,
@@ -145,6 +146,7 @@ impl IncrementalSession {
             source.len() as u64,
             &mut empty,
             parser_state.as_deref_mut(),
+            None,
         )?;
         let result = outcome.result;
         Ok(Self {
@@ -255,6 +257,42 @@ impl IncrementalSession {
     /// Apply a validated edit and perform conservative incremental lexing and
     /// reparsing. The old snapshots remain immutable and valid for their source.
     pub fn apply_edit(&mut self, edit: Edit) -> Result<CoreParseResult, EngineError> {
+        self.apply_edit_inner(edit, None)
+    }
+
+    /// Apply an edit with cooperative cancellation. If cancellation is
+    /// observed, the committed source/tree/revision are left unchanged and
+    /// the returned result has `ParseStatus::Cancelled`.
+    pub fn apply_edit_cancellable(
+        &mut self,
+        edit: Edit,
+        cancel: &CancelToken,
+    ) -> Result<CoreParseResult, EngineError> {
+        self.apply_edit_inner(edit, Some(cancel))
+    }
+
+    fn cancelled_result(&self, work: WorkCounters) -> CoreParseResult {
+        CoreParseResult {
+            language_id: self.frontend.spec().id,
+            plan: self.plan,
+            tree: self.tree.clone(),
+            diagnostics: self.diagnostics.clone(),
+            ambiguity_forests: self.ambiguity_forests.clone(),
+            opaque_regions: self.opaque_regions.clone(),
+            source_map: self.source_map.clone(),
+            status: ParseStatus::Cancelled,
+            work,
+        }
+    }
+
+    fn apply_edit_inner(
+        &mut self,
+        edit: Edit,
+        cancel: Option<&CancelToken>,
+    ) -> Result<CoreParseResult, EngineError> {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Ok(self.cancelled_result(self.work.clone()));
+        }
         edit.validate(&self.source)
             .map_err(EngineError::InvalidEdit)?;
         let new_source = edit.apply(&self.source).map_err(EngineError::InvalidEdit)?;
@@ -340,6 +378,15 @@ impl IncrementalSession {
                 }
             }
         };
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            if lex_document_touched {
+                let restored = self.frontend.tokenize_document(&self.source);
+                if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
+                    self.lex_document = restored;
+                }
+            }
+            return Ok(self.cancelled_result(self.work.clone()));
+        }
         let current_tokens = match replacement_lex_document.as_ref() {
             Some(document) => &document.lexed.tokens,
             None => &self.lex_document.lexed.tokens,
@@ -384,6 +431,7 @@ impl IncrementalSession {
                     &new_source,
                     bytes_scanned,
                     lexed_diagnostics,
+                    cancel,
                 )
             } else {
                 None
@@ -437,6 +485,7 @@ impl IncrementalSession {
                     bytes_scanned,
                     &mut candidates,
                     self.parser_state.as_deref_mut(),
+                    cancel.cloned(),
                 ) {
                     Ok(outcome) => outcome,
                     Err(error) => {
@@ -460,6 +509,15 @@ impl IncrementalSession {
             }
         };
 
+        if result.status == ParseStatus::Cancelled {
+            if lex_document_touched {
+                let restored = self.frontend.tokenize_document(&self.source);
+                if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
+                    self.lex_document = restored;
+                }
+            }
+            return Ok(self.cancelled_result(result.work));
+        }
         self.source = Arc::from(new_source.into_boxed_str());
         self.revision = self.revision.saturating_add(1);
         self.tree = result.tree.clone();
@@ -537,17 +595,4 @@ impl IncrementalSession {
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::engine::source::{Edit, SourceError};
-
-    #[test]
-    fn edit_validation_errors_leave_session_unchanged() {
-        // Session tests use registered frontends; covered in integration tests
-        // once the JavaScript/Python modules are available. Here we only check
-        // edit source error construction stays stable.
-        let err = SourceError::OutOfBounds;
-        assert!(err.to_string().contains("exceeds"));
-        let edit = Edit::new(0, 1, "x");
-        assert!(edit.validate("").is_err());
-    }
-}
+mod tests;

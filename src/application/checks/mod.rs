@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::engine::cancel::CancelToken;
 use crate::language::Language;
 
 use super::relationship::{RelationshipSnapshot, SymbolSource};
@@ -112,6 +113,7 @@ pub struct CheckReport {
     pub findings: Vec<CheckFinding>,
     pub truncated: bool,
     pub coverage_uncertain: bool,
+    pub cancelled: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -132,9 +134,14 @@ pub(super) struct CheckState<'a> {
     pub(super) truncated: bool,
     pub(super) coverage_uncertain: bool,
     pub(super) workspace_exports: Option<&'a WorkspaceExports>,
+    pub(super) cancel: Option<&'a CancelToken>,
 }
 
 impl CheckState<'_> {
+    pub(super) fn cancelled(&self) -> bool {
+        self.cancel.is_some_and(CancelToken::is_cancelled)
+    }
+
     fn push(&mut self, finding: CheckFinding) {
         let key = (
             finding.kind as u8,
@@ -160,7 +167,28 @@ pub fn check_file(
     targets: &[CheckTarget<'_>],
     limits: CheckLimits,
 ) -> CheckReport {
-    check_file_inner(path, language, snapshot, targets, limits, None)
+    check_file_inner(path, language, snapshot, targets, limits, None, None)
+}
+
+/// Run live checks with cooperative cancellation. A cancelled check returns
+/// an explicit `cancelled`/`coverage_uncertain` report with no findings.
+pub fn check_file_cancellable(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    targets: &[CheckTarget<'_>],
+    limits: CheckLimits,
+    cancel: &CancelToken,
+) -> CheckReport {
+    check_file_inner(
+        path,
+        language,
+        snapshot,
+        targets,
+        limits,
+        None,
+        Some(cancel),
+    )
 }
 
 pub(crate) fn check_file_with_exports(
@@ -178,6 +206,7 @@ pub(crate) fn check_file_with_exports(
         targets,
         limits,
         Some(workspace_exports),
+        None,
     )
 }
 
@@ -188,7 +217,18 @@ fn check_file_inner(
     targets: &[CheckTarget<'_>],
     limits: CheckLimits,
     workspace_exports: Option<&WorkspaceExports>,
+    cancel: Option<&CancelToken>,
 ) -> CheckReport {
+    let cancelled_report = || CheckReport {
+        path: path.to_owned(),
+        findings: Vec::new(),
+        truncated: true,
+        coverage_uncertain: true,
+        cancelled: true,
+    };
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return cancelled_report();
+    }
     let mut coverage_uncertain = snapshot.coverage.truncated() || snapshot.coverage.parse_uncertain;
     if !snapshot.coverage.lexical_usages {
         coverage_uncertain = true;
@@ -204,6 +244,7 @@ fn check_file_inner(
         truncated: false,
         coverage_uncertain,
         workspace_exports,
+        cancel,
     };
 
     let mut resolved_by_import: Vec<Vec<&CheckTarget<'_>>> =
@@ -226,14 +267,41 @@ fn check_file_inner(
     }));
 
     check_import_rules(&mut state, &resolved_by_import);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_usage_rules(&mut state, &resolved_by_import);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_duplicate_rules(&mut state);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_call_rules(&mut state, &sources, &resolved_by_import);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_return_rules(&mut state, &sources);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_variable_rules(&mut state, &sources);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_flow_rules(&mut state, &sources);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_heritage_rules(&mut state, &sources);
+    if state.cancelled() {
+        return cancelled_report();
+    }
     check_nullability_rules(&mut state);
+    if state.cancelled() {
+        return cancelled_report();
+    }
 
     let mut findings = state.findings;
     let truncated = state.truncated;
@@ -251,5 +319,6 @@ fn check_file_inner(
         findings,
         truncated,
         coverage_uncertain,
+        cancelled: false,
     }
 }

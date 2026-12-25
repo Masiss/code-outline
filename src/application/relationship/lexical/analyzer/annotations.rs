@@ -1,8 +1,6 @@
 //! Post-pass annotation of local/parameter bindings with simple receiver type
 //! names and nested JS/TS callable signatures.
 
-use std::collections::HashMap;
-
 use crate::application::relationship::types::{CallableSignature, DeclarationTypeFact};
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
@@ -15,19 +13,21 @@ mod variables;
 
 pub(super) use variables::collect_variable_facts;
 
+pub(super) fn token_index(tokens: &[Token], start: u32, end: u32) -> Option<usize> {
+    let first = tokens.partition_point(|token| token.start < start);
+    (first..tokens.len())
+        .take_while(|&index| tokens[index].start == start)
+        .find(|&index| tokens[index].end == end)
+}
+
 pub(super) fn annotate_bindings(
     source: &str,
     language: Language,
     tokens: &[Token],
     bindings: &mut [RawBinding],
 ) {
-    let index: HashMap<(u32, u32), usize> = tokens
-        .iter()
-        .enumerate()
-        .map(|(position, token)| ((token.start, token.end), position))
-        .collect();
     for binding in bindings {
-        let Some(&token_index) = index.get(&(binding.range.start, binding.range.end)) else {
+        let Some(token_index) = token_index(tokens, binding.range.start, binding.range.end) else {
             continue;
         };
         if tokens[token_index].kind != TokenKind::Ident {
@@ -82,7 +82,8 @@ fn matching(
     close: &str,
 ) -> Option<usize> {
     let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate().skip(open_index) {
+    for (offset, token) in tokens[open_index..].iter().enumerate() {
+        let index = open_index + offset;
         if token.kind != TokenKind::Punct {
             continue;
         }
@@ -391,19 +392,16 @@ pub(super) fn annotate_declarations(
     tokens: &[Token],
     declarations: &[RelationshipDeclaration],
 ) -> Vec<DeclarationTypeFact> {
-    let index: HashMap<(u32, u32), usize> = tokens
-        .iter()
-        .enumerate()
-        .map(|(position, token)| ((token.start, token.end), position))
-        .collect();
     let mut facts = Vec::new();
     for (declaration_index, declaration) in declarations.iter().enumerate() {
         if declaration.kind != AppSymbolKind::Value {
             continue;
         }
-        let Some(&token_index) =
-            index.get(&(declaration.name_range.start, declaration.name_range.end))
-        else {
+        let Some(token_index) = token_index(
+            tokens,
+            declaration.name_range.start,
+            declaration.name_range.end,
+        ) else {
             continue;
         };
         if tokens[token_index].kind != TokenKind::Ident {

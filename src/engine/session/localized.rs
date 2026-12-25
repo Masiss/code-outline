@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
+use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus, normalize_diagnostics};
 use crate::engine::document::{apply_item_status_flags, mark_top_item};
 use crate::engine::frontend::{
@@ -88,6 +89,7 @@ fn parse_region(
     source: &str,
     input: RegionInput<'_>,
     candidates: &mut ReuseCandidates,
+    cancel: Option<&CancelToken>,
 ) -> Option<RegionOutcome> {
     let RegionInput {
         tokens,
@@ -96,7 +98,7 @@ fn parse_region(
         bytes_scanned,
     } = input;
     let spec = frontend.spec();
-    let mut budget = ParseBudget::new(limits, source.len());
+    let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel.cloned());
     if !budget.inspect(source.len() as u64) {
         return None;
     }
@@ -218,7 +220,11 @@ impl IncrementalSession {
         new_source: &str,
         bytes_scanned: u64,
         lexed_diagnostics: &[CoreDiagnostic],
+        cancel: Option<&CancelToken>,
     ) -> Option<CoreParseResult> {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return None;
+        }
         if self.parser_state.is_some()
             || !lexed_diagnostics.is_empty()
             || !matches!(self.status, ParseStatus::Complete | ParseStatus::Recovered)
@@ -382,8 +388,7 @@ impl IncrementalSession {
                 old_token_cursor = token_end;
             }
         }
-        let prefix_children: Vec<GreenChild> = children[..prefix_end].to_vec();
-        let suffix_children: Vec<GreenChild> = children[suffix_start..].to_vec();
+
         let prefix_bytes = u64::from(old_region_start_byte);
         let prefix_tokens = old_region_start_token as u64;
         let suffix_bytes = u64::from(old_len.saturating_sub(old_region_end_byte));
@@ -445,6 +450,7 @@ impl IncrementalSession {
                 bytes_scanned,
             },
             &mut candidates,
+            cancel,
         )?;
         diagnostics.extend(region.diagnostics.iter().copied());
         if !diagnostics.is_empty() || carried_recovered {
@@ -492,11 +498,11 @@ impl IncrementalSession {
         opaque_regions.sort_by_key(|region| (region.span.start, region.span.end));
 
         let mut root_children = Vec::with_capacity(
-            prefix_children.len() + region.children.len() + suffix_children.len(),
+            prefix_end + region.children.len() + children.len().saturating_sub(suffix_start),
         );
-        root_children.extend(prefix_children);
+        root_children.extend_from_slice(&children[..prefix_end]);
         root_children.extend(region.children);
-        root_children.extend(suffix_children);
+        root_children.extend_from_slice(&children[suffix_start..]);
         let root_width = root_children
             .iter()
             .try_fold(0u32, |sum, child| sum.checked_add(child.width()))?;

@@ -1,4 +1,4 @@
-//! Adaptive per-file declaration representation: compact 16-byte records for
+//! Adaptive per-file declaration representation: compact 15-byte records for
 //! bounded files and a 24-byte wide fallback preserving the original limits.
 
 use crate::application::types::{AppSymbolKind, ByteRange};
@@ -25,7 +25,6 @@ const OFF_KIND: u32 = 131;
 const OFF_PARENT: u32 = 134;
 const OFF_OWN: u32 = 152;
 
-const COMPACT_WORDS: usize = 4;
 const C_DECL_START: u32 = 0;
 const C_DECL_END: u32 = 16;
 const C_SIG_START: u32 = 32;
@@ -349,7 +348,7 @@ impl WideDeclaration {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CompactDeclaration {
-    words: [u32; COMPACT_WORDS],
+    bytes: [u8; 15],
 }
 
 impl CompactDeclaration {
@@ -373,53 +372,53 @@ impl CompactDeclaration {
             return None;
         }
         let (parent, own) = compact_scope_indices(declaration)?;
-        let mut words = [0u32; COMPACT_WORDS];
-        put_bits(&mut words, C_DECL_START, 16, declaration.range.start());
-        put_bits(&mut words, C_DECL_END, 16, declaration.range.end());
-        put_bits(&mut words, C_SIG_START, 16, declaration.signature.start());
-        put_bits(&mut words, C_SIG_END, 16, declaration.signature.end());
-        put_bits(&mut words, C_NAME, 16, name_offset);
-        put_bits(&mut words, C_NAME_LEN, 8, name_len as u32);
-        put_bits(&mut words, C_KIND, 3, encode_kind(declaration.kind.into()));
-        put_bits(&mut words, C_PARENT, 12, parent);
-        put_bits(&mut words, C_OWN, 12, own);
-        Some(Self { words })
+        let mut bytes = [0u8; 15];
+        put_bits_bytes(&mut bytes, C_DECL_START, 16, declaration.range.start());
+        put_bits_bytes(&mut bytes, C_DECL_END, 16, declaration.range.end());
+        put_bits_bytes(&mut bytes, C_SIG_START, 16, declaration.signature.start());
+        put_bits_bytes(&mut bytes, C_SIG_END, 16, declaration.signature.end());
+        put_bits_bytes(&mut bytes, C_NAME, 16, name_offset);
+        put_bits_bytes(&mut bytes, C_NAME_LEN, 8, name_len as u32);
+        put_bits_bytes(&mut bytes, C_KIND, 3, encode_kind(declaration.kind.into()));
+        put_bits_bytes(&mut bytes, C_PARENT, 12, parent);
+        put_bits_bytes(&mut bytes, C_OWN, 12, own);
+        Some(Self { bytes })
     }
 
     fn declaration_range(&self) -> ByteRange {
         ByteRange {
-            start: get_bits(&self.words, C_DECL_START, 16),
-            end: get_bits(&self.words, C_DECL_END, 16),
+            start: get_bits_bytes(&self.bytes, C_DECL_START, 16),
+            end: get_bits_bytes(&self.bytes, C_DECL_END, 16),
         }
     }
 
     fn signature_range(&self) -> ByteRange {
         ByteRange {
-            start: get_bits(&self.words, C_SIG_START, 16),
-            end: get_bits(&self.words, C_SIG_END, 16),
+            start: get_bits_bytes(&self.bytes, C_SIG_START, 16),
+            end: get_bits_bytes(&self.bytes, C_SIG_END, 16),
         }
     }
 
     fn parent_scope_index(&self) -> Option<u32> {
-        let value = get_bits(&self.words, C_PARENT, 12);
+        let value = get_bits_bytes(&self.bytes, C_PARENT, 12);
         (value != COMPACT_SCOPE_NONE).then_some(value)
     }
 
     fn own_scope_index(&self) -> Option<u32> {
-        let value = get_bits(&self.words, C_OWN, 12);
+        let value = get_bits_bytes(&self.bytes, C_OWN, 12);
         (value != COMPACT_SCOPE_NONE).then_some(value)
     }
 
     fn name_offset(&self) -> u32 {
-        get_bits(&self.words, C_NAME, 16)
+        get_bits_bytes(&self.bytes, C_NAME, 16)
     }
 
     fn name_len(&self) -> u16 {
-        get_bits(&self.words, C_NAME_LEN, 8) as u16
+        get_bits_bytes(&self.bytes, C_NAME_LEN, 8) as u16
     }
 
     fn kind(&self) -> AppSymbolKind {
-        decode_kind(get_bits(&self.words, C_KIND, 3))
+        decode_kind(get_bits_bytes(&self.bytes, C_KIND, 3))
     }
 }
 

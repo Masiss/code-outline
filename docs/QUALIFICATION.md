@@ -1103,3 +1103,44 @@ Record-only M30 baseline; no source/feature changes. Scope/contracts:
   protection (semantic intelligence advisory), three stale classes tested;
   L5a default ON retained pending qualification; 50k ≤128 MiB and 5 MiB
   general p95 ≤50 ms targets unchanged. Historical unresolved gates unchanged.
+
+## M31 — System-wide scalability & core evolution (2026-12-25)
+
+Scope/contracts: [M31-SCOPE.md](M31-SCOPE.md); living gate matrix:
+[M31-GATE-MATRIX.md](M31-GATE-MATRIX.md); raw receipts ignored under
+`.cache/m31/receipts/`. Baseline `ed09510`.
+
+- Source changes: cooperative `CancelToken` polled by `ParseBudget`, parser
+  frontends, incremental/application edits, relationship extraction and checks,
+  preserving committed state on cancellation/budget failure; O(usages×bindings)
+  `apply_binding_evidence` replaced by per-name prefix-max lookup and analyzer/
+  relationship allocation reductions; helper scale defers >2 MiB source parse/
+  index refresh with explicit deferred/coverage-uncertain response; adaptive
+  15-byte compact declarations; keyless open-addressed workspace `NameIndex`
+  (hash resolved from owning entry, 64-bit overflow bitmap, 8-byte duplicate
+  nodes, wide fallback) removing parallel key/bloom arrays; compact relationship
+  index path retained.
+- Mandatory gates on final source (host snapshots + input hashes in
+  `final-*-host.txt`): 50k helper HWM 122,844 KiB = 119.96 MiB PASS (application
+  `WorkspaceIndex` alone 113,124 KiB = 110.47 MiB); 5 MiB representative general
+  edit p95 helper 30.90 ms PASS (core 28.59 ms, application 29.42 ms, component
+  parse 58.84 ms/relationship upsert 148.23 ms/check 22.68 ms); 10k general edit
+  p95 0.638 ms PASS; 10k cross-file impact p95 8.057 ms PASS; idle/1k/10k HWM
+  3,340/8,072/28,508 KiB (3.26/7.88/27.84 MiB) PASS; 1k×100k edit stress RSS/HWM
+  constant 8,036 KiB (0% growth) PASS; cooperative cancellation and budget
+  recovery PASS (5 deterministic tests in `tests/m31_cancellation.rs`);
+  correctness/freshness/regression PASS.
+- Stretch disposition: general edit ≤3 ms PASS (0.64 ms); 100k growth ≤1% PASS
+  (0%); 50k ≤64 MiB FAIL (119.96 MiB), 5 MiB ≤15 ms FAIL (30.90 ms), cross-file
+  ≤5 ms FAIL (8.06 ms).
+- Verification: `tools/check.sh` exit 0 on final source (rustfmt, architecture,
+  seven clippy configurations, default/analysis/application/adapter/mixed/serde
+  suites, grammar qualification 7 tests, package hygiene); full serial
+  grammar-dev suite status recorded below; helper 42 protocol + 3 process tests
+  pass; extension 17 tests pass; `cargo check --no-default-features` exit 0;
+  M31 cancellation/recovery 5/5.
+- Non-claims: no shared daemon/package ecosystem/configuration UX added; L5a
+  remains experimental/unqualified; PRODUCT language/grammar coverage and
+  independent intelligence reliability gates remain unconcluded. Helper scale
+  deferred path returns explicit deferred/coverage status rather than fresh
+  analysis for >2 MiB edits.
