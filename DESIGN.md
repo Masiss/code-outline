@@ -171,11 +171,12 @@ compiler fallback.
   sync/context/post-edit on the current implementation; they remain subject to
   independent PRODUCT qualification before being called Qualified/Supported.
   Do not disable or downgrade proactively; M30 evaluates ON/OFF behavior,
-  precision/recall, freshness and overhead. In helper `--scale` mode, edits to
-  sources >2 MiB return an explicit `deferred`/coverage-uncertain response after
-  runtime source update; parse/index refresh runs on a subsequent helper
-  operation; pending or failed parse/index refresh remains explicit
-  unavailable/uncertain rather than fresh complete analysis.
+  precision/recall, freshness and overhead. In helper `--scale` mode a sync
+  computes the full baseline pipeline synchronously (outline, structural delta,
+  relationship update, workspace index); scale live checks skip sources >2 MiB
+  with explicit `coverage_uncertain=true`, as in M30. Full synchronous 5 MiB
+  sync is currently too slow and M31 remains open (see M31 gate matrix); no
+  deferred response is used to claim capability coverage.
 
 ### 3.4 Configuration, observability, cache and platform
 

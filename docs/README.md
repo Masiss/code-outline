@@ -20,7 +20,7 @@ claims.
 ## Audit record
 
 - [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) — updated PRODUCT
-  0.1 gap audit with M30 baseline evidence, PASS/FAIL/NOT MEASURED statuses,
+  0.1 gap audit with M30/M31 evidence, PASS/FAIL/NOT MEASURED statuses,
   conflicts and owner decisions. Non-normative record; PRODUCT remains the gate
   authority.
 - [M30-SCOPE.md](M30-SCOPE.md) — frozen M30 measurement contracts, effective
@@ -31,7 +31,8 @@ claims.
 - [M31-SCOPE.md](M31-SCOPE.md) — frozen M31 scalability measurement contracts,
   effective configurations and mandatory/stretch gates.
 - [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) — living M31 gate matrix and current
-  source evidence (mandatory PASS; stretch disposition).
+  source evidence (IN PROGRESS; 5 MiB mandatory gate FAIL after audit; stretch
+  disposition).
 
 ## Historical records and evidence (non-normative)
 

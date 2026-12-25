@@ -153,7 +153,7 @@ pub(super) fn scale_checks(
             reports.push(CheckReport {
                 path: check_path,
                 findings: Vec::new(),
-                truncated: true,
+                truncated: false,
                 coverage_uncertain: true,
                 cancelled: false,
             });

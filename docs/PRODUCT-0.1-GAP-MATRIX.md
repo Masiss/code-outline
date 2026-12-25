@@ -26,7 +26,7 @@ C/F2/F3 and M13–M29 verdicts/caveats preserved.
 | L3 Lexical intelligence (scopes/bindings/symbol identities/lexical references/shadowing/definition with evidence) | **NOT MEASURED / functional PASS** | Application relationships/workspace/scenarios/runtime/intelligence suites 49 passed across 11 languages; lexical candidate evidence implemented. No independent L3 corpus/oracle/precision-recall denominator. |
 | L4 Relationship intelligence (imports/exports/qualified references/usages/calls/cross-file relationships/change impact with evidence) | **NOT MEASURED / functional PASS** | Same 49 application tests including 11-language scenario coverage and cross-file impact; explicitly lexical candidate evidence, not semantic resolution; formal L4 oracle/corpus absent. |
 | 11/11 frontends meet L1–L4 contracts and quality gates | **FAIL** | No language has a frozen PRODUCT L1–L4 qualification; coverage/opaque gaps above and unqualified L3/L4 quality gates. |
-| L5a bounded semantic intelligence (default ON, owner decision) | **NOT MEASURED / UNQUALIFIED; M31 resource boundary PASS** | M30 seeded matrix 30/30 expected confirmed findings, 0/30 clean false alerts, freshness invalidation works; 148-file corpus 76 uncertain `MissingModule`/0 certain; targeted check/semantic/flow/M29 tests pass. Formal independent qualification corpus/denominator absent. M31 5 MiB general edit resource gate PASS (helper 30.90 ms/core 28.59 ms/app 29.42 ms p95; helper scale defers >2 MiB with explicit coverage uncertainty; see M31-GATE-MATRIX). Default ON retained per owner; not Qualified/Supported. |
+| L5a bounded semantic intelligence (default ON, owner decision) | **NOT MEASURED / UNQUALIFIED; M31 5 MiB gate FAIL** | M30 seeded matrix 30/30 expected confirmed findings, 0/30 clean false alerts, freshness invalidation works; 148-file corpus 76 uncertain `MissingModule`/0 certain; targeted check/semantic/flow/M29 tests pass. Formal independent qualification corpus/denominator absent. M31 audit withdrew the deferred 30.90 ms claim: full helper sync p95 2,364 ms (parse/structural/relationship/workspace synchronous); helper scale >2 MiB checks remain baseline coverage-uncertain, direct check_file 31–49 s. Default ON retained per owner; M31 open; not Qualified/Supported. |
 | L5b compiler-grade semantics / LSP parity | **PENDING (not 0.1 scope)** | PRODUCT §2.1/§9 pending; no implementation/claim. |
 
 ### 1.2 Grammar and parser competitiveness — FAIL / partial NOT MEASURED (§4.2)
@@ -71,7 +71,7 @@ measured JS/Py/Go workloads; it does not rewrite historical Gate C.
 | Workspace 50k files | ≤128 MiB | **PASS (M31)** | M31 current helper `--scale` HWM 122,844 KiB = 119.96 MiB; application `WorkspaceIndex` alone 113,124 KiB = 110.47 MiB; 50k indexed/0 rejected. Stretch ≤64 MiB unmet (M31-GATE-MATRIX). |
 | General edit p95 | ≤10 ms | **PASS** | M31 current 10k helper general edit-bench p95 0.638 ms (p50 0.482, 220 samples); stretch ≤3 ms PASS. |
 | Cross-file impact p95 | ≤20 ms | **PASS** | M31 current 10k edit-bench-cross p95 8.06 ms (p50 2.35; truncated at 8); stretch ≤5 ms unmet. |
-| 5 MiB document edit p95 | ≤50 ms | **PASS (M31)** | M31 current representative general stream p95: core 28.59 ms, application 29.42 ms, helper end-to-end 30.90 ms (20 samples); stretch ≤15 ms unmet. Helper scale >2 MiB uses explicit deferred/coverage-uncertain response with refresh on subsequent operation. |
+| 5 MiB document edit p95 | ≤50 ms | **FAIL (M31 audit)** | Full-capability helper sync p95 2,364.33 ms (p50 2,063.79; 20 representative edits) with baseline M30 coverage: parse p95 116.77 ms, structural 216.56 ms, relationship 1,859.13 ms, workspace 255.53 ms; core 28.59 ms/app 29.42 ms. Prior deferred 30.90 ms claim rejected (next refresh p95 473.73 ms and no structural/relationship delta). Helper scale >2 MiB checks remain baseline skipped/coverage_uncertain; direct check_file 31–49 s. |
 | Memory growth after 100k edits | ≤5% | **PASS (M31 remeasured)** | M31 current 1k×100k edit stress: RSS/HWM 8,036 KiB at warm and all checkpoints through 100k (0% growth); stretch ≤1% PASS. |
 | Measurement contract/boundary | Required | **PASS (M30 standardized)** | M30-SCOPE freezes corpora/effective config/boundary; M30-REPORT records app/helper/core attribution. |
 
@@ -92,7 +92,7 @@ remains unimplemented (§6.4).
 | Generic core independent of specific frontend | **PASS** | Architecture tests prevent engine legacy/frontend imports; shared generated orchestration; M30 suites/grammar-dev pass. |
 | New frontend does not require editing generic core | **NOT MEASURED / FAIL** | In-tree manifests only; no out-of-tree package path. |
 | Abstraction multi-frontend value evidence | **NOT MEASURED** | Shared generated paths across languages, but no PRODUCT §8.1 alternatives/value record. |
-| Regression gates continue passing; no perf/resource regression | **PASS (M31)** | M31 `tools/check.sh` exit 0 and mandatory resource gates PASS; stretch 50k≤64 MiB, 5 MiB≤15 ms and cross-file≤5 ms remain unmet. |
+| Regression gates continue passing; no perf/resource regression | **PASS (regression) / M31 OPEN** | `tools/check.sh` exit 0 at `331097d` (root source unchanged); audited helper 42+3 and extension 17 pass; full serial grammar-dev exit 0 (66 suites, 347 passed/0 failed/25 ignored); full serial application exit 0 (64 suites, 283 passed/0 failed/2 ignored). Mandatory 5 MiB gate remains FAIL; M31 not closed. |
 | Package-based extensibility mandatory gates (§6.3) | **FAIL** | In-tree `grammars/*.{gr,pkg}` build-time codegen only; no public plugin ABI/out-of-tree distribution/fault isolation/versioned package contracts; open plugin ecosystem pending. |
 
 ### 1.6 Correctness and reliability — PASS (regression scope)
@@ -107,10 +107,11 @@ remains unimplemented (§6.4).
 
 ### 1.7 Internal stability (qualitative core gate)
 
-**PASS within current implementation scope / NOT MEASURED against PRODUCT 0.1.**
-Contracts/guardrails/regression suites hold; M31 closed the resource gates on
-the frozen workloads, while language coverage, grammar coverage and
-intelligence reliability gates remain unmet or unmeasured (§1.1–1.3, §1.5).
+**IN PROGRESS / NOT MEASURED against PRODUCT 0.1.**
+Contracts/guardrails hold; M31 50k/10k/memory/cancellation gates pass, but the
+5 MiB general-edit mandatory gate FAIL after audit (deferred shortcut rejected),
+so M31 remains open. Language coverage, grammar coverage and intelligence
+reliability gates remain unmet or unmeasured (§1.1–1.3, §1.5).
 
 ## 2. Other PRODUCT mandatory contracts (applicable beyond the 0.1 matrix)
 

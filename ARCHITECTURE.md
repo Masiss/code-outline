@@ -492,14 +492,17 @@ until independent qualification (see gap matrix and owner decision).
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro
   modeling are not implemented.
-- M31 closed the 50k/5 MiB resource gaps on the frozen scope: helper 50k HWM
-  120.0 MiB (app `WorkspaceIndex` 110.5 MiB); 5 MiB general edit p95 helper
-  30.9 ms/core 28.6 ms/application 29.4 ms; 10k general 0.64 ms; 10k cross-file
-  8.06 ms; idle/1k/10k HWM 3.26/7.88/27.84 MiB; 1k×100k edit RSS growth 0%. See
-  [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md) for current evidence.
-  Stretch targets 50k≤64 MiB, 5 MiB≤15 ms and cross-file≤5 ms remain unmet;
-  deferred scale helper sync (>2 MiB source) reports explicit deferred/coverage
-  uncertainty and refreshes on subsequent operations.
+- M31 remains **IN PROGRESS**: 50k HWM, 10k edit/cross, idle/1k/10k memory,
+  100k growth, cancellation/recovery and correctness gates pass, but the 5 MiB
+  general-edit mandatory gate fails under equivalent M30 helper capability:
+  full synchronous sync p95 2,364 ms (parse 116.8 ms, structural_delta 216.6 ms,
+  relationship upsert 1,859.1 ms, workspace upsert 255.5 ms). Helper scale
+  baseline skips >2 MiB semantic checks with coverage uncertainty; full
+  structural/relationship/workspace updates are synchronous. A deferred helper
+  response path was audited and removed because it reduced effective coverage
+  and did not meet the frozen measurement contract. See
+  [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md). Stretch targets 50k≤64 MiB,
+  5 MiB≤15 ms and cross-file≤5 ms remain unmet.
 - No shared daemon across long-lived clients; no public plugin/package
   isolation ABI; no persistent cache/CLI/Neovim implementation. M30 baseline
   details: [docs/M30-REPORT.md](docs/M30-REPORT.md).

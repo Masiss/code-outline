@@ -1106,6 +1106,10 @@ Record-only M30 baseline; no source/feature changes. Scope/contracts:
 
 ## M31 — System-wide scalability & core evolution (2026-12-25)
 
+> **Audit correction:** the 5 MiB mandatory gate in this section was withdrawn;
+> see “M31 qualification audit correction” at the end of the M31 record. M31 is
+> **IN PROGRESS/FAIL**, not complete.
+
 Scope/contracts: [M31-SCOPE.md](M31-SCOPE.md); living gate matrix:
 [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md); raw receipts ignored under
 `.cache/m31/receipts/`. Baseline `ed09510`.
@@ -1144,3 +1148,39 @@ Scope/contracts: [M31-SCOPE.md](M31-SCOPE.md); living gate matrix:
   independent intelligence reliability gates remain unconcluded. Helper scale
   deferred path returns explicit deferred/coverage status rather than fresh
   analysis for >2 MiB edits.
+
+### M31 qualification audit correction (2026-12-25, after `331097d`)
+
+The M31 section above was withdrawn for the 5 MiB mandatory gate. At
+`331097d`, `5 MiB general edit end-to-end p95 = 30.90 ms PASS` measured a
+deferred helper response that omitted fresh structural/relationship/workspace
+computation (`deferred: true`, empty changes, coverage_uncertain); this reduced
+effective capability coverage versus M30 and did not satisfy the frozen
+measurement contract. Deferred helper sync paths were removed and baseline
+synchronous capability restored.
+
+- Restored full capability on current source (20 representative general edits,
+  scale helper, synchronous parse + structural + relationship + workspace
+  index; baseline scale check skip >2 MiB with coverage_uncertain): helper sync
+  p95 **2,364.33 ms FAIL** (p50 2,063.79 ms, max 2,802.27 ms). Intelligence-ready
+  time equals sync time; no deferred response.
+- Stage attribution p95 (`full-stage-attribution.json`): parse 116.77 ms,
+  structural_delta 216.56 ms, relationship upsert 1,859.13 ms, workspace upsert
+  255.53 ms; core 28.59 ms/application 29.42 ms from final attribution.
+  Semantic checks in helper scale baseline remain skipped for >2 MiB
+  (`full-5m-coverage-probe.json`: 0 items, coverage_uncertain=true,
+  truncated=false); direct `check_file` on 5 MiB measured 31.2–49.3 s
+  (`full-5m-check.json`), showing the skipped baseline path is load-bearing.
+- Deferred-cost audit at `331097d` (`deferred-refresh-probe.json`): response p95
+  32.02 ms, following `context` refresh p95 473.73 ms; refresh did not compute
+  the edit's structural/relationship delta, so deferral is not equivalent and
+  is rejected as PASS.
+- Disposition: mandatory 5 MiB gate **FAIL**; M31 remains **IN PROGRESS**, not
+  closed. Other M31 mandatory evidence remains as recorded (50k/10k/memory/
+  growth/cancellation/recovery); stretch gates remain unmet where previously
+  recorded. Helper tests 42+3 and extension 17 pass after restore;
+  full serial regression suites completed on audited source:
+  `cargo test --features grammar-dev -- --test-threads=1` exit 0 (66 suites,
+  347 passed, 0 failed, 25 ignored) and
+  `cargo test --features application -- --test-threads=1` exit 0 (64 suites,
+  283 passed, 0 failed, 2 ignored).

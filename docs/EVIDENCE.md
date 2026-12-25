@@ -1465,3 +1465,49 @@ identical); reverted, no source effect. Receipt
   `.cache/m31/run_final.sh` (host snapshots + measurements), frozen original
   `.cache/m31/large.js.orig`; `.cache/m22-scale/probe/src/main.rs` for 50k/
   10k/1k×100k workloads.
+
+## M31 qualification audit evidence (2026-12-25, after `331097d`)
+
+- The `331097d` M31 5 MiB PASS is withdrawn: it measured a deferred helper
+  response (30.90 ms) rather than equivalent M30 capability. Audit source
+  removes deferred helper sync paths and restores baseline synchronous
+  parse/structural/relationship/workspace computation; M31 is IN PROGRESS,
+  mandatory 5 MiB gate FAIL.
+- Audit receipts (ignored `.cache/m31/receipts/`):
+  `full-helper-5m.json` sha256
+  `c9f670ae8c12b9c17c7e0d849172e3298d2dcc46665c09b88eec5aecc5bd82f0`
+  (20-sample full sync p95 2,364.33 ms, p50 2,063.79 ms; host/input hashes in
+  `full-helper-5m-host.txt`); `full-stage-attribution.json` sha256
+  `4f509fd5821a9d728c196a3b81311d90faaf64c420b3841ded8a687fec7d3987`
+  (p95 parse 116.77 ms, structural 216.56 ms, relationship 1,859.13 ms,
+  workspace 255.53 ms); `full-5m-check.json` sha256
+  `1af248ad601a0dfc7936fc4a2bf9f3703cac51b71e997941b16721904cbe3093`
+  (direct `check_file` 31.23/49.26 s; snapshot 459.88 ms);
+  `full-5m-components-current.json` sha256
+  `0f2f7422599dd94c3f529ee0c23f1313a5dcf192d1a2f0880c07a72d85be5e65`
+  (parse 54.49 ms, workspace upsert 148.87 ms, workspace-exports check 22.15 ms);
+  `full-5m-coverage-probe.json` sha256
+  `84fd40c7456f05ce36a93601229fb3d1fa19e79355d3f3f76b4253775636042e`
+  (full sync response: no deferred marker, structural/relationship fresh,
+  scale checks 0 items/coverage_uncertain=true/truncated=false, index
+  indexed revision 2); `deferred-refresh-probe.json` sha256
+  `cabaaf516f8f6ee14cb3b16c662ee1e8e12e8025351c5399c5d568f6377da4e2`
+  (measured at `331097d`: deferred sync p95 32.02 ms, next context p95
+  473.73 ms; no edit structural/relationship delta).
+- Verification receipts: `helper-tests-audit.log` sha256
+  `e0174c038619823b57700735748580956c73697b17d17597f0dad8aef3cc074b`
+  (42 protocol + 3 process passed); `extension-tests-audit.log` sha256
+  `c19e9b2f12267662fcf6a222c4a243399d9e95dea9c7d0480506cf0d90da2c37`
+  (17 passed); `tools-check-final.log` from `331097d` remains valid for
+  unchanged root source (exit 0). Full serial regression suites completed on
+  audited source: `full-serial-grammar-dev.log` sha256
+  `7cb781a33657af714a499f5b96765779aa6e716e87e9567f1bd00205ad5f0bee`
+  / `.exit` = 0 (66 suites, 347 passed, 0 failed, 25 ignored);
+  `full-serial-application.log` sha256
+  `fc5260b0880abdb28b1bbb957bc9fb9a81414b6eee3359618a6d39b7bad67f07`
+  / `.exit` = 0 (64 suites, 283 passed, 0 failed, 2 ignored).
+- Final audited docs: [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) sha256
+  `703d109a07e1e15c37b39cf56bb9e3e4b071d1d31c808a93134286d8366f0844`; [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md)
+  sha256 `64947aaf27dd5728e580eefe5a4b69c083ea16c5ee56a8691325835bed175ae0`; [QUALIFICATION.md](QUALIFICATION.md) sha256
+  `7aaa76b1024fa99db8deeff0dbe7241fe2ddfb49cc00d43dc53f6f9867cd146c`; frozen [M31-SCOPE.md](M31-SCOPE.md) unchanged sha256
+  `38ed5005cd18ff0e3dc73008747c53f87e2b6209d495c5c66685190d3ef5b01a`.
