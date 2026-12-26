@@ -318,7 +318,10 @@ contracts below and in tests are their current enforcement points.
   error/gap under the declared included-source contract; trivia ownership is
   deterministic.
 - Incremental lexing must converge to the same token/state/document as a fresh
-  lex; ambiguous/unsupported scan state widens or falls back.
+  lex; ambiguous/unsupported scan state widens or falls back. Prefix-preserving
+  same-length edits must check the suffix invariant in O(1) and abort as soon
+  as emitted tokens diverge from the old sequence, never rescanning suffixes
+  per token.
 - Lexical checkpoints derive byte offsets from lossless token starts (EOF
   checkpoint = source/token end); `LexDocument::checkpoint_byte_offset(index)`
   is checked (`None` for invalid index or mismatched count); no parallel offset

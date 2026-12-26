@@ -129,16 +129,32 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                 {
                     return Ok(None);
                 }
+                if !is_append {
+                    let expected = c.checked_add(suffix_tokens.len());
+                    if let Some(expected) = expected {
+                        if old.lexed.tokens.get(expected) != Some(&step.token) {
+                            // The edit changed token boundaries/tokens: this
+                            // in-place path only accepts an unchanged document
+                            // token sequence, so waiting for a later checkpoint
+                            // would relex the whole suffix without possibility
+                            // of convergence.
+                            return Ok(None);
+                        }
+                    }
+                }
                 if !is_append && step.boundary >= edit_end && step.boundary >= resume_offset {
-                    let boundary = step.boundary as usize;
                     let old_index = old
                         .lexed
                         .tokens
                         .partition_point(|token| token.span.start < step.boundary);
-                    let source_suffix_equal = old_index >= c
-                        && new_source.as_bytes().get(boundary..)
-                            == old_source.as_bytes().get(boundary..);
-                    let old_state_matches = source_suffix_equal
+                    // Prefix preservation only handles same-length edits here,
+                    // so once the new token starts at/after edit_end, all bytes
+                    // from boundary onward are identical at the same offsets as
+                    // the old source. Comparing those suffixes inside the token
+                    // loop is O(remaining_bytes) per token (quadratic for merged
+                    // tokens that never reconverge); the offset invariant makes
+                    // the comparison O(1).
+                    let old_state_matches = old_index >= c
                         && old.checkpoint_byte_offset(old_index) == Some(step.boundary)
                         && old.checkpoint_is_restartable(old_index) == Some(true)
                         && old.state_bytes(old_index) == Some(state_buf.as_slice());

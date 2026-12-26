@@ -235,3 +235,43 @@ pipeline/ownership inspection; both could publish stale intelligence:
   language-owned fact lowering or selective Core plans.
 - Evaluate workspace/relationship storage and sparse/compact checkpoint/tree
   experiments with matched workloads; avoid importing more heuristics.
+
+## Checkpoint 5 — remove quadratic prefix-lex scan on token-merging edits (2026-12-27)
+
+Release probe on 1.03MB synthetic JS (15,000 top-level functions) exposed an
+edit-dependent anomaly: replacing a single space inside `export function` with
+`z` (same length, token boundaries merge so lexical state never reconverges)
+took 4.9–7.4s in `IncrementalSession::apply_edit`, while ordinary identifier
+edits took 0.2–2ms and full open 55–65ms.
+
+Instrumentation localized the cost to `lex_incremental/prefix.rs`:
+- Every emitted token re-compared the *entire remaining source suffix* (`O(n)`
+  bytes), making non-converging edits `O(n²)` (~285GB byte comparisons on the
+  probe).
+- Even after removing that comparison, the prefix path relexed the entire
+  1MB suffix (~66ms) because it could only reject unchanged-document shortcuts
+  after reaching a matching restartable state; a token-boundary change can
+  never converge on this path.
+
+### Change
+- Same-length prefix preservation now relies on the edit-offset invariant for
+  suffix equality (length-preserving edit leaves all bytes at/after edit_end
+  identical), eliminating per-token suffix scans.
+- Abort the unchanged-document prefix path at the first emitted token that
+  differs from the old token at the corresponding index; token-boundary edits
+  no longer relex the rest of the file before falling back to splice.
+- Added regression test `js_same_length_edit_that_merges_tokens_matches_fresh_without_stale_reuse`
+  in `tests/core_incremental_lex.rs` (13 tests pass) and verified
+  `core_incremental_inplace` (2), maintenance/lex tests.
+- Evidence on same 1MB probe: outlier edit 4.9–7.4s → 4.21ms after both fixes
+  (66ms after only first fix), with fresh-equivalent output; ordinary edits
+  remain unaffected. This is a probe, not a product gate benchmark.
+
+### Next
+- Investigate why non-converging prefix attempts can still scan to EOF when
+  token sequence matches but lexical state differs (e.g., long-range scanner
+  mode), and evaluate bounded/lookahead-aware convergence or direct splice
+  selection.
+- Continue representation/ownership track: compare Core Outline/FullSyntax
+  transcript duplication, relationship extraction substrate, and persistent
+  tree layout experiments.

@@ -702,3 +702,24 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
     assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
     result.tree.validate_lossless(&code_new).unwrap();
 }
+
+#[test]
+fn js_same_length_edit_that_merges_tokens_matches_fresh_without_stale_reuse() {
+    let source: String = (0..200)
+        .map(|i| format!("export function fn_{i}(a, b) {{ const x = a + b; return x * {i}; }}\n"))
+        .collect();
+    let frontend = js_frontend();
+    let old = frontend.tokenize_document(&source);
+    let pos = source.find("export function").unwrap() as u32 + "export".len() as u32;
+    assert_eq!(&source[pos as usize..pos as usize + 1], " ");
+    let edit = Edit::new(pos, pos + 1, "z");
+    let after = edit.apply(&source).expect("apply");
+    let result = frontend
+        .lex_incremental(&source, &old, &edit, &after)
+        .unwrap_or_else(|error| panic!("token merge incremental lex failed: {error}"));
+    let fresh = frontend.tokenize_document(&after);
+    assert!(token_mismatch(&result.document.lexed.tokens, &fresh.lexed.tokens).is_empty());
+    assert_eq!(result.document.lexed.diagnostics, fresh.lexed.diagnostics);
+    assert_checkpoint_offsets(&result.document, &after, "token merge");
+    assert_checkpoint_state_parity(&result.document, &fresh, "token merge");
+}
