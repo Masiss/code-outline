@@ -1,7 +1,12 @@
 # M31 Gate Matrix
 
-**Status:** **COMPLETE — mandatory gates PASS** on current source (2026-12-26
-checkpoint); stretch targets remain direction and are unmet where listed.
+**Status:** **OPEN/FAIL on final source `a5cb006`** — final remeasurement
+(2026-12-26T12:06–12:23Z) measured 5 MiB helper general edit p95 **52.05 ms**
+> 50 ms mandatory on a noisy host (load ~6.96, external `zg` 107% CPU), while
+all other mandatory resources PASS and cancellation/recovery 5/5 PASS. The
+prior 47.69 ms PASS remains historical checkpoint evidence, not current PASS;
+stretch targets remain unmet as listed. See
+[M32-FINAL-VERIFICATION-a5cb006.md](M32-FINAL-VERIFICATION-a5cb006.md).
 Baseline `ed09510` (audited starting source `b36cb17`); scope
 [M31-SCOPE.md](M31-SCOPE.md). Raw receipts: `.cache/m31/receipts/` (ignored);
 current final batch receipts use `final-*`. PASS = current-source evidence on
@@ -91,3 +96,15 @@ recorded p95 convention.
 - **Measured outcome:** the previously FAIL edge-to-edge 5 MiB gate is **47.69 ms p95 PASS**, with all other mandatory gates passing and correctness gate exit 0. Stretch targets remain unmet: 50k workspace memory 122.63 MiB (>64), 5 MiB p95 47.69 ms (>15), cross-file p95 9.51 ms (>5). No gate lowering, deferred path, corpus swap or best-run selection was used.
 - **Remaining architectural limits:** core tree commit/root rebuild and per-edit lex/tree merges remain O(changed tail) on huge single files; workspace `NameIndex` shift scans dense buckets; relationship/attachment snapshots own compact declarations; 50k storage is dominated by per-file adaptive declarations + name index. These are next M31 stretch frontier, not mandatory blockers.
 - **M32 status:** untouched by this M31 checkpoint; see [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md). M31 and M32 stay separate; campaign overall remains open for M32 gates.
+
+## Final-source remeasurement on `a5cb006` (2026-12-26)
+
+Probes were rebuilt at `a5cb006`; single noisy-host batch receipts are under
+`.cache/m32/receipts/gate-g-resource/` (prior receipts preserved in
+`gate-g-resource-prior/`): helper 5 MiB p95 **52.05 ms FAIL**, core 22.58 ms,
+application 23.79 ms; 50k helper HWM **122.42 MiB PASS**, 50k application HWM
+114.03 MiB PASS; 10k edit p95 0.90 ms PASS; 10k cross-file p95 10.77 ms PASS
+(stretch >5 unmet); idle 3.34 MiB, 1k 8.06 MiB, 10k 28.41 MiB PASS; 100k edit
+growth 0 B PASS; cancellation/recovery **5/5 PASS** on final source
+(`final-m31-cancellation.log`). Mandatory 5 MiB gate is therefore current FAIL
+and M31 remains OPEN; no gate lowered and no prior evidence deleted.
