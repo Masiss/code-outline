@@ -652,7 +652,13 @@ text/trees; labels are lexical candidates (`exact`/`suffix`/`qualified`/
 `ambiguous`/`unresolved`/`unsupported`, plus `local_binding`), never semantic
 binding. Workspace updates are revision/fingerprint-aware, bounded by
 `RelationshipLimits`, expose truncation/coverage, and keep cross-file links
-candidate evidence.
+candidate evidence. Bounded workspace snapshots patch certified local edits
+incrementally even when other files are cached, sharing the same bounded
+cross-file affected-usage calculation as full replacement. Cached dependent
+check reports key dependencies by a file-level observable-interface fingerprint
+(declarations including ranges, imports/exports, semantics, coverage and
+language; excluding same-document usages/bindings), so interface-preserving
+dependency edits reuse reports while observable changes invalidate them.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/

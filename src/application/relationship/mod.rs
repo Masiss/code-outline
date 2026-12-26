@@ -12,6 +12,7 @@ mod lexical;
 mod path_index;
 mod resolution;
 mod resolve;
+mod summary;
 mod types;
 mod workspace;
 

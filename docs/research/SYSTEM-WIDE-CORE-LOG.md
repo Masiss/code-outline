@@ -627,3 +627,56 @@ edit churn; working-set/progressive workspace selection in application indexes;
 shared frontend/declaration knowledge ownership; grammar compilation/execution
 specialization; tree representation experiments beyond leaf interning; LSP
 provider/fallback boundary and Neovim coexistence.
+
+## Checkpoint 17 — file-level interface summaries and multi-file incremental relationship patching (2026-12-27)
+
+Two computations still ignored the ARCH-04 file-summary/semantic-difference
+baseline and T1:
+1. `RelationshipWorkspace` disabled certified incremental snapshot patching
+   whenever more than one file was cached, so every small live edit in a real
+   workspace recomputed the full relationship snapshot.
+2. `checks_cached` keyed dependent check reports on the dependency's full source
+   fingerprint even when a body/usage-only edit left every cross-file observable
+   fact unchanged.
+
+### Change
+- Factored bounded cross-file affected-usage calculation into
+  `relationship/workspace/impact.rs` shared by full replacement and incremental
+  patching; incremental patching now applies in multi-file workspaces and
+  updates cross-file affected candidates and knowledge consistently.
+- Added `relationship/summary.rs` computing a deterministic file-level
+  observable-interface fingerprint over cross-file-observable fields only:
+  language/coverage, declarations (names/kinds/ranges/signatures/export/
+  visibility), imports/exports and semantic contracts/returns/types/flow/
+  heritage/nullable facts. Same-document usages/bindings and source
+  fingerprint/length are excluded.
+- `WorkspaceKnowledge` caches that fingerprint per path and `check_signature`
+  uses it for dependency targets (falling back to full snapshot mixing if
+  absent), so interface-preserving edits reuse dependent reports while
+  signature, export/import, semantic, coverage, language or target-range changes
+  invalidate.
+- Added regressions: multi-file active relationship patch equals fresh
+  workspace and reports cross-file added usage; dependent check report reuse
+  across `x + 1` → `x + 2` body edit, invalidation on signature change and range
+  shift (unit test for certified patch path plus integration tests in
+  `tests/application_research_regressions.rs`, now 9).
+
+### Measurement (release, temporary probe removed)
+- Synthetic 118,950-byte TypeScript library (2,001 exported functions) plus 8
+  cached consumer files, 10 alternating body literal edits: multi-file
+  certified patch 670.6 µs/op vs full snapshot recomputation 4,182.6 µs/op
+  (~6.2×); snapshot equality verified by tests.
+- Dependent `checks_cached` for 8 consumers: cold miss pass 154.6 µs; after an
+  interface-preserving dependency body edit, pass 48.8 µs with 8 hits / 0
+  misses (~3.2×). Single host/noisy probe, not a formal benchmark.
+
+### Verification
+- `cargo test --features application --test application_research_regressions
+  --test application_workspace_intelligence --lib --test-threads=1` PASS
+  (119 unit + 9 + 5).
+- `application_relationships` (11), `application_initializer_flow` (2) PASS.
+
+### Next
+- Extend similar summary/difference reuse to the compact scale index/check
+  path; investigate workspace freshness/provenance for negative results and
+  remaining representation (checkpoint/tree) experiments.

@@ -9,14 +9,14 @@ use crate::parse_outline;
 
 use super::delta::delta_between;
 use super::extract;
-use super::resolve::{alias_change_kind, collect_alias_mappings};
 use super::types::{
-    CrossFileAffectedUsage, RelationshipDelta, RelationshipError, RelationshipLimits,
-    RelationshipSnapshot, RelationshipUpdate,
+    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipSnapshot,
+    RelationshipUpdate,
 };
 
 mod active;
 mod checks;
+mod impact;
 pub(super) mod incremental;
 mod knowledge;
 
@@ -324,8 +324,6 @@ impl RelationshipWorkspace {
         let delta = existing
             .map(|cached| delta_between(&cached.snapshot, &after, self.limits))
             .unwrap_or_default();
-        let mut cross_file_affected = Vec::new();
-        let mut cross_file_truncated = false;
         let added_names: Vec<(&str, bool)> = if is_new {
             after
                 .declarations
@@ -335,120 +333,15 @@ impl RelationshipWorkspace {
         } else {
             Vec::new()
         };
-        if !delta.is_empty() || !added_names.is_empty() {
-            let names: Vec<(&str, bool)> = if delta.is_empty() {
-                added_names.clone()
-            } else {
-                delta
-                    .changes
-                    .iter()
-                    .map(|change| {
-                        (
-                            change.name.as_str(),
-                            change.kind == super::types::RelationshipChangeKind::Added,
-                        )
-                    })
-                    .collect()
-            };
-            let synthetic_changes: Vec<super::types::RelationshipChange> = if delta.is_empty() {
-                added_names
-                    .iter()
-                    .map(|(name, _)| super::types::RelationshipChange {
-                        kind: super::types::RelationshipChangeKind::Added,
-                        name: (*name).to_owned(),
-                        new_name: None,
-                        before: None,
-                        after: None,
-                        evidence: super::types::RelationshipEvidence::SyntaxFact,
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let alias_changes = if delta.is_empty() {
-                synthetic_changes.as_slice()
-            } else {
-                delta.changes.as_slice()
-            };
-            let candidates = self.knowledge.cross_file_candidates(
-                path,
-                &names
-                    .iter()
-                    .map(|(name, added)| (*name, *added))
-                    .collect::<Vec<_>>(),
-            );
-            for other_path in &candidates {
-                let Some(cached) = self.snapshots.get(other_path) else {
-                    continue;
-                };
-                let aliases = collect_alias_mappings(
-                    other_path,
-                    cached.language,
-                    &cached.snapshot,
-                    path,
-                    Some(&after),
-                    alias_changes,
-                );
-                for usage in &cached.snapshot.usages {
-                    // A same-document candidate target is local evidence, not a
-                    // cross-file candidate for another file's change. Qualified
-                    // member usages require an explicit import/namespace mapping
-                    // to this changed file; bare names remain name-only
-                    // candidates for files without import facts.
-                    if usage.target.is_some() {
-                        continue;
-                    }
-                    let alias_kind = alias_change_kind(&aliases, &usage.name, usage.form);
-                    let direct = !usage.form.is_qualified()
-                        && names.iter().any(|(name, _)| *name == usage.name.as_str());
-                    if alias_kind.is_none() && !direct {
-                        continue;
-                    }
-                    if usage.form.is_qualified()
-                        && (alias_kind.is_none()
-                            || usage.evidence
-                                != super::types::RelationshipEvidence::ImportedCandidate)
-                    {
-                        continue;
-                    }
-                    if matches!(
-                        usage.evidence,
-                        super::types::RelationshipEvidence::SyntaxFact
-                            | super::types::RelationshipEvidence::QualifiedCandidate
-                            | super::types::RelationshipEvidence::LocalBinding
-                    ) {
-                        continue;
-                    }
-                    if cross_file_affected.len() >= self.limits.max_affected_usages {
-                        cross_file_truncated = true;
-                        break;
-                    }
-                    let change_kind = alias_kind.unwrap_or_else(|| {
-                        delta
-                            .changes
-                            .iter()
-                            .find(|change| change.name == usage.name)
-                            .map(|change| change.kind)
-                            .unwrap_or(if delta.is_empty() {
-                                super::types::RelationshipChangeKind::Added
-                            } else {
-                                super::types::RelationshipChangeKind::Removed
-                            })
-                    });
-                    cross_file_affected.push(CrossFileAffectedUsage {
-                        path: other_path.clone(),
-                        name: usage.name.clone(),
-                        range: usage.range,
-                        form: usage.form,
-                        evidence: usage.evidence,
-                        change_kind,
-                    });
-                }
-                if cross_file_truncated {
-                    break;
-                }
-            }
-        }
+        let (cross_file_affected, cross_file_truncated) = impact::cross_file_affected(
+            &self.knowledge,
+            &self.snapshots,
+            path,
+            &after,
+            &delta,
+            &added_names,
+            self.limits,
+        );
         let cached_other_files = self
             .snapshots
             .len()

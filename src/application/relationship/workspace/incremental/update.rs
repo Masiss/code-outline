@@ -22,9 +22,6 @@ pub(in crate::application::relationship) fn try_upsert(
     after_parsed: &ParseResult,
     source_fingerprint: u64,
 ) -> Option<RelationshipUpdate> {
-    if workspace.snapshots.len() != 1 {
-        return None;
-    }
     let cached = workspace.snapshots.get(path)?;
     if cached.language != language {
         return None;
@@ -83,7 +80,16 @@ pub(in crate::application::relationship) fn try_upsert(
         restore_old(workspace);
         return None;
     }
-    let cached_other_files = workspace.snapshots.len().saturating_sub(1);
+    let (cross_file_affected, cross_file_truncated) = super::super::impact::cross_file_affected(
+        &workspace.knowledge,
+        &workspace.snapshots,
+        path,
+        &snapshot,
+        &delta,
+        &[],
+        workspace.limits,
+    );
+    let cached_other_files = workspace.snapshots.len();
     workspace.retained_bytes = projected;
     if !changed_names.is_empty() {
         workspace.knowledge.refresh_file_names(
@@ -107,8 +113,8 @@ pub(in crate::application::relationship) fn try_upsert(
         changed: true,
         recomputed,
         delta,
-        cross_file_affected: Vec::<CrossFileAffectedUsage>::new(),
-        cross_file_truncated: false,
+        cross_file_affected,
+        cross_file_truncated,
         cached_other_files,
     })
 }
@@ -129,4 +135,71 @@ pub(in crate::application::relationship) fn isolated_digits(
         return false;
     };
     token_start == start as usize && token_end == end as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::relationship::{RelationshipLimits, RelationshipWorkspace};
+    use crate::language::Language;
+    use crate::outline::ParseResult;
+    use crate::parse_outline;
+
+    fn parsed(source: &str) -> ParseResult {
+        parse_outline(source, Language::JavaScript).expect("outline")
+    }
+
+    #[test]
+    fn incremental_patch_handles_multi_file_workspace_cross_file_impact() {
+        let before = "function helper() { return 1; }\n";
+        let after = "const added = 1;\nfunction helper() { return 1; }\n";
+        let consumer = "function run() { return added(); }\n";
+        let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+        workspace
+            .upsert("src/lib.js", Language::JavaScript, 1, before)
+            .unwrap();
+        workspace
+            .upsert("src/consumer.js", Language::JavaScript, 1, consumer)
+            .unwrap();
+        let before_parsed = parsed(before);
+        let after_parsed = parsed(after);
+        let update = try_upsert(
+            &mut workspace,
+            "src/lib.js",
+            Language::JavaScript,
+            2,
+            before,
+            &before_parsed,
+            after,
+            &after_parsed,
+            fnv1a(after),
+        )
+        .expect("multi-file workspace must use certified incremental patch");
+        assert_eq!(update.cached_other_files, 1);
+        assert!(
+            update
+                .cross_file_affected
+                .iter()
+                .any(|usage| usage.path == "src/consumer.js"
+                    && usage.name == "added"
+                    && usage.change_kind == RelationshipChangeKind::Added),
+            "{:?}",
+            update.cross_file_affected
+        );
+        let mut fresh = RelationshipWorkspace::new(RelationshipLimits::default());
+        fresh
+            .upsert("src/lib.js", Language::JavaScript, 2, after)
+            .unwrap();
+        fresh
+            .upsert("src/consumer.js", Language::JavaScript, 1, consumer)
+            .unwrap();
+        assert_eq!(
+            workspace.snapshot("src/lib.js"),
+            fresh.snapshot("src/lib.js")
+        );
+        assert_eq!(
+            workspace.snapshot("src/consumer.js"),
+            fresh.snapshot("src/consumer.js")
+        );
+    }
 }

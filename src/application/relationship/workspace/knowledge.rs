@@ -32,6 +32,9 @@ pub(super) struct WorkspaceKnowledge {
     usage_names: BTreeMap<String, BTreeSet<String>>,
     import_keys: BTreeMap<String, BTreeSet<String>>,
     file_indexes: BTreeMap<String, FileIndexes>,
+    /// Observable cross-file interface fingerprint per cached file; body-only
+    /// edits that preserve this fingerprint reuse dependent check reports.
+    interface_fingerprints: BTreeMap<String, u64>,
     pub(super) exports: WorkspaceExports,
     check_cache: BTreeMap<String, CachedCheck>,
     cache_hits: u64,
@@ -139,7 +142,7 @@ impl WorkspaceKnowledge {
         }
         self.remove_usage_and_import_indexes(path);
         self.add_usage_and_import_indexes(path, language, snapshot);
-        self.exports.replace(path, snapshot);
+        self.refresh_exports(path, snapshot);
     }
 
     fn usage_is_cross_file_candidate(usage: &super::super::types::RelationshipUsage) -> bool {
@@ -203,11 +206,15 @@ impl WorkspaceKnowledge {
                 _ => {}
             }
         }
-        self.exports.replace(path, snapshot);
+        self.refresh_exports(path, snapshot);
     }
 
     pub(super) fn refresh_exports(&mut self, path: &str, snapshot: &RelationshipSnapshot) {
         self.exports.replace(path, snapshot);
+        self.interface_fingerprints.insert(
+            path.to_owned(),
+            super::super::summary::interface_fingerprint(snapshot),
+        );
     }
 
     pub(super) fn dependent_paths(
@@ -280,6 +287,7 @@ impl WorkspaceKnowledge {
         }
         self.remove_usage_and_import_indexes(path);
         self.exports.remove(path);
+        self.interface_fingerprints.remove(path);
         self.check_cache.remove(path);
     }
 
@@ -288,6 +296,7 @@ impl WorkspaceKnowledge {
         self.usage_names.clear();
         self.import_keys.clear();
         self.file_indexes.clear();
+        self.interface_fingerprints.clear();
         self.exports.clear();
         self.check_cache.clear();
     }
@@ -464,7 +473,17 @@ impl WorkspaceKnowledge {
                 continue;
             };
             mix_bytes(&mut hash, target_path.as_bytes());
-            mix_snapshot(&mut hash, target.language, &target.snapshot);
+            // Use the cached observable interface fingerprint so body/usage-only
+            // edits in a dependency reuse dependent reports while every fact a
+            // cross-file consumer can observe still invalidates the signature.
+            if let Some(fingerprint) = self.interface_fingerprints.get(target_path) {
+                mix_u64(&mut hash, 1);
+                mix_u64(&mut hash, *fingerprint);
+                mix_u64(&mut hash, target.language as u64);
+            } else {
+                mix_u64(&mut hash, 0);
+                mix_snapshot(&mut hash, target.language, &target.snapshot);
+            }
         }
         hash
     }

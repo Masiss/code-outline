@@ -2,9 +2,10 @@
 
 use code_outline::Language;
 use code_outline::application::{
-    AppParseStatus, ApplicationRuntime, IndexLimits, RelationshipLimits, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SymbolVisibility, TypeKind, WorkspaceIndex,
-    WorkspaceRoot, incremental_outline_parse, relationship_snapshot,
+    AppParseStatus, ApplicationRuntime, CheckLimits, IndexLimits, RelationshipChangeKind,
+    RelationshipLimits, RelationshipUpdateContext, RelationshipWorkspace, RuntimeLimits,
+    SymbolVisibility, TypeKind, WorkspaceIndex, WorkspaceRoot, incremental_outline_parse,
+    relationship_snapshot,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
@@ -259,6 +260,137 @@ fn relationship_incremental_rename_updates_name_dependent_visibility() {
         .upsert_parsed("src/a.py", Language::Python, 1, after_source, &after_parsed)
         .unwrap();
     assert_eq!(snapshot, fresh.snapshot("src/a.py").unwrap());
+}
+
+#[test]
+fn dependent_check_reuses_report_for_interface_preserving_dependency_edit() {
+    let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    workspace
+        .upsert(
+            "src/lib.ts",
+            Language::TypeScript,
+            1,
+            "export function helper(x: number): number { return x + 1; }\n",
+        )
+        .unwrap();
+    workspace
+        .upsert(
+            "src/consumer.ts",
+            Language::TypeScript,
+            1,
+            "import { helper } from './lib';\nexport function run(): number { return helper(1); }\n",
+        )
+        .unwrap();
+    let first = workspace
+        .checks_cached("src/consumer.ts", CheckLimits::default())
+        .unwrap();
+    assert!(first.findings.is_empty(), "{first:?}");
+    assert_eq!(workspace.check_cache_misses(), 1);
+
+    // A body-only literal edit leaves the observable dependency interface
+    // unchanged; dependent checks must reuse the cached report.
+    workspace
+        .upsert(
+            "src/lib.ts",
+            Language::TypeScript,
+            2,
+            "export function helper(x: number): number { return x + 2; }\n",
+        )
+        .unwrap();
+    let reused = workspace
+        .checks_cached("src/consumer.ts", CheckLimits::default())
+        .unwrap();
+    assert_eq!(first, reused);
+    assert_eq!(workspace.check_cache_hits(), 1);
+    assert_eq!(workspace.check_cache_misses(), 1);
+
+    // A signature change alters the observable interface and invalidates.
+    workspace
+        .upsert(
+            "src/lib.ts",
+            Language::TypeScript,
+            3,
+            "export function helper(x: number, y: number): number { return x + y; }\n",
+        )
+        .unwrap();
+    let broken = workspace
+        .checks_cached("src/consumer.ts", CheckLimits::default())
+        .unwrap();
+    assert!(
+        broken
+            .findings
+            .iter()
+            .any(|finding| finding.name == "helper"),
+        "{broken:?}"
+    );
+    assert_eq!(workspace.check_cache_misses(), 2);
+
+    // Shifting a dependency declaration range changes reported target
+    // locations and must also invalidate.
+    workspace
+        .upsert(
+            "src/lib.ts",
+            Language::TypeScript,
+            4,
+            "\nexport function helper(x: number, y: number): number { return x + y; }\n",
+        )
+        .unwrap();
+    let shifted = workspace
+        .checks_cached("src/consumer.ts", CheckLimits::default())
+        .unwrap();
+    assert_ne!(broken, shifted);
+    assert_eq!(workspace.check_cache_misses(), 3);
+}
+
+#[test]
+fn multi_file_active_relationship_patch_matches_fresh_workspace() {
+    let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    let before = "function helper() { return 1; }\n";
+    let after = "const added = 1;\nfunction helper() { return 1; }\n";
+    let consumer = "function run() { return added(); }\n";
+    workspace
+        .upsert("src/lib.js", Language::JavaScript, 1, before)
+        .unwrap();
+    workspace
+        .upsert("src/consumer.js", Language::JavaScript, 1, consumer)
+        .unwrap();
+    let before_parsed = parse_outline(before, Language::JavaScript).unwrap();
+    let after_parsed = parse_outline(after, Language::JavaScript).unwrap();
+    let update = workspace
+        .upsert_active_parsed(
+            "src/lib.js",
+            Language::JavaScript,
+            2,
+            after,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((before, &before_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert!(update.changed);
+    assert_eq!(update.cached_other_files, 1);
+    assert!(update.cross_file_affected.iter().any(|usage| {
+        usage.path == "src/consumer.js"
+            && usage.name == "added"
+            && usage.change_kind == RelationshipChangeKind::Added
+    }));
+    let mut fresh = RelationshipWorkspace::new(RelationshipLimits::default());
+    fresh
+        .upsert("src/lib.js", Language::JavaScript, 2, after)
+        .unwrap();
+    fresh
+        .upsert("src/consumer.js", Language::JavaScript, 1, consumer)
+        .unwrap();
+    assert_eq!(
+        workspace.snapshot("src/lib.js"),
+        fresh.snapshot("src/lib.js")
+    );
+    assert_eq!(
+        workspace.snapshot("src/consumer.js"),
+        fresh.snapshot("src/consumer.js")
+    );
 }
 
 #[test]
