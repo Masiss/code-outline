@@ -44,9 +44,6 @@ pub(super) fn decode(bytes: &[u8], boundary: u32) -> Option<JsLexState> {
     let tag = *bytes.first()?;
     let flags = *bytes.get(1)?;
     let mut position = 2usize;
-    let scanner_from_bits = |bits: u8, offset: usize| {
-        flags_to_scanner(bits & 1 | ((bits & 2) << 0) | ((bits & 4) << 0), offset)
-    };
     match tag {
         0 => {
             if flags & !0x0f != 0 {
