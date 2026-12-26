@@ -781,4 +781,9 @@ replacement.
 ### Verification
 - `application_relationships` 13 pass; helper full suite (protocol 44,
   process 3) pass after the checkpoint 19 helper changes; architecture rules
-  and application clippy/fmt to recheck before commit.
+  and application clippy/fmt pass.
+- Canonical `tools/check.sh` PASS on commit `ef00218`: rustfmt, architecture
+  rules, full clippy feature matrix, default/analysis tests, application
+  runtime/workspace/adapter/mixed/serde suites, grammar-dev qualification
+  (7 tests, ~652s), package hygiene. No source changes after this gate except
+  this log record.
