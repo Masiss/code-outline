@@ -522,3 +522,29 @@ fuzzing exposed four classes of real defects, all fixed.
 - `cargo clippy --features application --all-targets -- -D warnings` pass.
 - Updated ARCHITECTURE §3.3/C2 on layout boundaries, recovered conservative
   fallback, and lexer lookahead horizons.
+
+## Checkpoint 13 — JSX lookahead fallback horizon for incremental lex equivalence (2026-12-27)
+
+Random malformed-source lex fuzzing (3,000 trials per JS/Python, up to 6
+sequential random edits, comparing full token/diagnostic sequences to fresh
+lexing) found one remaining JavaScript mismatch after the regex-horizon fix:
+a failed JSX scan from `<` fell back to a `<` punctuation token but did not
+record how far the JSX lookahead examined. A later edit inside that examined
+range could turn the earlier `<` into a valid JSX token while prefix reuse kept
+the stale punctuation.
+
+### Change
+- `JsxScanner` now tracks the maximum examined source offset via `Cell<usize>`;
+  `scan_jsx_element_horizon` returns `(Option<end>, examined)`.
+- `Scanner::next_lexeme` propagates failed JSX lookahead into the scanned
+  lookahead horizon (captured in restart-state checkpoints); successful JSX
+  still emits one opaque token as before.
+- Added regression `js_jsx_fallback_lookahead_invalidates_incremental_prefix`
+  (core research regressions now 8).
+- Re-ran lex fuzz after fix: JS 3,000 trials and Python 3,000 trials, 0
+  mismatches in tokens/diagnostics; prior session fuzz 2,000 trials each also
+  passed.
+
+### Verification
+- `cargo test --test core_research_regressions` PASS (8).
+- JS/Python incremental lex suites and clippy/format checks rerun with commit.

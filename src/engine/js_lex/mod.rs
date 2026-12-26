@@ -237,20 +237,25 @@ impl<'a> Scanner<'a> {
                     line_break_within: scan.has_line_break,
                 });
             }
-            if b == b'<'
-                && self.can_start_jsx
-                && let Some(end) = jsx::scan_jsx_element(self.source, start)
-            {
-                self.offset = end;
-                let line_break_before = std::mem::take(&mut self.line_break);
-                self.can_start_regex = false;
-                self.can_start_jsx = false;
-                return Some(Lexeme {
-                    kind: LexemeKind::Jsx,
-                    span: span_at(start, end),
-                    line_break_before,
-                    line_break_within: false,
-                });
+            if b == b'<' && self.can_start_jsx {
+                let (end, examined) = jsx::scan_jsx_element_horizon(self.source, start);
+                if let Some(end) = end {
+                    self.offset = end;
+                    let line_break_before = std::mem::take(&mut self.line_break);
+                    self.can_start_regex = false;
+                    self.can_start_jsx = false;
+                    return Some(Lexeme {
+                        kind: LexemeKind::Jsx,
+                        span: span_at(start, end),
+                        line_break_before,
+                        line_break_within: false,
+                    });
+                }
+                self.lookahead_horizon = self.lookahead_horizon.max(
+                    examined
+                        .saturating_add(1)
+                        .min(self.source.len().saturating_add(1)),
+                );
             }
             if b == b'/' && self.can_start_regex {
                 if let Some(end) = scan::scan_regex(self.source, start) {

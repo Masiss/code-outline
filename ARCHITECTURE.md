@@ -338,11 +338,11 @@ contracts below and in tests are their current enforcement points.
   vector. Restart states use bounded variable-length encoding; decoders reject
   truncated/overflowing/invalid states and never trust persisted bytes.
 - Lexical lookahead that fails and backtracks to a shorter token (for example
-  JavaScript regex-start `/` falling back to division because no closing `/`
-  was found) records the examined horizon in scanner state/checkpoints; edits
-  inside that range invalidate prefix reuse rather than freezing the stale
-  shorter token. Lookahead horizon is encoded only when active, preserving
-  compact common-state size.
+  JavaScript regex-start `/` falling back to division, or `<` falling back from
+  a failed JSX element scan) records the examined horizon in scanner
+  state/checkpoints; edits inside that range invalidate prefix reuse rather than
+  freezing the stale shorter token. Lookahead horizon is encoded only when
+  active, preserving compact common-state size.
 - Outline/facts paths must not require whole-source hashing, a token vector or
   a tree; event/sink contracts require balanced open/close, valid field IDs,
   source-ordered monotonic spans and determinism.

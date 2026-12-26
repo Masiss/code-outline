@@ -201,3 +201,25 @@ fn incremental_recovered_edits_preserve_fresh_diagnostics_and_structure() {
         code_outline::engine::source::Edit::new(85, 91, "("),
     );
 }
+
+#[test]
+fn js_jsx_fallback_lookahead_invalidates_incremental_prefix() {
+    let frontend = js();
+    let old = "/\\n\nfunction foo(a, b) {\n  const x = a// c\n;\n  if (x > 0) { return \"s\"; }\n  return /re/g.test(x);\n}\nconst el = <div>{x}</d\nv>;\n";
+    let edit = code_outline::engine::source::Edit::new(114, 124, "/");
+    let after = edit.apply(old).expect("apply");
+    let old_document = frontend.tokenize_document(old);
+    let fresh_document = frontend.tokenize_document(&after);
+    let incremental = frontend
+        .lex_incremental(old, &old_document, &edit, &after)
+        .expect("incremental lex");
+    assert_eq!(
+        incremental.document.lexed.tokens,
+        fresh_document.lexed.tokens
+    );
+    assert_eq!(
+        incremental.document.lexed.diagnostics,
+        fresh_document.lexed.diagnostics
+    );
+    incremental_matches_fresh(frontend, old, edit);
+}
