@@ -439,3 +439,36 @@ registered paths were unindexed or why, so callers could only see aggregate
 - Consider working-set prioritization/eviction in bounded index and explicit
   observed-vs-indexed freshness on helper sync errors; revisit sparse checkpoint
   / tree layout or grammar execution representation experiments.
+
+## Checkpoint 11 — fix Python incremental append across layout boundaries (2026-12-27)
+
+While probing incremental edit classes, appending any non-trivia top-level
+item to Python source ending in an indented body produced `Recovered` with an
+`UnexpectedToken` on the appended item, while fresh parsing was `Complete` even
+though incremental and fresh lexer tokens matched exactly.
+
+### Root causes (two boundary defects)
+1. Procedural `PyFrontend` did not declare `INDENT`/`DEDENT` as item-boundary
+   layout tokens, unlike the generated Python frontend. Localized region
+   reconstruction encountered the zero-width `DEDENT` before the appended item,
+   parsed it as an error top-level item, and corrupted the following item's
+   status.
+2. After adding the layout hook, incremental structure still differed from
+   fresh: reusing the old preceding Python item skipped the trailing blank
+   newline + `DEDENT` that fresh item parsing absorbs into that item's node.
+   `PyFrontend::reuse_boundary_impl` treated a following `DEDENT` as a safe
+   line-break boundary.
+
+### Change
+- Added `PyFrontend::is_item_boundary_layout_token` (`TOK_INDENT | TOK_DEDENT`).
+- Python reuse-boundary safety now rejects candidates whose next non-trivia
+  token is `INDENT`/`DEDENT` (structural boundary changed; parser reuses/widens
+  instead of attaching layout tokens differently).
+- Added regression over simple and compound Python sources appending an
+  indented function: incremental status/diagnostics/structural dump equal fresh
+  parse, tree lossless validation passes.
+- Updated ARCHITECTURE §3.3 incremental/layout contract.
+
+### Verification
+- `cargo test --test core_incremental_lex` PASS (14, including new regression).
+- Core language/research suites and clippy/format checks rerun with commit.

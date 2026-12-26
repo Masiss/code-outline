@@ -723,3 +723,42 @@ fn js_same_length_edit_that_merges_tokens_matches_fresh_without_stale_reuse() {
     assert_checkpoint_offsets(&result.document, &after, "token merge");
     assert_checkpoint_state_parity(&result.document, &fresh, "token merge");
 }
+
+#[test]
+fn python_append_after_indented_items_matches_fresh_with_layout_boundaries() {
+    let frontend = py_frontend();
+    let simple = "def fn_0(a, b):\n    x = a + b\n    return x * 0\n".to_owned();
+    let compound = py_source(2);
+    for source in [simple, compound] {
+        let mut session = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source.clone(),
+            ParseLimits::default(),
+        )
+        .expect("open python session");
+        let insertion = "\ndef appended(a):\n    return a + 1\n";
+        let after = format!("{source}{insertion}");
+        let edit = Edit::new(source.len() as u32, source.len() as u32, insertion);
+        let result = session.apply_edit(edit).expect("append edit");
+        let fresh = parse(
+            frontend,
+            &after,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .expect("fresh parse");
+        assert_eq!(
+            fresh.status,
+            code_outline::engine::diagnostics::ParseStatus::Complete
+        );
+        assert_eq!(result.status, fresh.status);
+        assert_eq!(result.diagnostics, fresh.diagnostics);
+        assert!(result.diagnostics.is_empty());
+        assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+        result
+            .tree
+            .validate_lossless(&after)
+            .expect("lossless tree");
+    }
+}

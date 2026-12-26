@@ -193,7 +193,10 @@ certified changed regions/items. `ReuseCandidate`/`ReuseDescriptor` and
 `session/reuse_collector.rs` capture structural/state evidence; reuse requires
 matching lexical/parser context and clean boundaries, otherwise widen or fall
 back to fresh parsing. Incremental results must match fresh parsing
-structurally. Checkpoints live in `grammar/semantics/coretree_checkpoint*`;
+structurally. Frontends declare synthetic layout tokens valid at module/item
+boundaries (for example Python `INDENT`/`DEDENT`) and reject reuse when the
+following boundary is such a layout token, so trailing layout/trivia ownership
+matches fresh item parsing. Checkpoints live in `grammar/semantics/coretree_checkpoint*`;
 retained-byte accounting counts shared nodes once across session checkpoints
 with one reusable traversal scratch bounded by retention limits. Incremental
 lexing reserves bounded edit-derived headroom and projection collapse

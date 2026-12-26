@@ -85,6 +85,10 @@ impl Frontend for PyFrontend {
         true
     }
 
+    fn is_item_boundary_layout_token(&self, token: LosslessToken) -> bool {
+        matches!(token.kind, super::TOK_INDENT | super::TOK_DEDENT)
+    }
+
     fn reuse_statement_parent_kinds(&self) -> &'static [crate::engine::schema::NodeKindId] {
         &[super::BLOCK]
     }

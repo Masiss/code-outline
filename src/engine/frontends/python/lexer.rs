@@ -18,6 +18,11 @@ impl PyFrontend {
             return true;
         };
         let next = tokens[index];
+        // Indentation layout tokens change trailing trivia ownership of the
+        // preceding item; reuse would not match fresh structural boundaries.
+        if matches!(next.kind, super::TOK_INDENT | super::TOK_DEDENT) {
+            return false;
+        }
         let text = next.text(source);
         if matches!(text, "elif" | "else" | "except" | "finally" | "case") {
             return false;
