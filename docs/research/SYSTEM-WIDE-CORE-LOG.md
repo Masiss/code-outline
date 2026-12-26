@@ -712,3 +712,32 @@ also allocated one `HashMap` per declaration for parameter scopes.
 - `application_relationships` (12), `application_research_regressions` (9),
   `application_workspace_intelligence` (5), `application_semantic_contracts`
   (8) pass; application clippy/fmt/architecture rules rechecked before commit.
+
+## Checkpoint 19 — helper context/outline reuse live cached outline declarations (2026-12-27)
+
+Helper `context`/`outline` computed the live document's outline during sync
+(`DocumentState.parsed`) for relationship/workspace/structural use, then called
+`ApplicationRuntime::declarations`, which for Core backends re-ran
+`parse_outline` on first request and materialized a full `DeclarationView`
+vector (including copied name/signature strings) for every declaration on every
+request.
+
+### Change
+- Helper context/outline consume `DocumentState.parsed` when present and
+  materialize compact declaration JSON only for the selected focus / first
+  `MAX_ITEMS` declarations; runtime declarations remain the fallback when no
+  cached outline exists.
+- Focus selection scans outline ranges directly; `requested_source_range` now
+  takes the resolved focus range rather than a `DeclarationView`. Output JSON
+  shape and candidate evidence are unchanged.
+
+### Measurement (release, helper Service via temporary test removed,
+4,900,016-byte JS library, 53k declarations, scale profile)
+- After open + body edit sync: first `context` 42.39 ms → 2.99 ms; repeated
+  `context` 11.30 ms → 2.57 ms; `outline` 17.80 ms → 2.64 ms. Edit sync
+  remained ~15–20 ms. Single-host probe; not a formal M31/M32 gate rerun.
+
+### Verification
+- Pi helper full test suite: protocol 44, process 3 pass; architecture rules
+  and fmt checked. (Helper crate is outside canonical `tools/check.sh` clippy
+  matrix and has pre-existing clippy lints; not newly introduced.)

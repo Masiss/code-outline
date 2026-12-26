@@ -199,6 +199,10 @@ compiler fallback.
   as a lexical candidate, not semantic binding. Local `let`/`const`/`var`
   shadow and qualified/member usages are excluded from cross-file candidates by
   design.
+- Helper `context`/`outline` reuse the already parsed outline cached in live
+  document state instead of calling the runtime declaration path again, and
+  materialize declaration views only for the focus/returned items rather than
+  allocating a full view vector for every declaration.
 - `check_file` and helper live checks emit conservative bounded findings with
   evidence and optional `CheckFix` (imports/exports, duplicates, usages/typos,
   call/arity/type/nullability/heritage/return/flow/initializer). Limits apply

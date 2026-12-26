@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use code_outline::application::QualifiedMatchKind;
 use code_outline::application::{
-    ApplicationRuntime, CheckLimits, CheckReport, CrossFileAffectedUsage, DeclarationView,
-    IndexLimits, RelationshipDelta, RelationshipIndex, RelationshipLimits, RelationshipUpdate,
-    RelationshipUpdateContext, RelationshipWorkspace, RuntimeLimits, SessionBackend,
-    WorkspaceIndex, WorkspaceRoot, diagnostic_delta, structural_delta,
+    ApplicationRuntime, AppSymbolKind, ByteRange, CheckLimits, CheckReport,
+    CrossFileAffectedUsage, DeclarationView, EvidenceLevel, IndexLimits, RelationshipDelta,
+    RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
+    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex, WorkspaceRoot,
+    diagnostic_delta, structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
@@ -511,45 +512,86 @@ impl Service {
             .runtime
             .snapshot(state.id)
             .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
-        let declarations = self
-            .runtime
-            .declarations(state.id, state.revision)
-            .map_err(|_| ServiceError::new("runtime_error", "declaration extraction failed"))?;
-        let declaration_count = declarations.len();
+        let cached_parsed = self
+            .documents
+            .get(relative)
+            .and_then(|state| state.parsed.clone());
         let offset = request
             .get("offset")
             .and_then(Value::as_u64)
             .and_then(|value| usize::try_from(value).ok());
-        let (focus_index, focus_selection) = match offset {
-            Some(offset) => {
-                let index = declarations
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, declaration)| {
-                        let start = declaration.range.start as usize;
-                        let end = declaration.range.end as usize;
-                        start <= offset && offset < end
-                    })
-                    .min_by_key(|(_, declaration)| {
-                        declaration
-                            .range
-                            .end
-                            .saturating_sub(declaration.range.start)
-                    })
-                    .map(|(index, _)| index);
-                (index, if index.is_some() { "enclosing" } else { "none" })
-            }
-            None if declarations.is_empty() => (None, "none"),
-            None => (Some(0), "first"),
-        };
-        let focus = focus_index.map(|index| compact_declaration(&declarations[index], &source));
-        let source_range = requested_source_range(
-            request,
-            offset,
-            focus_index.as_ref().map(|index| &declarations[*index]),
-            &source,
-            max_bytes,
-        )?;
+        let (declaration_count, focus, focus_range, focus_selection) =
+            if let Some(parsed) = cached_parsed.as_deref() {
+                let declarations = &parsed.declarations;
+                let (focus_index, selection) = match offset {
+                    Some(offset) => {
+                        let index = declarations
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, declaration)| {
+                                let start = declaration.range.start() as usize;
+                                let end = declaration.range.end() as usize;
+                                start <= offset && offset < end
+                            })
+                            .min_by_key(|(_, declaration)| {
+                                declaration
+                                    .range
+                                    .end()
+                                    .saturating_sub(declaration.range.start())
+                            })
+                            .map(|(index, _)| index);
+                        (index, if index.is_some() { "enclosing" } else { "none" })
+                    }
+                    None if declarations.is_empty() => (None, "none"),
+                    None => (Some(0), "first"),
+                };
+                let focus = focus_index.and_then(|index| {
+                    compact_outline_declaration(&declarations[index], &source)
+                });
+                let focus_range = focus_index.map(|index| {
+                    (
+                        declarations[index].range.start() as usize,
+                        declarations[index].range.end() as usize,
+                    )
+                });
+                (declarations.len(), focus, focus_range, selection)
+            } else {
+                let declarations = self.runtime.declarations(state.id, state.revision).map_err(|_| {
+                    ServiceError::new("runtime_error", "declaration extraction failed")
+                })?;
+                let (focus_index, selection) = match offset {
+                    Some(offset) => {
+                        let index = declarations
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, declaration)| {
+                                let start = declaration.range.start as usize;
+                                let end = declaration.range.end as usize;
+                                start <= offset && offset < end
+                            })
+                            .min_by_key(|(_, declaration)| {
+                                declaration
+                                    .range
+                                    .end
+                                    .saturating_sub(declaration.range.start)
+                            })
+                            .map(|(index, _)| index);
+                        (index, if index.is_some() { "enclosing" } else { "none" })
+                    }
+                    None if declarations.is_empty() => (None, "none"),
+                    None => (Some(0), "first"),
+                };
+                let focus = focus_index.map(|index| compact_declaration(&declarations[index], &source));
+                let focus_range = focus_index.map(|index| {
+                    (
+                        declarations[index].range.start as usize,
+                        declarations[index].range.end as usize,
+                    )
+                });
+                (declarations.len(), focus, focus_range, selection)
+            };
+        let source_range =
+            requested_source_range(request, offset, focus_range, &source, max_bytes)?;
         let source_result =
             source_range.and_then(|(start, end)| source_window(&source, start, end, max_bytes));
         let diagnostics = bounded_items(&snapshot.diagnostics, |item| {
@@ -602,16 +644,27 @@ impl Service {
             .runtime
             .snapshot(state.id)
             .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
-        let declarations = self
-            .runtime
-            .declarations(state.id, state.revision)
-            .map_err(|_| ServiceError::new("runtime_error", "declaration extraction failed"))?;
-        let declaration_count = declarations.len();
-        let items: Vec<_> = declarations
-            .iter()
-            .take(MAX_ITEMS)
-            .map(|declaration| compact_declaration(declaration, &source))
-            .collect();
+        let cached_parsed = state.parsed.clone();
+        let (declaration_count, items) = if let Some(parsed) = cached_parsed.as_deref() {
+            let items: Vec<_> = parsed
+                .declarations
+                .iter()
+                .take(MAX_ITEMS)
+                .filter_map(|declaration| compact_outline_declaration(declaration, &source))
+                .collect();
+            (parsed.declarations.len(), items)
+        } else {
+            let declarations = self
+                .runtime
+                .declarations(state.id, state.revision)
+                .map_err(|_| ServiceError::new("runtime_error", "declaration extraction failed"))?;
+            let items: Vec<_> = declarations
+                .iter()
+                .take(MAX_ITEMS)
+                .map(|declaration| compact_declaration(declaration, &source))
+                .collect();
+            (declarations.len(), items)
+        };
         let diagnostics = bounded_items(&snapshot.diagnostics, |item| {
             serde_json::to_value(item).unwrap_or(Value::Null)
         });
@@ -1453,7 +1506,7 @@ fn bounded_byte(request: &Value, field: &str) -> Result<Option<usize>, ServiceEr
 fn requested_source_range(
     request: &Value,
     offset: Option<usize>,
-    focus: Option<&DeclarationView>,
+    focus: Option<(usize, usize)>,
     source: &str,
     max_bytes: usize,
 ) -> Result<Option<(usize, usize)>, ServiceError> {
@@ -1481,11 +1534,8 @@ fn requested_source_range(
             "source_end requires source_start",
         ));
     }
-    if let Some(declaration) = focus {
-        return Ok(Some((
-            declaration.range.start as usize,
-            declaration.range.end as usize,
-        )));
+    if let Some((start, end)) = focus {
+        return Ok(Some((start, end)));
     }
     Ok(offset.map(|offset| {
         let start = offset.min(source.len());
@@ -1507,6 +1557,39 @@ fn compact_declaration(declaration: &DeclarationView, source: &str) -> Value {
         "signature_excerpt": declaration.signature_excerpt,
         "signature_truncated": declaration.signature_truncated,
     })
+}
+
+fn compact_outline_declaration(
+    declaration: &code_outline::Declaration,
+    source: &str,
+) -> Option<Value> {
+    let name = declaration.name.text(source)?;
+    let signature = declaration.signature.text(source)?;
+    let (signature_excerpt, signature_truncated) = truncate_utf8_excerpt(signature, 256);
+    let range = ByteRange {
+        start: declaration.range.start(),
+        end: declaration.range.end(),
+    };
+    Some(json!({
+        "name": name,
+        "kind": serde_json::to_value(AppSymbolKind::from(declaration.kind)).unwrap_or(Value::Null),
+        "evidence": serde_json::to_value(EvidenceLevel::Candidate).unwrap_or(Value::Null),
+        "range": range,
+        "line_range": line_range_json(source, range.start as usize, range.end as usize),
+        "signature_excerpt": signature_excerpt,
+        "signature_truncated": signature_truncated,
+    }))
+}
+
+fn truncate_utf8_excerpt(text: &str, max_bytes: usize) -> (String, bool) {
+    if text.len() <= max_bytes {
+        return (text.to_owned(), false);
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (text[..end].to_owned(), true)
 }
 
 fn bounded_items<T: Clone>(

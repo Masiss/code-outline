@@ -149,7 +149,7 @@ custom frontends validate their `LanguageSpec` on registration.
 | `src/engine/frontends/` | Procedural JS/TS/Python frontends; generated JS/Python/Go/Rust/C#/C/C++/Java subsets; Vue/Svelte/component frontends; shared generated/declaration helpers. |
 | `src/engine/regions.rs`, `mixed.rs` | Document-region descriptors, embedded-language parse routing, source maps and mapped queries. |
 | `src/engine/e1_tooling.rs`, `grammar/runtime/compact*`, `kernel.rs`, `closure.rs`, `e1_*` | Qualification/research support; non-canonical variants only through `grammar::research`. |
-| `integrations/pi/`, `integrations/pi-helper/` | Separate opt-in Pi extension and Rust JSONL sidecar; no Pi dependency in the library. |
+| `integrations/pi/`, `integrations/pi-helper/` | Separate opt-in Pi extension and Rust JSONL sidecar; no Pi dependency in the library. Helper context/outline responses reuse the live document's cached parsed outline and materialize only focus/first declarations. |
 | `tests/`, `examples/`, `tools/`, `grammars/`, `experiments/` | Contract/qualification suites, probes, declarative grammars and frozen experiment assets. |
 
 ## 3. Data flow and execution paths
