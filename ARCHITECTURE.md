@@ -663,7 +663,10 @@ Compact scale name-index extraction skips binding/declaration/type/flow
 annotation stages and call-argument shape work that only full snapshots
 consume, while preserving imported/unresolved/local/qualified name selection;
 declaration parameter scope names use compact per-declaration vectors instead of
-per-declaration hash maps.
+per-declaration hash maps. Compact index retained-byte projection compares
+sorted integer name ids instead of scanning a hash map and binary-searching
+string names per removed name, keeping update accounting linear apart from
+inherent name lookup.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/

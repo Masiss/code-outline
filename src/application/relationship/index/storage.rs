@@ -1,6 +1,6 @@
 //! Compact storage and lazy cross-file query helpers for `RelationshipIndex`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use crate::language::Language;
 
@@ -130,7 +130,23 @@ pub(super) fn replace_file(
         .map(|file| index.files.name_refs(&file).to_vec())
         .unwrap_or_default();
     let path_keys = super::super::path_index::path_index_keys(path);
-    let mut projected = projected_retained(index, path, old.is_some(), &old_names, names);
+    let existing_ids: Vec<Option<u32>> =
+        names.iter().map(|name| index.find_name_id(name)).collect();
+    let mut kept_old = vec![false; old_names.len()];
+    for id in existing_ids.iter().flatten() {
+        if let Ok(position) = old_names.binary_search(id) {
+            kept_old[position] = true;
+        }
+    }
+    let mut projected = projected_retained(
+        index,
+        path,
+        old.is_some(),
+        &old_names,
+        &kept_old,
+        names,
+        &existing_ids,
+    );
     if old.is_none() {
         for key in &path_keys {
             if index.find_path_key(key).is_none() {
@@ -140,14 +156,6 @@ pub(super) fn replace_file(
     }
     if projected > index.limits.max_retained_bytes {
         return Err(RelationshipError::RetainedBytesLimit);
-    }
-    let existing_ids: Vec<Option<u32>> =
-        names.iter().map(|name| index.find_name_id(name)).collect();
-    let mut kept_old = vec![false; old_names.len()];
-    for id in existing_ids.iter().flatten() {
-        if let Ok(position) = old_names.binary_search(id) {
-            kept_old[position] = true;
-        }
     }
     let file_id = if let Some(old) = &old {
         for (position, &name_id) in old_names.iter().enumerate() {
@@ -225,39 +233,33 @@ fn projected_retained(
     path: &str,
     had_old: bool,
     old_names: &[u32],
+    kept_old: &[bool],
     new_names: &[String],
+    existing_ids: &[Option<u32>],
 ) -> usize {
     let mut projected = i128::try_from(index.retained_bytes).unwrap_or(i128::MAX);
-    let mut old_counts: HashMap<u32, u32> = HashMap::new();
     if had_old {
         projected -= i128::try_from(file_bytes(path, old_names.len())).unwrap_or(0);
-        for &name_id in old_names {
-            *old_counts.entry(name_id).or_default() += 1;
-        }
     }
     projected += i128::try_from(file_bytes(path, new_names.len())).unwrap_or(0);
-    for name in new_names {
-        if let Some(name_id) = index.find_name_id(name) {
-            let old_refs = index.names.refs(name_id);
-            let removed = old_counts.get(&name_id).copied().unwrap_or(0);
-            let new_refs = old_refs.saturating_sub(removed).saturating_add(1);
-            if old_refs == 0 && new_refs > 0 {
-                projected += i128::try_from(name_bytes(name.len())).unwrap_or(0);
-            } else if old_refs > 0 && new_refs == 0 {
-                projected -= i128::try_from(name_bytes(name.len())).unwrap_or(0);
+    for (name, existing) in new_names.iter().zip(existing_ids) {
+        match existing {
+            Some(name_id) => {
+                let was_kept = old_names
+                    .binary_search(name_id)
+                    .ok()
+                    .is_some_and(|position| kept_old.get(position).copied().unwrap_or(false));
+                if !was_kept && index.names.refs(*name_id) == 0 {
+                    projected += i128::try_from(name_bytes(name.len())).unwrap_or(0);
+                }
             }
-        } else {
-            projected += i128::try_from(name_bytes(name.len())).unwrap_or(0);
+            None => {
+                projected += i128::try_from(name_bytes(name.len())).unwrap_or(0);
+            }
         }
     }
-    for (name_id, count) in old_counts {
-        let old_refs = index.names.refs(name_id);
-        let new_refs = old_refs.saturating_sub(count);
-        let old_name = index.names.name(name_id);
-        let still_used = new_names
-            .binary_search_by(|candidate| candidate.as_str().cmp(old_name))
-            .is_ok();
-        if new_refs == 0 && !still_used {
+    for (position, &name_id) in old_names.iter().enumerate() {
+        if !kept_old.get(position).copied().unwrap_or(false) && index.names.refs(name_id) == 1 {
             projected -= i128::try_from(name_bytes(index.names.name_len(name_id))).unwrap_or(0);
         }
     }

@@ -741,3 +741,44 @@ request.
 - Pi helper full test suite: protocol 44, process 3 pass; architecture rules
   and fmt checked. (Helper crate is outside canonical `tools/check.sh` clippy
   matrix and has pre-existing clippy lints; not newly introduced.)
+
+## Checkpoint 20 — compact relationship index retained-byte projection without per-name string searches (2026-12-27)
+
+While probing worst-case helper scale edits on a 4.9MB JS synthetic file
+(53k declarations / matched unique helper usage names), an identifier body edit
+that missed the numeric fast path triggered `RelationshipIndex` remote-name
+refresh. Instrumentation localized ~110ms to remote name scanning (recorded as
+remaining cost) but also exposed avoidable `relationship/index/storage.rs`
+retained-byte projection: it rebuilt a `HashMap` over all old name ids and
+binary-searched every old name string against the new name list on every file
+replacement.
+
+### Change
+- `replace_file` now resolves existing name ids once and passes the retained
+  old-id bitset to `projected_retained`; projection derives name-table byte
+  deltas from sorted integer ids and name lengths instead of a hash map plus
+  per-name string binary search. Net name add/free accounting handles shared
+  names across files.
+- Added regression
+  `compact_scale_index_retained_bytes_match_fresh_after_name_set_changes`
+  (application_relationships now 13) covering rename, shared-name removal and
+  last-reference removal with retained-byte/name-count equality against fresh.
+- Experiment not retained: overlapping outline parse with runtime apply in the
+  helper edit path was prototyped, but on the 4.9MB identifier-edit probe the
+  ~110ms remote-name scan dominated and the extra duplicated thread logic had
+  no measurable end-to-end benefit in the dominant case; reverted to keep
+  minimal machinery. The probe also confirmed helper context/outline checkpoint
+  19 reuse is the higher-leverage duplicate-work fix.
+
+### Measurement
+- Instrumented release probe on 4.9MB JS, 49,944 remote names: `replace_file`
+  path now ~4.9ms breakdown (existing-id lookup 1.61ms, projection 0.72ms,
+  mutation 1.10ms) vs ~15ms before projection rewrite; full identifier-edit
+  `RelationshipIndex` update ~118ms after vs ~128ms before, dominated by the
+  separately observed ~110ms remote-name scan. Single-host probe, not a formal
+  benchmark.
+
+### Verification
+- `application_relationships` 13 pass; helper full suite (protocol 44,
+  process 3) pass after the checkpoint 19 helper changes; architecture rules
+  and application clippy/fmt to recheck before commit.

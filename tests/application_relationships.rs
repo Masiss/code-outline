@@ -1261,3 +1261,52 @@ fn compact_remote_name_index_preserves_imported_and_unresolved_names() {
         );
     }
 }
+
+#[test]
+fn compact_scale_index_retained_bytes_match_fresh_after_name_set_changes() {
+    let limits = RelationshipLimits::default();
+    let mut index = RelationshipIndex::new(limits);
+    index
+        .index_snapshot("src/a.js", Language::JavaScript, 1, "shared(); only_a();\n")
+        .unwrap();
+    index
+        .index_snapshot("src/b.js", Language::JavaScript, 1, "shared(); only_b();\n")
+        .unwrap();
+    index
+        .index_snapshot("src/c.js", Language::JavaScript, 1, "only_c();\n")
+        .unwrap();
+    // Rename a unique usage in a.js.
+    index
+        .index_snapshot("src/a.js", Language::JavaScript, 2, "shared(); only_x();\n")
+        .unwrap();
+    // Remove a shared name from a.js without freeing it (b.js still owns it).
+    index
+        .index_snapshot("src/a.js", Language::JavaScript, 3, "only_x();\n")
+        .unwrap();
+    // Remove the last reference to a name in c.js.
+    index
+        .index_snapshot("src/c.js", Language::JavaScript, 2, "only_y();\n")
+        .unwrap();
+
+    let mut fresh = RelationshipIndex::new(limits);
+    fresh
+        .index_snapshot("src/a.js", Language::JavaScript, 3, "only_x();\n")
+        .unwrap();
+    fresh
+        .index_snapshot("src/b.js", Language::JavaScript, 1, "shared(); only_b();\n")
+        .unwrap();
+    fresh
+        .index_snapshot("src/c.js", Language::JavaScript, 2, "only_y();\n")
+        .unwrap();
+    assert_eq!(index.retained_bytes(), fresh.retained_bytes());
+    assert_eq!(index.name_count(), fresh.name_count());
+    assert!(index.files_using_name("only_a", 8).is_empty());
+    assert_eq!(
+        index.files_using_name("shared", 8),
+        vec!["src/b.js".to_owned()]
+    );
+    assert_eq!(
+        index.files_using_name("only_x", 8),
+        vec!["src/a.js".to_owned()]
+    );
+}
