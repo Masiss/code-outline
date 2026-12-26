@@ -603,3 +603,27 @@ Synthetic JS 337,780B / Python 262,780B:
   core-research memory-stats regression (now 9) pass; Pi helper protocol rerun
   with commit.
 - Updated ARCHITECTURE C8 and DESIGN §3.1 outputs/estimates contract.
+
+## Checkpoint 16 — final canonical gate PASS and churn-capacity observation (2026-12-27)
+
+Canonical `tools/check.sh` PASS on commit `167a8ad` (12 code/docs files for
+checkpoint 15): rustfmt, architecture rules (including production file size
+budgets; `application/runtime.rs` stats moved to `application/runtime/stats.rs`
+to stay under 600 lines), full clippy feature matrix, default/analysis tests,
+application runtime/workspace/adapter/mixed/serde suites, grammar-dev
+qualification (7 tests, ~793s) and package-list hygiene all pass.
+
+Additional churn measurement (release, single run): 200-function JS source
+grown by 300 single-item append edits. Session retained estimate vs fresh
+session of same source: 1.48× at first edit, 1.34× after 50 edits, 1.46× after
+300 edits (session ≈1.13MB vs fresh ≈0.77MB at end). Geometric Vec capacities
+(tokens/checkpoints/states) remain bounded around 1.3–1.5× fresh; no per-edit
+shrink was added because it would recopy storage on every small edit. This is
+recorded as a known logical-retained tradeoff for future chunked/exact-capacity
+lex storage, not a correctness issue.
+
+Open next research items (not started): compact/sparse checkpoint storage under
+edit churn; working-set/progressive workspace selection in application indexes;
+shared frontend/declaration knowledge ownership; grammar compilation/execution
+specialization; tree representation experiments beyond leaf interning; LSP
+provider/fallback boundary and Neovim coexistence.
