@@ -324,7 +324,14 @@ impl Service {
 
     pub(super) fn stats_json(&self) -> Value {
         let stats: IndexStats = self.index.stats();
+        let (unindexed, unindexed_truncated) = self.index.unindexed_files(crate::protocol::MAX_ITEMS);
+        let unindexed: Vec<_> = unindexed
+            .into_iter()
+            .map(|entry| json!({ "path": entry.path.as_str(), "reason": entry.reason }))
+            .collect();
         json!({
+            "unindexed": unindexed,
+            "unindexed_truncated": unindexed_truncated,
             "workspace": stats,
             "documents": {
                 "open": self.documents.len(),

@@ -67,6 +67,18 @@ impl WorkspaceFiles {
         self.arena.get(start..end)
     }
 
+    pub(super) fn visit_entries(&self, mut visitor: impl FnMut(&str, &FileEntry)) {
+        for (id, entry) in self.files.iter().enumerate() {
+            let Some(entry) = entry.as_ref() else {
+                continue;
+            };
+            let Some(path) = self.stored_path(id) else {
+                continue;
+            };
+            visitor(path, entry);
+        }
+    }
+
     pub(super) fn path_of_id(&self, id: u64) -> Option<&str> {
         let id = usize::try_from(id).ok()?;
         self.files.get(id)?.as_ref()?;

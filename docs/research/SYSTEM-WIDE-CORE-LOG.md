@@ -414,3 +414,28 @@ distributions; node-count/array layouts remain the larger limitation.
 - Evaluate whether leaf interning also helps generated/python/go frontends via
   `GreenNode::new`/event paths, and whether wider width/kind classes or
   per-session sharing across incremental edits are justified vs cache lifetime.
+
+## Checkpoint 10 — explicit unindexed-path provenance for progressive workspace coverage (2026-12-27)
+
+Closed the transparency gap in owner direction 19/progressive workspace
+discovery: the workspace index tracked rejected-file counts and per-path
+`rejection_reason`, but lookup/helper responses did not expose which known
+registered paths were unindexed or why, so callers could only see aggregate
+`complete_for_registered_inputs`/counts.
+
+### Change
+- Added `UnindexedFile { path, reason }` and deterministic bounded
+  `WorkspaceIndex::unindexed_files(limit) -> (Vec<UnindexedFile>, bool)` over
+  compact storage; rejects/updates/removals already maintain the state.
+- Helper `stats` and `search` now carry bounded `unindexed` path/reason lists and
+  `unindexed_truncated` plus existing coverage/registration flags (no
+  completeness claim for never-registered files).
+- Workspace test extended for sorted bounded rejection provenance and limit 0
+  truncation.
+- Tests: application_workspace 13, application_research_regressions 7, helper
+  protocol suite rerun.
+
+### Next
+- Consider working-set prioritization/eviction in bounded index and explicit
+  observed-vs-indexed freshness on helper sync errors; revisit sparse checkpoint
+  / tree layout or grammar execution representation experiments.

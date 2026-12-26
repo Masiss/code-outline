@@ -128,6 +128,15 @@ pub enum IndexRejection {
     ParseFailure,
 }
 
+/// Known registered path whose latest update was rejected; callers can surface
+/// it explicitly instead of treating the index as complete.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct UnindexedFile {
+    pub path: WorkspacePath,
+    pub reason: IndexRejection,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct SymbolCandidate {

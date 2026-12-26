@@ -1322,12 +1322,19 @@ impl Service {
                 candidates.push(item);
             }
             let _ = refresh;
+            let (unindexed, unindexed_truncated) = self.index.unindexed_files(MAX_ITEMS);
+            let unindexed: Vec<_> = unindexed
+                .into_iter()
+                .map(|entry| json!({ "path": entry.path.as_str(), "reason": entry.reason }))
+                .collect();
             let mut payload = json!({
                 "query": lookup.query,
                 "candidates": candidates,
                 "truncated": lookup.truncated,
                 "coverage": lookup.coverage,
                 "registration_truncated": self.registration_truncated,
+                "unindexed": unindexed,
+                "unindexed_truncated": unindexed_truncated,
             });
             if lookup.qualified {
                 payload["qualified"] = json!({

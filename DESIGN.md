@@ -169,6 +169,11 @@ compiler fallback.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
   32 scope frames; truncation/rejections are explicit.
+- Rejected registered paths remain explicitly inspectable through
+  `WorkspaceIndex::unindexed_files(limit)` (path + `IndexRejection`, sorted,
+  bounded) and helper `stats`/`search` payloads carry `unindexed` +
+  `unindexed_truncated` alongside coverage counts; callers must not treat the
+  registered set as complete for unknown files.
 - Lookup/context returns path-sorted bounded candidates with file revision and
   evidence; never a winner/resolved symbol. Context revalidates caller-visible
   metadata against the canonical record so mutated DTOs cannot alter name/range/

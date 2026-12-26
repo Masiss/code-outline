@@ -47,6 +47,24 @@ impl WorkspaceIndex {
         self.files.get(&path).map(|entry| entry.revision)
     }
 
+    /// Explicit bounded view of known rejected paths/reasons for progressive
+    /// coverage reporting; paths are sorted for deterministic output.
+    #[must_use]
+    pub fn unindexed_files(&self, limit: usize) -> (Vec<UnindexedFile>, bool) {
+        let mut files = Vec::new();
+        self.files.visit_entries(|path, entry| {
+            if let FileState::Rejected(reason) = entry.state
+                && let Ok(path) = WorkspacePath::new(path)
+            {
+                files.push(UnindexedFile { path, reason });
+            }
+        });
+        files.sort_by(|left, right| left.path.cmp(&right.path));
+        let truncated = files.len() > limit;
+        files.truncate(limit);
+        (files, truncated)
+    }
+
     #[must_use]
     pub fn lookup(&self, name: &str) -> LookupResult {
         self.lookup_in_path(name, None)

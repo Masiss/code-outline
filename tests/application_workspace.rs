@@ -84,6 +84,13 @@ fn workspace_rejects_stale_candidates_and_invalidates_rejected_updates() {
             .complete_for_registered_inputs
     );
     assert_eq!(index.stats().rejected_files, 1);
+    let (unindexed, truncated) = index.unindexed_files(8);
+    assert!(!truncated);
+    assert_eq!(unindexed.len(), 1);
+    assert_eq!(unindexed[0].path.as_str(), "src/lib.rs");
+    assert_eq!(unindexed[0].reason, IndexRejection::SourceLimit);
+    assert_eq!(index.unindexed_files(0).0.len(), 0);
+    assert!(index.unindexed_files(0).1);
 
     let traversal = index.upsert("../outside.rs", Language::Rust, "fn no() {}\n");
     assert!(matches!(traversal, Err(WorkspaceError::InvalidPath(_))));

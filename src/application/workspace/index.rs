@@ -15,8 +15,8 @@ use crate::language::Language;
 
 use super::types::{
     FileRevision, IndexLimits, IndexOutcome, IndexRejection, IndexStats, LookupCoverage,
-    LookupResult, ScopeFrame, SymbolCandidate, WorkspaceContext, WorkspaceError, WorkspacePath,
-    WorkspaceRevision, WorkspaceRoot,
+    LookupResult, ScopeFrame, SymbolCandidate, UnindexedFile, WorkspaceContext, WorkspaceError,
+    WorkspacePath, WorkspaceRevision, WorkspaceRoot,
 };
 
 use files::WorkspaceFiles;

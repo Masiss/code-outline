@@ -602,7 +602,9 @@ table with 64-bit overflow bitmap, hash resolved from the owning symbol entry
 (no parallel 32-bit key array/bloom), compact 8-byte duplicate nodes and wide
 fallbacks; per-file declaration records stay adaptive `Tiny`/`Compact`/`Wide`. `complete_for_registered_inputs` covers only
 explicitly registered inputs; rejected/oversized updates invalidate previous
-facts and mark coverage incomplete. Lookup returns bounded path-sorted candidates,
+facts and mark coverage incomplete; known rejected paths/reasons are exposed by
+bounded `unindexed_files`/helper coverage fields rather than inferred from
+candidate absence. Lookup returns bounded path-sorted candidates,
 not a winner/resolution; candidate usable only for current file identity/revision
 and matching source; unrelated updates do not stale it; context compares
 caller-visible metadata with canonical record so mutated DTO cannot alter
