@@ -68,8 +68,11 @@ is opt-in on engine/application edit APIs, returns `Cancelled`, and preserves
 the last committed source/revision/tree; budget failures likewise preserve
 committed state and recover with larger limits or a retry. Observed source
 revision and successful analysis revision are distinct identities where a
-runtime observes source that failed analysis; source-integrity evidence must
-survive parser-cache eviction and analysis failure (owner decision ARCH-13).
+runtime observes source that failed analysis: `ApplicationSnapshot` carries the
+committed `revision`/`source_bytes` plus `observed_revision`,
+`observed_source_bytes` and `observed_is_current` when an attempt failed or was
+cancelled; source-integrity evidence must survive parser-cache eviction and
+analysis failure (owner decision ARCH-13).
 Helper/Pi reject stale candidates, distinguish source change from analysis-state
 eviction/unavailability, and verify tracked document/index revisions. Stale
 results are never presented as current. Conflicting-source-edit blocking is

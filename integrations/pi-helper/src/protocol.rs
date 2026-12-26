@@ -211,8 +211,11 @@ pub(super) fn compact_snapshot(snapshot: code_outline::application::ApplicationS
     json!({
         "document_id": snapshot.document_id.0,
         "revision": snapshot.revision.0,
+        "observed_revision": snapshot.observed_revision.0,
         "language_id": snapshot.language_id,
         "source_bytes": snapshot.source_bytes,
+        "observed_source_bytes": snapshot.observed_source_bytes,
+        "observed_is_current": snapshot.observed_is_current,
         "backend": match snapshot.backend {
             SessionBackend::IncrementalCore => "incremental_core",
             SessionBackend::LegacyOutline => "outline_only",

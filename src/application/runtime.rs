@@ -13,13 +13,16 @@ use crate::outline::ParseResult;
 
 use super::types::{
     AppDiagnostic, AppParseStatus, ApplicationError, ApplicationSnapshot, DeclarationView,
-    DocumentId, DocumentRevision, QueryCapture, RuntimeLimits, RuntimeStats, RuntimeWork,
-    SessionBackend, core_language_id, language_id,
+    DocumentId, DocumentRevision, ObservedRevision, QueryCapture, RuntimeLimits, RuntimeStats,
+    RuntimeWork, SessionBackend, core_language_id, language_id,
 };
 
 struct DocumentEntry {
     language: Language,
     revision: DocumentRevision,
+    observed_revision: ObservedRevision,
+    observed_source_bytes: u32,
+    observed_is_current: bool,
     backend: Backend,
     outline_cache: RefCell<Option<crate::outline::ParseResult>>,
 }
@@ -113,6 +116,9 @@ impl ApplicationRuntime {
         let entry = DocumentEntry {
             language,
             revision: DocumentRevision(1),
+            observed_revision: ObservedRevision(1),
+            observed_source_bytes: u32::try_from(source_bytes).unwrap_or(u32::MAX),
+            observed_is_current: true,
             backend,
             outline_cache: RefCell::new(None),
         };
@@ -132,6 +138,7 @@ impl ApplicationRuntime {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
         let revision = next_revision(id, entry.revision)?;
+        let observed_revision = next_observed_revision(id, entry.observed_revision)?;
         let source = source.into();
         let old_len = entry.source().len();
         let requested_total = self
@@ -150,6 +157,9 @@ impl ApplicationRuntime {
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;
         entry.revision = revision;
+        entry.observed_revision = observed_revision;
+        entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);
+        entry.observed_is_current = true;
         *entry.outline_cache.borrow_mut() = None;
         self.live_source_bytes = self.live_source_bytes - old_len + new_len;
         self.snapshot(id)
@@ -222,6 +232,7 @@ impl ApplicationRuntime {
                 limit: self.limits.max_total_source_bytes,
             });
         }
+        let observed_revision = next_observed_revision(id, self.entry(id)?.observed_revision)?;
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         let mut rollback_status: Option<AppParseStatus> = None;
         match &mut entry.backend {
@@ -260,11 +271,17 @@ impl ApplicationRuntime {
             }
         }
         if let Some(status) = rollback_status {
+            entry.observed_revision = observed_revision;
+            entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);
+            entry.observed_is_current = false;
             let mut snapshot = self.snapshot(id)?;
             snapshot.status = status;
             return Ok(snapshot);
         }
         entry.revision = revision;
+        entry.observed_revision = observed_revision;
+        entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);
+        entry.observed_is_current = true;
         *entry.outline_cache.borrow_mut() = None;
         self.live_source_bytes = requested_total;
         self.snapshot(id)
@@ -280,8 +297,11 @@ impl ApplicationRuntime {
                 Ok(ApplicationSnapshot {
                     document_id: id,
                     revision: entry.revision,
+                    observed_revision: entry.observed_revision,
                     language_id: language,
                     source_bytes: u32::try_from(snapshot.source.len()).unwrap_or(u32::MAX),
+                    observed_source_bytes: entry.observed_source_bytes,
+                    observed_is_current: entry.observed_is_current,
                     backend: SessionBackend::IncrementalCore,
                     status: snapshot.status.into(),
                     diagnostics: snapshot
@@ -300,8 +320,11 @@ impl ApplicationRuntime {
             Backend::Outline { source, parsed } => Ok(ApplicationSnapshot {
                 document_id: id,
                 revision: entry.revision,
+                observed_revision: entry.observed_revision,
                 language_id: language,
                 source_bytes: u32::try_from(source.len()).unwrap_or(u32::MAX),
+                observed_source_bytes: entry.observed_source_bytes,
+                observed_is_current: entry.observed_is_current,
                 backend: SessionBackend::LegacyOutline,
                 status: AppParseStatus::OutlineOnly,
                 diagnostics: parsed
@@ -544,6 +567,17 @@ fn next_revision(
         .0
         .checked_add(1)
         .map(DocumentRevision)
+        .ok_or(ApplicationError::RevisionExhausted(id))
+}
+
+fn next_observed_revision(
+    id: DocumentId,
+    current: ObservedRevision,
+) -> Result<ObservedRevision, ApplicationError> {
+    current
+        .0
+        .checked_add(1)
+        .map(ObservedRevision)
         .ok_or(ApplicationError::RevisionExhausted(id))
 }
 

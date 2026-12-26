@@ -32,6 +32,13 @@ impl DocumentRevision {
     }
 }
 
+/// Revision of the latest source observation received by a runtime, including
+/// attempts whose analysis failed or was cancelled. Distinct from
+/// `DocumentRevision`, which advances only on committed source revisions.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
+pub struct ObservedRevision(pub u64);
+
 /// Half-open UTF-8 byte range in the source revision named by its result.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
@@ -221,9 +228,17 @@ impl From<&WorkCounters> for RuntimeWork {
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
 pub struct ApplicationSnapshot {
     pub document_id: DocumentId,
+    /// Latest successful committed source/analysis revision.
     pub revision: DocumentRevision,
+    /// Latest observed source attempt, including failed/cancelled analysis.
+    pub observed_revision: ObservedRevision,
     pub language_id: &'static str,
+    /// Committed source length for `revision`.
     pub source_bytes: u32,
+    /// Observed source length for `observed_revision`.
+    pub observed_source_bytes: u32,
+    /// True when observed source is exactly the committed `revision` source.
+    pub observed_is_current: bool,
     pub backend: SessionBackend,
     pub status: AppParseStatus,
     pub diagnostics: Vec<AppDiagnostic>,

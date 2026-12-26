@@ -559,6 +559,7 @@ impl Service {
         Ok(json!({
             "path": relative,
             "revision": snapshot.revision.0,
+            "observed_revision": snapshot.observed_revision.0,
             "language_id": snapshot.language_id,
             "backend": backend_label(snapshot.backend),
             "status": snapshot.status,
@@ -567,6 +568,8 @@ impl Service {
             "opaque_regions": opaque.0,
             "opaque_regions_truncated": opaque.1,
             "source_bytes": snapshot.source_bytes,
+            "observed_source_bytes": snapshot.observed_source_bytes,
+            "observed_is_current": snapshot.observed_is_current,
             "declaration_count": declaration_count,
             "focus_selection": focus_selection,
             "focus": focus,
@@ -616,6 +619,7 @@ impl Service {
         Ok(json!({
             "path": relative,
             "revision": snapshot.revision.0,
+            "observed_revision": snapshot.observed_revision.0,
             "language_id": snapshot.language_id,
             "backend": backend_label(snapshot.backend),
             "status": snapshot.status,
@@ -624,6 +628,8 @@ impl Service {
             "opaque_regions": opaque.0,
             "opaque_regions_truncated": opaque.1,
             "source_bytes": snapshot.source_bytes,
+            "observed_source_bytes": snapshot.observed_source_bytes,
+            "observed_is_current": snapshot.observed_is_current,
             "declaration_count": declaration_count,
             "declarations": items,
             "declarations_truncated": declaration_count > MAX_ITEMS,

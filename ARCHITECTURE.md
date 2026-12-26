@@ -575,7 +575,10 @@ Source-integrity verification/tracking is independent of parser-cache eviction:
 evicting a cached analysis session must not be reported or used as evidence that
 the source changed. Observed-source identity can be revalidated from source
 while successful-analysis/derived-intelligence revisions remain separately
-reported (ARCH-13).
+reported (ARCH-13). `ApplicationSnapshot` exposes `revision`/`source_bytes`
+(latest committed) and `observed_revision`/`observed_source_bytes`/
+`observed_is_current` (latest source attempt, including failed/cancelled
+analysis); helper compact snapshots include the same fields.
 
 Application outline fast paths may reuse spans only with frontend/language-owned
 certification; application code must not maintain copied keyword/syntax lists.

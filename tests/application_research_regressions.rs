@@ -88,6 +88,7 @@ fn resource_exhausted_application_edit_preserves_revision_and_source() {
     for _ in 0..60 {
         replacement.push_str("let b=2;\n");
     }
+    let replacement_len = replacement.len();
     let after = runtime
         .apply_edit(
             snapshot.document_id,
@@ -102,10 +103,25 @@ fn resource_exhausted_application_edit_preserves_revision_and_source() {
     );
     assert_eq!(after.revision, snapshot.revision);
     assert_eq!(after.source_bytes as usize, source.len());
+    assert_eq!(after.observed_revision.0, 2);
+    assert!(!after.observed_is_current);
+    assert_eq!(
+        after.observed_source_bytes as usize,
+        source.len() + replacement_len
+    );
     let current = runtime.snapshot(snapshot.document_id).expect("snapshot");
     assert_eq!(current.revision, snapshot.revision);
     assert_eq!(current.source_bytes as usize, source.len());
+    assert_eq!(current.observed_revision, after.observed_revision);
+    assert!(!current.observed_is_current);
     assert_eq!(current.status, AppParseStatus::Complete);
+    let committed = runtime
+        .replace(snapshot.document_id, snapshot.revision, "let ok=1;\n")
+        .expect("replace");
+    assert_eq!(committed.revision.0, 2);
+    assert_eq!(committed.observed_revision.0, 3);
+    assert!(committed.observed_is_current);
+    assert_eq!(committed.observed_source_bytes, committed.source_bytes);
 }
 
 #[test]

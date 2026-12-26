@@ -349,3 +349,30 @@ re-tokenized signatures when inferring callback shapes.
   cursor or precomputed token indices where coverage/semantics stay identical.
 - Return to foundation-level experiments: tree/checkpoint representation and
   workspace freshness/provenance.
+
+## Checkpoint 8 — observed source revision separated from committed analysis (2026-12-27)
+
+Owner decision ARCH-13/T5 requires runtimes to distinguish source that failed
+or was cancelled from the last committed analysis. Previously a failed edit
+returned the old snapshot with failure status but no identity for the observed
+new source; `ApplicationSnapshot` only exposed the committed revision/bytes.
+
+### Change
+- Added `ObservedRevision` and snapshot fields `observed_revision`,
+  `observed_source_bytes`, `observed_is_current`; existing `revision` and
+  `source_bytes` remain the latest committed source/analysis.
+- Open/committed replace/committed edit initialize/advance observed identity
+  to the committed source (`observed_is_current = true`). Resource-exhausted or
+  cancelled edits that pass validation advance observed revision/bytes and mark
+  `observed_is_current = false` while preserving committed source/revision/status
+  rollback semantics; validation/limit errors still return `Err` without state
+  mutation.
+- Pi helper compact snapshots/overview include the observed fields (additive).
+- Tests: application runtime 8 + research regressions 7 (extended resource
+  exhaustion test to verify observed/committed split and recovery); Pi helper
+  protocol 44 pass. Updated DESIGN/ARCHITECTURE C1/C18 current contract text.
+
+### Next
+- Make helper-level stale/coverage reporting consume observed identity where
+  source sync fails, and explore progressive workspace freshness/provenance
+  (new files/unindexed reasons) rather than boolean coverage only.
