@@ -324,6 +324,7 @@ impl Service {
 
     pub(super) fn stats_json(&self) -> Value {
         let stats: IndexStats = self.index.stats();
+        let runtime = self.runtime.stats();
         let (unindexed, unindexed_truncated) = self.index.unindexed_files(crate::protocol::MAX_ITEMS);
         let unindexed: Vec<_> = unindexed
             .into_iter()
@@ -335,7 +336,10 @@ impl Service {
             "workspace": stats,
             "documents": {
                 "open": self.documents.len(),
-                "live_source_bytes": self.runtime.stats().live_source_bytes,
+                "live_source_bytes": runtime.live_source_bytes,
+                "estimated_tree_bytes": runtime.estimated_tree_bytes,
+                "estimated_lex_bytes": runtime.estimated_lex_bytes,
+                "estimated_retained_bytes": runtime.estimated_retained_bytes,
                 "max_open": MAX_LIVE_DOCUMENTS,
                 "max_live_source_bytes": if self.limits.scale {
                     40 * 1024 * 1024

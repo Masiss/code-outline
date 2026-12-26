@@ -147,6 +147,13 @@ pub fn build_lex_document<'a, L: IncrementalLexer<'a>>(
             }
         }
     }
+    // Build loops grow vectors geometrically; trim spare capacity once so
+    // retained sessions reflect token/checkpoint/state counts rather than the
+    // last doubling. Incremental splice paths reuse this storage later.
+    tokens.shrink_to_fit();
+    diagnostics.shrink_to_fit();
+    checkpoints.shrink_to_fit();
+    states.shrink_to_fit();
     Ok(LexDocument {
         lexed: LexedSource {
             tokens,

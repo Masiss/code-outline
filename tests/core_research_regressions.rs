@@ -223,3 +223,38 @@ fn js_jsx_fallback_lookahead_invalidates_incremental_prefix() {
     );
     incremental_matches_fresh(frontend, old, edit);
 }
+
+#[test]
+fn session_memory_stats_report_retained_logical_structures() {
+    let source = (0..96)
+        .map(|index| format!("function fn_{index}(a, b) {{ return a + b + {index}; }}\n"))
+        .collect::<String>();
+    let session = code_outline::engine::session::IncrementalSession::open(
+        js(),
+        ParsePlan::FullSyntax,
+        &source,
+        ParseLimits::default(),
+    )
+    .expect("open session");
+    let stats = session.memory_stats();
+    assert_eq!(stats.source_bytes, source.len());
+    assert!(stats.tree_nodes > 0);
+    assert!(stats.tree_tokens > 0);
+    assert!(stats.tree_retained_bytes > 0);
+    assert!(stats.lex_tokens > 0);
+    assert!(
+        stats.lex_token_capacity_bytes
+            >= stats.lex_tokens * std::mem::size_of::<code_outline::engine::lex::LosslessToken>()
+    );
+    assert!(stats.lex_checkpoint_bytes > 0);
+    assert!(stats.lex_state_bytes > 0);
+    assert!(stats.estimated_retained_bytes > stats.source_bytes);
+    assert!(
+        stats.estimated_retained_bytes
+            >= stats.source_bytes
+                + stats.tree_retained_bytes
+                + stats.lex_token_capacity_bytes
+                + stats.lex_checkpoint_bytes
+                + stats.lex_state_bytes
+    );
+}

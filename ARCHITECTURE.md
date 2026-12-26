@@ -462,6 +462,14 @@ contracts below and in tests are their current enforcement points.
 - Retained logical accounting is not physical RSS; measurements must state the
   metric and process boundary. Immutable artifacts are shared process-wide;
   snapshots/caches are bounded by revision/reuse/retention contracts.
+- `IncrementalSession::memory_stats` reports a deterministic logical breakdown
+  (source, unique tree nodes/tokens/retained tree bytes, lex token capacity,
+  checkpoint records, state arena and estimated total); `RuntimeStats` and Pi
+  helper `stats` aggregate the open-document tree/lex estimates. These estimates
+  guide bounded comparisons and diagnostics but remain distinct from measured
+  RSS/physical reclamation. Full lexical-document construction trims geometric
+  Vec spare capacity once (`tokens`, `diagnostics`, `checkpoints`, `states`) so
+  retained session storage tracks counts without extra doubling slack.
 - Feature defaults are stable; default `outline` has no Serde; `application`
   must not pull Pi/extension code into the library; generated/research code is
   gated. Library source has no `unsafe` and no non-local/uncontrolled hidden

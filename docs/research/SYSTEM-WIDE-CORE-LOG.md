@@ -571,3 +571,35 @@ reuse_collector.rs ~? (small); no behavior changes.
   freshness/roundtrip) pass.
 - package-list hygiene OK. Total gate wall time included ~732s grammar-dev
   qualification; no failures.
+
+## Checkpoint 15 — explicit session memory breakdown and capacity trimming (2026-12-27)
+
+Added `SessionMemoryStats` / `IncrementalSession::memory_stats()` exposing
+source, unique tree node/token/retained-tree bytes, lex token capacity,
+checkpoint storage, state arena and estimated retained total. `RuntimeStats`
+aggregates open Core document tree/lex estimates; Pi helper `documents` stats
+include the same estimates. Estimates are explicitly logical structure sizes,
+not RSS.
+
+### Measurement (release, 5k synthetic functions, single run)
+Synthetic JS 337,780B / Python 262,780B:
+- After adding estimates, before trimming Vec spare capacity:
+  JS tree 6.36MB + token capacity 3.15MB + checkpoint capacity 4.19MB + state
+  capacity 1.05MB + source = 15.09MB estimated (44.7× source);
+  Python 13.65MB (52.0×).
+- `build_lex_document` now calls `shrink_to_fit` once on tokens, diagnostics,
+  checkpoints and states before returning (incremental splice reuses storage
+  afterwards):
+  JS 12.86MB (38.1×, −14.8%); Python 10.65MB (40.5×, −22.0%).
+  Trimmed capacities match counts exactly (JS tokens 190,000 / checkpoints
+  190,001 / states 840,003B; Python tokens 164,999 / checkpoints 165,000 /
+  states 765,000B).
+- Tradeoff recorded: one final copy/trim per full lex document; incremental
+  edit paths still reuse/mutate storage without per-edit shrink.
+
+### Verification
+- `core_incremental_lex` 14 pass; application runtime 8 pass (stats grow on
+  open, stay atomic on failed operations, return zero after close); new
+  core-research memory-stats regression (now 9) pass; Pi helper protocol rerun
+  with commit.
+- Updated ARCHITECTURE C8 and DESIGN §3.1 outputs/estimates contract.

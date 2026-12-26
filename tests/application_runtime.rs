@@ -17,7 +17,11 @@ fn revisioned_runtime_opens_core_and_outline_backends_and_rejects_stale_requests
         .unwrap();
     assert_eq!(first.revision, DocumentRevision(1));
     assert_eq!(first.backend, SessionBackend::IncrementalCore);
-    assert_eq!(runtime.stats().open_documents, 1);
+    let stats = runtime.stats();
+    assert_eq!(stats.open_documents, 1);
+    assert!(stats.estimated_tree_bytes > 0);
+    assert!(stats.estimated_lex_bytes > 0);
+    assert!(stats.estimated_retained_bytes > stats.live_source_bytes);
 
     let captures = runtime
         .query(
@@ -135,6 +139,9 @@ fn revisioned_runtime_opens_core_and_outline_backends_and_rejects_stale_requests
         .unwrap();
     assert_eq!(runtime.stats().open_documents, 0);
     assert_eq!(runtime.stats().live_source_bytes, 0);
+    assert_eq!(runtime.stats().estimated_tree_bytes, 0);
+    assert_eq!(runtime.stats().estimated_lex_bytes, 0);
+    assert_eq!(runtime.stats().estimated_retained_bytes, 0);
 
     let reopened = runtime
         .open(Language::JavaScript, "let again = 0;")

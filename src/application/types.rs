@@ -433,6 +433,12 @@ impl Default for RuntimeLimits {
 pub struct RuntimeStats {
     pub open_documents: usize,
     pub live_source_bytes: usize,
+    /// Estimated tree/child allocation storage retained by open documents.
+    pub estimated_tree_bytes: usize,
+    /// Estimated lexical token/checkpoint/state storage retained by open documents.
+    pub estimated_lex_bytes: usize,
+    /// Sum of source/tree/lex retained estimates for open documents.
+    pub estimated_retained_bytes: usize,
 }
 
 #[derive(Debug)]

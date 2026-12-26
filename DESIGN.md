@@ -144,9 +144,11 @@ compiler fallback.
 - Backend selection: JavaScript/TypeScript/Python use incremental Core; other
   languages use legacy outline and report `OutlineOnly` (never synthetic
   `Complete`). Under `grammar-dev` only, Rust also routes to generated Core.
-- Outputs: detached `ApplicationSnapshot` (revision, language, status, backend,
-  bytes, declarations/opaque regions/diagnostics/coverage), query captures and
-  diagnostic/structural deltas. Mutating a returned DTO cannot mutate runtime
+- Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
+  status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
+  query captures and diagnostic/structural deltas; `RuntimeStats` includes
+  estimated retained tree/lex/logical bytes for open Core documents (estimates,
+  not physical RSS). Mutating a returned DTO cannot mutate runtime
   state. Under `analysis`, `RevisionedAnalysis` passes through existing JS/TS
   analysis without upgrading evidence or inventing undefined-variable findings.
 

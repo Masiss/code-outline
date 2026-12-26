@@ -22,8 +22,12 @@ use std::sync::Arc;
 
 #[path = "session/localized.rs"]
 mod localized;
+#[path = "session/memory.rs"]
+mod memory;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
+
+pub use memory::SessionMemoryStats;
 
 #[derive(Clone, Debug)]
 pub struct DocumentSnapshot {

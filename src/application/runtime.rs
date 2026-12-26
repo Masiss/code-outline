@@ -13,9 +13,11 @@ use crate::outline::ParseResult;
 
 use super::types::{
     AppDiagnostic, AppParseStatus, ApplicationError, ApplicationSnapshot, DeclarationView,
-    DocumentId, DocumentRevision, ObservedRevision, QueryCapture, RuntimeLimits, RuntimeStats,
-    RuntimeWork, SessionBackend, core_language_id, language_id,
+    DocumentId, DocumentRevision, ObservedRevision, QueryCapture, RuntimeLimits, RuntimeWork,
+    SessionBackend, core_language_id, language_id,
 };
+
+mod stats;
 
 struct DocumentEntry {
     language: Language,
@@ -446,14 +448,6 @@ impl ApplicationRuntime {
         let entry = self.documents.remove(&id).expect("entry checked above");
         self.live_source_bytes -= entry.source().len();
         Ok(())
-    }
-
-    #[must_use]
-    pub fn stats(&self) -> RuntimeStats {
-        RuntimeStats {
-            open_documents: self.documents.len(),
-            live_source_bytes: self.live_source_bytes,
-        }
     }
 
     #[cfg(feature = "analysis")]
