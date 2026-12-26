@@ -576,6 +576,9 @@ reported (ARCH-13).
 
 Application outline fast paths may reuse spans only with frontend/language-owned
 certification; application code must not maintain copied keyword/syntax lists.
+Workspace/relationship incremental updates must validate reused declaration
+facts against the fresh frontend parse and recompute name-dependent semantic
+attributes (for example Python/Go visibility/export) before publishing.
 Bounded lookup constrains path/name before sorting and truncation, and coverage
 counters are maintained incrementally rather than rescanning all files per
 lookup. Syntax facts take declaration names only from schema-declared `name`

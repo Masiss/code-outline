@@ -19,7 +19,7 @@ pub(in crate::application::relationship) fn try_upsert(
     before_source: &str,
     before_parsed: &ParseResult,
     after_source: &str,
-    _after_parsed: &ParseResult,
+    after_parsed: &ParseResult,
     source_fingerprint: u64,
 ) -> Option<RelationshipUpdate> {
     if workspace.snapshots.len() != 1 {
@@ -67,6 +67,11 @@ pub(in crate::application::relationship) fn try_upsert(
         restore_old(workspace);
         return None;
     };
+    if !extract::declarations_match_parsed(&snapshot, after_source, language, after_parsed) {
+        drop(snapshot);
+        restore_old(workspace);
+        return None;
+    }
     snapshot.source_fingerprint = source_fingerprint;
     let after_bytes = snapshot.retained_bytes();
     let projected = workspace

@@ -57,7 +57,7 @@ fn prefix_contains(prefix: &str, word: &str) -> bool {
         .any(|part| part == word)
 }
 
-pub(super) fn declaration_exported(
+pub(in crate::application::relationship) fn declaration_exported(
     source: &str,
     language: Language,
     name: &str,
@@ -82,7 +82,7 @@ pub(super) fn declaration_exported(
     }
 }
 
-pub(super) fn declaration_visibility(
+pub(in crate::application::relationship) fn declaration_visibility(
     source: &str,
     language: Language,
     name: &str,

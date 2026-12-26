@@ -12,8 +12,12 @@ use crate::outline::ParseResult;
 use std::collections::HashMap;
 mod declarations;
 mod helpers;
+pub(in crate::application::relationship) use declarations::declarations_match_parsed;
 pub(super) use helpers::lexical_supported;
 use helpers::{Candidates, chain_key};
+pub(in crate::application::relationship) use helpers::{
+    declaration_exported, declaration_visibility,
+};
 mod api;
 mod finish;
 mod semantics;

@@ -166,3 +166,72 @@ pub(super) fn build_declarations(
     }
     Ok((declarations, declarations_truncated))
 }
+
+/// Validate cached declaration facts against a fresh outline parse, including
+/// name-dependent export/visibility rules owned by language helpers.
+pub(in crate::application::relationship) fn declarations_match_parsed(
+    snapshot: &crate::application::relationship::RelationshipSnapshot,
+    source: &str,
+    language: Language,
+    parsed: &ParseResult,
+) -> bool {
+    if snapshot.coverage.declarations_truncated
+        || snapshot.declarations.len() != parsed.declarations.len()
+    {
+        return false;
+    }
+    for (declaration, parsed_declaration) in snapshot.declarations.iter().zip(&parsed.declarations)
+    {
+        let Some(name) = parsed_declaration.name.text(source) else {
+            return false;
+        };
+        let name_range = ByteRange {
+            start: parsed_declaration.name.start(),
+            end: parsed_declaration.name.end(),
+        };
+        let range = ByteRange {
+            start: parsed_declaration.range.start(),
+            end: parsed_declaration.range.end(),
+        };
+        let signature_range = ByteRange {
+            start: parsed_declaration.signature.start(),
+            end: parsed_declaration.signature.end(),
+        };
+        let member = declaration_member(
+            source,
+            language,
+            parsed_declaration,
+            parsed,
+            name_range.start,
+        );
+        let top_level = parsed_declaration.parent_scope.is_none() && !member;
+        let exported = declaration_exported(
+            source,
+            language,
+            name,
+            range.start,
+            name_range.start,
+            top_level,
+        );
+        let visibility = declaration_visibility(
+            source,
+            language,
+            name,
+            top_level,
+            exported,
+            name_range.start,
+        );
+        if declaration.name != name
+            || declaration.kind != AppSymbolKind::from(parsed_declaration.kind)
+            || declaration.name_range != name_range
+            || declaration.range != range
+            || declaration.signature_range != signature_range
+            || declaration.member != member
+            || declaration.exported != exported
+            || declaration.visibility != visibility
+        {
+            return false;
+        }
+    }
+    true
+}

@@ -2,7 +2,8 @@
 
 use code_outline::Language;
 use code_outline::application::{
-    AppParseStatus, ApplicationRuntime, IndexLimits, RuntimeLimits, WorkspaceIndex, WorkspaceRoot,
+    AppParseStatus, ApplicationRuntime, IndexLimits, RelationshipLimits, RelationshipUpdateContext,
+    RelationshipWorkspace, RuntimeLimits, SymbolVisibility, WorkspaceIndex, WorkspaceRoot,
     incremental_outline_parse,
 };
 use code_outline::engine::budget::ParseLimits;
@@ -151,4 +152,95 @@ fn workspace_lookup_constrains_path_before_limit_and_counts_rejections() {
         .unwrap();
     assert_eq!(index.stats().rejected_files, 0);
     assert!(index.lookup("foo").coverage.complete_for_registered_inputs);
+}
+
+#[test]
+fn workspace_incremental_keyword_edit_matches_fresh_parse() {
+    let before_source = "class Foo {}\n";
+    let after_source = "clazz Foo {}\n";
+    let before_parsed = parse_outline(before_source, Language::JavaScript).unwrap();
+    let after_parsed = parse_outline(after_source, Language::JavaScript).unwrap();
+    assert_eq!(before_parsed.declarations.len(), 1);
+    assert_eq!(after_parsed.declarations.len(), 0);
+
+    let mut index = WorkspaceIndex::with_defaults(WorkspaceRoot::new("keyword-reuse").unwrap());
+    index
+        .upsert_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            before_source,
+            &before_parsed,
+        )
+        .unwrap();
+    let incremental = index
+        .upsert_parsed_incremental(
+            "src/a.js",
+            Language::JavaScript,
+            after_source,
+            &after_parsed,
+            before_source,
+            &before_parsed,
+        )
+        .unwrap();
+    if incremental.is_none() {
+        index
+            .upsert_parsed(
+                "src/a.js",
+                Language::JavaScript,
+                after_source,
+                &after_parsed,
+            )
+            .unwrap();
+    }
+    assert!(
+        index.lookup("Foo").candidates.is_empty(),
+        "incremental index update must not keep a declaration fresh parse removed"
+    );
+    assert_eq!(index.stats().declarations, 0);
+}
+
+#[test]
+fn relationship_incremental_rename_updates_name_dependent_visibility() {
+    let before_source = "def foo():\n    pass\n";
+    let after_source = "def _oo():\n    pass\n";
+    let before_parsed = parse_outline(before_source, Language::Python).unwrap();
+    let after_parsed = parse_outline(after_source, Language::Python).unwrap();
+    let limits = RelationshipLimits::default();
+    let mut workspace = RelationshipWorkspace::new(limits);
+    workspace
+        .upsert_parsed(
+            "src/a.py",
+            Language::Python,
+            1,
+            before_source,
+            &before_parsed,
+        )
+        .unwrap();
+    let update = workspace
+        .upsert_active_parsed(
+            "src/a.py",
+            Language::Python,
+            2,
+            after_source,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((before_source, &before_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert!(update.changed);
+    let snapshot = workspace.snapshot("src/a.py").unwrap();
+    let declaration = &snapshot.declarations[0];
+    assert_eq!(declaration.name, "_oo");
+    assert_eq!(
+        declaration.visibility,
+        SymbolVisibility::Protected,
+        "same-length declaration rename must refresh name-dependent visibility"
+    );
+    let mut fresh = RelationshipWorkspace::new(limits);
+    fresh
+        .upsert_parsed("src/a.py", Language::Python, 1, after_source, &after_parsed)
+        .unwrap();
+    assert_eq!(snapshot, fresh.snapshot("src/a.py").unwrap());
 }

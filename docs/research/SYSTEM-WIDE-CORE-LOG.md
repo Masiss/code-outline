@@ -189,3 +189,49 @@ Synthetic JS/Python workloads (1k/10k functions, 65KB/678KB JS, 50KB/528KB Py):
 3. Measure release pipeline costs (legacy outline + relationship extraction +
    core parse duplication) and investigate language-knowledge ownership /
    shared lexical substrate.
+
+## Checkpoint 4 — certified incremental workspace/relationship updates (2026-12-27)
+
+Found two remaining copies of language-neutral reuse assumptions during
+pipeline/ownership inspection; both could publish stale intelligence:
+1. `WorkspaceIndex::upsert_parsed_incremental` same-length edits outside a
+   declaration name reused symbols without checking the new parsed outline.
+   Concrete: JS `class Foo {}` → `clazz Foo {}` (equal length, edit outside
+   `Foo`) leaves fresh parse with zero declarations but kept indexed `Foo`.
+2. `RelationshipWorkspace::upsert_active_parsed` patched declaration renames
+   using only identifier bytes and ignored `after_parsed`; name-dependent
+   attributes were stale. Concrete: Python `def foo()` → `def _oo()` same-length
+   rename kept `visibility=Public` instead of `Protected` (similarly Go
+   uppercase export).
+
+### Change
+- Workspace incremental same-length path now validates old/new `ParseResult`
+  declarations against the fresh parse (facts equal except certified changed
+  declaration name; unchanged declarations names equal) and returns `None` for
+  fallback when not certified. Removed generic ASCII identifier byte rule from
+  the certified path; fresh parser owns identifier validity.
+- Relationship incremental path now recomputes `exported`/`visibility` for the
+  renamed declaration using language helpers and validates all snapshot
+  declarations + derived attributes against `after_parsed`
+  (`extract::declarations_match_parsed`); invalid patch falls back to full
+  recompute.
+- Regression tests added in `tests/application_research_regressions.rs` (now 6
+  tests): workspace keyword edit matches fresh empty declarations; Python
+  rename updates visibility and equals fresh snapshot.
+- Cross-file owned values remain out of scope for this checkpoint; this is a
+  local validity certificate over the fresh parse, not a new global cache.
+
+### Verification (checkpoint 4)
+- `cargo test --features application --test application_research_regressions`
+  PASS (6).
+- `application_workspace` (13), `application_relationships` (11),
+  `application_workspace_intelligence` (5) PASS.
+- `cargo check --features application` PASS.
+
+### Next
+- Investigate larger architectural leverage: runtime/application currently
+  builds both Core FullSyntax and legacy outline parse for the same document
+  (duplicate syntax frontends/computation); measure release costs and compare
+  language-owned fact lowering or selective Core plans.
+- Evaluate workspace/relationship storage and sparse/compact checkpoint/tree
+  experiments with matched workloads; avoid importing more heuristics.

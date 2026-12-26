@@ -86,6 +86,45 @@ fn declaration_name_count(source: &str, parsed: &ParseResult, name: &str) -> usi
         .count()
 }
 
+fn declarations_eq_except_name(
+    before: &crate::outline::Declaration,
+    after: &crate::outline::Declaration,
+) -> bool {
+    before == after
+}
+
+fn validate_same_length_edit(
+    before_source: &str,
+    before_parsed: &ParseResult,
+    source: &str,
+    parsed: &ParseResult,
+    changed: Option<usize>,
+) -> bool {
+    if before_parsed.declarations.len() != parsed.declarations.len() {
+        return false;
+    }
+    for (index, (old, new)) in before_parsed
+        .declarations
+        .iter()
+        .zip(&parsed.declarations)
+        .enumerate()
+    {
+        if !declarations_eq_except_name(old, new) {
+            return false;
+        }
+        let old_name = old.name.text(before_source);
+        let new_name = new.name.text(source);
+        if index == changed.map(|index| index).unwrap_or(usize::MAX) {
+            if old_name == new_name {
+                return false;
+            }
+        } else if old_name != new_name {
+            return false;
+        }
+    }
+    true
+}
+
 pub(super) fn try_upsert(
     workspace: &mut WorkspaceIndex,
     path_str: &str,
@@ -127,6 +166,9 @@ pub(super) fn try_upsert(
         let containing = before_parsed.declarations.iter().position(|declaration| {
             declaration.name.start() <= edit.start && declaration.name.end() >= edit.end
         });
+        if !validate_same_length_edit(before_source, before_parsed, source, parsed, containing) {
+            return Ok(None);
+        }
         let Some(symbol_index) = containing else {
             let entry = workspace.files.get_mut(&path).expect("entry checked");
             entry.revision = revision;
@@ -145,15 +187,6 @@ pub(super) fn try_upsert(
             .get(name_range.start() as usize..name_range.end() as usize)
             .unwrap_or("");
         if old_name.len() != new_name.len() || old_name == new_name {
-            return Ok(None);
-        }
-        if !old_name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$')
-            || !new_name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'$')
-        {
             return Ok(None);
         }
         if declaration_name_count(before_source, before_parsed, old_name) != 1
