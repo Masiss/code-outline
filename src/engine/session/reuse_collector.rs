@@ -19,6 +19,7 @@ pub(super) struct ReuseCollector<'a> {
     pub(super) new_source: &'a str,
     pub(super) new_tokens: &'a [LosslessToken],
     pub(super) segments: &'a [ReusedTokenSegment],
+    pub(super) allow_top_items: bool,
     pub(super) candidates: &'a mut ReuseCandidates,
 }
 
@@ -30,7 +31,10 @@ impl ReuseCollector<'_> {
         old_token_start: usize,
         parent_kind: crate::engine::schema::NodeKindId,
     ) {
-        let unit = if parent_kind == self.frontend.spec().root_kind && node.is_top_item() {
+        let unit = if parent_kind == self.frontend.spec().root_kind
+            && node.is_top_item()
+            && self.allow_top_items
+        {
             Some((ReuseUnitKind::TopItem, "module_item_list"))
         } else if self
             .frontend
@@ -41,10 +45,24 @@ impl ReuseCollector<'_> {
         } else {
             None
         };
+        let dirty = node.flags.intersects(
+            NodeFlags::ERROR
+                | NodeFlags::RECOVERED
+                | NodeFlags::OPAQUE
+                | NodeFlags::PARTIAL
+                | NodeFlags::CONTEXT_SENSITIVE,
+        );
         if let Some((unit, entry_continuation)) = unit
+            && !dirty
             && self.try_insert(node, old_span, old_token_start, unit, entry_continuation)
         {
             // The whole subtree is reused; the parser will not descend into it.
+            return;
+        }
+        if dirty {
+            // Recovered/error nodes may hide diagnostics that are not encoded
+            // in clean descendants; reparsing the whole dirty subtree keeps
+            // fresh-equivalent diagnostics and recovery boundaries.
             return;
         }
 

@@ -397,6 +397,7 @@ impl IncrementalSession {
                 new_source,
                 new_tokens,
                 segments,
+                allow_top_items: self.status == ParseStatus::Complete,
                 candidates: &mut candidates,
             };
             let mut middle_offset = old_region_start_byte;

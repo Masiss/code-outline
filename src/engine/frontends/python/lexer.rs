@@ -27,6 +27,11 @@ impl PyFrontend {
         if matches!(text, "elif" | "else" | "except" | "finally" | "case") {
             return false;
         }
+        if next.kind == super::TOK_PUNCT && text != "@" {
+            // Punctuation at a line start may continue/repair a malformed
+            // previous statement; only a decorator is a safe item boundary.
+            return false;
+        }
         if next.flags.contains(TokenFlags::LINE_BREAK_BEFORE) {
             return true;
         }

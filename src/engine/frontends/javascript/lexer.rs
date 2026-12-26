@@ -132,6 +132,7 @@ impl JsLexState {
                     can_start_regex: true,
                     can_start_jsx: true,
                     line_break: false,
+                    lookahead_horizon: 0,
                 },
                 pending_line_break: false,
             },
@@ -140,12 +141,19 @@ impl JsLexState {
 
     fn horizon(&self) -> u32 {
         match &self.phase {
-            JsPhase::Ready { scanner, .. } => self.cursor.max(scanner.offset as u32),
+            JsPhase::Ready { scanner, .. } => self
+                .cursor
+                .max(scanner.offset as u32)
+                .max(scanner.lookahead_horizon as u32),
             JsPhase::PendingLexeme {
                 lexeme,
                 scanner_after,
                 ..
-            } => lexeme.span.end.max(scanner_after.offset as u32),
+            } => lexeme
+                .span
+                .end
+                .max(scanner_after.offset as u32)
+                .max(scanner_after.lookahead_horizon as u32),
         }
     }
 
@@ -209,6 +217,7 @@ impl<'a> JsLexer<'a> {
                     can_start_regex: true,
                     can_start_jsx: true,
                     line_break: false,
+                    lookahead_horizon: 0,
                 },
                 pending_line_break: false,
             },

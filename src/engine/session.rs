@@ -14,6 +14,7 @@ use crate::engine::lex_incremental::{LexDocument, ReusedTokenSegment};
 use crate::engine::query::{Capture, SyntaxQuery, query};
 use crate::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use crate::engine::reuse::ReuseCandidates;
+use crate::engine::schema::NodeFlags;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
 use crate::engine::tree::{AmbiguityForest, CoreTree, GreenChild, TreeStats};
@@ -322,7 +323,7 @@ impl IncrementalSession {
         let mut document_unchanged = false;
         let mut parse_tree_invariant = false;
         let mut lex_document_touched = false;
-        let (bytes_scanned, segments, fallback_reason, converged) = match self
+        let (bytes_scanned, segments, mut fallback_reason, converged) = match self
             .frontend
             .lex_prefix_in_place(&self.source, &mut self.lex_document, &edit, &new_source)
         {
@@ -398,13 +399,28 @@ impl IncrementalSession {
             self.restore_lex_after_rollback(lex_document_touched);
             return Ok(self.cancelled_result(self.work.clone()));
         }
+        // Recovered trees do not encode per-subtree diagnostic ownership;
+        // reuse/localization could drop or duplicate diagnostics. Fall back to
+        // a fresh parse of the new token stream while keeping incremental lex.
+        let conservative_reparse = self.status != ParseStatus::Complete
+            || !self.diagnostics.is_empty()
+            || self
+                .tree
+                .root
+                .flags
+                .intersects(NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL);
+        if conservative_reparse && fallback_reason.is_none() {
+            fallback_reason = Some("recovered_state_conservative");
+        }
         let current_tokens = match replacement_lex_document.as_ref() {
             Some(document) => &document.lexed.tokens,
             None => &self.lex_document.lexed.tokens,
         };
 
-        let direct_trivia_reuse =
-            document_unchanged && self.parser_state.is_none() && parse_tree_invariant;
+        let direct_trivia_reuse = !conservative_reparse
+            && document_unchanged
+            && self.parser_state.is_none()
+            && parse_tree_invariant;
         let result = if direct_trivia_reuse {
             let mut work = self.work.clone();
             work.input_bytes = new_source.len() as u64;
@@ -433,7 +449,7 @@ impl IncrementalSession {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
             };
-            let localized = if fallback_reason.is_none() {
+            let localized = if fallback_reason.is_none() && !conservative_reparse {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -451,14 +467,16 @@ impl IncrementalSession {
                 result
             } else {
                 let mut candidates = ReuseCandidates::new();
-                self.collect_reuse_candidates(
-                    &edit,
-                    &new_source,
-                    old_token_count,
-                    current_tokens,
-                    &segments,
-                    &mut candidates,
-                );
+                if !conservative_reparse {
+                    self.collect_reuse_candidates(
+                        &edit,
+                        &new_source,
+                        old_token_count,
+                        current_tokens,
+                        &segments,
+                        &mut candidates,
+                    );
+                }
 
                 if self.parser_state.is_some() {
                     let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref()
@@ -558,6 +576,7 @@ impl IncrementalSession {
             new_source,
             new_tokens,
             segments,
+            allow_top_items: self.status == crate::engine::diagnostics::ParseStatus::Complete,
             candidates,
         };
         let mut token_cursor = 0usize;

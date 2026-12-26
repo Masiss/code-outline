@@ -472,3 +472,53 @@ though incremental and fresh lexer tokens matched exactly.
 ### Verification
 - `cargo test --test core_incremental_lex` PASS (14, including new regression).
 - Core language/research suites and clippy/format checks rerun with commit.
+
+## Checkpoint 12 — incremental/fresh equivalence under malformed edits (2026-12-27)
+
+Extended incremental edit testing beyond clean edit matrices: deterministic
+sequential edit fuzzing (2,000 trials per JS/Python, up to 8 random
+insert/delete/replace edits per trial, comparing every step to fresh parse:
+status, diagnostics, structural dump, losslessness). On clean sources an
+exhaustive one-edit matrix (990/1024 edits) had zero mismatch; recovery-heavy
+fuzzing exposed four classes of real defects, all fixed.
+
+### Defects and fixes
+1. **Python reuse boundary allowed line-leading punctuation.** Deleting part of
+   a line to leave e.g. `,x > 0:` could make fresh recovery swallow tokens into
+   the previous statement while incremental reused the old statement node.
+   `PyFrontend::reuse_boundary_impl` now rejects punctuation at a reused
+   boundary except decorator `@`; punctuation cannot safely continue/repair a
+   malformed previous statement.
+2. **Recovered node diagnostics lost on reuse.** Diagnostics are not encoded in
+   clean descendant nodes; reusing descendants inside a flagged recovered/error
+   subtree dropped or duplicated diagnostics. `ReuseCollector` now refuses to
+   descend into dirty (`ERROR|RECOVERED|OPAQUE|PARTIAL|CONTEXT_SENSITIVE`)
+   nodes, and top-level item reuse is disabled when the prior session was not
+   `Complete`. While prior state is recovered/error/diagnostic-bearing,
+   non-trivial edits use conservative fresh parsing of the token stream with an
+   explicit `recovered_state_conservative` fallback reason; clean sessions
+   resume local reuse. (Exact per-subtree diagnostic ownership remains future
+   work if malformed-heavy incremental reuse becomes important.)
+3. **JavaScript regex fallback lookahead horizon missing.** A `/` at regex-allowed
+   position attempts `scan_regex`; on failure (no closing `/`) it emits division
+   `/` but only recorded token-end horizon. Inserting a slash later in the same
+   line could turn that earlier `/` into a regex literal while prefix reuse kept
+   the old division token. Scanner state now tracks `lookahead_horizon` (max
+   examined offset from failed regex lookahead, carried forward) and JS state
+   codec encodes it only when active via a high flag bit + varint (zero overhead
+   for ordinary states; decoding validates offset/ordering/trailing bytes).
+   Checkpoints before the examined range are no longer restartable.
+4. **Python layout boundary and append structural ownership** (checkpoint 11):
+   `PyFrontend::is_item_boundary_layout_token` for `INDENT|DEDENT` and rejecting
+   reuse before layout tokens; verified by the new regression.
+
+### Verification
+- Sequential fuzz after fixes: JS 2,000 trials and Python 2,000 trials, 0
+  mismatches across status/diagnostics/structural dump at every step.
+- New regressions in `tests/core_research_regressions.rs` (7 tests total)
+  covering Python deletion boundary, JS regex fallback lookahead + parse,
+  recovered-edit diagnostics/structure; `core_incremental_lex` 14, `core_engine`
+  17, `core_incremental_inplace` 2, `core_fuzz_qualification` 3 pass.
+- `cargo clippy --features application --all-targets -- -D warnings` pass.
+- Updated ARCHITECTURE §3.3/C2 on layout boundaries, recovered conservative
+  fallback, and lexer lookahead horizons.

@@ -193,10 +193,17 @@ certified changed regions/items. `ReuseCandidate`/`ReuseDescriptor` and
 `session/reuse_collector.rs` capture structural/state evidence; reuse requires
 matching lexical/parser context and clean boundaries, otherwise widen or fall
 back to fresh parsing. Incremental results must match fresh parsing
-structurally. Frontends declare synthetic layout tokens valid at module/item
-boundaries (for example Python `INDENT`/`DEDENT`) and reject reuse when the
-following boundary is such a layout token, so trailing layout/trivia ownership
-matches fresh item parsing. Checkpoints live in `grammar/semantics/coretree_checkpoint*`;
+structurally, diagnostically and in status. Frontends declare synthetic layout
+tokens valid at module/item boundaries (for example Python `INDENT`/`DEDENT`)
+and reject reuse when the following boundary is such a layout token, so
+trailing layout/trivia ownership matches fresh item parsing. Python reuse
+boundary checks also reject line-leading punctuation other than decorators,
+which may continue/repair a malformed preceding statement. Recovered/error tree
+nodes are never partially salvaged into reuse candidates (their diagnostics are
+not encoded in clean descendants); while the previous session state is not
+`Complete` or contains diagnostics/recovered/partial flags, non-trivial edits
+use a conservative fresh parse of the lexed token stream, report an explicit
+fallback reason, and resume local reuse once the document is clean. Checkpoints live in `grammar/semantics/coretree_checkpoint*`;
 retained-byte accounting counts shared nodes once across session checkpoints
 with one reusable traversal scratch bounded by retention limits. Incremental
 lexing reserves bounded edit-derived headroom and projection collapse
@@ -330,6 +337,12 @@ contracts below and in tests are their current enforcement points.
   is checked (`None` for invalid index or mismatched count); no parallel offset
   vector. Restart states use bounded variable-length encoding; decoders reject
   truncated/overflowing/invalid states and never trust persisted bytes.
+- Lexical lookahead that fails and backtracks to a shorter token (for example
+  JavaScript regex-start `/` falling back to division because no closing `/`
+  was found) records the examined horizon in scanner state/checkpoints; edits
+  inside that range invalidate prefix reuse rather than freezing the stale
+  shorter token. Lookahead horizon is encoded only when active, preserving
+  compact common-state size.
 - Outline/facts paths must not require whole-source hashing, a token vector or
   a tree; event/sink contracts require balanced open/close, valid field IDs,
   source-ordered monotonic spans and determinism.

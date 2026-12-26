@@ -121,3 +121,83 @@ fn repeated_leaf_shapes_share_parse_structure_without_changing_lossless_tree() {
         .expect("execute");
     assert_eq!(first, second);
 }
+
+fn incremental_matches_fresh(
+    frontend: &'static dyn Frontend,
+    old: &str,
+    edit: code_outline::engine::source::Edit,
+) {
+    let after = edit.apply(old).expect("apply edit");
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    let mut session = code_outline::engine::session::IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        old,
+        ParseLimits::default(),
+    )
+    .expect("open session");
+    let result = session.apply_edit(edit).expect("incremental edit");
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result
+        .tree
+        .validate_lossless(&after)
+        .expect("lossless tree");
+}
+
+#[test]
+fn incremental_python_deletion_after_statement_boundary_matches_fresh() {
+    let frontend = code_outline::engine::frontends::python::frontend();
+    let source = "# h\ndef foo(a, b):\n    x = a + b\n    if x > 0:\n        return x\n    return 0\n\ndef bar():\n    return foo(1, 2)\n";
+    for edit in [
+        code_outline::engine::source::Edit::new(37, 40, ","),
+        code_outline::engine::source::Edit::new(37, 47, ","),
+    ] {
+        incremental_matches_fresh(frontend, source, edit);
+    }
+}
+
+#[test]
+fn js_regex_fallback_lookahead_invalidates_incremental_prefix_and_parse() {
+    let frontend = js();
+    let old = "/) foo(a, b) {    t, > 0) { return x; }\n  return 0;\n}\nexport function bar(){ return foo(1, }\n";
+    let edit = code_outline::engine::source::Edit::new(15, 21, "// c\n");
+    let after = edit.apply(old).expect("apply");
+    let old_document = frontend.tokenize_document(old);
+    let fresh_document = frontend.tokenize_document(&after);
+    let incremental = frontend
+        .lex_incremental(old, &old_document, &edit, &after)
+        .expect("incremental lex");
+    assert_eq!(
+        incremental.document.lexed.tokens,
+        fresh_document.lexed.tokens
+    );
+    assert_eq!(
+        incremental.document.lexed.diagnostics,
+        fresh_document.lexed.diagnostics
+    );
+    incremental_matches_fresh(frontend, old, edit);
+}
+
+#[test]
+fn incremental_recovered_edits_preserve_fresh_diagnostics_and_structure() {
+    let frontend = js();
+    let old = "// h\nfunction foo(a) { return 1; }\nconst x = a + b;\n  if (x > 0) { return x; }\n// c\nturn 0;\n}\nexport function bar(){ return fo,\n";
+    let fresh_old = parse(frontend, old, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
+    assert!(matches!(
+        fresh_old.status,
+        code_outline::engine::diagnostics::ParseStatus::Recovered
+    ));
+    incremental_matches_fresh(
+        frontend,
+        old,
+        code_outline::engine::source::Edit::new(85, 91, "("),
+    );
+}

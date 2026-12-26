@@ -54,6 +54,11 @@ pub(crate) struct ScannerState {
     pub(crate) can_start_regex: bool,
     pub(crate) can_start_jsx: bool,
     pub(crate) line_break: bool,
+    /// Maximum source offset examined by lookahead that failed and fell back
+    /// to a shorter token (for example regex-start `/` backtracking to division).
+    /// Carried forward so restart checkpoints before the examined range are not
+    /// treated as unaffected by edits inside it.
+    pub(crate) lookahead_horizon: usize,
 }
 
 pub struct Scanner<'a> {
@@ -62,6 +67,7 @@ pub struct Scanner<'a> {
     can_start_regex: bool,
     can_start_jsx: bool,
     line_break: bool,
+    lookahead_horizon: usize,
     pub(super) diagnostics: Vec<LexDiagnostic>,
     diagnostic_count: u64,
     published_diagnostics: usize,
@@ -76,6 +82,7 @@ impl<'a> Scanner<'a> {
             can_start_regex: true,
             can_start_jsx: true,
             line_break: false,
+            lookahead_horizon: 0,
             diagnostics: Vec::new(),
             diagnostic_count: 0,
             published_diagnostics: 0,
@@ -94,6 +101,7 @@ impl<'a> Scanner<'a> {
             can_start_regex,
             can_start_jsx,
             line_break: false,
+            lookahead_horizon: offset,
             diagnostics: Vec::new(),
             diagnostic_count: 0,
             published_diagnostics: 0,
@@ -111,6 +119,7 @@ impl<'a> Scanner<'a> {
             can_start_regex: self.can_start_regex,
             can_start_jsx: self.can_start_jsx,
             line_break: self.line_break,
+            lookahead_horizon: self.lookahead_horizon,
         }
     }
 
@@ -121,6 +130,7 @@ impl<'a> Scanner<'a> {
             can_start_regex: state.can_start_regex,
             can_start_jsx: state.can_start_jsx,
             line_break: state.line_break,
+            lookahead_horizon: state.lookahead_horizon.max(state.offset),
             diagnostics: Vec::new(),
             diagnostic_count: 0,
             published_diagnostics: 0,
@@ -242,20 +252,27 @@ impl<'a> Scanner<'a> {
                     line_break_within: false,
                 });
             }
-            if b == b'/'
-                && self.can_start_regex
-                && let Some(end) = scan::scan_regex(self.source, start)
-            {
-                self.offset = end;
-                let line_break_before = std::mem::take(&mut self.line_break);
-                self.can_start_regex = false;
-                self.can_start_jsx = false;
-                return Some(Lexeme {
-                    kind: LexemeKind::Regex,
-                    span: span_at(start, end),
-                    line_break_before,
-                    line_break_within: false,
-                });
+            if b == b'/' && self.can_start_regex {
+                if let Some(end) = scan::scan_regex(self.source, start) {
+                    self.offset = end;
+                    let line_break_before = std::mem::take(&mut self.line_break);
+                    self.can_start_regex = false;
+                    self.can_start_jsx = false;
+                    return Some(Lexeme {
+                        kind: LexemeKind::Regex,
+                        span: span_at(start, end),
+                        line_break_before,
+                        line_break_within: false,
+                    });
+                }
+                // A failed regex lookahead scans to the line end; remember
+                // that range so edits there re-lex this `/` decision instead of
+                // reusing the division fallback token.
+                let line_end = self.source.as_bytes()[start..]
+                    .iter()
+                    .position(|byte| matches!(byte, b'\n' | b'\r'))
+                    .map_or(len.saturating_add(1), |offset| start + offset + 1);
+                self.lookahead_horizon = self.lookahead_horizon.max(line_end);
             }
             if b == b'\'' || b == b'"' {
                 let end = scan::scan_quoted_end(self.source, start);
