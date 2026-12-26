@@ -133,3 +133,59 @@ Fixed root causes rather than individual keyword/case patches:
 - **Speculative/physical work accounting, summary/difference invalidation,
   parser algorithm comparison, representations** remain open research tracks;
   no speculative infrastructure added.
+
+## Checkpoint 3 — representation cost probe and compact restart-state encoding (2026-12-26)
+
+Active execution started 2026-12-26 23:00 +07 (session clock; includes tool
+runtime, excludes any later idle gap). Focus shifted from counterexamples to
+foundational representation/data-movement costs.
+
+### Measurement probe (temporary examples, removed after recording)
+Synthetic JS/Python workloads (1k/10k functions, 65KB/678KB JS, 50KB/528KB Py):
+- `GreenNode` = 40B, `GreenChild` = 16B, `GreenChildren` = 24B; tree retained
+  bytes ≈ 21–24× source (678KB JS → 14.3MB tree, 170k nodes, 380k tokens).
+- Incremental session additionally retained lex token vector (12B/token), dense
+  checkpoints (16B/token) and state bytes; before this checkpoint 678KB JS
+  session had 1.07MB checkpoint storage (466KB state bytes), Python 528KB had
+  1.20MB (674KB state bytes).
+- JS/Python state bytes repeated structurally identical values (e.g. 11B/14B
+  JS, 18–22B Python with mostly zero/small fields), and ~42%/12% of checkpoints
+  were non-restartable (`horizon != boundary`).
+
+### Change
+- Added bounded LEB128/zigzag helpers in
+  `src/engine/frontends/shared/varint.rs`.
+- Compacted JS/Python lexer restart-state codecs (bit-packed flags, varint
+  offsets/widths/depth/indent stack), moved JS codec to
+  `src/engine/frontends/javascript/lexer/lexer_state.rs` to respect file-size
+  guardrail; decoders reject truncated, overflowing, trailing/invalid states.
+- Evidence: JS state arena 466,008B → 168,003B (-64%), Python 674,000B →
+  153,000B (-77%); checkpoint storage 1.07MB → 0.776MB JS, 1.20MB → 0.681MB
+  Python. Debug-probe mid-file edit time roughly halved (93→51ms JS, 88→48ms
+  Python), consistent with reduced state-arena copy; not a release benchmark.
+- Tests: `core_incremental_lex` (12), `core_incremental_inplace` (2),
+  `core_engine` (17) pass. Full canonical verification to be run at consolidation
+  or before merge; this is a research branch checkpoint.
+
+### Rejected/deferred for now
+- Omit non-restartable states: only ~96KB remaining on probe and convergence
+  compares all states; requires convergence-contract change (only restartable
+  boundaries) before it is safe.
+- Deduplicate identical state byte sequences / sparse checkpoints: dense
+  `checkpoints: Vec<LexCheckpoint>` is public and indexed by token boundary in
+  tests and splice/prefix algorithms; redesigning to sparse/aliased storage
+  could remove ~6MB per 678KB source but needs coordinated contract/API update.
+- Replacing `GreenNode`/`Arc` layout with arena is the larger next step for
+  tree memory (14MB vs 0.68MB source): requires parser-builder and persistent
+  incrementality redesign, not a local patch.
+
+### Next hypotheses
+1. Sparse/compact checkpoint representation (keep exact token checkpoints via
+   compressed metadata or change contract to sparse restartable checkpoints) to
+   remove per-token 16B fields and cut edit memmove.
+2. Persistent tree representation experiment: compare inline-`GreenChildren`
+   small tree vs arena/packed layout on memory, construction CPU, path-copy
+   incremental cost; do not replace blindly.
+3. Measure release pipeline costs (legacy outline + relationship extraction +
+   core parse duplication) and investigate language-knowledge ownership /
+   shared lexical substrate.

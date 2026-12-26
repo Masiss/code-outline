@@ -10,3 +10,4 @@ pub(crate) mod decl_scan;
 pub(crate) mod generated;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_generated;
+pub(crate) mod varint;

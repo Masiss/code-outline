@@ -1,4 +1,6 @@
 use super::*;
+
+mod lexer_state;
 use crate::engine::js_lex::{Lexeme, LexemeKind, Scanner, ScannerState};
 use crate::engine::lex_incremental::{IncrementalLexer, LexStep};
 
@@ -164,102 +166,11 @@ impl JsLexState {
     }
 
     fn encode(&self, out: &mut Vec<u8>, boundary: u32) {
-        out.clear();
-        match &self.phase {
-            JsPhase::Ready {
-                scanner,
-                pending_line_break,
-            } => {
-                out.push(0);
-                out.push(u8::from(*pending_line_break));
-                let offset_rel = scanner.offset.saturating_sub(boundary as usize);
-                out.extend_from_slice(&u32::try_from(offset_rel).unwrap_or(u32::MAX).to_le_bytes());
-                let cursor_rel = self.cursor.saturating_sub(boundary);
-                out.extend_from_slice(&cursor_rel.to_le_bytes());
-                out.push(scanner_flags(*scanner));
-            }
-            JsPhase::PendingLexeme {
-                lexeme,
-                scanner_after,
-                pending_line_break,
-            } => {
-                out.push(1);
-                out.push(u8::from(*pending_line_break));
-                out.push(lexeme_kind_tag(lexeme.kind));
-                let width = lexeme.span.end.saturating_sub(lexeme.span.start);
-                out.extend_from_slice(&width.to_le_bytes());
-                out.push(u8::from(lexeme.line_break_before));
-                out.push(u8::from(lexeme.line_break_within));
-                let offset_rel = scanner_after.offset.saturating_sub(boundary as usize);
-                out.extend_from_slice(&u32::try_from(offset_rel).unwrap_or(u32::MAX).to_le_bytes());
-                out.push(scanner_flags(*scanner_after));
-            }
-        }
+        lexer_state::encode(self, out, boundary);
     }
 
     fn decode(bytes: &[u8], boundary: u32) -> Option<Self> {
-        let tag = *bytes.first()?;
-        match tag {
-            0 => {
-                if bytes.len() != 11 {
-                    return None;
-                }
-                let pending_line_break = match bytes[1] {
-                    0 => false,
-                    1 => true,
-                    _ => return None,
-                };
-                let offset_rel = u32::from_le_bytes(bytes[2..6].try_into().ok()?) as usize;
-                let cursor_rel = u32::from_le_bytes(bytes[6..10].try_into().ok()?);
-                let scanner = flags_to_scanner(bytes[10], boundary as usize + offset_rel);
-                Some(Self {
-                    cursor: boundary.checked_add(cursor_rel)?,
-                    phase: JsPhase::Ready {
-                        scanner,
-                        pending_line_break,
-                    },
-                })
-            }
-            1 => {
-                if bytes.len() != 14 {
-                    return None;
-                }
-                let pending_line_break = match bytes[1] {
-                    0 => false,
-                    1 => true,
-                    _ => return None,
-                };
-                let kind = kind_from_tag(bytes[2])?;
-                let width = u32::from_le_bytes(bytes[3..7].try_into().ok()?);
-                let line_break_before = match bytes[7] {
-                    0 => false,
-                    1 => true,
-                    _ => return None,
-                };
-                let line_break_within = match bytes[8] {
-                    0 => false,
-                    1 => true,
-                    _ => return None,
-                };
-                let offset_rel = u32::from_le_bytes(bytes[9..13].try_into().ok()?) as usize;
-                let scanner_after = flags_to_scanner(bytes[13], boundary as usize + offset_rel);
-                let end = boundary.checked_add(width)?;
-                Some(Self {
-                    cursor: end,
-                    phase: JsPhase::PendingLexeme {
-                        lexeme: Lexeme {
-                            kind,
-                            span: Span::new(boundary, end),
-                            line_break_before,
-                            line_break_within,
-                        },
-                        scanner_after,
-                        pending_line_break,
-                    },
-                })
-            }
-            _ => None,
-        }
+        lexer_state::decode(bytes, boundary)
     }
 }
 

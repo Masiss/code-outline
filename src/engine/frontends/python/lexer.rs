@@ -169,72 +169,57 @@ impl PyLexState {
     }
 
     fn encode(&self, out: &mut Vec<u8>) {
+        use crate::engine::frontends::shared::varint::{encode_i32, encode_u32};
         out.clear();
-        out.push(u8::from(self.at_line_start));
-        out.extend_from_slice(&self.depth.to_le_bytes());
-        out.push(u8::from(self.pending_newline));
-        match self.pending_indent {
-            Some(col) => {
-                out.push(1);
-                out.extend_from_slice(&col.to_le_bytes());
-            }
-            None => {
-                out.push(0);
-                out.extend_from_slice(&0u32.to_le_bytes());
-            }
+        let mut flags = u8::from(self.at_line_start);
+        flags |= u8::from(self.pending_newline) << 1;
+        flags |= u8::from(self.pending_indent.is_some()) << 2;
+        flags |= u8::from(self.uneven_indent) << 3;
+        flags |= 0x80;
+        out.push(flags);
+        encode_i32(out, self.depth);
+        if let Some(col) = self.pending_indent {
+            encode_u32(out, col);
         }
-        out.push(u8::from(self.uneven_indent));
         let len = u16::try_from(self.indents.len()).unwrap_or(u16::MAX);
-        out.extend_from_slice(&len.to_le_bytes());
+        encode_u32(out, u32::from(len));
         for indent in self.indents.values().take(len as usize) {
-            out.extend_from_slice(&indent.to_le_bytes());
+            encode_u32(out, indent);
         }
     }
 
     fn decode(bytes: &[u8], boundary: u32) -> Option<Self> {
-        if bytes.len() < 14 {
+        use crate::engine::frontends::shared::varint::{decode_i32, decode_u32};
+        let flags = *bytes.first()?;
+        if flags & 0x80 == 0 || flags & 0x70 != 0 {
             return None;
         }
-        let at_line_start = match bytes[0] {
-            0 => false,
-            1 => true,
-            _ => return None,
+        let mut position = 1usize;
+        let depth = decode_i32(bytes, &mut position)?;
+        let pending_indent = if flags & 4 != 0 {
+            Some(decode_u32(bytes, &mut position)?)
+        } else {
+            None
         };
-        let depth = i32::from_le_bytes(bytes[1..5].try_into().ok()?);
-        let pending_newline = match bytes[5] {
-            0 => false,
-            1 => true,
-            _ => return None,
-        };
-        let pending_flag = match bytes[6] {
-            0 => false,
-            1 => true,
-            _ => return None,
-        };
-        let pending_col = u32::from_le_bytes(bytes[7..11].try_into().ok()?);
-        let uneven_indent = match bytes[11] {
-            0 => false,
-            1 => true,
-            _ => return None,
-        };
-        let len = u16::from_le_bytes(bytes[12..14].try_into().ok()?) as usize;
-        let expected = 14usize.checked_add(len.checked_mul(4)?)?;
-        if bytes.len() != expected {
+        let len = decode_u32(bytes, &mut position)? as usize;
+        if len == 0 || len > u16::MAX as usize {
             return None;
         }
         let mut indents = IndentStack::new();
-        let (chunks, _) = bytes[14..].as_chunks::<4>();
-        for chunk in chunks {
-            indents.push(u32::from_le_bytes(*chunk));
+        for _ in 0..len {
+            indents.push(decode_u32(bytes, &mut position)?);
+        }
+        if position != bytes.len() {
+            return None;
         }
         Some(Self {
             pos: boundary,
-            at_line_start,
+            at_line_start: flags & 1 != 0,
             depth,
             indents,
-            pending_newline,
-            pending_indent: pending_flag.then_some(pending_col),
-            uneven_indent,
+            pending_newline: flags & 2 != 0,
+            pending_indent,
+            uneven_indent: flags & 8 != 0,
         })
     }
 }

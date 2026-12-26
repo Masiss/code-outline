@@ -322,7 +322,8 @@ contracts below and in tests are their current enforcement points.
 - Lexical checkpoints derive byte offsets from lossless token starts (EOF
   checkpoint = source/token end); `LexDocument::checkpoint_byte_offset(index)`
   is checked (`None` for invalid index or mismatched count); no parallel offset
-  vector.
+  vector. Restart states use bounded variable-length encoding; decoders reject
+  truncated/overflowing/invalid states and never trust persisted bytes.
 - Outline/facts paths must not require whole-source hashing, a token vector or
   a tree; event/sink contracts require balanced open/close, valid field IDs,
   source-ordered monotonic spans and determinism.
