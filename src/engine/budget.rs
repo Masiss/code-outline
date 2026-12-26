@@ -1,5 +1,7 @@
 //! Explicit parse-session resource accounting and limits.
 
+mod leaf_cache;
+
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::ParseStatus;
 use crate::engine::tree::leaf_cache::LeafCache;
@@ -132,25 +134,6 @@ pub struct ParseBudget {
     leaf_cache: LeafCache,
 }
 
-impl Clone for ParseBudget {
-    fn clone(&self) -> Self {
-        let counters = self.work_counters.clone();
-        Self {
-            limits: self.limits,
-            work_counters: counters,
-            depth: self.depth,
-            halted: self.halted,
-            halt_reason: self.halt_reason,
-            status: self.status,
-            cancel: self.cancel.clone(),
-            // Speculative parse branches start with an empty cache; interned
-            // green leaves are immutable, so dropped branches cannot leak
-            // observable state into the committed tree.
-            leaf_cache: LeafCache::default(),
-        }
-    }
-}
-
 impl ParseBudget {
     #[must_use]
     pub fn new(limits: ParseLimits, input_bytes: usize) -> Self {
@@ -210,16 +193,6 @@ impl ParseBudget {
     #[inline]
     pub fn limits(&self) -> &ParseLimits {
         &self.limits
-    }
-
-    #[must_use]
-    #[inline]
-    pub(crate) fn leaf_cache_mut(&mut self) -> &mut LeafCache {
-        &mut self.leaf_cache
-    }
-
-    pub(crate) fn record_reused_leaf(&mut self) {
-        self.work_counters.reused_leaves = self.work_counters.reused_leaves.saturating_add(1);
     }
 
     pub fn counters(&self) -> WorkCounters {

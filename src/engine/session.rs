@@ -10,23 +10,20 @@ use crate::engine::frontend::{
     parse_lexed_module_with_state,
 };
 use crate::engine::lex::{LosslessToken, validate_lossless_tokens};
-use crate::engine::lex_incremental::{LexDocument, ReusedTokenSegment};
+use crate::engine::lex_incremental::LexDocument;
 use crate::engine::query::{Capture, SyntaxQuery, query};
 use crate::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use crate::engine::reuse::ReuseCandidates;
 use crate::engine::schema::NodeFlags;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
-use crate::engine::tree::{AmbiguityForest, CoreTree, GreenChild, TreeStats};
-use crate::span::Span;
+use crate::engine::tree::{AmbiguityForest, CoreTree, TreeStats};
 use std::sync::Arc;
 
 #[path = "session/localized.rs"]
 mod localized;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
-
-use reuse_collector::ReuseCollector;
 
 #[derive(Clone, Debug)]
 pub struct DocumentSnapshot {
@@ -551,50 +548,6 @@ impl IncrementalSession {
         self.last_fallback_reason = fallback_reason;
         self.last_lex_converged = converged;
         Ok(result)
-    }
-
-    fn collect_reuse_candidates(
-        &self,
-        edit: &Edit,
-        new_source: &str,
-        old_token_count: usize,
-        new_tokens: &[LosslessToken],
-        segments: &[ReusedTokenSegment],
-        candidates: &mut ReuseCandidates,
-    ) {
-        // Tree leaves include zero-width MISSING recovery tokens that are not
-        // in the lexer token stream. Only collect when the old tree consumed
-        // exactly the lexer token stream so token indices align with leaves.
-        if self.tree.root.token_count as usize != old_token_count {
-            return;
-        }
-        let spec = self.frontend.spec();
-        let mut collector = ReuseCollector {
-            frontend: self.frontend,
-            plan: self.plan,
-            edit,
-            new_source,
-            new_tokens,
-            segments,
-            allow_top_items: self.status == crate::engine::diagnostics::ParseStatus::Complete,
-            candidates,
-        };
-        let mut token_cursor = 0usize;
-        let mut offset = 0u32;
-        for child in self.tree.root.children.iter() {
-            match child {
-                GreenChild::Token(token) => {
-                    token_cursor += 1;
-                    offset = offset.saturating_add(token.width);
-                }
-                GreenChild::Node { node, .. } => {
-                    let old_span = Span::new(offset, offset.saturating_add(node.width));
-                    collector.visit_node(node, old_span, token_cursor, spec.root_kind);
-                    token_cursor += node.token_count as usize;
-                    offset = offset.saturating_add(node.width);
-                }
-            }
-        }
     }
 
     #[must_use]

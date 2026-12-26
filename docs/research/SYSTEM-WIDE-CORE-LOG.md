@@ -548,3 +548,26 @@ the stale punctuation.
 ### Verification
 - `cargo test --test core_research_regressions` PASS (8).
 - JS/Python incremental lex suites and clippy/format checks rerun with commit.
+
+## Checkpoint 14 — restore architecture size budgets and canonical gate PASS (2026-12-27)
+
+The first canonical gate run after the leaf-cache/session changes exposed two
+production files over the 600-line review band: `src/engine/budget.rs` (615)
+and `src/engine/session.rs` (617). Rather than add allowlist entries, moved
+cohesive private support out:
+- `src/engine/budget/leaf_cache.rs`: `ParseBudget` clone/leaf-cache methods.
+- `src/engine/session/reuse_collector.rs`: `collect_reuse_candidates` alongside
+  the collector it constructs.
+Resulting sizes: budget.rs 588, budget/leaf_cache.rs 33, session.rs 573,
+reuse_collector.rs ~? (small); no behavior changes.
+
+### Verification (canonical `tools/check.sh`, PASS)
+- rustfmt/check, architecture rules (5), clippy matrix default + analysis +
+  grammar-dev + application + application/analysis + application/grammar-dev +
+  application-serde all `-D warnings` pass.
+- default tests, analysis tests, application runtime/workspace, application+
+  analysis adapter, application+grammar-dev mixed source maps, application-serde
+  bounded response, grammar-dev qualification (7, including generated table
+  freshness/roundtrip) pass.
+- package-list hygiene OK. Total gate wall time included ~732s grammar-dev
+  qualification; no failures.
