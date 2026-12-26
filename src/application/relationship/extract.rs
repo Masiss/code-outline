@@ -1,7 +1,7 @@
 //! Bounded relationship snapshot extraction from existing outline declarations
 //! and the scope-aware lexical analyzer. No syntax tree or source is retained.
 use super::super::types::ByteRange;
-use super::lexical::{RawHint, analyze};
+use super::lexical::{RawHint, TokenStream, analyze, tokenize};
 use super::types::{
     RelationshipCoverage, RelationshipEvidence, RelationshipLimits, RelationshipSnapshot,
     RelationshipUsage, UsageForm, fnv1a, language_id,
@@ -31,6 +31,8 @@ pub(super) fn snapshot_impl(
     names_only: bool,
     cancel: Option<&CancelToken>,
 ) -> Result<(RelationshipSnapshot, usize), super::types::RelationshipError> {
+    let lexical_usages = lexical_supported(language);
+    let stream: Option<TokenStream> = lexical_usages.then(|| tokenize(source, language));
     let (mut declarations, declarations_truncated) = declarations::build_declarations(
         source,
         language,
@@ -38,9 +40,9 @@ pub(super) fn snapshot_impl(
         limits,
         remote_only,
         names_only,
+        stream.as_ref().map(|stream| stream.tokens.as_slice()),
         cancel,
     )?;
-    let lexical_usages = lexical_supported(language);
     let mut usages = Vec::new();
     let mut unique_remote: HashMap<String, ()> = HashMap::new();
     let mut usages_truncated = false;
@@ -63,9 +65,13 @@ pub(super) fn snapshot_impl(
         mut nullable_accesses,
         semantics_truncated,
     ) = if lexical_usages {
+        let stream = stream
+            .as_ref()
+            .expect("lexical_usages implies token stream");
         let analysis = analyze(
             source,
             language,
+            stream,
             &declarations,
             limits,
             !remote_only && !names_only,

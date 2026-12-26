@@ -11,9 +11,9 @@ use super::imports::scan_imports;
 use super::syntax::{
     BindingToken, c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
     is_brace_language, is_js_like, is_keyword, is_primitive_type, js_declarator_names,
-    parameter_names, python_assignment_names, python_for_names, rust_pattern_names,
+    parameter_names_for_declaration, python_assignment_names, python_for_names, rust_pattern_names,
 };
-use super::token::{Token, TokenKind, tokenize};
+use super::token::{Token, TokenKind, TokenStream};
 
 struct Analyzer<'s, 't> {
     source: &'s str,

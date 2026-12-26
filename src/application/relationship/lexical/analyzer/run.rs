@@ -4,14 +4,14 @@ use super::*;
 pub(in crate::application::relationship) fn analyze<'a>(
     source: &'a str,
     language: Language,
+    stream: &TokenStream,
     declarations: &[RelationshipDeclaration],
     limits: RelationshipLimits,
     annotate_semantics: bool,
     cancel: Option<&CancelToken>,
 ) -> Result<Analysis<'a>, RelationshipError> {
-    let stream = tokenize(source, language);
     let tokens = &stream.tokens;
-    let import_scan = scan_imports(source, language, &stream);
+    let import_scan = scan_imports(source, language, stream);
     let mut import_bindings: HashMap<String, ()> = HashMap::new();
     for import in &import_scan.imports {
         if let Some(local) = &import.local_name {

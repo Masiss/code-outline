@@ -13,9 +13,9 @@ pub(in crate::application::relationship) use contract::{callable_type_info, clas
 pub(super) use keywords::{
     is_brace_language, is_js_like, is_keyword, is_modifier, is_primitive_type,
 };
-pub(super) use params::parameter_names;
 pub(in crate::application::relationship) use params::{
-    parameter_names_from_tokens, parameter_shape,
+    parameter_bounds_in_signature, parameter_names_for_declaration, parameter_names_from_tokens,
+    parameter_shape, parameter_shape_from_tokens,
 };
 pub(super) use patterns::{
     c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,

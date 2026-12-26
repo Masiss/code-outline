@@ -6,112 +6,6 @@ use crate::language::Language;
 use super::super::token::{Token, TokenKind, tokenize};
 use super::is_keyword;
 
-pub(crate) fn parameter_names(
-    source: &str,
-    language: Language,
-    declaration: &RelationshipDeclaration,
-) -> Vec<(String, u32, u32)> {
-    let signature_start = declaration.signature_range.start as usize;
-    let signature_end = declaration.signature_range.end as usize;
-    let signature = source.get(signature_start..signature_end);
-    let Some(signature) = signature else {
-        return Vec::new();
-    };
-    let local_name_end = declaration
-        .name_range
-        .end
-        .saturating_sub(declaration.signature_range.start)
-        .min(signature.len() as u32);
-    let profile = match language {
-        Language::Vue | Language::Svelte => Language::TypeScript,
-        other => other,
-    };
-    let stream = tokenize(signature, profile);
-    let tokens = &stream.tokens;
-    let open = tokens.iter().position(|token| {
-        token.kind == TokenKind::Punct
-            && token.text(signature) == "("
-            && token.start >= local_name_end
-    });
-    let Some(open) = open else {
-        return Vec::new();
-    };
-    let mut depth = 0usize;
-    let mut close = None;
-    for (offset, token) in tokens.iter().enumerate().skip(open) {
-        if token.kind == TokenKind::Punct {
-            match token.text(signature) {
-                "(" => depth += 1,
-                ")" => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        close = Some(offset);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    let Some(close) = close else {
-        return Vec::new();
-    };
-    let inside = &tokens[open + 1..close];
-    let base = declaration.signature_range.start;
-    let mut names = Vec::new();
-    let mut segment_start = 0usize;
-    let mut round = 0usize;
-    let mut square = 0usize;
-    let mut curly = 0usize;
-    let mut angle = 0usize;
-    let track_angle = matches!(
-        language,
-        Language::C
-            | Language::Cpp
-            | Language::Java
-            | Language::CSharp
-            | Language::Rust
-            | Language::TypeScript
-    );
-    for (index, token) in inside.iter().enumerate() {
-        if token.kind == TokenKind::Punct {
-            match token.text(signature) {
-                "(" => round += 1,
-                ")" => round = round.saturating_sub(1),
-                "[" => square += 1,
-                "]" => square = square.saturating_sub(1),
-                "{" => curly += 1,
-                "}" => curly = curly.saturating_sub(1),
-                "<" if track_angle => angle += 1,
-                ">" if track_angle => angle = angle.saturating_sub(1),
-                "," if round == 0 && square == 0 && curly == 0 && angle == 0 => {
-                    collect_param_names(
-                        signature,
-                        base,
-                        language,
-                        &inside[segment_start..index],
-                        &mut names,
-                    );
-                    segment_start = index + 1;
-                }
-                _ => {}
-            }
-        }
-    }
-    if segment_start < inside.len() {
-        collect_param_names(
-            signature,
-            base,
-            language,
-            &inside[segment_start..],
-            &mut names,
-        );
-    }
-    names.sort_by_key(|(_, start, _)| *start);
-    names.dedup_by_key(|(_, start, _)| *start);
-    names
-}
-
 pub(crate) fn collect_param_names(
     signature: &str,
     base: u32,
@@ -282,53 +176,79 @@ pub(crate) fn collect_param_names(
     }
 }
 
-pub(crate) fn parameter_shape(
-    source: &str,
-    language: Language,
-    kind: crate::application::types::AppSymbolKind,
-    name_range: crate::application::types::ByteRange,
-    signature_range: crate::application::types::ByteRange,
-    method_like: bool,
-) -> Option<crate::application::relationship::types::CallableSignature> {
-    if kind != crate::application::types::AppSymbolKind::Function {
-        return None;
-    }
-    let signature_start = signature_range.start as usize;
-    let signature_end = signature_range.end as usize;
-    let signature = source.get(signature_start..signature_end)?;
-    let local_name_end = name_range
-        .end
-        .saturating_sub(signature_range.start)
-        .min(signature.len() as u32);
-    let profile = match language {
-        Language::Vue | Language::Svelte => Language::TypeScript,
-        other => other,
-    };
-    let stream = tokenize(signature, profile);
-    let tokens = &stream.tokens;
+fn find_parameter_bounds(source: &str, tokens: &[Token], name_end: u32) -> Option<(usize, usize)> {
     let open = tokens.iter().position(|token| {
-        token.kind == TokenKind::Punct
-            && token.text(signature) == "("
-            && token.start >= local_name_end
+        token.kind == TokenKind::Punct && token.text(source) == "(" && token.start >= name_end
     })?;
     let mut depth = 0usize;
-    let mut close = None;
     for (offset, token) in tokens.iter().enumerate().skip(open) {
         if token.kind == TokenKind::Punct {
-            match token.text(signature) {
+            match token.text(source) {
                 "(" => depth += 1,
                 ")" => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
-                        close = Some(offset);
-                        break;
+                        return Some((open, offset));
                     }
                 }
                 _ => {}
             }
         }
     }
-    let close = close?;
+    None
+}
+
+pub(in crate::application::relationship) fn parameter_bounds_in_signature(
+    source: &str,
+    tokens: &[Token],
+    signature_start: u32,
+    signature_end: u32,
+    name_end: u32,
+) -> Option<(usize, usize)> {
+    let start = tokens.partition_point(|token| token.end <= signature_start);
+    let end = tokens.partition_point(|token| token.start < signature_end);
+    let slice = tokens.get(start..end)?;
+    let (open, close) = find_parameter_bounds(source, slice, name_end)?;
+    Some((start + open, start + close))
+}
+
+fn declaration_parameter_bounds(
+    source: &str,
+    tokens: &[Token],
+    declaration: &RelationshipDeclaration,
+) -> Option<(usize, usize)> {
+    parameter_bounds_in_signature(
+        source,
+        tokens,
+        declaration.signature_range.start,
+        declaration.signature_range.end,
+        declaration.name_range.end,
+    )
+}
+
+pub(in crate::application::relationship) fn parameter_names_for_declaration(
+    source: &str,
+    language: Language,
+    tokens: &[Token],
+    declaration: &RelationshipDeclaration,
+) -> Vec<(String, u32, u32)> {
+    let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
+        return Vec::new();
+    };
+    parameter_names_from_tokens(source, language, tokens, open, close)
+}
+
+pub(in crate::application::relationship) fn parameter_shape_from_tokens(
+    source: &str,
+    language: Language,
+    tokens: &[Token],
+    open: usize,
+    close: usize,
+    method_like: bool,
+) -> Option<crate::application::relationship::types::CallableSignature> {
+    if open >= close || close >= tokens.len() {
+        return None;
+    }
     let inside = &tokens[open + 1..close];
     let mut segments: Vec<&[Token]> = Vec::new();
     let mut segment_start = 0usize;
@@ -347,7 +267,7 @@ pub(crate) fn parameter_shape(
     );
     for (index, token) in inside.iter().enumerate() {
         if token.kind == TokenKind::Punct {
-            match token.text(signature) {
+            match token.text(source) {
                 "(" => round += 1,
                 ")" => round = round.saturating_sub(1),
                 "[" => square += 1,
@@ -377,7 +297,7 @@ pub(crate) fn parameter_shape(
         && segments[0]
             .iter()
             .filter(|token| token.kind == TokenKind::Ident || token.kind == TokenKind::Punct)
-            .map(|token| token.text(signature))
+            .map(|token| token.text(source))
             .eq(["void"]);
     let c_unspecified = language == Language::C && segments.is_empty();
     if c_unspecified {
@@ -393,7 +313,7 @@ pub(crate) fn parameter_shape(
         let texts: Vec<&str> = segment
             .iter()
             .filter(|token| token.kind == TokenKind::Punct || token.kind == TokenKind::Ident)
-            .map(|token| token.text(signature))
+            .map(|token| token.text(source))
             .collect();
         let has_ident = segment.iter().any(|token| token.kind == TokenKind::Ident);
         if language == Language::Python
@@ -446,7 +366,6 @@ pub(crate) fn parameter_shape(
             Language::Rust => false,
         };
         if segment_variadic && !has_ident && !js_like && language != Language::Python {
-            // Bare C/C++ `...` contributes an unbounded tail, not a parameter.
             variadic = true;
             continue;
         }
@@ -470,6 +389,40 @@ pub(crate) fn parameter_shape(
         param_count,
         variadic,
     })
+}
+
+pub(crate) fn parameter_shape(
+    source: &str,
+    language: Language,
+    kind: crate::application::types::AppSymbolKind,
+    name_range: crate::application::types::ByteRange,
+    signature_range: crate::application::types::ByteRange,
+    method_like: bool,
+) -> Option<crate::application::relationship::types::CallableSignature> {
+    if kind != crate::application::types::AppSymbolKind::Function {
+        return None;
+    }
+    let signature_start = signature_range.start as usize;
+    let signature_end = signature_range.end as usize;
+    let signature = source.get(signature_start..signature_end)?;
+    let local_name_end = name_range
+        .end
+        .saturating_sub(signature_range.start)
+        .min(signature.len() as u32);
+    let profile = match language {
+        Language::Vue | Language::Svelte => Language::TypeScript,
+        other => other,
+    };
+    let stream = tokenize(signature, profile);
+    let (open, close) = find_parameter_bounds(signature, &stream.tokens, local_name_end)?;
+    parameter_shape_from_tokens(
+        signature,
+        language,
+        &stream.tokens,
+        open,
+        close,
+        method_like,
+    )
 }
 
 pub(in crate::application::relationship) fn parameter_names_from_tokens(

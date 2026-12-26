@@ -39,7 +39,9 @@ impl<'s, 't> Analyzer<'s, 't> {
         let mut bindings_truncated = false;
         let mut nested_ranges = Vec::new();
         for (index, declaration) in declarations.iter().enumerate() {
-            for (name, start, end) in parameter_names(source, language, declaration) {
+            for (name, start, end) in
+                parameter_names_for_declaration(source, language, tokens, declaration)
+            {
                 if bindings.len() < max_bindings && name.len() <= max_name_bytes {
                     bindings.push(RawBinding {
                         name: name.clone(),

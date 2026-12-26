@@ -314,3 +314,38 @@ Release profiling on 15,000-function synthetic JS/Python (~1.0/0.8MB) found
   extraction instead of re-tokenizing each signature (duplicated computation).
 - Evaluate whether missing semantic stages (returns/control/values) can share
   one token cursor/pass without changing coverage bounds.
+
+## Checkpoint 7 — one lexical substrate for relationship parameter/declaration facts (2026-12-27)
+
+After checkpoint 6, release probes still had relationship extraction ~37–48ms
+JS / ~26–37ms Python on 15k-function synthetic files. Stage tracing showed
+`build_declarations` and `Analyzer::new` re-tokenized every declaration
+signature (thousands of small `tokenize(signature)` calls), duplicating the
+full-source token stream already built by `analyze`; annotations also
+re-tokenized signatures when inferring callback shapes.
+
+### Change
+- `snapshot_impl` now tokenizes once when lexical analysis is supported and
+  passes that `TokenStream` to declaration projection and `analyze`.
+- Added token-range parameter bounds/name/shape extractors in
+  `lexical/syntax/params.rs`; declaration projection and analyzer setup use the
+  shared token stream; annotation callback shapes slice the same tokens via
+  `parameter_shape_from_tokens`. Fallback tokenization remains only when no
+  lexical token stream exists (unsupported lexical languages).
+- Removed the duplicate signature `parameter_names` tokenizer path; moved line
+  helpers out earlier to keep files under size limits.
+- Tests: `application_relationships` 11, `application_semantic_contracts` 8,
+  `application_live_checks` 7, `application_research_regressions` 7 pass.
+
+### Observed probe result
+- Same synthetic release probe: JS ~37–48ms → ~28–34ms; Python ~26–37ms →
+  ~22–28ms (single noisy host; not a gate benchmark). Combined with checkpoint
+  5/6, relationship extraction on this workload is roughly 2× faster and the
+  quadratic scope/suffix scans are gone.
+
+### Next
+- Inspect remaining relationship analyzer passes (`analyzer_run`, semantic
+  fact collection) for repeated full-token scans; consider one reusable token
+  cursor or precomputed token indices where coverage/semantics stay identical.
+- Return to foundation-level experiments: tree/checkpoint representation and
+  workspace freshness/provenance.

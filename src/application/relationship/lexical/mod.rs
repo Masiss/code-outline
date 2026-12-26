@@ -4,4 +4,7 @@ mod syntax;
 mod token;
 
 pub(super) use analyzer::{RawBinding, RawHint, analyze};
-pub(in crate::application::relationship) use syntax::{callable_type_info, parameter_shape};
+pub(in crate::application::relationship) use syntax::{
+    callable_type_info, parameter_bounds_in_signature, parameter_shape, parameter_shape_from_tokens,
+};
+pub(in crate::application::relationship) use token::{Token, TokenStream, tokenize};

@@ -1,6 +1,8 @@
 //! Bounded declaration projection from outline syntax into relationship facts.
 
-use super::super::lexical::parameter_shape;
+use super::super::lexical::{
+    Token, parameter_bounds_in_signature, parameter_shape, parameter_shape_from_tokens,
+};
 use super::super::types::{
     RelationshipDeclaration, RelationshipError, RelationshipEvidence, RelationshipLimits,
 };
@@ -13,6 +15,7 @@ use crate::engine::cancel::CancelToken;
 use crate::language::Language;
 use crate::outline::ParseResult;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_declarations(
     source: &str,
     language: Language,
@@ -20,6 +23,7 @@ pub(super) fn build_declarations(
     limits: RelationshipLimits,
     remote_only: bool,
     names_only: bool,
+    tokens: Option<&[Token]>,
     cancel: Option<&CancelToken>,
 ) -> Result<(Vec<RelationshipDeclaration>, bool), RelationshipError> {
     let mut declarations_truncated = parsed.declarations.len() > limits.max_declarations_per_file;
@@ -85,8 +89,19 @@ pub(super) fn build_declarations(
                     )
                 })
         });
-        let signature = if remote_only || names_only {
+        let signature = if remote_only || names_only || kind != AppSymbolKind::Function {
             None
+        } else if let Some(tokens) = tokens {
+            parameter_bounds_in_signature(
+                source,
+                tokens,
+                declaration.signature.start(),
+                declaration.signature.end(),
+                declaration.name.end(),
+            )
+            .and_then(|(open, close)| {
+                parameter_shape_from_tokens(source, language, tokens, open, close, method_like)
+            })
         } else {
             parameter_shape(
                 source,

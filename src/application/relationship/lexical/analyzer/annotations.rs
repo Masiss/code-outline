@@ -5,7 +5,7 @@ use crate::application::relationship::types::{CallableSignature, DeclarationType
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
-use super::super::syntax::{is_keyword, is_primitive_type, parameter_shape};
+use super::super::syntax::{is_keyword, is_primitive_type, parameter_shape_from_tokens};
 use super::super::token::{Token, TokenKind};
 use super::{RawBinding, RelationshipDeclaration};
 
@@ -34,7 +34,7 @@ pub(super) fn annotate_bindings(
             continue;
         }
         binding.type_name = binding_type_name(source, language, tokens, token_index);
-        binding.callable = binding_callable(source, language, tokens, token_index, binding.range);
+        binding.callable = binding_callable(source, language, tokens, token_index);
     }
 }
 
@@ -267,7 +267,6 @@ fn binding_callable(
     language: Language,
     tokens: &[Token],
     index: usize,
-    binding_range: crate::application::types::ByteRange,
 ) -> Option<CallableSignature> {
     if !matches!(
         language,
@@ -279,7 +278,7 @@ fn binding_callable(
         && previous.kind == TokenKind::Ident
         && previous.text(source) == "function"
     {
-        return function_signature_after(source, language, tokens, index + 1, binding_range);
+        return function_signature_after(source, language, tokens, index + 1);
     }
     let mut cursor = index + 1;
     let equals = tokens.get(cursor)?;
@@ -302,7 +301,7 @@ fn binding_callable(
         {
             cursor += 1;
         }
-        return function_signature_after(source, language, tokens, cursor, binding_range);
+        return function_signature_after(source, language, tokens, cursor);
     }
     if first.kind == TokenKind::Punct && first.text(source) == "(" {
         let close = matching(tokens, source, cursor, "(", ")")?;
@@ -326,18 +325,7 @@ fn binding_callable(
         if !(arrow.kind == TokenKind::Punct && arrow.text(source) == "=>") {
             return None;
         }
-        let signature_range = crate::application::types::ByteRange {
-            start: first.start,
-            end: tokens[close].end,
-        };
-        return parameter_shape(
-            source,
-            language,
-            AppSymbolKind::Function,
-            binding_range,
-            signature_range,
-            false,
-        );
+        return parameter_shape_from_tokens(source, language, tokens, cursor, close, false);
     }
     if first.kind == TokenKind::Ident {
         let arrow = tokens.get(cursor + 1)?;
@@ -358,7 +346,6 @@ fn function_signature_after(
     language: Language,
     tokens: &[Token],
     cursor: usize,
-    binding_range: crate::application::types::ByteRange,
 ) -> Option<CallableSignature> {
     let mut open_cursor = cursor;
     while let Some(token) = tokens.get(open_cursor) {
@@ -372,18 +359,8 @@ fn function_signature_after(
     }
     let open = tokens.get(open_cursor)?;
     let close = matching(tokens, source, open_cursor, "(", ")")?;
-    let signature_range = crate::application::types::ByteRange {
-        start: open.start,
-        end: tokens[close].end,
-    };
-    parameter_shape(
-        source,
-        language,
-        AppSymbolKind::Function,
-        binding_range,
-        signature_range,
-        false,
-    )
+    let _ = open;
+    parameter_shape_from_tokens(source, language, tokens, open_cursor, close, false)
 }
 
 pub(super) fn annotate_declarations(

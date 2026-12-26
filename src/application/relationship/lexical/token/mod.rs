@@ -11,7 +11,7 @@ const LINE_BREAK: u8 = 1;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
-pub(super) enum TokenKind {
+pub(in crate::application::relationship) enum TokenKind {
     Ident,
     Number,
     String,
@@ -20,7 +20,7 @@ pub(super) enum TokenKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Token {
+pub(in crate::application::relationship) struct Token {
     pub kind: TokenKind,
     pub flags: u8,
     pub start: u32,
@@ -37,7 +37,7 @@ impl Token {
     }
 }
 
-pub(super) struct TokenStream {
+pub(in crate::application::relationship) struct TokenStream {
     pub tokens: Vec<Token>,
 }
 
@@ -312,7 +312,10 @@ impl<'a> Scanner<'a> {
     }
 }
 
-pub(super) fn tokenize(source: &str, language: Language) -> TokenStream {
+pub(in crate::application::relationship) fn tokenize(
+    source: &str,
+    language: Language,
+) -> TokenStream {
     let mut tokens = Vec::new();
     if matches!(language, Language::Vue | Language::Svelte) {
         for (start, end, is_ts) in script_ranges(source) {
