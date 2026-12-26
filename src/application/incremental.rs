@@ -8,101 +8,6 @@ fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
 }
 
-fn is_identifier(text: &str) -> bool {
-    let mut bytes = text.bytes();
-    let Some(first) = bytes.next() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || matches!(first, b'_' | b'$'))
-        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$'))
-}
-
-fn is_syntax_keyword(text: &str) -> bool {
-    matches!(
-        text,
-        "abstract"
-            | "as"
-            | "async"
-            | "await"
-            | "break"
-            | "case"
-            | "catch"
-            | "class"
-            | "const"
-            | "continue"
-            | "debugger"
-            | "default"
-            | "def"
-            | "delete"
-            | "do"
-            | "elif"
-            | "else"
-            | "enum"
-            | "except"
-            | "export"
-            | "extends"
-            | "finally"
-            | "fn"
-            | "for"
-            | "from"
-            | "func"
-            | "function"
-            | "if"
-            | "impl"
-            | "import"
-            | "in"
-            | "instanceof"
-            | "interface"
-            | "is"
-            | "lambda"
-            | "let"
-            | "match"
-            | "mod"
-            | "namespace"
-            | "new"
-            | "not"
-            | "null"
-            | "of"
-            | "or"
-            | "package"
-            | "pass"
-            | "private"
-            | "protected"
-            | "pub"
-            | "public"
-            | "raise"
-            | "return"
-            | "self"
-            | "static"
-            | "struct"
-            | "super"
-            | "switch"
-            | "this"
-            | "throw"
-            | "trait"
-            | "true"
-            | "false"
-            | "try"
-            | "type"
-            | "typeof"
-            | "undefined"
-            | "use"
-            | "var"
-            | "void"
-            | "while"
-            | "with"
-            | "yield"
-            | "None"
-            | "True"
-            | "False"
-            | "bool"
-            | "int"
-            | "string"
-            | "number"
-            | "boolean"
-    )
-}
-
 fn shifted_range(range: TextRange, delta: i64) -> Option<TextRange> {
     let map = |value: u32| -> Option<u32> {
         let mapped = i64::from(value) + delta;
@@ -154,30 +59,10 @@ pub fn incremental_outline_parse(
     if old_part.contains('\n') || new_part.contains('\n') {
         return None;
     }
-    // Same-length replacement inside one identifier token. Unless the token
-    // is a syntax keyword, the outline's spans/kinds are unchanged.
-    let mut token_start = start;
-    while token_start > 0 && is_identifier_byte(before_source.as_bytes()[token_start - 1]) {
-        token_start -= 1;
-    }
-    let mut token_end = end;
-    while token_end < before_source.len() && is_identifier_byte(before_source.as_bytes()[token_end])
-    {
-        token_end += 1;
-    }
-    if start >= token_start && end <= token_end {
-        let old_token = before_source.get(token_start..token_end)?;
-        let new_token = after_source.get(token_start..token_end)?;
-        if old_token.len() == new_token.len()
-            && is_identifier(old_token)
-            && is_identifier(new_token)
-            && old_token != new_token
-            && !is_syntax_keyword(old_token)
-            && !is_syntax_keyword(new_token)
-        {
-            return Some(before.clone());
-        }
-    }
+    // Identifier edits are deliberately not certified here: reuse validity
+    // depends on language-owned keyword/syntax/recovery rules (ARCH-02).
+    // Application code must not copy language knowledge; unsupported shapes
+    // fall back to fresh parsing until a frontend-owned certificate exists.
     let old_digits = old_part.bytes().all(|byte| byte.is_ascii_digit());
     let new_digits = new_part.bytes().all(|byte| byte.is_ascii_digit());
     if old_digits && new_digits && !old_part.is_empty() {

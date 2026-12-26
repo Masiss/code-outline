@@ -271,7 +271,7 @@ impl IncrementalSession {
         self.apply_edit_inner(edit, Some(cancel))
     }
 
-    fn cancelled_result(&self, work: WorkCounters) -> CoreParseResult {
+    fn rolled_back_result(&self, status: ParseStatus, work: WorkCounters) -> CoreParseResult {
         CoreParseResult {
             language_id: self.frontend.spec().id,
             plan: self.plan,
@@ -280,8 +280,24 @@ impl IncrementalSession {
             ambiguity_forests: self.ambiguity_forests.clone(),
             opaque_regions: self.opaque_regions.clone(),
             source_map: self.source_map.clone(),
-            status: ParseStatus::Cancelled,
+            status,
             work,
+        }
+    }
+
+    fn cancelled_result(&self, work: WorkCounters) -> CoreParseResult {
+        self.rolled_back_result(ParseStatus::Cancelled, work)
+    }
+
+    fn restore_lex_after_rollback(&mut self, lex_document_touched: bool) {
+        if let Some(state) = self.parser_state.as_mut() {
+            state.reset();
+        }
+        if lex_document_touched {
+            let restored = self.frontend.tokenize_document(&self.source);
+            if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
+                self.lex_document = restored;
+            }
         }
     }
 
@@ -379,12 +395,7 @@ impl IncrementalSession {
             }
         };
         if cancel.is_some_and(CancelToken::is_cancelled) {
-            if lex_document_touched {
-                let restored = self.frontend.tokenize_document(&self.source);
-                if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
-                    self.lex_document = restored;
-                }
-            }
+            self.restore_lex_after_rollback(lex_document_touched);
             return Ok(self.cancelled_result(self.work.clone()));
         }
         let current_tokens = match replacement_lex_document.as_ref() {
@@ -489,17 +500,7 @@ impl IncrementalSession {
                 ) {
                     Ok(outcome) => outcome,
                     Err(error) => {
-                        if let Some(state) = self.parser_state.as_mut() {
-                            state.reset();
-                        }
-                        if lex_document_touched {
-                            let restored = self.frontend.tokenize_document(&self.source);
-                            if validate_lossless_tokens(&self.source, &restored.lexed.tokens)
-                                .is_ok()
-                            {
-                                self.lex_document = restored;
-                            }
-                        }
+                        self.restore_lex_after_rollback(lex_document_touched);
                         return Err(error);
                     }
                 };
@@ -509,14 +510,13 @@ impl IncrementalSession {
             }
         };
 
-        if result.status == ParseStatus::Cancelled {
-            if lex_document_touched {
-                let restored = self.frontend.tokenize_document(&self.source);
-                if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
-                    self.lex_document = restored;
-                }
-            }
-            return Ok(self.cancelled_result(result.work));
+        if result.status == ParseStatus::Cancelled
+            || matches!(result.status, ParseStatus::ResourceExceeded(_))
+        {
+            let status = result.status;
+            let work = result.work;
+            self.restore_lex_after_rollback(lex_document_touched);
+            return Ok(self.rolled_back_result(status, work));
         }
         self.source = Arc::from(new_source.into_boxed_str());
         self.revision = self.revision.saturating_add(1);

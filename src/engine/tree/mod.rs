@@ -467,7 +467,9 @@ mod inspect;
 mod walk;
 pub use forest::AmbiguityForest;
 pub use walk::{Cursor, Walk, WalkItem, collect_tokens, lossless_yield, normalize_trivia};
+mod walk_range;
 pub(crate) use walk::{hoist_node, split_root_leading};
+pub use walk_range::WalkRange;
 
 #[cfg(test)]
 mod tests;

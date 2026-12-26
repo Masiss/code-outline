@@ -595,8 +595,9 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
           const entries: Array<{ name: string; result?: any; error?: string }> = [];
           for (const name of params.symbols) {
             try {
-              const result = await helper.request("search", { name }, signal);
-              if (pathFilter) result.candidates = (result.candidates ?? []).filter((candidate: any) => candidate.path === pathFilter);
+              const searchRequest: Record<string, unknown> = { name };
+              if (pathFilter) searchRequest.path = pathFilter;
+              const result = await helper.request("search", searchRequest, signal);
               trackSearchCandidates(result);
               entries.push({ name, result });
             } catch (error) {
@@ -611,8 +612,9 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
           }
           await ensureWorkspace(helper, root);
           const pathFilter = params.path ? relativePath(root, params.path) : undefined;
-          const searchResult = await helper.request("search", { name: params.symbol }, signal);
-          if (pathFilter) searchResult.candidates = (searchResult.candidates ?? []).filter((candidate: any) => candidate.path === pathFilter);
+          const searchRequest: Record<string, unknown> = { name: params.symbol };
+          if (pathFilter) searchRequest.path = pathFilter;
+          const searchResult = await helper.request("search", searchRequest, signal);
           trackSearchCandidates(searchResult);
           const candidates = searchResult.candidates ?? [];
           const exactForSource = !searchResult.qualified?.requested || candidates[0]?.qualified_match === "exact";
@@ -759,10 +761,15 @@ export function registerCodeOutline(pi: ExtensionAPI): void {
       if (revision !== undefined) await helper.request("verify", { path: sourcePath, revision });
       if (fileRevision !== undefined) await helper.request("verify_index", { path: sourcePath, revision: fileRevision });
     } catch (error) {
-      return {
-        block: true,
-        reason: `code-outline blocked this edit because tracked source evidence no longer matches disk (${safeError(error)}). Refresh code_outline for this path before retrying.`,
-      };
+      const code = error instanceof HelperError ? error.code : "";
+      if (code === "stale_revision" || code === "stale_candidate" || code === "not_found") {
+        return {
+          block: true,
+          reason: `code-outline blocked this edit because tracked source evidence no longer matches disk (${safeError(error)}). Refresh code_outline for this path before retrying.`,
+        };
+      }
+      // Helper absence/unavailability is not evidence that source changed.
+      return;
     }
   });
   pi.on("tool_result", async (event: ToolResultEvent, _ctx: ExtensionContext) => {

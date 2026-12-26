@@ -293,11 +293,14 @@ semantics; compiler/LSP/tests remain authority for type/semantic correctness.
 
 - `tool_call` (edit/write): for untracked files, lazily captures pre-edit
   context; failure to capture never blocks an untracked edit. For tracked files,
-  verifies current document and index revisions; on mismatch returns
+  verifies current document and index revisions; real source mismatch returns
   `block: true` with refresh instruction as conflicting-source-edit protection
-  (owner-approved M30). Bash/powershell edits mark workspace dirty; external
-  mutation is detected at edit time. Session switching/closing closes helper and
-  clears tracked state.
+  (owner-approved M30). Source-integrity evidence is retained independently of
+  live parser-document eviction: helper revalidates the disk source identity
+  when a document cache entry was evicted, while helper unavailability is
+  reported rather than treated as proof that source changed. Bash/powershell
+  edits mark workspace dirty; external mutation is detected at edit time.
+  Session switching/closing closes helper and clears tracked state.
 - `tool_result` (successful edit/write unless bash/powershell): requests helper
   `sync`, updates tracked revisions, emits at most one compact ≤400-character
   post-edit note only if actionable (syntax/diagnostic/structural change with

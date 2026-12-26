@@ -63,6 +63,7 @@ pub struct WorkspaceIndex {
     next_file_id: u64,
     revision: WorkspaceRevision,
     rejected_at_file_limit: u64,
+    rejected_files: usize,
     retained_bytes: usize,
     declarations: usize,
 }
@@ -78,6 +79,7 @@ impl WorkspaceIndex {
             next_file_id: 1,
             revision: WorkspaceRevision(0),
             rejected_at_file_limit: 0,
+            rejected_files: 0,
             retained_bytes: 0,
             declarations: 0,
         }
@@ -341,6 +343,10 @@ impl WorkspaceIndex {
             });
         }
 
+        let was_rejected = self
+            .files
+            .get(&path)
+            .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
         self.remove_name_refs(&path);
         let entry = FileEntry {
             id: new_id,
@@ -372,6 +378,9 @@ impl WorkspaceIndex {
             self.names
                 .push(hash, reference, &|value| reference_hash(&self.files, value));
         }
+        if was_rejected {
+            self.rejected_files = self.rejected_files.saturating_sub(1);
+        }
         self.retained_bytes = projected;
         self.declarations = new_total;
         self.revision = workspace_revision;
@@ -383,6 +392,13 @@ impl WorkspaceIndex {
 
     /// Whether the path currently holds an accepted index whose source
     /// identity matches `source`. Used by adapters to avoid a second path map.
+    /// Stable source-content fingerprint used as source-integrity evidence
+    /// independent of parser-cache retention.
+    #[must_use]
+    pub fn source_identity(source: &str) -> u128 {
+        ContentIdentity::of(source)
+    }
+
     #[must_use]
     pub fn source_matches(&self, path: &str, source: &str) -> bool {
         let Ok(path) = WorkspacePath::new(path) else {
@@ -399,6 +415,7 @@ impl WorkspaceIndex {
         self.files.clear();
         self.names.clear();
         self.rejected_at_file_limit = 0;
+        self.rejected_files = 0;
         self.retained_bytes = 0;
         self.declarations = 0;
         self.revision = next_revision;
@@ -416,6 +433,10 @@ impl WorkspaceIndex {
     ) -> Result<(), WorkspaceError> {
         let projected = self.projected_retained_bytes(&path, None, "");
         let previous_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
+        let was_rejected = self
+            .files
+            .get(&path)
+            .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
         self.remove_name_refs(&path);
         let entry = FileEntry {
             id,
@@ -427,6 +448,9 @@ impl WorkspaceIndex {
             state: FileState::Rejected(reason),
         };
         self.files.insert(path, entry);
+        if !was_rejected {
+            self.rejected_files = self.rejected_files.saturating_add(1);
+        }
         self.retained_bytes = projected;
         self.declarations = self.declarations.saturating_sub(previous_symbols);
         self.revision = workspace_revision;

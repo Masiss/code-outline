@@ -1,0 +1,154 @@
+#![cfg(feature = "application")]
+
+use code_outline::Language;
+use code_outline::application::{
+    AppParseStatus, ApplicationRuntime, IndexLimits, RuntimeLimits, WorkspaceIndex, WorkspaceRoot,
+    incremental_outline_parse,
+};
+use code_outline::engine::budget::ParseLimits;
+use code_outline::engine::diagnostics::ParseStatus;
+use code_outline::engine::frontend::ParsePlan;
+use code_outline::engine::frontends::javascript;
+use code_outline::engine::session::IncrementalSession;
+use code_outline::engine::source::Edit;
+use code_outline::parse_outline;
+
+#[test]
+fn identifier_keyword_edit_does_not_reuse_stale_outline() {
+    let before_source = "union X { x: u32 }\n";
+    let after_source = "uniox X { x: u32 }\n";
+    let before = parse_outline(before_source, Language::Rust).expect("before outline");
+    assert_eq!(
+        before.declarations.len(),
+        1,
+        "fixture must exercise union keyword"
+    );
+    let fresh = parse_outline(after_source, Language::Rust).expect("fresh outline");
+    assert_eq!(fresh.declarations.len(), 0);
+    let edit = Edit::new(0, 5, "uniox");
+    let incremental =
+        incremental_outline_parse(Language::Rust, before_source, &before, &edit, after_source);
+    assert!(
+        incremental.is_none(),
+        "application must not certify identifier/keyword reuse without frontend certificate"
+    );
+    if let Some(result) = incremental {
+        assert_eq!(result, fresh, "reused outline must equal fresh parse");
+    }
+}
+
+#[test]
+fn resource_exhausted_session_edit_preserves_committed_state() {
+    let source = "let a=1;\n";
+    let limits = ParseLimits {
+        max_tokens: 32,
+        ..ParseLimits::default()
+    };
+    let mut session = IncrementalSession::open(
+        javascript::frontend(),
+        ParsePlan::FullSyntax,
+        source,
+        limits,
+    )
+    .expect("open");
+    assert_eq!(session.status(), ParseStatus::Complete);
+    let original_revision = session.revision();
+    let mut replacement = String::new();
+    for _ in 0..60 {
+        replacement.push_str("let b=2;\n");
+    }
+    let edit = Edit::new(source.len() as u32, source.len() as u32, replacement);
+    let result = session.apply_edit(edit).expect("apply");
+    assert!(
+        matches!(result.status, ParseStatus::ResourceExceeded(_)),
+        "expected resource exhaustion, got {:?}",
+        result.status
+    );
+    assert_eq!(session.revision(), original_revision);
+    assert_eq!(session.source().as_ref(), source);
+    assert_eq!(session.status(), ParseStatus::Complete);
+    assert_eq!(result.tree.width(), source.len() as u32);
+}
+
+#[test]
+fn resource_exhausted_application_edit_preserves_revision_and_source() {
+    let source = "let a=1;\n";
+    let mut runtime = ApplicationRuntime::new(RuntimeLimits {
+        parse_limits: ParseLimits {
+            max_tokens: 32,
+            ..ParseLimits::default()
+        },
+        ..RuntimeLimits::default()
+    });
+    let snapshot = runtime.open(Language::JavaScript, source).expect("open");
+    assert_eq!(snapshot.status, AppParseStatus::Complete);
+    assert_eq!(snapshot.revision.0, 1);
+    let mut replacement = String::new();
+    for _ in 0..60 {
+        replacement.push_str("let b=2;\n");
+    }
+    let after = runtime
+        .apply_edit(
+            snapshot.document_id,
+            snapshot.revision,
+            Edit::new(source.len() as u32, source.len() as u32, replacement),
+        )
+        .expect("apply");
+    assert!(
+        matches!(after.status, AppParseStatus::ResourceExceeded(_)),
+        "expected resource exhaustion, got {:?}",
+        after.status
+    );
+    assert_eq!(after.revision, snapshot.revision);
+    assert_eq!(after.source_bytes as usize, source.len());
+    let current = runtime.snapshot(snapshot.document_id).expect("snapshot");
+    assert_eq!(current.revision, snapshot.revision);
+    assert_eq!(current.source_bytes as usize, source.len());
+    assert_eq!(current.status, AppParseStatus::Complete);
+}
+
+#[test]
+fn workspace_lookup_constrains_path_before_limit_and_counts_rejections() {
+    let mut index = WorkspaceIndex::new(
+        WorkspaceRoot::new("path-filter-order").unwrap(),
+        IndexLimits {
+            max_results: 2,
+            ..IndexLimits::default()
+        },
+    );
+    for path in ["src/f0.js", "src/f1.js", "src/f32.js"] {
+        index
+            .upsert(path, Language::JavaScript, "function foo() {}\n")
+            .unwrap();
+    }
+    let global = index.lookup_query("foo");
+    assert!(global.truncated);
+    assert_eq!(global.candidates.len(), 2);
+    assert!(
+        global
+            .candidates
+            .iter()
+            .all(|entry| entry.candidate.path.as_str() != "src/f32.js")
+    );
+
+    let filtered = index.lookup_query_in_path("foo", Some("src/f32.js"));
+    assert!(!filtered.truncated);
+    assert_eq!(filtered.candidates.len(), 1);
+    assert_eq!(filtered.candidates[0].candidate.path.as_str(), "src/f32.js");
+
+    let long_name = format!("const {} = 1;\n", "a".repeat(513));
+    let rejected = index
+        .upsert("src/f32.js", Language::JavaScript, &long_name)
+        .unwrap();
+    assert!(matches!(
+        rejected,
+        code_outline::application::IndexOutcome::Rejected { .. }
+    ));
+    assert_eq!(index.stats().rejected_files, 1);
+    assert!(!index.lookup("foo").coverage.complete_for_registered_inputs);
+    index
+        .upsert("src/f32.js", Language::JavaScript, "function foo() {}\n")
+        .unwrap();
+    assert_eq!(index.stats().rejected_files, 0);
+    assert!(index.lookup("foo").coverage.complete_for_registered_inputs);
+}

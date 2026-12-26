@@ -1844,3 +1844,69 @@ fn bounded_live_checks_surface_hidden_interface_and_return_dependents() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+
+#[test]
+fn evicted_document_keeps_source_integrity_evidence_independent_of_cache() {
+    let root = workspace();
+    fs::write(root.join("src/tracked.rs"), "pub fn tracked() -> i32 { 1 }\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/tracked.rs"}));
+    assert_eq!(opened["ok"], true);
+    assert_eq!(opened["result"]["revision"], 1);
+    for index in 0..8 {
+        let path = format!("src/other_{index}.rs");
+        fs::write(root.join(&path), format!("pub fn other_{index}() {{}}\n")).unwrap();
+        let opened = call(&mut service, 10 + index, "context", json!({"path": path}));
+        assert_eq!(opened["ok"], true);
+    }
+    let verified = call(
+        &mut service,
+        30,
+        "verify",
+        json!({"path": "src/tracked.rs", "revision": 1}),
+    );
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["result"]["current"], true);
+    assert_eq!(verified["result"]["analysis_state"], "evicted");
+    assert_eq!(verified["result"]["source_revalidated"], true);
+
+    fs::write(root.join("src/tracked.rs"), "pub fn tracked() -> i32 { 2 }\n").unwrap();
+    let changed = call(
+        &mut service,
+        31,
+        "verify",
+        json!({"path": "src/tracked.rs", "revision": 1}),
+    );
+    assert_eq!(changed["ok"], false);
+    assert_eq!(changed["error"]["code"], "stale_revision");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn search_path_filter_is_applied_before_result_limit() {
+    let root = workspace();
+    for index in 0..33 {
+        fs::write(
+            root.join(format!("src/f{index:02}.js")),
+            "function foo() {}\n",
+        )
+        .unwrap();
+    }
+    let mut service = Service::new(&root).unwrap();
+    let paths: Vec<String> = (0..33).map(|index| format!("src/f{index:02}.js")).collect();
+    let registered = call(&mut service, 1, "register_paths", json!({"paths": paths}));
+    assert_eq!(registered["ok"], true);
+    let filtered = call(
+        &mut service,
+        2,
+        "search",
+        json!({"name": "foo", "path": "src/f32.js"}),
+    );
+    assert_eq!(filtered["ok"], true);
+    assert_eq!(filtered["result"]["truncated"], false);
+    let candidates = filtered["result"]["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["path"], "src/f32.js");
+    fs::remove_dir_all(root).unwrap();
+}

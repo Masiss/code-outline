@@ -215,10 +215,6 @@ impl WorkspaceFiles {
         self.files.get(id).and_then(Option::as_ref)
     }
 
-    pub(super) fn values(&self) -> impl Iterator<Item = &FileEntry> {
-        self.files.iter().filter_map(Option::as_ref)
-    }
-
     pub(super) fn insert(&mut self, path: WorkspacePath, entry: FileEntry) {
         let id = usize::try_from(entry.id).expect("workspace file id fits usize");
         if self.files.len() <= id {

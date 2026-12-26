@@ -30,9 +30,62 @@ const FACT_ROLES: &[(&str, &str)] = &[
     ("export_statement", "export"),
 ];
 
+fn fact_role(spec: &LanguageSpec, kind: u16) -> Option<&'static str> {
+    let name = spec.node_name(kind)?;
+    FACT_ROLES
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+        .map(|(_, role)| *role)
+}
+
+/// Collect `identifier` nodes explicitly marked with the language's `name`
+/// field without descending into nested declaration nodes. This avoids
+/// mistaking parameters/body identifiers for a declaration name and preserves
+/// every name in multi-declarator statements such as `const a=1, b=2`.
+fn name_nodes(
+    spec: &LanguageSpec,
+    source: &str,
+    root: &crate::engine::tree::GreenNode,
+    base: u32,
+) -> Vec<(String, Span)> {
+    let mut names = Vec::new();
+    let mut stack: Vec<(&crate::engine::tree::GreenNode, u32)> = vec![(root, base)];
+    while let Some((node, node_start)) = stack.pop() {
+        let mut offset = node_start;
+        for child in node.children.iter() {
+            let start = offset;
+            offset = offset.saturating_add(child.width());
+            let crate::engine::tree::GreenChild::Node {
+                field,
+                node: child_node,
+            } = child
+            else {
+                continue;
+            };
+            if spec.node_name(child_node.kind) == Some("identifier")
+                && spec.field_name(*field) == Some("name")
+            {
+                let span = Span::new(start, start.saturating_add(child_node.width));
+                if let Some(text) = source.get(span.start as usize..span.end as usize)
+                    && !text.is_empty()
+                {
+                    names.push((text.to_owned(), span));
+                }
+            } else if spec.node_name(child_node.kind) != Some("identifier")
+                && fact_role(spec, child_node.kind).is_none()
+            {
+                stack.push((child_node, start));
+            }
+        }
+    }
+    names.sort_by_key(|(_, span)| span.start);
+    names
+}
+
 /// Extract deterministic source-ordered declaration facts from `tree`.
-/// Names come from the first descendant identifier node; when a declaration
-/// has no identifier (for example Python imports) the name stays `None`.
+/// Names come only from children explicitly marked with the schema `name`
+/// field and not from nested declarations; when a declaration has no such name
+/// (for example Python imports or anonymous functions) the name stays `None`.
 #[must_use]
 pub fn extract_syntax_facts(spec: &LanguageSpec, source: &str, tree: &CoreTree) -> Vec<SyntaxFact> {
     let mut facts = Vec::new();
@@ -43,45 +96,33 @@ pub fn extract_syntax_facts(spec: &LanguageSpec, source: &str, tree: &CoreTree) 
         else {
             continue;
         };
-        let Some(role) = FACT_ROLES
-            .iter()
-            .find(|(name, _)| *name == spec.node_name(kind).unwrap_or(""))
-            .map(|(_, role)| *role)
-        else {
+        let Some(role) = fact_role(spec, kind) else {
             continue;
         };
-        let mut name = None;
-        let mut name_span = None;
-        for descendant in crate::engine::tree::Walk::new(node) {
-            if let WalkItem::Node {
-                span: child_span,
-                kind: child_kind,
-                ..
-            } = descendant
-                && spec.node_name(child_kind) == Some("identifier")
-            {
-                let absolute = Span::new(
-                    span.start.saturating_add(child_span.start),
-                    span.start.saturating_add(child_span.end),
-                );
-                let text = source
-                    .get(absolute.start as usize..absolute.end as usize)
-                    .unwrap_or("")
-                    .to_owned();
-                if !text.is_empty() {
-                    name = Some(text);
-                    name_span = Some(absolute);
-                    break;
-                }
+        let names = name_nodes(spec, source, node, span.start);
+        if role == "variable" && !names.is_empty() {
+            for (name, name_span) in names {
+                facts.push(SyntaxFact {
+                    role,
+                    node_kind: kind,
+                    span,
+                    name: Some(name),
+                    name_span: Some(name_span),
+                });
             }
+        } else {
+            let (name, name_span) = names
+                .into_iter()
+                .next()
+                .map_or((None, None), |(name, span)| (Some(name), Some(span)));
+            facts.push(SyntaxFact {
+                role,
+                node_kind: kind,
+                span,
+                name,
+                name_span,
+            });
         }
-        facts.push(SyntaxFact {
-            role,
-            node_kind: kind,
-            span,
-            name,
-            name_span,
-        });
     }
     facts
 }

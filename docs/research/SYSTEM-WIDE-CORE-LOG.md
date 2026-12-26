@@ -46,3 +46,86 @@ questions; remove/fold experiments deliberately.
 - Next: independently reproduce Astra counterexamples with tests/probes, identify
   shared root causes, fix architecture-boundary defects and add regression
   evidence before pursuing broader experiments.
+
+## Checkpoint 2 — verified counterexamples and root-cause fixes (2026-12-26)
+
+Verified Astra's production counterexamples against source/control flow and
+added regression tests (`tests/core_research_regressions.rs`,
+`tests/application_research_regressions.rs`, `integrations/pi-helper/tests/protocol.rs`).
+Fixed root causes rather than individual keyword/case patches:
+
+1. **Incremental outline divergence (stale reuse certification).** Root cause:
+   `src/application/incremental.rs` copied cross-language keyword knowledge and
+   certified same-length identifier edits itself (`union` absent → stale outline
+   survived). Removed application-level identifier reuse certification entirely;
+   unsupported shapes fall back to fresh parsing until a frontend/language-owned
+   reuse certificate exists. Regression: Rust `union X`→`uniox X` returns no
+   reused outline and matches fresh. Rejected alternative: adding `union` to the
+   shared list (local knowledge patch, leaves architecture ownership broken).
+2. **Resource exhaustion committed revision.** `IncrementalSession` only
+   rolled back `Cancelled`; `ResourceExceeded` published source/revision/tree.
+   ApplicationRuntime only special-cased cancellation. Both now roll back on
+   `Cancelled` or `ResourceExceeded`, restore lex state and reset parser state
+   on rollback, returning old committed state with explicit exhausted/cancelled
+   status. Regression: active session/runtime under `max_tokens: 32` preserves
+   revision/source/tree. Observed-source vs successful-analysis distinction is
+   recorded in docs (ARCH-13); full public artifact-revision API remains open.
+3. **Query budget not request-wide; range traversal full-tree.** Step state was
+   recreated per item/root; range filter walked entire tree then discarded.
+   Unified single MatchState across all items/roots with total capture budget,
+   and added `tree.walk_range` pruning disjoint subtrees while preserving
+   containment semantics. Regression: `_ @x` with `max_steps=1` returns
+   LimitExceeded; range walk/captures exclude later declarations. New iterator
+   isolated in `src/engine/tree/walk_range.rs` to preserve file-size guardrails.
+4. **Facts misidentified parameters/missed declarators.** Replaced first
+   descendant identifier heuristic with schema `name` field-role collection,
+   pruning nested declaration roles and emitting all names for variable
+   declarators. Regression: anonymous `export default function(x)` has no false
+   `x` name; `const a=1,b=2` emits both. Rejected alternative: more node-name
+   special cases in generic extractor; language-owned fact lowering remains the
+   long-term direction (schema field role is the current minimal step).
+5. **Pi cache eviction treated as source conflict.** Helper now retains compact
+   source-integrity evidence (document revision + source content identity) per
+   path independently of 8-document parser cache. `verify` after eviction
+   revalidates current disk source against evidence; real source change remains
+   `stale_revision`; missing context returns `analysis_unavailable`. Extension
+   blocks only on stale/source-missing evidence codes, not helper unavailability.
+   Regression: evicted unchanged document verifies current with
+   `source_revalidated=true`; changed disk still stale.
+6. **Workspace path constraint after limit and coverage rescan.** Added
+   path-constrained lookup before sort/truncation (`lookup_in_path` /
+   `lookup_query_in_path`), helper `search` optional validated `path` filter,
+   extension sends filter with request instead of post-filtering candidates.
+   WorkspaceIndex now maintains rejected-file counter incrementally for
+   stats/coverage instead of scanning all files per lookup. Regression: 33-file
+   foo search with path returns the 33rd despite global result limit; rejection
+   coverage counters update.
+
+### Verification (checkpoint 2)
+- `cargo test -- --test-threads=1` PASS (116 unit + suites, 2 oracle ignored).
+- `cargo test --features application -- --test-threads=1` PASS.
+- `cargo test --manifest-path integrations/pi-helper/Cargo.toml -- --test-threads=1`
+  PASS (44 protocol/process tests).
+- `node --test extension.test.ts` PASS (17 tests) with rebuilt helper.
+- `cargo clippy --features application --all-targets -- -D warnings` PASS.
+- `tests/architecture_rules.rs` PASS after splitting `walk_range`.
+- `cargo fmt --all` applied.
+
+### Still open / research next
+- **Workspace freshness/negative results:** explicit-registration index misses
+  newly introduced candidates in a changed-but-unrefreshed file until a hit
+  triggers revalidation. Index completeness, input freshness and discovery
+  completeness need distinct representation; cost of mtime/identity validation
+  vs client refresh/full scan not yet measured. No unsafe cheap fix chosen.
+- **Observed vs successful analysis revision API:** rollback fixed transactional
+  contracts, but runtime/workflow exposing observed newer source alongside last
+  successful analysis artifact is not yet a first-class public model.
+- **Language knowledge ownership:** application still contains relationship/
+  import interpretation and legacy outline scanners duplicate parser knowledge;
+  needs language-package ownership experiment (TS/Python/Go) rather than more
+  local fixes.
+- **Workspace query candidate coverage/path indexing:** path constraint still
+  scans name postings; evaluate postings/path index under scale benchmarks.
+- **Speculative/physical work accounting, summary/difference invalidation,
+  parser algorithm comparison, representations** remain open research tracks;
+  no speculative infrastructure added.

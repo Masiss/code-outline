@@ -18,9 +18,9 @@ use crate::protocol::{
     MAX_PATHS_PER_REQUEST, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, MAX_SOURCE_BYTES,
     MAX_SOURCE_WINDOW, PROTOCOL_VERSION, SCALE_MAX_FILES, SCALE_MAX_PATHS_PER_REQUEST,
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
-    required_path, source_window, string_array, success, valid_id,
+    required_path, source_window, string_array, success, valid_id, validate_relative,
 };
-use crate::workspace::DocumentState;
+use crate::workspace::{DocumentState, SourceEvidence};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
@@ -307,6 +307,7 @@ pub struct Service {
     pub(super) index: WorkspaceIndex,
     pub(super) relationship: RelationshipStore,
     pub(super) documents: BTreeMap<String, DocumentState>,
+    pub(super) source_evidence: BTreeMap<String, SourceEvidence>,
     pub(super) document_order: VecDeque<String>,
     pub(super) limits: HelperLimits,
     shutdown_requested: bool,
@@ -386,6 +387,7 @@ impl Service {
                 RelationshipStore::Bounded(RelationshipWorkspace::new(relationship_limits))
             },
             documents: BTreeMap::new(),
+            source_evidence: BTreeMap::new(),
             document_order: VecDeque::new(),
             limits,
             shutdown_requested: false,
@@ -635,26 +637,48 @@ impl Service {
             .get("revision")
             .and_then(Value::as_u64)
             .ok_or_else(|| ServiceError::new("invalid_request", "revision is required"))?;
-        let Some(state) = self.documents.get(relative) else {
+        if let Some(state) = self.documents.get(relative) {
+            if state.revision.0 != expected {
+                return Err(ServiceError::new(
+                    "stale_revision",
+                    "document revision changed",
+                ));
+            }
+            let (_, source) = self.load_source(relative)?;
+            if source != state.source.as_ref() {
+                return Err(ServiceError::new(
+                    "stale_revision",
+                    "disk source changed after context was captured",
+                ));
+            }
+            return Ok(json!({ "current": true, "path": relative, "revision": expected }));
+        }
+        let Some(evidence) = self.source_evidence.get(relative) else {
             return Err(ServiceError::new(
-                "stale_revision",
-                "document context is no longer current",
+                "analysis_unavailable",
+                "document context is not retained and no source evidence exists",
             ));
         };
-        if state.revision.0 != expected {
+        if evidence.revision != expected {
             return Err(ServiceError::new(
                 "stale_revision",
                 "document revision changed",
             ));
         }
         let (_, source) = self.load_source(relative)?;
-        if source != state.source.as_ref() {
+        if WorkspaceIndex::source_identity(&source) != evidence.identity {
             return Err(ServiceError::new(
                 "stale_revision",
                 "disk source changed after context was captured",
             ));
         }
-        Ok(json!({ "current": true, "path": relative, "revision": expected }))
+        Ok(json!({
+            "current": true,
+            "path": relative,
+            "revision": expected,
+            "analysis_state": "evicted",
+            "source_revalidated": true
+        }))
     }
 
     fn verify_index(&mut self, request: &Value) -> Result<Value, ServiceError> {
@@ -686,6 +710,7 @@ impl Service {
             let _ = self.runtime.close(document.id, document.revision);
         }
         self.document_order.clear();
+        self.source_evidence.clear();
         self.index
             .clear()
             .map_err(|_| ServiceError::new("runtime_error", "workspace invalidation failed"))?;
@@ -892,6 +917,8 @@ impl Service {
                 },
             };
             let parsed_cache = parsed.clone();
+            let identity = WorkspaceIndex::source_identity(&source);
+            let evidence_revision = snapshot.revision.0;
             self.documents.insert(
                 relative.to_owned(),
                 DocumentState {
@@ -900,6 +927,13 @@ impl Service {
                     language,
                     source,
                     parsed: parsed_cache,
+                },
+            );
+            self.source_evidence.insert(
+                relative.to_owned(),
+                SourceEvidence {
+                    revision: evidence_revision,
+                    identity,
                 },
             );
             self.touch_document(relative);
@@ -1028,6 +1062,30 @@ impl Service {
         }
         let after = applied
             .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
+        if matches!(
+            after.status,
+            code_outline::application::AppParseStatus::ResourceExceeded(_)
+                | code_outline::application::AppParseStatus::Cancelled
+        ) {
+            if let Some(old) = old_parse.as_deref() {
+                let _ = self.relationship.restore_parsed(
+                    relative,
+                    language,
+                    revision.0,
+                    old_source.as_ref(),
+                    old,
+                );
+            } else {
+                self.relationship.remove(relative);
+            }
+            if let Some(state) = self.documents.get_mut(relative) {
+                state.parsed = old_parse;
+            }
+            return Err(ServiceError::new(
+                "resource_limit",
+                "analysis update was rolled back after resource exhaustion/cancellation",
+            ));
+        }
         let diagnostic = diagnostic_delta(
             &before.diagnostics,
             &after.diagnostics,
@@ -1105,6 +1163,7 @@ impl Service {
             edit.start,
             edit.start.saturating_add(edit.replacement.len() as u32),
         );
+        let identity = WorkspaceIndex::source_identity(&source);
         let state = self
             .documents
             .get_mut(relative)
@@ -1112,6 +1171,13 @@ impl Service {
         state.revision = after.revision;
         state.source = source;
         state.parsed = new_parse;
+        self.source_evidence.insert(
+            relative.to_owned(),
+            SourceEvidence {
+                revision: after.revision.0,
+                identity,
+            },
+        );
         self.touch_document(relative);
         let checks_json = self.live_checks_json(relative, &affected_paths, Some(edit_window));
         Ok(json!({
@@ -1140,6 +1206,11 @@ impl Service {
                 "symbol name exceeds limit or contains controls",
             ));
         }
+        let path_filter = request
+            .get("path")
+            .and_then(Value::as_str)
+            .map(validate_relative)
+            .transpose()?;
         let changed = string_array(request, "changed", self.limits.max_paths_per_request)?;
         let deleted = string_array(request, "deleted", self.limits.max_paths_per_request)?;
         let refresh = self.sync_paths_inner(&changed, &deleted)?;
@@ -1151,7 +1222,7 @@ impl Service {
         }
 
         for _ in 0..3 {
-            let lookup = self.index.lookup_query(name);
+            let lookup = self.index.lookup_query_in_path(name, path_filter);
             if lookup.query_truncated {
                 return Err(ServiceError::new(
                     "query_too_large",

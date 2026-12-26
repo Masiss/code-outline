@@ -14,7 +14,14 @@ impl WorkspaceIndex {
         let projected = self.projected_retained_bytes(&path, None, "");
         let removed_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
         self.remove_name_refs(&path);
+        let was_rejected = self
+            .files
+            .get(&path)
+            .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
         if self.files.remove(&path).is_some() {
+            if was_rejected {
+                self.rejected_files = self.rejected_files.saturating_sub(1);
+            }
             self.retained_bytes = projected
                 .saturating_sub(path_storage_bytes(path.as_str()))
                 .saturating_sub(std::mem::size_of::<FileEntry>());
@@ -42,6 +49,14 @@ impl WorkspaceIndex {
 
     #[must_use]
     pub fn lookup(&self, name: &str) -> LookupResult {
+        self.lookup_in_path(name, None)
+    }
+
+    /// Declaration lookup constrained before sorting/truncation. `path_filter`
+    /// is an exact normalized workspace path; filtering at match time prevents
+    /// valid in-path candidates being lost to an earlier global limit.
+    #[must_use]
+    pub fn lookup_in_path(&self, name: &str, path_filter: Option<&str>) -> LookupResult {
         let query_truncated = name.len() > self.limits.max_name_bytes;
         let query = if query_truncated {
             truncate_utf8(name, self.limits.max_name_bytes).0
@@ -53,6 +68,7 @@ impl WorkspaceIndex {
         } else {
             self.name_refs(name)
         };
+        self.filter_refs_for_path(&mut refs, path_filter);
         refs.sort_by(|left, right| {
             let left_path = self.files.path_of_id(u64::from(left.file_id));
             let right_path = self.files.path_of_id(u64::from(right.file_id));
@@ -82,9 +98,18 @@ impl WorkspaceIndex {
     /// evidence; they never resolve modules, imports, or semantic symbols.
     #[must_use]
     pub fn lookup_query(&self, name: &str) -> QualifiedLookupResult {
+        self.lookup_query_in_path(name, None)
+    }
+
+    #[must_use]
+    pub fn lookup_query_in_path(
+        &self,
+        name: &str,
+        path_filter: Option<&str>,
+    ) -> QualifiedLookupResult {
         let parsed = ParsedQuery::parse(name);
         if !parsed.qualified {
-            let lookup = self.lookup(name);
+            let lookup = self.lookup_in_path(name, path_filter);
             return QualifiedLookupResult {
                 query: lookup.query,
                 query_truncated: lookup.query_truncated,
@@ -159,6 +184,7 @@ impl WorkspaceIndex {
         };
         let qualifier = &parsed.segments[..parsed.segments.len() - 1];
         let mut refs = self.name_refs(last);
+        self.filter_refs_for_path(&mut refs, path_filter);
         refs.sort_by(|left, right| {
             let left_path = self.files.path_of_id(u64::from(left.file_id));
             let right_path = self.files.path_of_id(u64::from(right.file_id));
@@ -319,13 +345,16 @@ impl WorkspaceIndex {
         })
     }
 
+    fn filter_refs_for_path(&self, refs: &mut Vec<IndexRef>, path_filter: Option<&str>) {
+        let Some(path) = path_filter else {
+            return;
+        };
+        refs.retain(|reference| self.files.path_of_id(u64::from(reference.file_id)) == Some(path));
+    }
+
     #[must_use]
     pub fn stats(&self) -> IndexStats {
-        let rejected_files = self
-            .files
-            .values()
-            .filter(|entry| matches!(entry.state, FileState::Rejected(_)))
-            .count();
+        let rejected_files = self.rejected_files;
         IndexStats {
             workspace_revision: self.revision,
             registered_files: self.files.len(),
@@ -361,11 +390,7 @@ impl WorkspaceIndex {
     }
 
     fn coverage(&self) -> LookupCoverage {
-        let rejected_files = self
-            .files
-            .values()
-            .filter(|entry| matches!(entry.state, FileState::Rejected(_)))
-            .count();
+        let rejected_files = self.rejected_files;
         LookupCoverage {
             registered_files: self.files.len(),
             rejected_files,

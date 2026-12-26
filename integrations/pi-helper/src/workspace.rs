@@ -14,6 +14,11 @@ use crate::protocol::{
 };
 use crate::service::Service;
 
+pub(super) struct SourceEvidence {
+    pub(super) revision: u64,
+    pub(super) identity: u128,
+}
+
 pub(super) struct DocumentState {
     pub(super) id: DocumentId,
     pub(super) revision: DocumentRevision,
@@ -96,8 +101,9 @@ impl Service {
         let removed_index = self.index.remove(relative).unwrap_or(false);
         if let Some(state) = self.documents.remove(relative) {
             let _ = self.runtime.close(state.id, state.revision);
-            self.document_order.retain(|path| path != relative);
         }
+        self.document_order.retain(|path| path != relative);
+        self.source_evidence.remove(relative);
         self.relationship.remove(relative);
         Ok(removed_index)
     }

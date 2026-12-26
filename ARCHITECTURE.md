@@ -573,6 +573,14 @@ the source changed. Observed-source identity can be revalidated from source
 while successful-analysis/derived-intelligence revisions remain separately
 reported (ARCH-13).
 
+Application outline fast paths may reuse spans only with frontend/language-owned
+certification; application code must not maintain copied keyword/syntax lists.
+Bounded lookup constrains path/name before sorting and truncation, and coverage
+counters are maintained incrementally rather than rescanning all files per
+lookup. Syntax facts take declaration names only from schema-declared `name`
+field roles (not first-descendant identifier heuristics) and preserve multiple
+declarators where the language exposes them.
+
 `WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
 watch/global completeness claim. Its name index is a keyless open-addressed
 table with 64-bit overflow bitmap, hash resolved from the owning symbol entry

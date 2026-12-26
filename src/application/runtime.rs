@@ -223,28 +223,35 @@ impl ApplicationRuntime {
             });
         }
         let entry = self.documents.get_mut(&id).expect("entry checked above");
-        let mut cancelled = false;
+        let mut rollback_status: Option<AppParseStatus> = None;
         match &mut entry.backend {
             Backend::Core(session) => {
                 let result = match cancel {
                     Some(token) => session.apply_edit_cancellable(edit, token)?,
                     None => session.apply_edit(edit)?,
                 };
-                cancelled = result.status == crate::engine::diagnostics::ParseStatus::Cancelled;
+                if result.status == crate::engine::diagnostics::ParseStatus::Cancelled
+                    || matches!(
+                        result.status,
+                        crate::engine::diagnostics::ParseStatus::ResourceExceeded(_)
+                    )
+                {
+                    rollback_status = Some(result.status.into());
+                }
             }
             Backend::Outline { source, parsed } => {
                 let new_source = edit
                     .apply(source)
                     .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
                 if cancel.is_some_and(CancelToken::is_cancelled) {
-                    cancelled = true;
+                    rollback_status = Some(AppParseStatus::Cancelled);
                 } else {
                     let new_parsed = match parsed_override {
                         Some(parsed) => parsed.clone(),
                         None => crate::parse_outline(&new_source, entry.language)?,
                     };
                     if cancel.is_some_and(CancelToken::is_cancelled) {
-                        cancelled = true;
+                        rollback_status = Some(AppParseStatus::Cancelled);
                     } else {
                         *source = Arc::from(new_source);
                         *parsed = new_parsed;
@@ -252,9 +259,9 @@ impl ApplicationRuntime {
                 }
             }
         }
-        if cancelled {
+        if let Some(status) = rollback_status {
             let mut snapshot = self.snapshot(id)?;
-            snapshot.status = AppParseStatus::Cancelled;
+            snapshot.status = status;
             return Ok(snapshot);
         }
         entry.revision = revision;

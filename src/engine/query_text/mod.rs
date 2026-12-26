@@ -61,8 +61,8 @@ impl From<QueryCompileError> for QueryError {
     }
 }
 
-/// Deterministic execution limits. `max_steps` bounds matcher work and
-/// `max_captures` bounds returned/candidate captures.
+/// Deterministic execution limits. `max_steps` bounds total matcher/traversal
+/// work for the request and `max_captures` bounds returned/candidate captures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct QueryLimits {
     pub max_steps: u64,
@@ -167,22 +167,37 @@ impl CompiledQuery {
         limits: QueryLimits,
     ) -> Result<Vec<Capture>, QueryError> {
         let mut output = Vec::new();
-        for item in tree.walk() {
-            if let Some(range) = range {
-                let span = item.span();
-                if span.start < range.start || span.end > range.end {
-                    continue;
-                }
-            }
-            for root in &self.roots {
-                let mut state = MatchState::new(source, limits);
-                let matched = match_elem_item(root, item, &mut state)?;
-                if matched {
-                    state.finish(&mut output, limits.max_captures)?;
-                }
+        let mut state = MatchState::new(source, limits);
+        match range {
+            Some(range) => self.execute_items(
+                tree.walk_range(range),
+                &mut state,
+                &mut output,
+                limits.max_captures,
+            )?,
+            None => {
+                self.execute_items(tree.walk(), &mut state, &mut output, limits.max_captures)?
             }
         }
         Ok(output)
+    }
+
+    fn execute_items<'a>(
+        &self,
+        items: impl Iterator<Item = WalkItem<'a>>,
+        state: &mut MatchState<'a>,
+        output: &mut Vec<Capture>,
+        max_captures: usize,
+    ) -> Result<(), QueryError> {
+        for item in items {
+            for root in &self.roots {
+                let matched = match_elem_item(root, item, state)?;
+                if matched {
+                    state.finish(output, max_captures)?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -220,7 +235,7 @@ impl<'a> MatchState<'a> {
         self.captures.truncate(checkpoint);
     }
 
-    fn finish(mut self, output: &mut Vec<Capture>, max_captures: usize) -> Result<(), QueryError> {
+    fn finish(&mut self, output: &mut Vec<Capture>, max_captures: usize) -> Result<(), QueryError> {
         if output.len().saturating_add(self.captures.len()) > max_captures {
             return Err(QueryError::LimitExceeded("capture budget"));
         }
