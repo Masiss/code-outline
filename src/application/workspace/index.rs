@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod files;
+mod incremental;
 mod name_index;
 mod query;
 mod storage;
@@ -123,6 +124,28 @@ impl WorkspaceIndex {
         parsed: &crate::outline::ParseResult,
     ) -> Result<IndexOutcome, WorkspaceError> {
         self.upsert_internal(path, language, source, Some(parsed))
+    }
+
+    /// Conservative incremental update for local token/line edits. Returns
+    /// `Ok(None)` when the shape is unsupported so callers use `upsert_parsed`.
+    pub fn upsert_parsed_incremental(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+        parsed: &crate::outline::ParseResult,
+        before_source: &str,
+        before_parsed: &crate::outline::ParseResult,
+    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
+        incremental::try_upsert(
+            self,
+            path,
+            language,
+            source,
+            parsed,
+            before_source,
+            before_parsed,
+        )
     }
 
     fn upsert_internal(

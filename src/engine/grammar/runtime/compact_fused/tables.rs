@@ -107,7 +107,7 @@ impl FusedTables {
             }
         }
         let constants = super::super::kernel::constant_gotos(table);
-        let can_fuse = production_count <= 255;
+        let can_fuse = true;
         let mut cells: Vec<u32> = Vec::with_capacity((state_count + 1) * row_stride);
         let mut fused_recipes: Vec<u64> = Vec::new();
         let mut recipe_ids: HashMap<u64, u32> = HashMap::new();

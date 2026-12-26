@@ -1511,3 +1511,50 @@ identical); reverted, no source effect. Receipt
   sha256 `64947aaf27dd5728e580eefe5a4b69c083ea16c5ee56a8691325835bed175ae0`; [QUALIFICATION.md](QUALIFICATION.md) sha256
   `7aaa76b1024fa99db8deeff0dbe7241fe2ddfb49cc00d43dc53f6f9867cd146c`; frozen [M31-SCOPE.md](M31-SCOPE.md) unchanged sha256
   `38ed5005cd18ff0e3dc73008747c53f87e2b6209d495c5c66685190d3ef5b01a`.
+
+## M31 remediation closure evidence (2026-12-26 checkpoint)
+
+- Current-source full-synchronous 5 MiB general-edit probe
+  (`.cache/m31/receipts/final-helper-5m.json`, sha256
+  `035a47ca9d8e806a3d936910d1d3e45470518caea00f9f4e8aa122b38c48f0f0`):
+  20 representative edits, p50 37.12 ms, p95 **47.685 ms**, max 545.84 ms
+  (first cold sample); input sha256 `11480ff08ba50d52790c343d368732c4263842734bc14fde95eca7a4c2e8a29f`.
+  Core `final-core-5m.json` sha256
+  `a2bba4d09de1bb4b40c268aa6d89d81730bdba75ba6f0d836085dbcc3f4c3d2b` p95
+  19.74 ms; application `final-app-5m.json` sha256
+  `66528498d72bb64e957a3f5fbc181322e26d6d6e09e6c274d05885b8d948fd66` p95
+  20.48 ms. No deferred response or omitted structural/relationship/index
+  computation; helper scale >2 MiB live checks retain baseline explicit
+  coverage uncertainty.
+- Resource/throughput receipts (ignored `.cache/m31/receipts/`):
+  `final-50k-helper.json` sha256
+  `7de07619b0fb1d7b75b63ccf20359aaeebca0baaa2231556f55e2c540b7ea9ce`
+  (125,568 KiB HWM = 122.63 MiB; 50k indexed); `final-50k-app.json` sha256
+  `6af7daed8a5eeaf9f79fb2ac70d39d9838f5843347fc1aa05a809a076769dd4c`
+  (116,672 KiB = 113.94 MiB); `final-idle-helper.json` sha256
+  `8464d1528239e10cf9141f9876b72d5b171fd7b4f7d5e4359aaf090563934072`
+  (3,384 KiB); `final-1k-helper.json` sha256
+  `b58dc4d7045058948e325d9ea0bcad0f7f703ab0985bc640cbc72ed246ae11f1`
+  (8,272 KiB); `final-10k-helper.json` sha256
+  `e739c64d05922a2bb8ad8f0450a211aa0047df48b111d24f66ac17ffd91d57e9`
+  (29,072 KiB); `final-10k-edit.json` sha256
+  `8acc2f68ee8248a90b69517783c56ff487593c0726b4d4ca9f8527540eccb4ca`
+  (p95 0.670 ms); `final-10k-cross.json` sha256
+  `a5f38e6603573aa6f490f0383c74e4e8f31a7c9ab9ff6d93b33ec5aa25c8023c`
+  (p95 9.508 ms); `final-1k-100k-stress.json` sha256
+  `1d4412fa5013904d63a22c8adb003292d5922f01fe169cd63079b34919263f53`
+  (8,476 KiB warm/final/checkpoints, 0 B growth). Host snapshots accompany
+  each receipt in `final-*-host.txt`.
+- Current verification receipts: `tools-check-current.log` sha256
+  `bba09bc7bb3878d91432111be7f422ab2bbb1a50ed7c66f2b7871029ed68c99`
+  exit 0; `full-serial-application-current.log` sha256
+  `a7d3444050bc145703266c5950ed8ff15de11ed5153e026a0cef9524ca53df6c`
+  (283 passed, 0 failed, 2 ignored); helper manifest current tests 42 protocol
+  + 3 process passed; `tests/m31_cancellation.rs` 5/5 passed.
+- Implementation record: incremental core lex/session localized edits;
+  `incremental_outline_parse`; incremental relationship/workspace patch+shift
+  with in-place snapshot update and rollback; lean `minimal_edit` validation;
+  shifted structural fast path with scope/ambiguity fallback; helper live sync
+  overlaps disjoint runtime/structural/relationship work with ordered workspace
+  index update. M31 gate matrix: [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md).
+  M32 remains unqualified: [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md).

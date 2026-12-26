@@ -13,11 +13,27 @@ impl<'a> JsParser<'a> {
         let text = self.cursor.token_text(token);
         match text {
             "(" => {
+                if self.paren_starts_arrow() {
+                    return self.build_parenthesized_arrow(buffer, budget);
+                }
                 let (mut children, open) = self.next_green_parts(budget)?;
                 children.push(Self::token_child(open));
                 let mut first = true;
                 while !budget.is_halted() && !self.cursor.at_eof() && !self.at(")") {
-                    if let Some(inner) = self.build_precedence(buffer, budget, 0) {
+                    if self.at("...") {
+                        let (mut t, spread) = self.next_green_parts(budget)?;
+                        let expr = self.build_precedence(buffer, budget, 0)?;
+                        let mut spread_children = std::mem::take(&mut t);
+                        spread_children.push(Self::token_child(spread));
+                        expr.push_to(&mut spread_children, FIELD_VALUE);
+                        let spread_node = crate::engine::frontends::common::finish_direct_node(
+                            SPREAD_ELEMENT,
+                            NodeFlags::NONE,
+                            spread_children,
+                        );
+                        spread_node.push_to(&mut children, if first { FIELD_VALUE } else { 0 });
+                        first = false;
+                    } else if let Some(inner) = self.build_precedence(buffer, budget, 0) {
                         inner.push_to(&mut children, if first { FIELD_VALUE } else { 0 });
                         first = false;
                     } else {
@@ -97,8 +113,23 @@ impl<'a> JsParser<'a> {
             "new" => {
                 let (mut children, kw) = self.next_green_parts(budget)?;
                 children.push(Self::token_child(kw));
-                let callee = self.build_postfix_and_primary(buffer, budget)?;
-                callee.push_to(&mut children, FIELD_CALLEE);
+                if self.at(".") {
+                    let (triv, dot) = self.next_green_parts(budget)?;
+                    for child in triv.into_vec() {
+                        children.push(child);
+                    }
+                    children.push(Self::token_child(dot));
+                    if self.peek_ident_at(0) {
+                        let (triv2, name) = self.next_green_parts(budget)?;
+                        for child in triv2.into_vec() {
+                            children.push(child);
+                        }
+                        children.push(Self::token_child(name));
+                    }
+                } else {
+                    let callee = self.build_postfix_and_primary(buffer, budget)?;
+                    callee.push_to(&mut children, FIELD_CALLEE);
+                }
                 Some(self.make_node(budget, NEW_EXPRESSION, NodeFlags::NONE, children))
             }
             "=>" => {
@@ -118,6 +149,15 @@ impl<'a> JsParser<'a> {
     ) -> Option<BuiltNode> {
         match token.kind {
             TOK_IDENT => {
+                if text == "async" && self.at_n(1, "(") && self.paren_starts_arrow_from(1) {
+                    let (mut children, async_tok) = self.next_green_parts(budget)?;
+                    children.push(Self::token_child(async_tok));
+                    return self.build_parenthesized_arrow_with_prefix(
+                        buffer,
+                        budget,
+                        children.into_vec(),
+                    );
+                }
                 if self.peek_arrow_after_ident() {
                     let (mut children, ident) = self.next_green_parts(budget)?;
                     children.push(Self::token_child(ident));
@@ -163,7 +203,8 @@ impl<'a> JsParser<'a> {
                 Some(self.make_node(budget, STRING, NodeFlags::NONE, children))
             }
             TOK_TEMPLATE => {
-                let (mut children, tok) = self.next_green_parts(budget)?;
+                let (mut children, mut tok) = self.next_green_parts(budget)?;
+                tok.flags = TokenFlags(tok.flags.0 & !TokenFlags::OPAQUE.0);
                 children.push(Self::token_child(tok));
                 Some(self.make_node(budget, TEMPLATE_LITERAL, NodeFlags::NONE, children))
             }

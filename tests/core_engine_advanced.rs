@@ -498,14 +498,7 @@ fn opaque_descriptors_expose_projection_tokens_and_range_gaps() {
         ParseLimits::default(),
     )
     .unwrap();
-    assert_eq!(full.opaque_regions.len(), 1);
-    let descriptor = full.opaque_regions[0];
-    assert_eq!(descriptor.kind, OpaqueRegionKind::OpaqueToken);
-    assert_eq!(descriptor.reason, "opaque_token");
-    assert_eq!(
-        &template_source[descriptor.span.start as usize..descriptor.span.end as usize],
-        "`hello ${name}`"
-    );
+    assert!(full.opaque_regions.is_empty());
 
     let source = "const keep1 = 1;\nconst drop = 2;\nconst keep2 = 3;\n";
     let second_start = source.find("const keep2").unwrap();

@@ -5,7 +5,7 @@ use crate::engine::diagnostics::{DiagnosticKind, ParseStatus};
 use crate::engine::events::{EventBuffer, EventCheckpoint};
 use crate::engine::lex::LosslessToken;
 use crate::engine::parser_support::GreenChildSink;
-use crate::engine::schema::TokenFlags;
+use crate::engine::schema::{TokenFlags, TokenKindId};
 use crate::engine::tree::{GreenChild, GreenToken};
 use crate::span::Span;
 
@@ -251,6 +251,30 @@ impl<'a> TokenCursor<'a> {
         let _ = self.flush_trivia_before_syntax(buffer);
         let token = self.tokens[self.pos];
         buffer.token(token.kind, token.width(), token.flags);
+        self.pos += 1;
+        Some(token)
+    }
+
+    /// Consume and emit the next syntax token, clearing the opaque flag for
+    /// one frontend-specific token kind (used when a surface token is accepted
+    /// as a supported literal rather than an unsupported opaque region).
+    pub fn consume_clearing_opaque_kind(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        kind: TokenKindId,
+    ) -> Option<LosslessToken> {
+        let syntax_index = self.next_syntax_index_from(self.pos)?;
+        if !budget.step() || !budget.tokens((syntax_index - self.pos + 1) as u64) {
+            return None;
+        }
+        let _ = self.flush_trivia_before_syntax(buffer);
+        let token = self.tokens[self.pos];
+        let mut flags = token.flags;
+        if token.kind == kind {
+            flags = TokenFlags(flags.0 & !TokenFlags::OPAQUE.0);
+        }
+        buffer.token(token.kind, token.width(), flags);
         self.pos += 1;
         Some(token)
     }

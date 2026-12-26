@@ -16,35 +16,35 @@ error-token punct
 error-token-flags ERROR
 missing-token punct
 missing-token-flags MISSING
-extra-node 61 generated_statements
-extra-node 62 generated_binding_list
-extra-node 63 generated_param_list
-extra-node 64 generated_class_heritage
-extra-node 65 generated_class_members
-extra-node 66 generated_arg_list
-extra-node 67 generated_elements
-extra-node 68 generated_element_list
-extra-node 69 generated_switch_cases
-extra-node 70 generated_switch_case
-extra-node 71 generated_catch_clauses
-extra-node 72 generated_catch_clause
-extra-node 73 generated_finally_clause
-extra-node 74 generated_break_statement
-extra-node 75 generated_continue_statement
-extra-node 76 generated_object_entries
-extra-node 77 generated_object_entry_list
-extra-node 78 generated_import_clause
-extra-node 79 generated_import_specs
-extra-node 80 generated_import_spec_list
-extra-node 81 generated_import_spec
-extra-node 82 generated_export_specs
-extra-node 83 generated_export_spec_list
-extra-node 84 generated_export_spec
-extra-node 85 generated_template_chunk
-extra-node 86 generated_object_pattern_entries
-extra-node 87 generated_object_pattern_entry_list
-extra-node 88 generated_array_pattern_items
-extra-node 89 generated_array_pattern_item_list
+extra-node 62 generated_statements
+extra-node 63 generated_binding_list
+extra-node 64 generated_param_list
+extra-node 65 generated_class_heritage
+extra-node 66 generated_class_members
+extra-node 67 generated_arg_list
+extra-node 68 generated_elements
+extra-node 69 generated_element_list
+extra-node 70 generated_switch_cases
+extra-node 71 generated_switch_case
+extra-node 72 generated_catch_clauses
+extra-node 73 generated_catch_clause
+extra-node 74 generated_finally_clause
+extra-node 75 generated_break_statement
+extra-node 76 generated_continue_statement
+extra-node 77 generated_object_entries
+extra-node 78 generated_object_entry_list
+extra-node 79 generated_import_clause
+extra-node 80 generated_import_specs
+extra-node 81 generated_import_spec_list
+extra-node 82 generated_import_spec
+extra-node 83 generated_export_specs
+extra-node 84 generated_export_spec_list
+extra-node 85 generated_export_spec
+extra-node 86 generated_template_chunk
+extra-node 87 generated_object_pattern_entries
+extra-node 88 generated_object_pattern_entry_list
+extra-node 89 generated_array_pattern_items
+extra-node 90 generated_array_pattern_item_list
 terminal IDENT kind ident
 terminal NUMBER kind number
 terminal STRING kind string
@@ -110,6 +110,7 @@ terminal MINUS kind punct text -
 terminal STAR kind punct text *
 terminal SLASH kind punct text /
 terminal PERCENT kind punct text %
+terminal TILDE kind punct text ~
 terminal BANG kind punct text !
 terminal EQ kind punct text == ===
 terminal NEQ kind punct text != !==
@@ -132,6 +133,8 @@ terminal GET kind ident text get
 terminal SET kind ident text set
 terminal ASYNC kind ident text async
 terminal AWAIT kind ident text await
+terminal YIELD kind ident text yield
+terminal DELETE kind ident text delete
 terminal ELLIPSIS kind punct text ...
 fallback number NUMBER
 fallback string STRING
@@ -145,3 +148,19 @@ recovery sync SEMI
 recovery report-sync true
 recovery general-insertion true
 flattened generated_statements generated_binding_list generated_param_list generated_class_members generated_arg_list generated_elements generated_element_list generated_switch_cases generated_catch_clauses generated_object_entries generated_object_entry_list generated_object_pattern_entries generated_object_pattern_entry_list generated_array_pattern_items generated_array_pattern_item_list generated_import_clause generated_import_specs generated_import_spec_list generated_import_spec generated_export_specs generated_export_spec_list generated_export_spec
+terminal PIPE kind punct text |
+terminal AMP kind punct text &
+terminal CARET kind punct text ^
+terminal SHIFT_LEFT kind punct text <<
+terminal SHIFT_RIGHT kind punct text >>
+terminal UNSIGNED_SHIFT kind punct text >>>
+terminal STAR_STAR kind punct text **
+terminal PIPE_ASSIGN kind punct text |=
+terminal AMP_ASSIGN kind punct text &=
+terminal CARET_ASSIGN kind punct text ^=
+terminal SHIFT_LEFT_ASSIGN kind punct text <<=
+terminal SHIFT_RIGHT_ASSIGN kind punct text >>=
+terminal UNSIGNED_SHIFT_ASSIGN kind punct text >>>=
+terminal STAR_STAR_ASSIGN kind punct text **=
+terminal OR_ASSIGN kind punct text ||=
+terminal AND_ASSIGN kind punct text &&=

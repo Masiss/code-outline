@@ -107,8 +107,10 @@ terminal RBRACKET kind punct text ]
 terminal LBRACE kind punct text {
 terminal RBRACE kind punct text }
 terminal COMMA kind punct text ,
+terminal SEMI kind punct text ;
 terminal COLON kind punct text :
 terminal DOT kind punct text .
+terminal ELLIPSIS kind punct text ...
 terminal ASSIGN kind punct text =
 terminal PLUS_ASSIGN kind punct text +=
 terminal MINUS_ASSIGN kind punct text -=

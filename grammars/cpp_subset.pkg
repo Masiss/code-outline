@@ -12,7 +12,9 @@ error-token-flags ERROR
 missing-token punct
 missing-token-flags MISSING
 terminal IDENT kind ident
-terminal OTHER kind punct text ! % & * + , - . / : ? @ [ ] ^ ` | ~ $
+terminal OTHER kind punct text ! % & * + - . / ? @ [ ] ^ ` | ~ $
+terminal COMMA kind punct text ,
+terminal COLON kind punct text :
 terminal NUMBER kind number
 terminal STRING kind string
 terminal CHAR kind char

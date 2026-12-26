@@ -20,19 +20,20 @@ token EQ
 
 rule translation_unit : items %node(translation_unit) ;
 rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
-rule item : function_definition %transparent | function_declaration %transparent | struct_lead %transparent | union_lead %transparent | enum_lead %transparent | declaration %transparent ;
+rule item : function_definition %transparent | function_declaration %transparent | macro_call %transparent | macro_statement %transparent | struct_lead %transparent | union_lead %transparent | enum_lead %transparent | declaration %transparent ;
 rule function_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) ;
+rule macro_call : function_header %node(function_declaration;0) ;
+rule macro_statement : function_header EQ LBRACE group_tokens RBRACE function_header %node(declaration;type,0,0,value,0,0) ;
 rule function_definition : function_header block %node(function_definition;0,body) ;
 rule function_declaration : function_header SEMI %node(function_declaration;0,0) ;
 rule block : LBRACE group_tokens RBRACE %node(block;0,body,0) ;
-rule struct_lead : STRUCT head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(struct_specifier;0,type,0,body,0,0,0) | STRUCT function_header block %node(function_definition;0,0,body) | STRUCT function_header SEMI %node(function_declaration;0,0,0) | STRUCT head_tokens SEMI %node(declaration;0,type,0) | STRUCT head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
-rule union_lead : UNION head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(union_specifier;0,type,0,body,0,0,0) | UNION function_header block %node(function_definition;0,0,body) | UNION function_header SEMI %node(function_declaration;0,0,0) | UNION head_tokens SEMI %node(declaration;0,type,0) | UNION head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
-rule enum_lead : ENUM head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(enum_specifier;0,type,0,body,0,0,0) | ENUM function_header block %node(function_definition;0,0,body) | ENUM function_header SEMI %node(function_declaration;0,0,0) | ENUM head_tokens SEMI %node(declaration;0,type,0) | ENUM head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule struct_lead : STRUCT head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(struct_specifier;0,type,0,body,0,0,0) | STRUCT LBRACE group_tokens RBRACE semi_tokens SEMI %node(struct_specifier;0,0,body,0,0,0) | STRUCT function_header block %node(function_definition;0,0,body) | STRUCT function_header SEMI %node(function_declaration;0,0,0) | STRUCT head_tokens SEMI %node(declaration;0,type,0) | STRUCT head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule union_lead : UNION head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(union_specifier;0,type,0,body,0,0,0) | UNION LBRACE group_tokens RBRACE semi_tokens SEMI %node(union_specifier;0,0,body,0,0,0) | UNION function_header block %node(function_definition;0,0,body) | UNION function_header SEMI %node(function_declaration;0,0,0) | UNION head_tokens SEMI %node(declaration;0,type,0) | UNION head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
+rule enum_lead : ENUM head_tokens LBRACE group_tokens RBRACE semi_tokens SEMI %node(enum_specifier;0,type,0,body,0,0,0) | ENUM LBRACE group_tokens RBRACE semi_tokens SEMI %node(enum_specifier;0,0,body,0,0,0) | ENUM function_header block %node(function_definition;0,0,body) | ENUM function_header SEMI %node(function_declaration;0,0,0) | ENUM head_tokens SEMI %node(declaration;0,type,0) | ENUM head_tokens EQ semi_tokens SEMI %node(declaration;0,type,0,value,0) ;
 rule declaration : head_tokens SEMI %node(declaration;type,0) | head_tokens EQ semi_tokens SEMI %node(declaration;type,0,value,0) ;
 rule head_tokens : head_atom %node(generated_list;0) | head_tokens head_atom %node(generated_list;0,0) ;
 rule head_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent ;
-rule tail_tokens : %empty %node(generated_list) | tail_tokens tail_atom %node(generated_list;0,0) ;
-rule tail_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | EQ %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
+rule tail_tokens : %empty %node(generated_list) ;
 rule semi_tokens : %empty %node(generated_list) | semi_tokens semi_atom %node(generated_list;0,0) ;
 rule semi_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | EQ %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
 rule group_tokens : %empty %node(generated_list) | group_tokens group_atom %node(generated_list;0,0) ;

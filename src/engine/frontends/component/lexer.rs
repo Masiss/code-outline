@@ -67,6 +67,7 @@ pub(crate) fn tag_kind_of_open(source: &str, token: LosslessToken) -> Option<Tag
 fn find_tag_end(source: &str, start: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut quote: Option<u8> = None;
+    let mut brace = 0u32;
     let mut index = start + 1;
     while index < bytes.len() {
         let byte = bytes[index];
@@ -74,9 +75,13 @@ fn find_tag_end(source: &str, start: usize) -> Option<usize> {
             if byte == q {
                 quote = None;
             }
-        } else if byte == b'"' || byte == b'\'' {
+        } else if byte == b'"' || byte == b'\'' || byte == b'`' {
             quote = Some(byte);
-        } else if byte == b'>' {
+        } else if byte == b'{' {
+            brace += 1;
+        } else if byte == b'}' {
+            brace = brace.saturating_sub(1);
+        } else if byte == b'>' && brace == 0 {
             return Some(index + 1);
         }
         index += 1;
@@ -153,7 +158,7 @@ fn find_template_close(source: &str, from: usize) -> Option<(usize, usize)> {
             index = end;
             continue;
         }
-        if bytes[index + 1].is_ascii_alphanumeric() {
+        if bytes.get(index + 1).is_some_and(u8::is_ascii_alphanumeric) {
             let name_start = index + 1;
             let mut name_end = name_start;
             while name_end < bytes.len()
@@ -179,6 +184,32 @@ fn find_template_close(source: &str, from: usize) -> Option<(usize, usize)> {
 fn find_marker(source: &str, from: usize, svelte: bool) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut index = from;
+    if !svelte {
+        while index < bytes.len() {
+            if bytes[index] != b'<' {
+                index += 1;
+                continue;
+            }
+            if source[index..].starts_with("<!--") {
+                if let Some(end) = find_comment_end(source, index) {
+                    index = end;
+                    continue;
+                }
+                return None;
+            }
+            let rest = index + 1;
+            let recognized = (starts_tag_ci(bytes, rest, b"template")
+                || starts_tag_ci(bytes, rest, b"script")
+                || starts_tag_ci(bytes, rest, b"style"))
+                && find_tag_end(source, index).is_some();
+            if recognized {
+                return Some(index);
+            }
+            index += 1;
+        }
+        return None;
+    }
+    let mut depth = 0i32;
     while index < bytes.len() {
         if bytes[index] != b'<' {
             index += 1;
@@ -192,19 +223,28 @@ fn find_marker(source: &str, from: usize, svelte: bool) -> Option<usize> {
             return None;
         }
         let rest = index + 1;
-        let recognized = if svelte {
-            (starts_tag_ci(bytes, rest, b"script") || starts_tag_ci(bytes, rest, b"style"))
-                && find_tag_end(source, index).is_some()
-        } else {
-            (starts_tag_ci(bytes, rest, b"template")
-                || starts_tag_ci(bytes, rest, b"script")
-                || starts_tag_ci(bytes, rest, b"style"))
-                && find_tag_end(source, index).is_some()
-        };
-        if recognized {
+        let recognized = (starts_tag_ci(bytes, rest, b"script")
+            || starts_tag_ci(bytes, rest, b"style"))
+            && find_tag_end(source, index).is_some();
+        if recognized && depth == 0 {
             return Some(index);
         }
-        index += 1;
+        let Some(end) = find_tag_end(source, index) else {
+            index += 1;
+            continue;
+        };
+        if bytes.get(rest) == Some(&b'/') {
+            depth = (depth - 1).max(0);
+        } else if bytes
+            .get(rest)
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+        {
+            let self_closing = source[index..end].trim_end().ends_with("/>");
+            if !self_closing {
+                depth += 1;
+            }
+        }
+        index = end;
     }
     None
 }

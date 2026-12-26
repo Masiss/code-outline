@@ -1,0 +1,158 @@
+//! Incremental scale-relationship update for same-workspace edits.
+
+use crate::language::Language;
+use crate::outline::ParseResult;
+
+use super::super::extract;
+use super::super::types::*;
+use super::super::workspace::incremental;
+use super::RelationshipIndex;
+use super::storage::*;
+
+impl RelationshipIndex {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn try_incremental_active(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        old_source: &str,
+        old_parsed: &ParseResult,
+        source: &str,
+        parsed: &ParseResult,
+    ) -> Option<RelationshipUpdate> {
+        let cached = *self.files.get(path)?;
+        if cached.language != language
+            || cached.source_bytes as usize != old_source.len()
+            || cached.source_fingerprint != content_fingerprint(old_source)
+        {
+            return None;
+        }
+        let edit = incremental::minimal_edit_pub(old_source, source)?;
+        let expected = crate::application::incremental_outline_parse(
+            language, old_source, old_parsed, &edit, source,
+        )?;
+        if &expected != parsed {
+            return None;
+        }
+        let cached_revision = cached.revision;
+        let before_diagnostics = !old_parsed.diagnostics.is_empty();
+        // Same-shape numeric literal edit: remote names and usage counts are
+        // unchanged and no full snapshot is needed.
+        if old_parsed.declarations == parsed.declarations
+            && !edit.replacement.contains('\n')
+            && edit.end - edit.start == edit.replacement.len() as u32
+            && edit.replacement.bytes().all(|byte| byte.is_ascii_digit())
+            && !edit.replacement.is_empty()
+        {
+            let start = edit.start as usize;
+            let end = edit.end as usize;
+            let old_part = old_source.get(start..end)?;
+            if old_part.bytes().all(|byte| byte.is_ascii_digit())
+                && !old_part.is_empty()
+                && incremental::isolated_digits(old_source, edit.start, edit.end)
+                && !old_parsed.declarations.iter().any(|declaration| {
+                    let name = declaration.name;
+                    let signature = declaration.signature;
+                    (edit.start < name.end() && edit.end > name.start())
+                        || (edit.start < signature.end() && edit.end > signature.start())
+                })
+            {
+                let lexical = extract::lexical_supported(language);
+                let coverage_uncertain =
+                    before_diagnostics || !lexical || cached.coverage_uncertain;
+                if let Some(cached) = self.files.get_mut(path) {
+                    cached.revision = revision;
+                    cached.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
+                    cached.source_fingerprint = content_fingerprint(source);
+                }
+                if let Some((_, active_revision, snapshot)) = self.active.as_mut()
+                    && *active_revision == cached_revision
+                {
+                    *active_revision = revision;
+                    snapshot.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
+                }
+                return Some(RelationshipUpdate {
+                    path: path.to_owned(),
+                    revision,
+                    changed: true,
+                    recomputed: true,
+                    delta: RelationshipDelta {
+                        coverage_uncertain,
+                        ..RelationshipDelta::default()
+                    },
+                    cross_file_affected: Vec::new(),
+                    cross_file_truncated: false,
+                    cached_other_files: self.files.len().saturating_sub(1),
+                });
+            }
+        }
+        let mut snapshot = match self.active.take() {
+            Some((active_path, active_revision, snapshot))
+                if active_path == path && active_revision == cached_revision =>
+            {
+                snapshot
+            }
+            _ => extract::snapshot(old_source, language, old_parsed, self.limits),
+        };
+        let outcome = incremental::patch_snapshot(
+            &mut snapshot,
+            language,
+            old_source,
+            &edit,
+            source,
+            self.limits,
+            false,
+        );
+        let (delta, recomputed, changed_names) = outcome?;
+        let old_ids: Vec<u32> = self.files.name_refs(&cached).to_vec();
+        let mut remote_names: std::collections::BTreeSet<String> = old_ids
+            .into_iter()
+            .map(|id| self.names.name(id).to_owned())
+            .collect();
+        for name in changed_names {
+            let eligible = snapshot.usages.iter().any(|usage| {
+                usage.name == name
+                    && usage.target.is_none()
+                    && (!usage.form.is_qualified()
+                        || usage.evidence == RelationshipEvidence::ImportedCandidate)
+                    && !matches!(
+                        usage.evidence,
+                        RelationshipEvidence::SyntaxFact
+                            | RelationshipEvidence::QualifiedCandidate
+                            | RelationshipEvidence::LocalBinding
+                    )
+            });
+            if eligible {
+                remote_names.insert(name);
+            } else {
+                remote_names.remove(&name);
+            }
+        }
+        let names: Vec<String> = remote_names.into_iter().collect();
+        replace_file(
+            self,
+            path,
+            language,
+            revision,
+            source,
+            &names,
+            StoredMetadata {
+                usage_count: cached.remote_usage_count as usize,
+                coverage_uncertain: snapshot.coverage.truncated(),
+            },
+        )
+        .ok()?;
+        self.active = Some((path.to_owned(), revision, snapshot));
+        Some(RelationshipUpdate {
+            path: path.to_owned(),
+            revision,
+            changed: true,
+            recomputed,
+            delta,
+            cross_file_affected: Vec::new(),
+            cross_file_truncated: false,
+            cached_other_files: self.files.len().saturating_sub(1),
+        })
+    }
+}

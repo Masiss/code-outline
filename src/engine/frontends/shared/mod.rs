@@ -5,6 +5,8 @@ pub mod common;
 #[cfg(feature = "grammar-dev")]
 pub mod decl_common;
 #[cfg(feature = "grammar-dev")]
+pub(crate) mod decl_scan;
+#[cfg(feature = "grammar-dev")]
 pub(crate) mod generated;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_generated;

@@ -293,13 +293,19 @@ fn identifier_expression_type(
             .filter(|fact| fact.binding == Some(binding_id) && fact.target_range.start < position)
             .max_by_key(|fact| fact.target_range.start)
         {
-            if latest.value_kind.is_concrete_value() {
-                return latest.value_kind;
-            }
-            let resolved =
-                expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1));
-            if resolved.is_concrete_value() {
-                return resolved;
+            let latest_type = if latest.value_kind.is_concrete_value() {
+                latest.value_kind
+            } else {
+                expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1))
+            };
+            let declared = snapshot
+                .variable_fact_for_binding(binding_id)
+                .map_or(TypeKind::Unknown, |fact| fact.declared_type);
+            if latest_type.is_concrete_value()
+                && (!declared.is_concrete_value()
+                    || types_compatible(state.language, declared, latest_type))
+            {
+                return latest_type;
             }
         }
         if let Some(fact) = snapshot.variable_fact_for_binding(binding_id) {
@@ -340,13 +346,19 @@ fn identifier_expression_type(
         })
         .max_by_key(|fact| fact.target_range.start)
     {
-        if latest.value_kind.is_concrete_value() {
-            return latest.value_kind;
-        }
-        let resolved =
-            expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1));
-        if resolved.is_concrete_value() {
-            return resolved;
+        let latest_type = if latest.value_kind.is_concrete_value() {
+            latest.value_kind
+        } else {
+            expression_usage_type(state, latest.value_range, sources, depth.saturating_add(1))
+        };
+        let declared = snapshot
+            .variable_fact_for_declaration(declaration_id)
+            .map_or(TypeKind::Unknown, |fact| fact.declared_type);
+        if latest_type.is_concrete_value()
+            && (!declared.is_concrete_value()
+                || types_compatible(state.language, declared, latest_type))
+        {
+            return latest_type;
         }
     }
     let Some(fact) = snapshot.variable_fact_for_declaration(declaration_id) else {

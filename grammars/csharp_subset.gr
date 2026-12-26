@@ -71,12 +71,12 @@ token AT
 token DOLLAR
 rule file : items %node(program) ;
 rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
-rule item : using_directive %transparent | namespace_declaration %transparent | type_declaration %transparent ;
+rule item : using_directive %transparent | namespace_declaration %transparent | type_declaration %transparent | SEMI %transparent ;
 rule using_directive : USING semi_tokens SEMI %node(using_directive;0,path,0) ;
 rule namespace_declaration : NAMESPACE sig_tokens LBRACE items RBRACE %node(namespace_declaration;0,path,0,body,0) | NAMESPACE sig_tokens SEMI %node(namespace_declaration;0,path,0) ;
 rule type_declaration : CLASS IDENT sig_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) | STRUCT IDENT sig_tokens LBRACE members RBRACE %node(struct_declaration;0,name,type,0,body,0) | INTERFACE IDENT sig_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) | ENUM IDENT sig_tokens LBRACE group_tokens RBRACE %node(enum_declaration;0,name,type,0,body,0) | RECORD IDENT sig_tokens SEMI %node(record_declaration;0,name,type,0) | RECORD IDENT sig_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) | DELEGATE sig_tokens SEMI %node(delegate_declaration;0,type,0) ;
 rule members : %empty %node(generated_statements) | members member %node(generated_statements;0,0) ;
-rule member : type_declaration %transparent | method_declaration %transparent | property_declaration %transparent | field_declaration %transparent ;
+rule member : type_declaration %transparent | method_declaration %transparent | property_declaration %transparent | field_declaration %transparent | SEMI %transparent ;
 rule method_declaration : member_header LPAREN group_tokens RPAREN tail_tokens block %node(method_declaration;0,0,parameters,0,type,body) | member_header LPAREN group_tokens RPAREN tail_tokens SEMI %node(method_declaration;0,0,parameters,0,type,0) | member_header LPAREN group_tokens RPAREN tail_tokens FAT_ARROW semi_tokens SEMI %node(method_declaration;0,0,parameters,0,type,0,body,0) ;
 rule property_declaration : member_header LBRACE group_tokens RBRACE %node(property_declaration;0,0,body,0) | member_header FAT_ARROW semi_tokens SEMI %node(property_declaration;0,0,body,0) ;
 rule field_declaration : member_header EQ semi_tokens SEMI %node(field_declaration;0,0,value,0) | member_header SEMI %node(field_declaration;0,0) ;

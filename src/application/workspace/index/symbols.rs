@@ -265,7 +265,7 @@ pub(super) struct WideDeclaration {
 }
 
 impl WideDeclaration {
-    pub(super) fn fits(declaration: Declaration, name_offset: u32, name_len: usize) -> bool {
+    pub(super) fn new(declaration: Declaration, name_offset: u32, name_len: usize) -> Option<Self> {
         let decl_start = declaration.range.start();
         let decl_end = declaration.range.end();
         let sig_start = declaration.signature.start();
@@ -274,22 +274,12 @@ impl WideDeclaration {
             .into_iter()
             .any(|value| value >= RANGE_LIMIT)
         {
-            return false;
-        }
-        let Ok(name_len) = u32::try_from(name_len) else {
-            return false;
-        };
-        if name_len > u32::from(u16::MAX) {
-            return false;
-        }
-        scope_indices(declaration).is_some()
-    }
-
-    pub(super) fn new(declaration: Declaration, name_offset: u32, name_len: usize) -> Option<Self> {
-        if !Self::fits(declaration, name_offset, name_len) {
             return None;
         }
-        let name_len = name_len as u32;
+        let name_len = u32::try_from(name_len).ok()?;
+        if name_len > u32::from(u16::MAX) {
+            return None;
+        }
         let (parent, own) = scope_indices(declaration)?;
         let mut words = [0u32; WIDE_WORDS];
         put_bits(&mut words, OFF_DECL_START, 23, declaration.range.start());

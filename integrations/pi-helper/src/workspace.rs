@@ -119,12 +119,45 @@ impl Service {
         parsed: Option<&code_outline::ParseResult>,
         refresh_relationship: bool,
     ) -> Result<Value, ServiceError> {
+        self.index_source_parsed_with_before(
+            relative,
+            language,
+            source,
+            parsed,
+            refresh_relationship,
+            None,
+        )
+    }
+
+    pub(super) fn index_source_parsed_with_before(
+        &mut self,
+        relative: &str,
+        language: Language,
+        source: &str,
+        parsed: Option<&code_outline::ParseResult>,
+        refresh_relationship: bool,
+        before: Option<(&str, &code_outline::ParseResult)>,
+    ) -> Result<Value, ServiceError> {
         if self.index.source_matches(relative, source) {
             return Ok(json!({ "unchanged": true }));
         }
-        let indexed = match parsed {
-            Some(parsed) => self.index.upsert_parsed(relative, language, source, parsed),
-            None => self.index.upsert(relative, language, source),
+        let indexed = match (parsed, before) {
+            (Some(parsed), Some((before_source, before_parsed))) => {
+                match self.index.upsert_parsed_incremental(
+                    relative,
+                    language,
+                    source,
+                    parsed,
+                    before_source,
+                    before_parsed,
+                ) {
+                    Ok(Some(outcome)) => Ok(outcome),
+                    Ok(None) => self.index.upsert_parsed(relative, language, source, parsed),
+                    Err(error) => Err(error),
+                }
+            }
+            (Some(parsed), None) => self.index.upsert_parsed(relative, language, source, parsed),
+            (None, _) => self.index.upsert(relative, language, source),
         };
         let outcome =
             indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;

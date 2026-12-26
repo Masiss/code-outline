@@ -109,7 +109,8 @@ impl<'a> JsParser<'a> {
         buffer: &mut EventBuffer,
         budget: &mut ParseBudget,
     ) -> Option<LosslessToken> {
-        self.cursor.consume(buffer, budget)
+        self.cursor
+            .consume_clearing_opaque_kind(buffer, budget, TOK_TEMPLATE)
     }
     pub(super) fn peek_ident_at(&self, n: usize) -> bool {
         self.cursor
@@ -157,7 +158,11 @@ impl<'a> JsParser<'a> {
         crate::engine::frontends::common::finish_direct_node(kind, flags, children)
     }
     pub(super) fn token_child(token: LosslessToken) -> GreenChild {
-        GreenChild::Token(GreenToken::new(token.kind, token.width(), token.flags))
+        let mut flags = token.flags;
+        if token.kind == TOK_TEMPLATE {
+            flags = TokenFlags(flags.0 & !TokenFlags::OPAQUE.0);
+        }
+        GreenChild::Token(GreenToken::new(token.kind, token.width(), flags))
     }
     pub(super) fn missing_node(
         &mut self,
@@ -330,6 +335,9 @@ impl<'a> JsParser<'a> {
         }
         self.close(buffer);
     }
+    pub(super) fn is_type_alias_start(&self) -> bool {
+        self.at("type") && self.peek_ident_at(1) && (self.at_n(2, "=") || self.at_n(2, "<"))
+    }
     pub(super) fn parse_enum(
         &mut self,
         buffer: &mut EventBuffer,
@@ -395,88 +403,6 @@ impl<'a> JsParser<'a> {
             }
         }
         false
-    }
-    pub(super) fn consume_type_angle_group(
-        &mut self,
-        buffer: &mut EventBuffer,
-        budget: &mut ParseBudget,
-    ) {
-        self.consume_balanced_raw(buffer, budget, "<", ">", TYPE_PARAMETERS, 0);
-    }
-    pub(super) fn parse_type_annotation(
-        &mut self,
-        buffer: &mut EventBuffer,
-        budget: &mut ParseBudget,
-        field: FieldId,
-    ) {
-        self.open(buffer, budget, TYPE_ANNOTATION, field, NodeFlags::NONE);
-        self.consume(buffer, budget);
-        self.consume_type_until_boundary(buffer, budget);
-        self.close(buffer);
-    }
-    pub(super) fn consume_type_until_boundary(
-        &mut self,
-        buffer: &mut EventBuffer,
-        budget: &mut ParseBudget,
-    ) {
-        let mut angle = 0i32;
-        let mut paren = 0i32;
-        let mut bracket = 0i32;
-        let mut brace = 0i32;
-        let mut consumed = 0usize;
-        while !budget.is_halted() && !self.cursor.at_eof() {
-            if consumed > 0
-                && angle == 0
-                && paren == 0
-                && bracket == 0
-                && brace == 0
-                && (self.line_break_before()
-                    || matches!(self.cursor.peek_text(0), Some("," | ";" | "=" | ")" | "]")))
-            {
-                break;
-            }
-            if consumed > 1
-                && angle == 0
-                && paren == 0
-                && bracket == 0
-                && brace == 0
-                && self.at("{")
-            {
-                break;
-            }
-            match self.cursor.peek_text(0).unwrap_or("") {
-                "<" => angle += 1,
-                ">" => angle = (angle - 1).max(0),
-                ">>" => angle = (angle - 2).max(0),
-                ">>>" => angle = (angle - 3).max(0),
-                "(" => paren += 1,
-                ")" => {
-                    if paren == 0 {
-                        break;
-                    }
-                    paren -= 1;
-                }
-                "[" => bracket += 1,
-                "]" => {
-                    if bracket == 0 {
-                        break;
-                    }
-                    bracket -= 1;
-                }
-                "{" => brace += 1,
-                "}" => {
-                    if brace == 0 {
-                        break;
-                    }
-                    brace -= 1;
-                }
-                _ => {}
-            }
-            if self.consume(buffer, budget).is_none() {
-                break;
-            }
-            consumed += 1;
-        }
     }
     pub(super) fn consume_balanced_raw(
         &mut self,

@@ -142,6 +142,74 @@ impl WorkspaceKnowledge {
         self.exports.replace(path, snapshot);
     }
 
+    fn usage_is_cross_file_candidate(usage: &super::super::types::RelationshipUsage) -> bool {
+        if usage.target.is_some()
+            || matches!(
+                usage.evidence,
+                RelationshipEvidence::SyntaxFact
+                    | RelationshipEvidence::QualifiedCandidate
+                    | RelationshipEvidence::LocalBinding
+            )
+        {
+            return false;
+        }
+        !(usage.form.is_qualified() && usage.evidence != RelationshipEvidence::ImportedCandidate)
+    }
+
+    pub(super) fn refresh_file_names(
+        &mut self,
+        path: &str,
+        snapshot: &RelationshipSnapshot,
+        changed_names: &[&str],
+    ) {
+        if changed_names.is_empty() {
+            return;
+        }
+        let mut wanted: BTreeSet<&str> = BTreeSet::new();
+        for name in changed_names {
+            wanted.insert(*name);
+        }
+        let mut eligible: BTreeSet<&str> = BTreeSet::new();
+        for usage in &snapshot.usages {
+            if wanted.contains(usage.name.as_str()) && Self::usage_is_cross_file_candidate(usage) {
+                eligible.insert(usage.name.as_str());
+            }
+        }
+        let Some(file) = self.file_indexes.get_mut(path) else {
+            return;
+        };
+        for name in wanted {
+            let now = eligible.contains(name);
+            let position = file
+                .usage_names
+                .binary_search_by(|item| item.as_str().cmp(name));
+            match (position, now) {
+                (Ok(index), false) => {
+                    file.usage_names.remove(index);
+                    if let Some(paths) = self.usage_names.get_mut(name) {
+                        paths.remove(path);
+                        if paths.is_empty() {
+                            self.usage_names.remove(name);
+                        }
+                    }
+                }
+                (Err(index), true) => {
+                    file.usage_names.insert(index, name.to_owned());
+                    self.usage_names
+                        .entry(name.to_owned())
+                        .or_default()
+                        .insert(path.to_owned());
+                }
+                _ => {}
+            }
+        }
+        self.exports.replace(path, snapshot);
+    }
+
+    pub(super) fn refresh_exports(&mut self, path: &str, snapshot: &RelationshipSnapshot) {
+        self.exports.replace(path, snapshot);
+    }
+
     pub(super) fn dependent_paths(
         &self,
         path: &str,

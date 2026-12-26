@@ -88,14 +88,11 @@ export default class {}
     let result = parse(js(), source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
     assert_eq!(result.language_id, "javascript");
     assert!(
-        matches!(
-            result.status,
-            ParseStatus::Partial("opaque_unsupported_syntax")
-        ),
-        "template token is declared unsupported opaque syntax: {:?}",
+        matches!(result.status, ParseStatus::Complete),
+        "template literals are supported lossless literal tokens: {:?}",
         result.status
     );
-    assert!(!result.opaque_regions.is_empty());
+    assert!(result.opaque_regions.is_empty());
     result.tree.validate_lossless(source).unwrap();
     assert_eq!(
         lossless_yield(&result.tree, source).as_deref(),

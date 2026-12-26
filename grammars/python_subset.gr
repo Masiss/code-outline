@@ -67,8 +67,10 @@ token RBRACKET
 token LBRACE
 token RBRACE
 token COMMA
+token SEMI
 token COLON
 token DOT
+token ELLIPSIS
 token ASSIGN
 token PLUS_ASSIGN
 token MINUS_ASSIGN
@@ -99,17 +101,20 @@ token MATCH
 token CASE
 token COLON_EQUAL
 contextual TYPE IDENT
+contextual CASE IDENT
+contextual MATCH IDENT
 rule program : statements %node(module) ;
 rule statements : statements statement %node(generated_statements) | %empty %node(generated_statements) ;
-rule statement : simple_stmt NEWLINE %node(simple_statement) | compound_stmt %transparent ;
+rule statement : simple_line NEWLINE %node(simple_statement) | compound_stmt %transparent ;
+rule simple_line : simple_stmt %transparent | simple_line SEMI simple_stmt %node(generated_statements;0,0,0) | simple_line SEMI %node(generated_statements;0,0) ;
 rule simple_stmt : expr_stmt %transparent | del_stmt %transparent | return_stmt %transparent | pass_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | raise_stmt %transparent | assert_stmt %transparent | import_stmt %transparent | global_stmt %transparent | nonlocal_stmt %transparent | yield_stmt %transparent | type_alias %transparent ;
-rule expr_stmt : expr_list ASSIGN assign_tail %node(assignment;target,0,value) | expr augassign expr %node(augmented_assignment;target,0,value) | IDENT COLON expr ASSIGN expr_list %node(assignment;target,0,type,0,value) | IDENT COLON expr %node(type_annotation;target,0,type) | expr %transparent ;
+rule expr_stmt : expr_list ASSIGN assign_tail %node(assignment;target,0,value) | expr augassign expr %node(augmented_assignment;target,0,value) | postfix COLON expr ASSIGN expr_list %node(assignment;target,0,type,0,value) | postfix COLON expr %node(type_annotation;target,0,type) | expr %transparent ;
 rule assign_tail : expr_list %transparent | expr_list ASSIGN assign_tail %node(assignment;target,0,value) ;
 rule type_alias : TYPE IDENT ASSIGN expr %node(generated_type_alias;0,name,0,value) | TYPE IDENT type_params ASSIGN expr %node(generated_type_alias;0,name,0,0,value) ;
 rule type_params : LBRACKET type_param_list RBRACKET %node(generated_type_params) ;
 rule type_param_list : type_param %node(generated_type_param_list) | type_param_list COMMA type_param %node(generated_type_param_list) | type_param_list COMMA %node(generated_type_param_list) ;
 rule type_param : IDENT %node(generated_type_param;name) | STAR IDENT %node(generated_type_param;0,name) | STAR_STAR IDENT %node(generated_type_param;0,name) | IDENT COLON expr %node(generated_type_param;name,0,value) | IDENT ASSIGN expr %node(generated_type_param;name,0,value) | IDENT COLON expr ASSIGN expr %node(generated_type_param;name,0,value,0,value) | STAR IDENT ASSIGN expr %node(generated_type_param;0,name,0,value) | STAR_STAR IDENT ASSIGN expr %node(generated_type_param;0,name,0,value) ;
-rule expr_list : expr %transparent | expr_list COMMA expr %node(tuple;value,0,value) ;
+rule expr_list : expr %transparent | expr_list COMMA expr %node(tuple;value,0,value) | expr_list COMMA %node(tuple;value,0) | STAR expr %node(generated_star_argument;0,value) | expr_list COMMA STAR expr %node(tuple;value,0,value,0) ;
 rule global_stmt : GLOBAL ident_list %node(simple_statement;0,value) ;
 rule nonlocal_stmt : NONLOCAL ident_list %node(simple_statement;0,value) ;
 rule ident_list : IDENT %transparent | ident_list COMMA IDENT %node(generated_ident_list;value,0,value) ;
@@ -121,14 +126,16 @@ rule del_stmt : DEL expr_list %node(simple_statement;0,value) ;
 rule pass_stmt : PASS %node(simple_statement) ;
 rule break_stmt : BREAK %node(simple_statement) ;
 rule continue_stmt : CONTINUE %node(simple_statement) ;
-rule raise_stmt : RAISE %node(raise_statement) | RAISE expr %node(raise_statement;0,value) ;
+rule raise_stmt : RAISE %node(raise_statement) | RAISE expr %node(raise_statement;0,value) | RAISE expr FROM expr %node(raise_statement;0,value,0,value) ;
 rule assert_stmt : ASSERT expr %node(simple_statement;0,value) | ASSERT expr COMMA expr %node(simple_statement;0,value,0,value) ;
-rule import_stmt : IMPORT import_items %node(import_statement;0,name) | FROM dotted_name IMPORT import_names %node(import_from_statement;0,name,0,name) | FROM dotted_name IMPORT LPAREN import_names RPAREN %node(import_from_statement;0,name,0,0,name,0) | FROM dotted_name IMPORT LPAREN import_names COMMA RPAREN %node(import_from_statement;0,name,0,0,name,0,0) | FROM dotted_name IMPORT STAR %node(import_from_statement;0,name,0,0) ;
+rule import_stmt : IMPORT import_items %node(import_statement;0,name) | FROM from_module IMPORT import_names %node(import_from_statement;0,name,0,name) | FROM from_module IMPORT LPAREN import_names RPAREN %node(import_from_statement;0,name,0,0,name,0) | FROM from_module IMPORT LPAREN import_names COMMA RPAREN %node(import_from_statement;0,name,0,0,name,0,0) | FROM from_module IMPORT STAR %node(import_from_statement;0,name,0,0) ;
 rule import_items : import_item %node(generated_import_items) | import_items COMMA import_item %node(generated_import_items) ;
 rule import_item : dotted_name %transparent | dotted_name AS IDENT %node(identifier;0,0,alias) ;
 rule import_names : import_name %node(generated_import_names) | import_names COMMA import_name %node(generated_import_names) ;
 rule import_name : IDENT %node(identifier) | IDENT AS IDENT %node(identifier;0,0,alias) ;
 rule dotted_name : IDENT %node(identifier) | dotted_name DOT IDENT %node(identifier;0,0,attribute) ;
+rule relative_name : DOT %node(identifier) | DOT dotted_name %node(identifier;0,attribute) | DOT relative_name %node(identifier;0,attribute) | ELLIPSIS %node(identifier) | ELLIPSIS dotted_name %node(identifier;0,attribute) ;
+rule from_module : dotted_name %transparent | relative_name %transparent ;
 rule compound_stmt : def_stmt %transparent | class_stmt %transparent | if_stmt %transparent | while_stmt %transparent | for_stmt %transparent | with_stmt %transparent | try_stmt %transparent | decorated_stmt %transparent | async_stmt %transparent | match_stmt %transparent ;
 rule async_stmt : ASYNC def_stmt %node(generated_async_stmt) | ASYNC with_stmt %node(generated_async_stmt) | ASYNC for_stmt %node(generated_async_stmt) ;
 rule decorated_stmt : decorators def_stmt %node(decorated_definition;decorator,0) | decorators class_stmt %node(decorated_definition;decorator,0) ;
@@ -136,7 +143,7 @@ rule decorators : decorator %node(generated_decorators;decorator) | decorators d
 rule decorator : AT expr NEWLINE %node(decorator;0,value,0) ;
 rule def_stmt : DEF IDENT LPAREN params RPAREN COLON suite %node(function_definition;0,name,0,parameters,0,0,body) | DEF IDENT LPAREN params RPAREN ARROW expr COLON suite %node(function_definition;0,name,0,parameters,0,0,type,0,body) | DEF IDENT type_params LPAREN params RPAREN COLON suite %node(function_definition;0,name,0,0,parameters,0,0,body) | DEF IDENT type_params LPAREN params RPAREN ARROW expr COLON suite %node(function_definition;0,name,0,0,parameters,0,0,type,0,body) ;
 rule params : param_list %transparent | %empty %node(generated_param_list) ;
-rule param_list : param_list COMMA param %node(generated_param_list) | param %node(generated_param_list) ;
+rule param_list : param_list COMMA param %node(generated_param_list) | param_list COMMA %node(generated_param_list) | param %node(generated_param_list) ;
 rule param : IDENT %node(parameter;name) | IDENT COLON expr %node(parameter;name,0,type) | IDENT ASSIGN expr %node(parameter;name,0,value) | IDENT COLON expr ASSIGN expr %node(parameter;name,0,type,0,value) | STAR %node(parameter;0) | SLASH %node(parameter;0) | STAR IDENT %node(parameter;0,name) | STAR_STAR IDENT %node(parameter;0,name) | STAR IDENT COLON expr %node(parameter;0,name,0,type) | STAR_STAR IDENT COLON expr %node(parameter;0,name,0,type) ;
 rule class_stmt : CLASS IDENT class_bases COLON suite %node(class_definition;0,name,bases,0,body) | CLASS IDENT type_params class_bases COLON suite %node(class_definition;0,name,0,bases,0,body) ;
 rule class_bases : LPAREN args RPAREN %node(generated_class_bases) | %empty %node(generated_class_bases) ;
@@ -161,28 +168,30 @@ rule pattern_mapping_item_list : pattern_mapping_item_list COMMA pattern_mapping
 rule pattern_mapping_item : STRING COLON pattern %node(pair;key,0,value) | NUMBER COLON pattern %node(pair;key,0,value) | IDENT COLON pattern %node(pair;key,0,value) | STAR_STAR IDENT %node(generated_pattern_rest;0,name) ;
 rule elif_clauses : elif_clauses ELIF expr COLON suite %node(generated_elif_clauses) | %empty %node(generated_elif_clauses) ;
 rule else_clause : ELSE COLON suite %node(else_clause) | %empty %node(else_clause) ;
-rule while_stmt : WHILE expr COLON suite %node(while_statement;0,condition,0,body) | WHILE named_expr COLON suite %node(while_statement;0,condition,0,body) ;
+rule while_stmt : WHILE expr COLON suite else_clause %node(while_statement;0,condition,0,body,alternative) | WHILE named_expr COLON suite else_clause %node(while_statement;0,condition,0,body,alternative) ;
 rule for_target : target_simple %transparent | target_tuple %transparent ;
 rule target_simple : IDENT %node(identifier) | target_simple DOT IDENT %node(attribute;object,0,attribute) | target_simple LBRACKET subscript RBRACKET %node(subscript;object,0,index,0) | LPAREN target_tuple RPAREN %node(parenthesized_expression;0,value,0) | LBRACKET target_tuple RBRACKET %node(list;0,value,0) ;
-rule target_tuple : target_simple COMMA target_simple %node(tuple;value,0,value) | target_tuple COMMA target_simple %node(tuple;value,0,value) ;
-rule for_stmt : FOR for_target IN expr COLON suite %node(for_statement;0,target,0,iterable,0,body) ;
-rule with_stmt : WITH with_items COLON suite %node(with_statement;0,value,0,body) ;
-rule with_items : with_item %node(generated_with_items) | with_items COMMA with_item %node(generated_with_items) ;
-rule with_item : expr %transparent | expr AS IDENT %node(generated_with_item;value,0,alias) ;
+rule target_tuple : target_simple COMMA %node(tuple;value,0) | target_simple COMMA target_simple %node(tuple;value,0,value) | target_tuple COMMA target_simple %node(tuple;value,0,value) ;
+rule for_stmt : FOR for_target IN expr COLON suite else_clause %node(for_statement;0,target,0,iterable,0,body,alternative) ;
+rule with_stmt : WITH with_items COLON suite %node(with_statement;0,value,0,body) | WITH LPAREN with_items RPAREN COLON suite %node(with_statement;0,0,value,0,0,body) ;
+rule with_items : with_item %node(generated_with_items) | with_items COMMA with_item %node(generated_with_items) | with_items COMMA %node(generated_with_items) ;
+rule with_item : expr AS target_simple %node(generated_with_item;value,0,alias) | with_item_glr %transparent ;
+rule with_item_glr glr : expr %transparent ;
 rule try_stmt : TRY COLON suite except_clauses else_clause finally_clause %node(try_statement;0,0,body,0,0,0) ;
 rule except_clauses : except_clauses except_clause %node(generated_except_clauses) | %empty %node(generated_except_clauses) ;
 rule except_clause : EXCEPT COLON suite %node(except_clause;0,0,body) | EXCEPT expr COLON suite %node(except_clause;0,value,0,body) | EXCEPT expr AS IDENT COLON suite %node(except_clause;0,value,0,alias,0,body) | EXCEPT STAR expr COLON suite %node(except_clause;0,0,value,0,body) | EXCEPT STAR expr AS IDENT COLON suite %node(except_clause;0,0,value,0,alias,0,body) ;
 rule finally_clause : FINALLY COLON suite %node(finally_clause;0,0,body) | %empty %node(finally_clause) ;
-rule suite : NEWLINE INDENT statements DEDENT %node(block) | simple_stmt NEWLINE %node(block) ;
+rule suite : NEWLINE INDENT statements DEDENT %node(block) | simple_line NEWLINE %node(block) ;
 rule expr : or_test %transparent | or_test IF or_test ELSE expr %node(conditional_expression;condition,0,consequent,0,alternative) | LAMBDA lambda_params COLON expr %node(lambda;0,parameters,0,value) ;
-rule named_expr : IDENT COLON_EQUAL expr %node(assignment_expression;target,0,value) ;
+rule named_expr : IDENT COLON_EQUAL expr %node(assignment_expression;target,0,value) | MATCH COLON_EQUAL expr %node(assignment_expression;target,0,value) | CASE COLON_EQUAL expr %node(assignment_expression;target,0,value) ;
 rule lambda_params : lambda_param_list %transparent | %empty %node(generated_param_list) ;
 rule lambda_param_list : lambda_param_list COMMA lambda_param %node(generated_param_list) | lambda_param %transparent ;
-rule lambda_param : IDENT %node(parameter;name) | IDENT ASSIGN expr %node(parameter;name,0,value) ;
+rule lambda_param : IDENT %node(parameter;name) | IDENT ASSIGN expr %node(parameter;name,0,value) | STAR IDENT %node(parameter;0,name) | STAR %node(parameter;0) | STAR_STAR IDENT %node(parameter;0,name) | STAR_STAR %node(parameter;0) ;
 rule or_test : or_test OR and_test %node(binary_operator;left,0,right) | and_test %transparent ;
 rule and_test : and_test AND not_test %node(binary_operator;left,0,right) | not_test %transparent ;
-rule not_test : NOT not_test %node(unary_operator;0,value) | comparison %transparent ;
-rule comparison : comparison comp_op bitwise_or %node(binary_operator;left,0,right) | bitwise_or %transparent ;
+rule not_test : not_test_glr %transparent | comparison %transparent ;
+rule not_test_glr glr : NOT not_test %node(unary_operator;0,value) ;
+rule comparison : bitwise_or comp_op comparison %node(binary_operator;left,0,right) | bitwise_or %transparent ;
 rule comp_op : EQ %node(generated_comp_op) | NEQ %node(generated_comp_op) | LT %node(generated_comp_op) | GT %node(generated_comp_op) | LE %node(generated_comp_op) | GE %node(generated_comp_op) | IN %node(generated_comp_op) | IS %node(generated_comp_op) | NOT IN %node(generated_comp_op) | IS NOT %node(generated_comp_op) ;
 rule bitwise_or : bitwise_or PIPE bitwise_xor %node(binary_operator;left,0,right) | bitwise_xor %transparent ;
 rule bitwise_xor : bitwise_xor CARET bitwise_and %node(binary_operator;left,0,right) | bitwise_and %transparent ;
@@ -190,25 +199,31 @@ rule bitwise_and : bitwise_and AMP shift_expr %node(binary_operator;left,0,right
 rule shift_expr : shift_expr SHIFT_LEFT additive_expr %node(binary_operator;left,0,right) | shift_expr SHIFT_RIGHT additive_expr %node(binary_operator;left,0,right) | additive_expr %transparent ;
 rule additive_expr : additive_expr PLUS multiplicative_expr %node(binary_operator;left,0,right) | additive_expr MINUS multiplicative_expr %node(binary_operator;left,0,right) | multiplicative_expr %transparent ;
 rule multiplicative_expr : multiplicative_expr STAR factor %node(binary_operator;left,0,right) | multiplicative_expr SLASH factor %node(binary_operator;left,0,right) | multiplicative_expr SLASH_SLASH factor %node(binary_operator;left,0,right) | multiplicative_expr PERCENT factor %node(binary_operator;left,0,right) | multiplicative_expr AT factor %node(binary_operator;left,0,right) | factor %transparent ;
-rule factor : MINUS factor %node(unary_operator;0,value) | TILDE factor %node(unary_operator;0,value) | AWAIT factor %node(await_expression;0,value) | power %transparent ;
+rule factor : factor_glr %transparent | TILDE factor %node(unary_operator;0,value) | AWAIT factor %node(await_expression;0,value) | power %transparent ;
+rule factor_glr glr : MINUS factor %node(unary_operator;0,value) ;
 rule power : postfix %transparent | postfix STAR_STAR factor %node(binary_operator;left,0,right) ;
 rule postfix : postfix LPAREN args RPAREN %node(call;function,0,arguments,0) | postfix DOT IDENT %node(attribute;object,0,attribute) | postfix LBRACKET subscript RBRACKET %node(subscript;object,0,index,0) | primary %transparent ;
-rule subscript : expr %transparent | tuple_expr %transparent | slice_expr %transparent ;
-rule slice_expr : COLON %node(slice) | expr COLON %node(slice) | COLON expr %node(slice) | expr COLON expr %node(slice) | COLON expr COLON expr %node(slice) | expr COLON expr COLON expr %node(slice) ;
-rule tuple_expr : expr COMMA %node(tuple;value,0) | expr COMMA expr_list %node(tuple;value,0,value) | expr COMMA expr_list COMMA %node(tuple;value,0,value,0) ;
+rule subscript : subscript_item %transparent | subscript_tuple %transparent ;
+rule subscript_item : expr %transparent | slice_expr %transparent ;
+rule subscript_tuple : subscript_item COMMA %node(tuple;value,0) | subscript_item COMMA subscript_item %node(tuple;value,0,value) | subscript_tuple COMMA subscript_item %node(tuple;value,0,value) | subscript_tuple COMMA %node(tuple;value,0) ;
+rule slice_expr : COLON %node(slice) | expr COLON %node(slice) | COLON expr %node(slice) | expr COLON expr %node(slice) | COLON expr COLON expr %node(slice) | expr COLON expr COLON expr %node(slice) | COLON COLON %node(slice) | expr COLON COLON %node(slice) | COLON COLON expr %node(slice) | expr COLON COLON expr %node(slice) | COLON expr COLON %node(slice) | expr COLON expr COLON %node(slice) ;
+rule tuple_expr : tuple_expr_glr %transparent | STAR expr COMMA %node(tuple;value,0,0) | STAR expr COMMA expr_list %node(tuple;value,0,0,value) ;
+rule tuple_expr_glr glr : expr COMMA %node(tuple;value,0) | expr COMMA expr_list %node(tuple;value,0,value) ;
 rule args : arg_list %transparent | %empty %node(generated_arg_list) ;
 rule arg_list : arg_list COMMA arg %node(generated_arg_list) | arg %node(generated_arg_list) | arg_list COMMA %node(generated_arg_list) ;
-rule arg : expr %transparent | named_expr %transparent | IDENT ASSIGN expr %node(keyword_argument;name,0,value) | STAR expr %node(generated_star_argument;0,value) | STAR_STAR expr %node(generated_star_argument;0,value) | expr comp_for %node(generator_expression;0,value) ;
-rule primary : IDENT %node(identifier) | TYPE %node(identifier) | LPAREN named_expr RPAREN %node(parenthesized_expression;0,value,0) | NUMBER %node(number) | string_expr %transparent | TRUE %node(literal) | FALSE %node(literal) | NONE %node(literal) | LPAREN expr RPAREN %node(parenthesized_expression;0,value,0) | LPAREN tuple_expr RPAREN %node(parenthesized_expression;0,value,0) | LPAREN expr comp_for RPAREN %node(generator_expression;0,value,0,0) | LBRACKET elements RBRACKET %node(list;0,value,0) | LBRACKET expr comp_for RBRACKET %node(list_comprehension;0,value,0,0) | LBRACE dict_entries RBRACE %node(dictionary;0,value,0) | LBRACE set_elements RBRACE %node(set;0,value,0) ;
+rule arg : expr %transparent | named_expr %transparent | IDENT ASSIGN expr %node(keyword_argument;name,0,value) | TYPE ASSIGN expr %node(keyword_argument;name,0,value) | MATCH ASSIGN expr %node(keyword_argument;name,0,value) | CASE ASSIGN expr %node(keyword_argument;name,0,value) | STAR expr %node(generated_star_argument;0,value) | STAR_STAR expr %node(generated_star_argument;0,value) | expr comp_for %node(generator_expression;0,value) ;
+rule primary : primary_glr %transparent | primary_plain %transparent ;
+rule primary_glr glr : MATCH %node(identifier) | LPAREN RPAREN %node(tuple;0,0) | LPAREN named_expr RPAREN %node(parenthesized_expression;0,value,0) | LPAREN expr RPAREN %node(parenthesized_expression;0,value,0) | LPAREN tuple_expr RPAREN %node(parenthesized_expression;0,value,0) | LPAREN expr comp_for RPAREN %node(generator_expression;0,value,0,0) | LBRACKET elements RBRACKET %node(list;0,value,0) | LBRACKET expr comp_for RBRACKET %node(list_comprehension;0,value,0,0) ;
+rule primary_plain : IDENT %node(identifier) | TYPE %node(identifier) | CASE %node(identifier) | ELLIPSIS %node(literal) | NUMBER %node(number) | string_expr %transparent | TRUE %node(literal) | FALSE %node(literal) | NONE %node(literal) | LBRACE dict_entries RBRACE %node(dictionary;0,value,0) | LBRACE dict_entry comp_for RBRACE %node(dictionary_comprehension;0,key,0,0) | LBRACE expr comp_for RBRACE %node(set;0,value,0,0) | LBRACE set_elements RBRACE %node(set;0,value,0) ;
 rule string_expr : STRING %node(string) | fstring %transparent | string_expr STRING %node(string;0,value) | string_expr fstring %node(string;0,value) ;
 rule fstring : FSTRING_HEAD expr fstring_chunks %node(string;0,value,0) ;
 rule fstring_chunks : FSTRING_TAIL %node(generated_fstring_chunk) | FSTRING_MIDDLE expr fstring_chunks %node(generated_fstring_chunk;0,value,0) ;
 rule elements : element_list %transparent | element_list COMMA %node(generated_element_list) | %empty %node(generated_element_list) ;
 rule set_elements : element_list %node(generated_element_list) | element_list COMMA %node(generated_element_list) ;
 rule element_list : element_list COMMA element_expr %node(generated_element_list) | element_expr %node(generated_element_list) ;
-rule element_expr : expr %transparent | named_expr %transparent ;
+rule element_expr : expr %transparent | named_expr %transparent | STAR expr %node(generated_star_argument;0,value) ;
 rule dict_entries : dict_entry_list %transparent | %empty %node(generated_dict_entries) ;
-rule dict_entry_list : dict_entry_list COMMA dict_entry %node(generated_dict_entries) | dict_entry %node(generated_dict_entries) ;
+rule dict_entry_list : dict_entry_list COMMA dict_entry %node(generated_dict_entries) | dict_entry_list COMMA %node(generated_dict_entries) | dict_entry %node(generated_dict_entries) ;
 rule dict_entry : expr COLON expr %node(pair;key,0,value) | STAR_STAR expr %node(pair;0,value) ;
 rule comp_for : FOR for_target IN or_test comp_tail %node(comprehension_clause;0,target,0,iterable,0) | ASYNC FOR for_target IN or_test comp_tail %node(comprehension_clause;0,0,target,0,iterable,0) ;
 rule comp_tail : comp_tail IF or_test %node(generated_comp_tail;0,0,condition) | comp_tail FOR for_target IN or_test %node(generated_comp_tail;0,0,target,0,iterable) | %empty %node(generated_comp_tail) ;

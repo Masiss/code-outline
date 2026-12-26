@@ -371,9 +371,154 @@ slice4 = arr0[:a0:b0]
 slice5 = arr0[a0:b0:c0]
 concat_str0 = "a" "b"
 concat_fstr0 = f"a{chain_a0}" f"b{chain_b0}"
+pass; pass
+pass;
+def star_ret(): return a0, *b0
+def star_ret2(): return *a0
+raise e0 from e1
+from . import imp0
+from .pkg0 import imp1
+from .. import imp2
+from ... import imp3
+from ...pkg0 import imp4
+def ptrail(a0,): pass
+for ta0, tb0, tc0 in iter0: pass
+for td0, in iter0: pass
+with w0 as x0: pass
+with (w0 as x0, w1 as y0,): pass
+if (match := f0()) > 0: pass
+if (case := f0()) > 0: pass
+l0 = lambda a0=1, *args0, **kw0: a0
+l1 = lambda *: 1
+l2 = lambda **: 2
+s0 = arr0[i0,]
+s1 = arr0[i0, j0]
+s2 = arr0[i0, j0, k0]
+s3 = arr0[i0, j0,]
+sl0 = arr0[:]
+sl1 = arr0[i0:]
+sl2 = arr0[:j0]
+sl3 = arr0[i0:j0]
+sl4 = arr0[:j0:k0]
+sl5 = arr0[i0:j0:k0]
+sl6 = arr0[::]
+sl7 = arr0[i0::]
+sl8 = arr0[::k0]
+sl9 = arr0[i0::k0]
+sl10 = arr0[:j0:]
+sl11 = arr0[i0:j0:]
+t0 = (*a0,)
+t1 = (*a0, b0)
+t2 = (a0,)
+t3 = (a0, b0,)
+call0(type=1, match=2, case=3)
+call1(a0 := 1, *xs0, **kw0)
+call2(x0 for x0 in iter0)
+e0 = ...
+e1 = type
+e2 = match
+e3 = case
+e4 = ()
+e5 = (a0 := 1)
+e6 = (a0, b0)
+e7 = (x0 for x0 in iter0)
+e8 = [x0 for x0 in iter0]
+e9 = {k0: v0 for k0, v0 in iter0}
+e10 = {x0 for x0 in iter0}
+e11 = {x0}
+e12 = [a0 := 1, *xs0, b0]
+d0 = {"k": 1,}
+d1 = {**d0,}
 "#;
 
-const JS_M7_COVERAGE_EXTRA: &str = "\nfor (var forVar0 in obj0) { v0 = forVar0; }\nfor (let forLet0 in obj0) { v0 = forLet0; }\nfor (const forConst0 in obj0) { v0 = forConst0; }\nconst inOp0 = \"a\" in obj0;\nconst instOp0 = obj0 instanceof Object;\nconst inKey0 = { in: 1 };\n";
+const JS_M7_COVERAGE_EXTRA: &str = "\nfor (var forVar0 in obj0) { v0 = forVar0; }\nfor (let forLet0 in obj0) { v0 = forLet0; }\nfor (const forConst0 in obj0) { v0 = forConst0; }\nconst inOp0 = \"a\" in obj0;\nconst instOp0 = obj0 instanceof Object;\nconst inKey0 = { in: 1 };\nconst methodObj0 = { m0(a) { return a; }, async m1(a) { return a; }, get p0() { return 1; }, set p0(v) { v0 = v; } };\n";
+
+const JS_M32_COVERAGE_EXTRA: &str = r#"
+var fe1 = function f1() {};
+var fe2 = async function f2() {};
+var fe3 = function* f3() {};
+var fe4 = async function* f4() {};
+var fe5 = function() {};
+var fe6 = async function() {};
+var fe7 = function*() {};
+var fe8 = async function*() {};
+var ce1 = class C {};
+var ce2 = class {};
+var arrow1 = x => x;
+var arrow2 = x => { return x; };
+var arrow3 = async x => x;
+var arrow4 = async x => { return x; };
+function* yieldGen() { yield; yield x; yield* xs; }
+a = 1; a += 1; a -= 1; a *= 1; a /= 1; a %= 1; a ??= 1; a |= 1; a &= 1; a ^= 1; a <<= 1; a >>= 1; a >>>= 1; a **= 1; a ||= 1; a &&= 1;
+x | y; x ^ y; x & y; x << 1; x >> 1; x >>> 1;
+typeof x; void x;~x; !x; delete p.k; await x; ++x; --x; -x; +x;
+lbl: for (;;) { break lbl; continue lbl; }
+while (c) { break; continue; }
+async function af() {}
+function* gf() {}
+async function* agf() {}
+class K { if() {} for; while = 1; m() {} async am() {} static sm() {} static async sam() {} get p() {} set p(v) {} static get sp() {} static set sp(v) {} fld = 1; static sfld = 2; f2; static sf2; }
+var o = { if() {}, if: 1, if = 1, a = 1, "s": 1, 1: 2, [a]: 1, a, ...o, m() {}, "m2"() {}, 1() {}, async am() {}, get p() {}, set p(v) {}, get if() { return 1; }, set if(v) { x = v; } };
+f(); f(...a); f(a,);
+function fps(...r) {}
+function fpc(a,) {}
+new a.b.c(); new a.if();
+q?.(); q?.b; q?.if; q?.while; q?.[0]; q?.(1); q.b; q[0]; q(); q++;
+tag`x`; tag`a${b}c`; tag`x${1}y${2}z`; import("x");
+if (c) { x = 1; } else { x = 2; }
+while (c) { x = 1; }
+do { x = 1; } while (c);
+for (var i = 0; i < 1; i++) { x = i; }
+for (var j of xs) { x = j; }
+for (var k in obj) { x = k; }
+switch (x) { case 1: break; default: break; }
+try { throw x; } catch (e) { x = e; } finally { x = 0; }
+try { x = 1; } catch { x = 2; }
+{ x = 1; }
+;;
+p.default;
+p.delete;
+p.return;
+p.throw;
+p.try;
+p.catch;
+p.finally;
+p.new;
+p.typeof;
+p.void;
+p.await;
+p.yield;
+p.from;
+p.as;
+p.of;
+p.static;
+p.get;
+p.set;
+p.async;
+p.in;
+p.instanceof;
+p.this;
+p.true;
+p.false;
+p.null;
+p.import;
+p.export;
+p.extends;
+p.class;
+p.function;
+p.var;
+p.let;
+p.const;
+p.if;
+p.else;
+p.while;
+p.do;
+p.for;
+p.break;
+p.continue;
+p.switch;
+p.case;
+"#;
 
 #[must_use]
 pub fn coverage_corpus(language: E1Language, units: usize) -> String {
@@ -382,6 +527,7 @@ pub fn coverage_corpus(language: E1Language, units: usize) -> String {
         E1Language::JsSubset => {
             source.push_str(JS_M5_COVERAGE_EXTRA);
             source.push_str(JS_M7_COVERAGE_EXTRA);
+            source.push_str(JS_M32_COVERAGE_EXTRA);
         }
         E1Language::PythonSubset => {
             source.push_str(PYTHON_M5_COVERAGE_EXTRA);

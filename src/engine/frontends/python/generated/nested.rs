@@ -156,7 +156,7 @@ fn expand_fstring(source: &str, token: LosslessToken) -> Option<Vec<LosslessToke
         let boundary_byte = *source.as_bytes().get(boundary)?;
         let close_brace = if boundary_byte == b'}' {
             boundary
-        } else if boundary_byte == b':' || boundary_byte == b'!' {
+        } else if boundary_byte == b':' || boundary_byte == b'!' || boundary_byte == b'=' {
             let mut index = boundary + 1;
             let mut depth = 0i32;
             loop {
@@ -240,6 +240,9 @@ fn expand_expression(
         if top_level {
             let first_byte = source.as_bytes().get(token_start).copied()?;
             if first_byte == b'}' || first_byte == b':' || first_byte == b'!' {
+                return Some(token_start);
+            }
+            if token.kind == TOK_PUNCT && token.text(source) == "=" {
                 return Some(token_start);
             }
         }

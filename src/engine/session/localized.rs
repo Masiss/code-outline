@@ -269,30 +269,50 @@ impl IncrementalSession {
             suffix_limit_tokens = old_token_count;
         }
 
-        // Pass 1: core edit-overlapping child range plus token-bounded valid
-        // prefix/suffix counts in one forward scan.
+        // Single forward pass: overlap range, valid prefix/suffix bounds and
+        // the byte/token positions needed for region boundaries.
         let mut offset = 0u32;
         let mut token_cursor = 0usize;
-        let mut core_first = children.len();
-        let mut core_last = 0usize;
+        let mut overlap_first: Option<usize> = None;
+        let mut overlap_last_raw = 0usize;
         let mut saw_overlap = false;
+        let mut previous_start = (0u32, 0usize);
+        let mut core_first_start = (0u32, 0usize);
+        let mut core_last_start: Option<(u32, usize)> = None;
+        let mut after_overlap_seen = false;
         let mut valid_prefix_upto = 0usize;
+        let mut valid_prefix_pos = (0u32, 0usize);
         let mut valid_suffix_start = children.len();
+        let mut valid_suffix_pos = (0u32, 0usize);
+        let mut total_nodes = 0u64;
+        let mut first_bad = None;
+        let mut last_bad = None;
+        let mut first_recovered = None;
+        let mut last_recovered = None;
         for (index, child) in children.iter().enumerate() {
             let width = child.width();
             let start = offset;
+            let token_start = token_cursor;
             let end = offset.checked_add(width)?;
             let count = child_token_count(child);
             let token_end = token_cursor.checked_add(count)?;
             if !(edit.end < start || edit.start > end) {
                 if !saw_overlap {
-                    core_first = index;
+                    overlap_first = Some(index);
+                    core_first_start = if index == 0 { (0, 0) } else { previous_start };
                     saw_overlap = true;
                 }
-                core_last = index + 1;
+                overlap_last_raw = index + 1;
+            } else if saw_overlap {
+                if !after_overlap_seen {
+                    after_overlap_seen = true;
+                } else if core_last_start.is_none() {
+                    core_last_start = Some((start, token_start));
+                }
             }
             if token_end <= prefix_limit_tokens {
                 valid_prefix_upto = index + 1;
+                valid_prefix_pos = (end, token_end);
             }
             if has_suffix_segment
                 && valid_suffix_start == children.len()
@@ -300,40 +320,75 @@ impl IncrementalSession {
                 && token_end <= old_token_count
             {
                 valid_suffix_start = index;
+                valid_suffix_pos = (start, token_start);
+            }
+            if let GreenChild::Node { node, .. } = child {
+                total_nodes = total_nodes.saturating_add(1);
+                if node.flags.intersects(
+                    NodeFlags::ERROR
+                        | NodeFlags::OPAQUE
+                        | NodeFlags::PARTIAL
+                        | NodeFlags::CONTEXT_SENSITIVE,
+                ) {
+                    first_bad.get_or_insert(index);
+                    last_bad = Some(index);
+                }
+                if node.flags.intersects(NodeFlags::RECOVERED) {
+                    first_recovered.get_or_insert(index);
+                    last_recovered = Some(index);
+                }
             }
             offset = end;
             token_cursor = token_end;
+            previous_start = (start, token_start);
         }
         if offset != old_len {
             return None;
         }
-        if !saw_overlap {
+        let (core_first, core_last) = if !saw_overlap {
             if !children.is_empty() {
                 return None;
             }
-            core_first = 0;
-            core_last = 0;
+            (0usize, 0usize)
         } else {
-            core_first = core_first.saturating_sub(1);
-            core_last = (core_last + 1).min(children.len());
-        }
+            (
+                overlap_first.unwrap_or(0).saturating_sub(1),
+                (overlap_last_raw + 1).min(children.len()),
+            )
+        };
         let prefix_end = core_first.min(valid_prefix_upto);
         let suffix_start = core_last.max(valid_suffix_start).min(children.len());
         if prefix_end > suffix_start {
             return None;
         }
+        let (old_region_start_byte, old_region_start_token) = if prefix_end == core_first {
+            core_first_start
+        } else {
+            valid_prefix_pos
+        };
+        let (old_region_end_byte, old_region_end_token) = if suffix_start == children.len() {
+            (old_len, old_token_count)
+        } else if suffix_start == core_last {
+            core_last_start.unwrap_or((old_len, old_token_count))
+        } else {
+            valid_suffix_pos
+        };
 
-        // Pass 2: region boundaries, interior statement candidates, reused
-        // prefix/suffix child validation.
         let mut candidates = ReuseCandidates::new();
-        let mut reused_nodes = 0u64;
-        let mut carried_recovered = false;
-        let mut old_offset = 0u32;
-        let mut old_token_cursor = 0usize;
-        let mut old_region_start_byte = old_len;
-        let mut old_region_end_byte = old_len;
-        let mut old_region_start_token = old_token_count;
-        let mut old_region_end_token = old_token_count;
+        let bad_reused = first_bad.is_some_and(|index| index < prefix_end)
+            || last_bad.is_some_and(|index| index >= suffix_start);
+        if bad_reused {
+            return None;
+        }
+        let carried_recovered = first_recovered.is_some_and(|index| index < prefix_end)
+            || last_recovered.is_some_and(|index| index >= suffix_start);
+        if prefix_end > 0
+            && let GreenChild::Node { node, .. } = &children[prefix_end - 1]
+            && !frontend.reuse_boundary_safe(new_source, new_tokens, old_region_start_token, node)
+        {
+            return None;
+        }
+        let mut middle_nodes = 0u64;
         {
             let mut collector = ReuseCollector {
                 frontend,
@@ -344,50 +399,25 @@ impl IncrementalSession {
                 segments,
                 candidates: &mut candidates,
             };
-            for (index, child) in children.iter().enumerate() {
+            let mut middle_offset = old_region_start_byte;
+            let mut middle_token = old_region_start_token;
+            for child in &children[prefix_end..suffix_start] {
                 let width = child.width();
-                let count = child_token_count(child);
-                let start = old_offset;
-                let end = old_offset.checked_add(width)?;
-                let token_start = old_token_cursor;
-                let token_end = old_token_cursor.checked_add(count)?;
-                if index == prefix_end {
-                    old_region_start_byte = start;
-                    old_region_start_token = token_start;
+                let end = middle_offset.checked_add(width)?;
+                if let GreenChild::Node { node, .. } = child {
+                    middle_nodes = middle_nodes.saturating_add(1);
+                    collector.visit_node(
+                        node,
+                        Span::new(middle_offset, end),
+                        middle_token,
+                        spec.root_kind,
+                    );
                 }
-                if index == suffix_start {
-                    old_region_end_byte = start;
-                    old_region_end_token = token_start;
-                }
-                let reused_side = index < prefix_end || index >= suffix_start;
-                if reused_side {
-                    if let GreenChild::Node { node, .. } = child {
-                        reused_nodes = reused_nodes.saturating_add(1);
-                        if node.flags.intersects(
-                            NodeFlags::ERROR
-                                | NodeFlags::OPAQUE
-                                | NodeFlags::PARTIAL
-                                | NodeFlags::CONTEXT_SENSITIVE,
-                        ) {
-                            return None;
-                        }
-                        if node.flags.intersects(NodeFlags::RECOVERED) {
-                            carried_recovered = true;
-                        }
-                        if index + 1 == prefix_end
-                            && !frontend
-                                .reuse_boundary_safe(new_source, new_tokens, token_end, node)
-                        {
-                            return None;
-                        }
-                    }
-                } else if let GreenChild::Node { node, .. } = child {
-                    collector.visit_node(node, Span::new(start, end), token_start, spec.root_kind);
-                }
-                old_offset = end;
-                old_token_cursor = token_end;
+                middle_offset = end;
+                middle_token = middle_token.checked_add(child_token_count(child))?;
             }
         }
+        let reused_nodes = total_nodes.saturating_sub(middle_nodes);
 
         let prefix_bytes = u64::from(old_region_start_byte);
         let prefix_tokens = old_region_start_token as u64;
@@ -503,12 +533,7 @@ impl IncrementalSession {
         root_children.extend_from_slice(&children[..prefix_end]);
         root_children.extend(region.children);
         root_children.extend_from_slice(&children[suffix_start..]);
-        let root_width = root_children
-            .iter()
-            .try_fold(0u32, |sum, child| sum.checked_add(child.width()))?;
-        if root_width as usize != new_source.len() {
-            return None;
-        }
+        let root_width = u32::try_from(new_source.len()).ok()?;
         let root_flags = match status {
             ParseStatus::Complete => NodeFlags::NONE,
             ParseStatus::Recovered => NodeFlags::RECOVERED,

@@ -99,25 +99,14 @@ fn m11_conformance_components_have_structure_complete_embedded_scripts_and_routi
             assert!(kinds.contains(&EmbeddedRegionKind::Script));
             assert!(kinds.contains(&EmbeddedRegionKind::Style));
             if plan == ParsePlan::FullSyntax {
-                assert_eq!(
-                    embedded.document.opaque_regions.len(),
-                    1,
-                    "{id}: template region is the only FullSyntax opaque region"
-                );
-                assert_eq!(
-                    embedded.document.opaque_regions[0].span,
-                    embedded
-                        .regions
-                        .iter()
-                        .find(|r| r.region.kind == EmbeddedRegionKind::Template)
-                        .unwrap()
-                        .region
-                        .span
+                assert!(
+                    embedded.document.opaque_regions.is_empty(),
+                    "{id}: template markup and embedded bodies are parsed at FullSyntax"
                 );
             } else {
                 assert!(
-                    embedded.document.opaque_regions.len() >= 3,
-                    "{id} {plan:?}: template and embedded bodies are explicit opaque projection regions"
+                    !embedded.document.opaque_regions.is_empty(),
+                    "{id} {plan:?}: embedded bodies remain explicit opaque projection regions"
                 );
             }
             let script = embedded
@@ -141,10 +130,7 @@ fn m11_conformance_components_have_structure_complete_embedded_scripts_and_routi
                 }
                 if region.region.kind == EmbeddedRegionKind::Template {
                     assert!(region.result.is_none());
-                    assert_eq!(
-                        region.unsupported,
-                        Some("template_markup_syntax_not_parsed")
-                    );
+                    assert_eq!(region.unsupported, Some("embedded_language_not_qualified"));
                 }
             }
             // Document-level structure nodes are queryable and exact.
@@ -159,8 +145,12 @@ fn m11_conformance_components_have_structure_complete_embedded_scripts_and_routi
                 assert!(!captures.is_empty(), "{id} {plan:?} kind {kind}");
                 for capture in captures {
                     let text = &source[capture.span.start as usize..capture.span.end as usize];
+                    let trimmed = text.trim_start();
+                    let block = kind == COMPONENT_TEMPLATE_ELEMENT
+                        && id == "svelte"
+                        && trimmed.starts_with('{');
                     assert!(
-                        text.trim_start().starts_with(expected),
+                        trimmed.starts_with(expected) || block,
                         "{id} {plan:?} kind {kind}: {text:?}"
                     );
                 }

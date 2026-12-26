@@ -27,8 +27,11 @@ impl RelationshipWorkspace {
         if source.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
+        let new_fingerprint = super::super::types::fnv1a(source);
         if self.snapshots.get(path).is_some_and(|cached| {
-            cached.language == language && cached.snapshot.matches_source(source)
+            cached.language == language
+                && cached.snapshot.source_bytes as usize == source.len()
+                && cached.snapshot.source_fingerprint == new_fingerprint
         }) {
             return self.upsert_parsed(path, language, revision, source, parsed);
         }
@@ -37,11 +40,14 @@ impl RelationshipWorkspace {
         {
             return Err(RelationshipError::FileLimit);
         }
+        let old_matches = before.is_some_and(|(old_source, _)| {
+            self.snapshots.get(path).is_some_and(|cached| {
+                cached.language == language && cached.snapshot.matches_source(old_source)
+            })
+        });
         let reuse = match (self.snapshots.get(path), before) {
-            (Some(cached), Some((old_source, old_parsed))) => {
-                cached.language == language
-                    && cached.snapshot.matches_source(old_source)
-                    && old_parsed.declarations == parsed.declarations
+            (Some(_cached), Some((old_source, old_parsed))) if old_matches => {
+                old_parsed.declarations == parsed.declarations
                     && old_parsed
                         .declarations
                         .iter()
@@ -81,6 +87,22 @@ impl RelationshipWorkspace {
                 cross_file_truncated: false,
                 cached_other_files,
             });
+        }
+        if let (Some((old_source, old_parsed)), Some(_cached)) = (before, self.snapshots.get(path))
+            && old_matches
+            && let Some(update) = super::incremental::try_upsert(
+                self,
+                path,
+                language,
+                revision,
+                old_source,
+                old_parsed,
+                source,
+                parsed,
+                new_fingerprint,
+            )
+        {
+            return Ok(update);
         }
         self.upsert_parsed(path, language, revision, source, parsed)
     }

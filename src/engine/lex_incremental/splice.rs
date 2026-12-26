@@ -56,7 +56,12 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     let old_edit_end = edit.end;
 
     let mut restart_index = None;
-    for index in (0..=old_token_count).rev() {
+    let search_start = old
+        .lexed
+        .tokens
+        .partition_point(|token| token.span.start <= edit.start)
+        .min(old_token_count);
+    for index in (0..=search_start).rev() {
         let Some(checkpoint) = old.checkpoints.get(index) else {
             continue;
         };
@@ -117,15 +122,7 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     let mut fresh_states: Vec<u8> = Vec::new();
     let mut fresh_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut tail_diagnostics: Vec<CoreDiagnostic> = Vec::new();
-    let state_buf_capacity = old
-        .checkpoints
-        .iter()
-        .map(|checkpoint| checkpoint.state_len as usize)
-        .max()
-        .unwrap_or(0)
-        .max(16)
-        .saturating_add(16);
-    let mut state_buf: Vec<u8> = Vec::with_capacity(state_buf_capacity);
+    let mut state_buf: Vec<u8> = Vec::with_capacity(state_slice.len().max(64).saturating_add(16));
     let mut previous_end = if c > 0 {
         old.lexed.tokens[c - 1].span.end
     } else {
@@ -332,24 +329,16 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                 return Err("shifted_token_out_of_bounds");
             }
             let shift = delta as u32;
-            if dest >= info.old_index {
-                for offset in (0..tail_count).rev() {
-                    let mut token = old.lexed.tokens[info.old_index + offset];
-                    token.span = Span::new(
-                        token.span.start.wrapping_add(shift),
-                        token.span.end.wrapping_add(shift),
-                    );
-                    old.lexed.tokens[dest + offset] = token;
-                }
-            } else {
-                for offset in 0..tail_count {
-                    let mut token = old.lexed.tokens[info.old_index + offset];
-                    token.span = Span::new(
-                        token.span.start.wrapping_add(shift),
-                        token.span.end.wrapping_add(shift),
-                    );
-                    old.lexed.tokens[dest + offset] = token;
-                }
+            if dest != info.old_index {
+                old.lexed
+                    .tokens
+                    .copy_within(info.old_index..old_token_count, dest);
+            }
+            for token in &mut old.lexed.tokens[dest..dest + tail_count] {
+                token.span = Span::new(
+                    token.span.start.wrapping_add(shift),
+                    token.span.end.wrapping_add(shift),
+                );
             }
         }
     }
@@ -447,25 +436,23 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         {
             return Err("state_range_overflow");
         }
-        let port = |mut checkpoint: LexCheckpoint| -> Result<LexCheckpoint, &'static str> {
-            let horizon = i64::from(checkpoint.horizon) + horizon_shift;
-            if horizon < 0 || horizon > i64::from(u32::MAX) {
-                return Err("checkpoint_shift_overflow");
-            }
-            checkpoint.horizon = horizon as u32;
-            checkpoint.diagnostic_marker = checkpoint.diagnostic_marker.wrapping_add(marker_shift);
-            checkpoint.state_start = checkpoint.state_start.wrapping_add(state_shift);
-            Ok(checkpoint)
-        };
-        if dest_tail_cp >= source_tail_cp {
-            for offset in (0..tail_cp_count).rev() {
-                let checkpoint = port(old.checkpoints[source_tail_cp + offset])?;
-                old.checkpoints[dest_tail_cp + offset] = checkpoint;
+        if horizon_shift == 0 && marker_shift == 0 && state_shift == 0 {
+            if dest_tail_cp != source_tail_cp {
+                old.checkpoints
+                    .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
             }
         } else {
-            for offset in 0..tail_cp_count {
-                let checkpoint = port(old.checkpoints[source_tail_cp + offset])?;
-                old.checkpoints[dest_tail_cp + offset] = checkpoint;
+            // Horizons and state/marker offsets are monotone; the endpoint
+            // range checks above cover the whole shifted range.
+            if dest_tail_cp != source_tail_cp {
+                old.checkpoints
+                    .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
+            }
+            for checkpoint in &mut old.checkpoints[dest_tail_cp..dest_tail_cp + tail_cp_count] {
+                checkpoint.horizon = (i64::from(checkpoint.horizon) + horizon_shift) as u32;
+                checkpoint.diagnostic_marker =
+                    checkpoint.diagnostic_marker.wrapping_add(marker_shift);
+                checkpoint.state_start = checkpoint.state_start.wrapping_add(state_shift);
             }
         }
     }

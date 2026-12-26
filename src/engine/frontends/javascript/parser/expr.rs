@@ -177,7 +177,8 @@ impl<'a> JsParser<'a> {
                     continue;
                 }
                 _ if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_TEMPLATE) => {
-                    let (trivia, template) = self.next_green_trivia(budget)?;
+                    let (trivia, mut template) = self.next_green_trivia(budget)?;
+                    template.flags = TokenFlags(template.flags.0 & !TokenFlags::OPAQUE.0);
                     let mut children = node.into_children(FIELD_CALLEE);
                     trivia.append_to(&mut children);
                     children.push(Self::token_child(template));
@@ -375,18 +376,93 @@ impl<'a> JsParser<'a> {
                     children.push(Self::token_child(op));
                     node = self.make_node(budget, UPDATE_EXPRESSION, NodeFlags::NONE, children);
                 }
+                "!" if self.cursor.peek_text(1) != Some("=") => {
+                    let (trivia, op) = self.next_green_trivia(budget)?;
+                    let mut children = node.into_children(FIELD_LEFT);
+                    trivia.append_to(&mut children);
+                    children.push(Self::token_child(op));
+                    node = self.make_node(budget, TYPE_ANNOTATION, NodeFlags::NONE, children);
+                }
                 "as" | "satisfies" if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_IDENT) => {
                     let (trivia, op) = self.next_green_trivia(budget)?;
                     let mut children = node.into_children(FIELD_LEFT);
                     trivia.append_to(&mut children);
                     children.push(Self::token_child(op));
                     let mut type_children = Vec::new();
-                    if let Some((t, ident)) = self.next_green_trivia(budget) {
+                    let (mut angle, mut paren, mut bracket, mut brace) = (0i32, 0i32, 0i32, 0i32);
+                    let mut last = "";
+                    while let Some(next) = self.cursor.peek_text(0) {
+                        let at_top = angle == 0 && paren == 0 && bracket == 0 && brace == 0;
+                        if !type_children.is_empty() && at_top {
+                            if matches!(
+                                next,
+                                "," | ";"
+                                    | ")"
+                                    | "]"
+                                    | "}"
+                                    | "?"
+                                    | "="
+                                    | "&&"
+                                    | "||"
+                                    | "??"
+                                    | "+"
+                                    | "-"
+                                    | "*"
+                                    | "/"
+                                    | "%"
+                                    | "=="
+                                    | "==="
+                                    | "!="
+                                    | "!=="
+                                    | "instanceof"
+                                    | "in"
+                            ) {
+                                break;
+                            }
+                            if self.line_break_before()
+                                && !matches!(
+                                    next,
+                                    "|" | "&" | "extends" | "keyof" | "typeof" | "infer"
+                                )
+                                && !matches!(
+                                    last,
+                                    "|" | "&"
+                                        | "extends"
+                                        | "<"
+                                        | ","
+                                        | ":"
+                                        | "?"
+                                        | "=>"
+                                        | "keyof"
+                                        | "typeof"
+                                )
+                            {
+                                break;
+                            }
+                        }
+                        last = next;
+                        match next {
+                            "<" => angle += 1,
+                            ">" => angle = (angle - 1).max(0),
+                            ">>" => angle = (angle - 2).max(0),
+                            ">>>" => angle = (angle - 3).max(0),
+                            "(" => paren += 1,
+                            ")" => paren = (paren - 1).max(0),
+                            "[" => bracket += 1,
+                            "]" => bracket = (bracket - 1).max(0),
+                            "{" => brace += 1,
+                            "}" => brace = (brace - 1).max(0),
+                            _ => {}
+                        }
+                        let (t, tok) = self.next_green_trivia(budget)?;
                         t.append_to(&mut type_children);
-                        type_children.push(Self::token_child(ident));
+                        type_children.push(Self::token_child(tok));
+                        if type_children.len() > 4096 {
+                            break;
+                        }
                     }
                     let ty = crate::engine::frontends::common::finish_direct_node(
-                        IDENTIFIER,
+                        TYPE_ANNOTATION,
                         NodeFlags::NONE,
                         type_children,
                     );

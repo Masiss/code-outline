@@ -492,17 +492,18 @@ until independent qualification (see gap matrix and owner decision).
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro
   modeling are not implemented.
-- M31 remains **IN PROGRESS**: 50k HWM, 10k edit/cross, idle/1k/10k memory,
-  100k growth, cancellation/recovery and correctness gates pass, but the 5 MiB
-  general-edit mandatory gate fails under equivalent M30 helper capability:
-  full synchronous sync p95 2,364 ms (parse 116.8 ms, structural_delta 216.6 ms,
-  relationship upsert 1,859.1 ms, workspace upsert 255.5 ms). Helper scale
-  baseline skips >2 MiB semantic checks with coverage uncertainty; full
-  structural/relationship/workspace updates are synchronous. A deferred helper
-  response path was audited and removed because it reduced effective coverage
-  and did not meet the frozen measurement contract. See
+- M31 mandatory gates are **COMPLETE** on current source: the 5 MiB general
+  edit end-to-end p95 is 47.69 ms with full synchronous parse, runtime,
+  structural, relationship and workspace work (no deferred response); 50k HWM
+  122.63 MiB; 10k edit/cross, idle/1k/10k memory and 100k growth pass. Live
+  sync overlaps disjoint runtime, structural-delta and relationship updates
+  (runtime failure restores relationship state); workspace index update stays
+  ordered/synchronous. Helper scale still skips >2 MiB semantic checks with
+  explicit coverage uncertainty, as in the frozen baseline. See
   [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md). Stretch targets 50k≤64 MiB,
-  5 MiB≤15 ms and cross-file≤5 ms remain unmet.
+  5 MiB≤15 ms and cross-file≤5 ms remain unmet. M32 (grammar/intelligence
+  qualification and consolidation) remains open; see
+  [docs/M32-GATE-MATRIX.md](docs/M32-GATE-MATRIX.md).
 - No shared daemon across long-lived clients; no public plugin/package
   isolation ABI; no persistent cache/CLI/Neovim implementation. M30 baseline
   details: [docs/M30-REPORT.md](docs/M30-REPORT.md).

@@ -54,4 +54,12 @@ impl SimpleGeneratedLanguage for CGenerated {
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
     }
+
+    fn aggregate_needs_tail_semicolon() -> bool {
+        true
+    }
+
+    fn item_ends_after_macro_call() -> bool {
+        true
+    }
 }

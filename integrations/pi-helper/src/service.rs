@@ -263,6 +263,23 @@ impl RelationshipStore {
         }
     }
 
+
+    pub(super) fn restore_parsed(
+        &mut self,
+        path: &str,
+        language: code_outline::Language,
+        revision: u64,
+        source: &str,
+        parsed: &ParseResult,
+    ) -> Result<(), code_outline::application::RelationshipError> {
+        match self {
+            Self::Bounded(workspace) => workspace
+                .upsert_parsed(path, language, revision, source, parsed)
+                .map(|_| ()),
+            Self::Scale(index) => index.index_snapshot_parsed(path, language, revision, source, parsed),
+        }
+    }
+
     pub(super) fn upsert_active_parsed(
         &mut self,
         path: &str,
@@ -681,6 +698,12 @@ impl Service {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
+        let previous = self.documents.get(relative).and_then(|state| {
+            state
+                .parsed
+                .as_ref()
+                .map(|parsed| (Arc::clone(&state.source), Arc::clone(parsed)))
+        });
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
         let feedback = self.update_document(
             relative,
@@ -688,8 +711,18 @@ impl Service {
             Arc::clone(&source),
             parsed.clone(),
         )?;
-        let index_outcome =
-            self.index_source_parsed(relative, language, &source, parsed.as_deref(), false)?;
+        let index_outcome = self.index_source_parsed_with_before(
+            relative,
+            language,
+            &source,
+            parsed.as_deref(),
+            false,
+            previous
+                .as_ref()
+                .map(|(before_source, before_parsed)| {
+                    (before_source.as_ref(), before_parsed.as_ref())
+                }),
+        )?;
         let state = self.documents.get(relative).ok_or_else(|| {
             ServiceError::new("document_unavailable", "document session was not opened")
         })?;
@@ -721,10 +754,23 @@ impl Service {
             None
         } else if let Some(state) = self.documents.get(relative)
             && state.language == language
-            && code_outline::application::trivia_only_tail_change(&state.source, source, language)
             && let Some(parsed) = state.parsed.as_ref()
         {
-            Some(Arc::clone(parsed))
+            if let Ok(edit) = crate::protocol::minimal_edit(&state.source, source)
+                && let Some(updated) = code_outline::application::incremental_outline_parse(
+                    language,
+                    &state.source,
+                    parsed,
+                    &edit,
+                    source,
+                )
+            {
+                return Some(Arc::new(updated));
+            }
+            if code_outline::application::trivia_only_tail_change(&state.source, source, language) {
+                return Some(Arc::clone(parsed));
+            }
+            parse_outline(source, language).ok().map(Arc::new)
         } else {
             parse_outline(source, language).ok().map(Arc::new)
         }
@@ -891,12 +937,95 @@ impl Service {
             Some(parsed) => Some(parsed),
             None => parse_outline(&source, language).ok().map(Arc::new),
         };
-        let applied = match new_parse.as_deref() {
-            Some(parsed) => self
-                .runtime
-                .apply_edit_with_parsed(id, revision, edit.clone(), parsed),
-            None => self.runtime.apply_edit(id, revision, edit.clone()),
-        };
+        let runtime = &mut self.runtime;
+        let relationship_workspace = &mut self.relationship;
+        let root = &self.root;
+        let next_revision = revision.0.checked_add(1);
+        let (applied, structural, relationship) = std::thread::scope(|scope| {
+            let structural_thread = scope.spawn(|| {
+                let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
+                    (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
+                        code_outline::application::StructuralDelta {
+                            changes: Vec::new(),
+                            coverage_uncertain: !old.diagnostics.is_empty(),
+                        }
+                    }
+                    (Some(old), Some(new)) => {
+                        structural_delta(&old_source, old, &source, new)
+                    }
+                    _ => code_outline::application::StructuralDelta {
+                        changes: Vec::new(),
+                        coverage_uncertain: true,
+                    },
+                };
+                structural
+            });
+            let relationship_thread = next_revision.map(|next_revision| {
+                let workspace = &mut *relationship_workspace;
+                let root = root;
+                let new_parse = &new_parse;
+                let old_parse = &old_parse;
+                let source = source.as_ref();
+                let old_source = old_source.as_ref();
+                scope.spawn(move || {
+                    let update = match new_parse.as_deref() {
+                        Some(new) => {
+                            let provider =
+                                |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                            workspace
+                                .upsert_active_parsed(
+                                    relative,
+                                    language,
+                                    next_revision,
+                                    source,
+                                    new,
+                                    RelationshipUpdateContext {
+                                        before: old_parse
+                                            .as_deref()
+                                            .map(|old| (old_source, old)),
+                                        source_provider: &provider,
+                                    },
+                                )
+                                .ok()
+                        }
+                        None => {
+                            workspace.remove(relative);
+                            None
+                        }
+                    };
+                    update
+                })
+            });
+            let applied = match new_parse.as_deref() {
+                Some(parsed) => {
+                    runtime.apply_edit_with_parsed(id, revision, edit.clone(), parsed)
+                }
+                None => runtime.apply_edit(id, revision, edit.clone()),
+            };
+            let structural = structural_thread.join().unwrap_or_else(|_| {
+                code_outline::application::StructuralDelta {
+                    changes: Vec::new(),
+                    coverage_uncertain: true,
+                }
+            });
+            let relationship = relationship_thread
+                .map(|handle| handle.join().unwrap_or(None))
+                .unwrap_or(None);
+            (applied, structural, relationship)
+        });
+        if applied.is_err() {
+            if let Some(old) = old_parse.as_deref() {
+                let _ = self.relationship.restore_parsed(
+                    relative,
+                    language,
+                    revision.0,
+                    old_source.as_ref(),
+                    old,
+                );
+            } else {
+                self.relationship.remove(relative);
+            }
+        }
         let after = applied
             .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
         let diagnostic = diagnostic_delta(
@@ -906,19 +1035,6 @@ impl Service {
             before.status,
             after.status,
         );
-        let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
-            (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
-                code_outline::application::StructuralDelta {
-                    changes: Vec::new(),
-                    coverage_uncertain: !old.diagnostics.is_empty(),
-                }
-            }
-            (Some(old), Some(new)) => structural_delta(&old_source, old, &source, new),
-            _ => code_outline::application::StructuralDelta {
-                changes: Vec::new(),
-                coverage_uncertain: true,
-            },
-        };
         let structural_total = structural.changes.len();
         let structural_changes: Vec<_> = structural
             .changes
@@ -926,29 +1042,6 @@ impl Service {
             .take(MAX_ITEMS)
             .map(|change| serde_json::to_value(change).unwrap_or(Value::Null))
             .collect();
-        let relationship = match new_parse.as_deref() {
-            Some(new) => {
-                let root = &self.root;
-                let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
-                self.relationship
-                    .upsert_active_parsed(
-                        relative,
-                        language,
-                        after.revision.0,
-                        &source,
-                        new,
-                        RelationshipUpdateContext {
-                            before: old_parse.as_deref().map(|old| (old_source.as_ref(), old)),
-                            source_provider: &provider,
-                        },
-                    )
-                    .ok()
-            }
-            None => {
-                self.relationship.remove(relative);
-                None
-            }
-        };
         let relationship_json = compact_relationship(relationship.as_ref(), new_parse.is_some());
         let mut affected_paths: Vec<String> = relationship
             .as_ref()

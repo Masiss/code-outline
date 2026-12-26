@@ -633,6 +633,16 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
         }
     }
 
+    if accepted.len() > 1 {
+        let has_clean = accepted.iter().any(|branch| {
+            branch.missing_positions.is_empty() && branch.recovery_diagnostics.is_empty()
+        });
+        if has_clean {
+            accepted.retain(|branch| {
+                branch.missing_positions.is_empty() && branch.recovery_diagnostics.is_empty()
+            });
+        }
+    }
     match accepted.len() {
         1 => Ok(accepted
             .pop()

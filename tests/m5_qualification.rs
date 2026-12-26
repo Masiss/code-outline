@@ -158,15 +158,8 @@ fn m5_frozen_grammar_conformance_suite_meets_acceptance_threshold() {
     assert_eq!(go, GO_CONFORMANCE.len());
     assert!(js + py + go == total);
     // The procedural production frontends share the representative grammar
-    // surface, except that the default JavaScript outline parser still treats
-    // interpolated template literals as an explicit opaque/unsupported gap.
-    let js_default: Vec<&str> = JS_CONFORMANCE
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| *index != 10)
-        .map(|(_, source)| *source)
-        .collect();
-    qualify_snippets(frontend("javascript"), &js_default, "js-default");
+    // surface, including JavaScript template literal surface tokens.
+    qualify_snippets(frontend("javascript"), JS_CONFORMANCE, "js-default");
     qualify_snippets(frontend("python"), PY_CONFORMANCE, "py-default");
 }
 

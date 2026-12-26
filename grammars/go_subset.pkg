@@ -27,6 +27,15 @@ extra-node 68 generated_result_list
 extra-node 69 generated_result_items
 extra-node 70 generated_type_assertion
 extra-node 71 channel_type
+extra-node 77 type_switch_cases
+extra-node 76 communication_case
+extra-node 75 select_cases
+extra-node 74 select_statement
+extra-node 73 goto_statement
+extra-node 72 labeled_statement
+extra-node 78 generic_type_args
+extra-node 79 generic_params
+extra-node 80 send_statement
 terminal IDENT kind ident
 terminal NUMBER kind number
 terminal STRING kind string
@@ -59,6 +68,8 @@ terminal CHAN kind keyword text chan
 terminal LPAREN kind punct text (
 terminal RPAREN kind punct text )
 terminal LBRACE kind punct text {
+terminal LBRACE_BLOCK kind punct special
+terminal LBRACE_COMPOSITE kind punct special
 terminal RBRACE kind punct text }
 terminal LBRACKET kind punct text [
 terminal RBRACKET kind punct text ]
@@ -95,6 +106,17 @@ terminal MINUS_ASSIGN kind punct text -=
 terminal STAR_ASSIGN kind punct text *=
 terminal SLASH_ASSIGN kind punct text /=
 terminal PERCENT_ASSIGN kind punct text %=
+terminal OR_ASSIGN kind punct text |=
+terminal AND_ASSIGN kind punct text &=
+terminal XOR_ASSIGN kind punct text ^=
+terminal SHL_ASSIGN kind punct text <<=
+terminal SHR_ASSIGN kind punct text >>=
+terminal AND_NOT kind punct text &^
+terminal AND_NOT_ASSIGN kind punct text &^=
+terminal SELECT kind keyword text select
+terminal GOTO kind keyword text goto
+terminal TILDE kind punct text ~
+terminal ARROW kind punct text <-
 fallback number NUMBER
 fallback string STRING
 fallback rune RUNE

@@ -222,7 +222,21 @@ fn corpus_coverage_reaches_all_reachable_productions_and_scanner_terminals() {
         let source = coverage_corpus(language, units);
         let tokens = map_tokens(language, &grammar, &source);
         let outcome = parse_lr(&table, &tokens, source.len() as u32, LrLimits::default());
-        assert_eq!(outcome.status, LrStatus::Complete, "{:?}", language);
+        let fail_line = outcome.diagnostics.first().map(|diag| {
+            source[..(diag.span.start as usize).min(source.len())]
+                .matches('\n')
+                .count()
+                + 1
+        });
+        assert_eq!(
+            outcome.status,
+            LrStatus::Complete,
+            "{:?} diagnostics={:?} skipped={} fail_line={:?}",
+            language,
+            outcome.diagnostics,
+            outcome.skipped_tokens,
+            fail_line
+        );
         let mut coverage = collect_coverage(&grammar, outcome.used_productions.iter().copied());
         coverage.seen_terminals =
             code_outline::engine::grammar::research::e1_models::terminal_coverage(&tokens);
@@ -305,7 +319,12 @@ fn checked_in_generated_tables_are_fresh_and_roundtrip() {
             None if module_name.starts_with("c_") => parse_annotated_grammar(C_GRAMMAR_SOURCE),
             None => parse_annotated_grammar(JAVA_GRAMMAR_SOURCE),
         };
-        let table = build_table(&grammar, TableAlgorithm::Lalr1).expect("table");
+        let algorithm = if module_name.starts_with("go_") {
+            TableAlgorithm::CanonicalLr1
+        } else {
+            TableAlgorithm::Lalr1
+        };
+        let table = build_table(&grammar, algorithm).expect("table");
         let package =
             resolve_package(package_source, &grammar, &annotations, base_spec).expect("package");
         resolved.push((module_name.to_owned(), grammar, table, package));

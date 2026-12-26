@@ -16,7 +16,11 @@ fn special_terminal(
         return None;
     }
     let text = token.text(source);
-    let name = if text.starts_with('}') || text.starts_with(':') || text.starts_with('!') {
+    let name = if text.starts_with('}')
+        || text.starts_with(':')
+        || text.starts_with('!')
+        || text.starts_with('=')
+    {
         if text.ends_with('{') {
             "FSTRING_MIDDLE"
         } else {

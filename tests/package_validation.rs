@@ -26,7 +26,7 @@ fn resolve_python(manifest: &str) -> Result<(), Vec<String>> {
 
 #[test]
 fn package_resolver_rejects_reserved_schema_extension_ids() {
-    let reserved_node = JS_PACKAGE_SOURCE.replace("extra-node 61 ", "extra-node 0 ");
+    let reserved_node = JS_PACKAGE_SOURCE.replace("extra-node 62 ", "extra-node 0 ");
     let errors = resolve_js(&reserved_node).expect_err("node kind id 0 must be rejected");
     assert!(
         errors.iter().any(|error| error.contains("extra-node id 0")),

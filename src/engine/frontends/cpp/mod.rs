@@ -54,4 +54,8 @@ impl SimpleGeneratedLanguage for CppGenerated {
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
     }
+
+    fn aggregate_needs_tail_semicolon() -> bool {
+        true
+    }
 }

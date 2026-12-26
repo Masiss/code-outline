@@ -21,7 +21,7 @@ const MODIFIERS: &[&str] = &["pub", "mut", "ref", "move"];
 const MULTI_PUNCT: &[&str] = &[
     "::", "->", "=>", "==", "!=", ">=", "<=", "&&", "||", "+=", "-=", "*=", "/=", "<<", "..",
 ];
-const SINGLE_PUNCT: &[u8] = b"(){}[];,.:+-*/%&|^!?=<>";
+const SINGLE_PUNCT: &[u8] = b"(){}[];,.:+-*/%&|^!?=<>@";
 
 fn is_keyword(text: &str) -> bool {
     KEYWORDS.contains(&text)
@@ -266,6 +266,21 @@ impl<'a> RustLexer<'a> {
                 self.pos = p;
                 return self.token(TOK_IDENT, start, TokenFlags::NONE);
             }
+        }
+        // Path-qualified macro invocation: foo::bar!{...}.
+        if let Some(p) =
+            super::lexer_path::path_macro_open(self.source, end, is_ident_start, is_ident_continue)
+        {
+            self.pos = p;
+            let open = self.peek().unwrap();
+            if self.scan_balanced(open) {
+                return self.token(TOK_MACRO, start, TokenFlags::NONE);
+            }
+            self.diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnclosedDelimiter,
+                Span::new(start as u32, self.pos as u32),
+            ));
+            return self.token(TOKEN_ERROR, start, TokenFlags::ERROR);
         }
         self.pos = end;
         // Balanced macro invocation: ident!{...}, ident!(...), ident![...].

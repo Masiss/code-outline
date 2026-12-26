@@ -38,7 +38,7 @@ impl Default for ParseLimits {
             max_depth: 512,
             max_inspected_bytes: u64::MAX,
             max_recovery_attempts: 100_000,
-            max_glr_branches: 16,
+            max_glr_branches: 64,
         }
     }
 }

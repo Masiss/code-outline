@@ -6,6 +6,7 @@
 
 mod checks;
 mod feedback;
+mod incremental;
 mod relationship;
 mod runtime;
 mod types;
@@ -20,6 +21,7 @@ pub use feedback::{
     StructuralChangeKind, StructuralDelta, diagnostic_delta, mixed_diagnostics, mixed_queries,
     structural_delta,
 };
+pub use incremental::incremental_outline_parse;
 pub use relationship::{
     AffectedUsage, ArgumentLiterals, BindingKind, CallableContract, CallableSignature,
     CrossFileAffectedUsage, DeclarationTypeFact, HeritageFact, MAX_RELATIONSHIP_SOURCE_BYTES,

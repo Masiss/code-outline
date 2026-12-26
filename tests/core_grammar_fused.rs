@@ -155,7 +155,24 @@ fn fused_matches_reference_on_canonical_lr1_model_table() {
             LrLimits::default(),
         );
         let fused = FusedTables::build(&table);
-        assert!(fused.structure_valid() && fused.supported());
+        assert!(fused.structure_valid());
+        // Compact/fused cells encode state ids in 12 bits. The canonical
+        // LR(1) model table for the expanded JS grammar exceeds that capacity;
+        // it must fall back to the reference executor instead of claiming
+        // fused support, while smaller LALR tables remain fused.
+        if table.state_count < 4096 {
+            assert!(
+                fused.supported(),
+                "algorithm={algorithm:?} state_count={}",
+                table.state_count
+            );
+        } else {
+            assert!(
+                !fused.supported(),
+                "algorithm={algorithm:?} state_count={}",
+                table.state_count
+            );
+        }
         let actual = parse_lr_fused(
             &table,
             &fused,

@@ -117,21 +117,16 @@ const stream = new ReadableStream({
 }
 
 #[test]
-fn js_tagged_template_is_opaque_but_lossless_without_spurious_diagnostics() {
+fn js_tagged_template_is_supported_and_lossless_without_spurious_diagnostics() {
     let source = "const url = client.get((0, path.path) `/v1/${id}/items`, { query });\n";
     let result = parse(js(), source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
     assert!(
-        matches!(
-            result.status,
-            ParseStatus::Partial("opaque_unsupported_syntax")
-        ),
+        matches!(result.status, ParseStatus::Complete),
         "{:?}",
         result.status
     );
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     result.tree.validate_lossless(source).unwrap();
     result.tree.validate_schema(js().spec()).unwrap();
-    assert!(result.opaque_regions.iter().any(|region| {
-        source[region.span.start as usize..region.span.end as usize].starts_with("`/v1/")
-    }));
+    assert!(result.opaque_regions.is_empty());
 }

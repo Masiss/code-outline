@@ -25,8 +25,9 @@ impl<'a> JsParser<'a> {
                 self.parse_import(buffer, budget, NodeFlags::TOP_ITEM)
             }
             "export" => self.parse_export(buffer, budget, NodeFlags::TOP_ITEM),
+            "declare" => self.parse_declare(buffer, budget, NodeFlags::TOP_ITEM),
             "interface" => self.parse_interface(buffer, budget, NodeFlags::TOP_ITEM),
-            "type" if self.peek_ident_at(1) && self.at_n(2, "=") => {
+            "type" if self.is_type_alias_start() => {
                 self.parse_type_alias(buffer, budget, NodeFlags::TOP_ITEM)
             }
             "enum" => self.parse_enum(buffer, budget, NodeFlags::TOP_ITEM),
@@ -122,7 +123,64 @@ impl<'a> JsParser<'a> {
                     self.parse_variable_declaration(buffer, budget, 0, NodeFlags::NONE)
                 }
                 "interface" => self.parse_interface(buffer, budget, NodeFlags::NONE),
+                "declare" => self.parse_declare(buffer, budget, NodeFlags::NONE),
+                "type" if self.is_type_alias_start() => {
+                    self.parse_type_alias(buffer, budget, NodeFlags::NONE)
+                }
                 "enum" => self.parse_enum(buffer, budget, NodeFlags::NONE),
+                "default" => {
+                    self.consume(buffer, budget);
+                    let anonymous = self.at("class") && !self.peek_ident_at(1);
+                    if anonymous {
+                        if let Some(node) = self.build_expression(budget, 0) {
+                            crate::engine::frontends::common::reuse_built_node(
+                                buffer,
+                                node,
+                                FIELD_VALUE,
+                            );
+                        }
+                        if self.at(";") {
+                            self.consume(buffer, budget);
+                        }
+                    } else {
+                        match self.cursor.peek_text(0).unwrap_or("") {
+                            "function" if self.peek_ident_at(1) => {
+                                self.parse_function_declaration(buffer, budget, 0, NodeFlags::NONE)
+                            }
+                            "function" => self.parse_anonymous_function_declaration(
+                                buffer,
+                                budget,
+                                0,
+                                NodeFlags::NONE,
+                            ),
+                            "async" if self.at_n(1, "function") && self.peek_ident_at(2) => {
+                                self.parse_function_declaration(buffer, budget, 0, NodeFlags::NONE)
+                            }
+                            "async" if self.at_n(1, "function") => self
+                                .parse_anonymous_function_declaration(
+                                    buffer,
+                                    budget,
+                                    0,
+                                    NodeFlags::NONE,
+                                ),
+                            "class" | "abstract" => {
+                                self.parse_class_declaration(buffer, budget, 0, NodeFlags::NONE)
+                            }
+                            _ => {
+                                if let Some(node) = self.build_expression(budget, 0) {
+                                    crate::engine::frontends::common::reuse_built_node(
+                                        buffer,
+                                        node,
+                                        FIELD_VALUE,
+                                    );
+                                }
+                                if self.at(";") {
+                                    self.consume(buffer, budget);
+                                }
+                            }
+                        }
+                    }
+                }
                 "namespace" | "module" if self.peek_ident_at(1) => {
                     self.parse_namespace(buffer, budget, NodeFlags::NONE)
                 }
@@ -141,6 +199,25 @@ impl<'a> JsParser<'a> {
         field: FieldId,
         flags: NodeFlags,
     ) {
+        self.parse_function_declaration_inner(buffer, budget, field, flags, false);
+    }
+    pub(in crate::engine::frontends::javascript) fn parse_anonymous_function_declaration(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        field: FieldId,
+        flags: NodeFlags,
+    ) {
+        self.parse_function_declaration_inner(buffer, budget, field, flags, true);
+    }
+    fn parse_function_declaration_inner(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        field: FieldId,
+        flags: NodeFlags,
+        allow_anonymous: bool,
+    ) {
         self.open(buffer, budget, FUNCTION_DECLARATION, field, flags);
         if self.at("async") {
             self.consume(buffer, budget);
@@ -156,7 +233,7 @@ impl<'a> JsParser<'a> {
         // generator/name
         if self.peek_ident_at(0) {
             self.parse_identifier_node(buffer, budget, FIELD_NAME);
-        } else {
+        } else if !(allow_anonymous && (self.at("(") || self.at("<"))) {
             self.open(buffer, budget, IDENTIFIER, FIELD_NAME, NodeFlags::NONE);
             self.cursor
                 .emit_missing(buffer, budget, TOK_IDENT, TokenFlags::MISSING);
@@ -286,15 +363,28 @@ impl<'a> JsParser<'a> {
         } else {
             // Find matching ')' after a possible '<' group; simple lookahead:
             let mut n = modifier;
+            let mut angle = 0i32;
             while let Some(text) = self.cursor.peek_text(n) {
-                if text == "(" {
-                    method = true;
-                    break;
+                match text {
+                    "(" if angle == 0 => {
+                        method = true;
+                        break;
+                    }
+                    "<" => angle += 1,
+                    ">" => angle = (angle - 1).max(0),
+                    ">>" => angle = (angle - 2).max(0),
+                    ">>>" => angle = (angle - 3).max(0),
+                    "=" | ";" | "{" if angle == 0 => break,
+                    "=" | ";" | "{" if angle > 0 => {}
+                    _ => {}
                 }
-                if matches!(text, "=" | ";" | "{") || n > modifier + 8 {
+                if matches!(text, "=" | ";" | "{") && angle == 0 {
                     break;
                 }
                 n += 1;
+                if n > modifier + 64 {
+                    break;
+                }
             }
         }
         if method {

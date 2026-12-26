@@ -76,6 +76,42 @@ fn node_from_tokens(
     ))
 }
 
+fn template_node(
+    source: &str,
+    span: Span,
+    plan: ParsePlan,
+    svelte: bool,
+) -> (Arc<GreenNode>, Vec<CoreDiagnostic>, bool) {
+    let parsed = super::template::parse_template(source, span, svelte);
+    let width = parsed
+        .children
+        .iter()
+        .fold(0u32, |sum, child| sum.saturating_add(child_width(child)));
+    let flags = if parsed.recovered {
+        NodeFlags::RECOVERED
+    } else {
+        NodeFlags::NONE
+    };
+    let _ = plan;
+    (
+        Arc::new(GreenNode::new(
+            COMPONENT_TEMPLATE_ELEMENT,
+            width,
+            flags,
+            parsed.children.into_boxed_slice(),
+        )),
+        parsed.diagnostics,
+        parsed.recovered,
+    )
+}
+
+fn child_width(child: &GreenChild) -> u32 {
+    match child {
+        GreenChild::Node { node, .. } => node.width,
+        GreenChild::Token(token) => token.width,
+    }
+}
+
 fn error_item(token: LosslessToken, plan: ParsePlan) -> ItemParse {
     let node = Arc::new(GreenNode::new(
         COMPONENT_ERROR,
@@ -101,18 +137,23 @@ pub(crate) fn parse_component_item(
     start: usize,
     plan: ParsePlan,
     _budget: &mut ParseBudget,
+    svelte: bool,
 ) -> Result<ItemParse, &'static str> {
     let Some(first) = tokens.get(start).copied() else {
         return Err("component_item_missing");
     };
     if first.kind == TOK_TEMPLATE_CONTENT {
-        let node = node_from_tokens(COMPONENT_TEMPLATE_ELEMENT, &[first], plan, false, true);
+        let (node, diagnostics, recovered) = template_node(source, first.span, plan, svelte);
         return Ok(ItemParse {
             node,
             next_token: start + 1,
-            diagnostics: Vec::new(),
+            diagnostics,
             ambiguity_forests: Vec::new(),
-            status: ParseStatus::Complete,
+            status: if recovered {
+                ParseStatus::Recovered
+            } else {
+                ParseStatus::Complete
+            },
         });
     }
     if first.kind != TOK_OPEN_TAG {
@@ -147,13 +188,39 @@ pub(crate) fn parse_component_item(
             first.span,
         ));
     }
-    let node = node_from_tokens(
-        element_kind(tag),
-        &consumed,
-        plan,
-        recovered,
-        tag == TagKind::Template,
-    );
+    let mut node = node_from_tokens(element_kind(tag), &consumed, plan, recovered, false);
+    if tag == TagKind::Template
+        && let Some(content) = consumed
+            .iter()
+            .find(|token| token.kind == TOK_TEMPLATE_CONTENT)
+    {
+        let parsed = super::template::parse_template(source, content.span, svelte);
+        let mut children = Vec::new();
+        if let Some(open) = consumed.first().copied() {
+            children.push(GreenChild::Token(green_token(open, plan)));
+        }
+        children.extend(parsed.children);
+        if let Some(close) = consumed.last().copied().filter(|t| t.kind == TOK_CLOSE_TAG) {
+            children.push(GreenChild::Token(green_token(close, plan)));
+        }
+        let width = children
+            .iter()
+            .fold(0u32, |sum, child| sum.saturating_add(child_width(child)));
+        let any_recovered = recovered || parsed.recovered;
+        let flags = if any_recovered {
+            NodeFlags::RECOVERED
+        } else {
+            NodeFlags::NONE
+        };
+        recovered = any_recovered;
+        diagnostics.extend(parsed.diagnostics);
+        node = Arc::new(GreenNode::new(
+            COMPONENT_TEMPLATE_ELEMENT,
+            width,
+            flags,
+            children.into_boxed_slice(),
+        ));
+    }
     Ok(ItemParse {
         node,
         next_token: index,
@@ -240,7 +307,7 @@ pub(crate) fn component_regions<K: ComponentLanguage>(source: &str) -> Vec<Docum
                 span: token.span,
                 content_span: token.span,
                 language_id: None,
-                unsupported: Some("template_markup_syntax_not_parsed"),
+                unsupported: None,
             });
             index += 1;
             continue;
@@ -287,11 +354,7 @@ pub(crate) fn component_regions<K: ComponentLanguage>(source: &str) -> Vec<Docum
                 (EmbeddedRegionKind::Script, language, unsupported)
             }
             TagKind::Style => (EmbeddedRegionKind::Style, None, style_language(open_text)),
-            TagKind::Template => (
-                EmbeddedRegionKind::Template,
-                None,
-                Some("template_markup_syntax_not_parsed"),
-            ),
+            TagKind::Template => (EmbeddedRegionKind::Template, None, None),
         };
         regions.push(DocumentRegion {
             kind,
@@ -341,7 +404,7 @@ impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
         plan: ParsePlan,
         budget: &mut ParseBudget,
     ) -> Result<ItemParse, &'static str> {
-        parse_component_item(source, tokens, start, plan, budget)
+        parse_component_item(source, tokens, start, plan, budget, K::SVELTE)
     }
 
     fn supports_plan(&self, _plan: ParsePlan) -> bool {

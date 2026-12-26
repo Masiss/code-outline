@@ -56,6 +56,7 @@ terminal DOTDOT_EQ kind punct text ..=
 terminal ARROW kind punct text ->
 terminal FAT_ARROW kind punct text =>
 terminal QUESTION kind punct text ?
+terminal AT kind punct text @
 terminal AMP kind punct text &
 terminal AMPAMP kind punct text &&
 terminal AMP_ASSIGN kind punct text &=

@@ -1184,3 +1184,22 @@ synchronous capability restored.
   347 passed, 0 failed, 25 ignored) and
   `cargo test --features application -- --test-threads=1` exit 0 (64 suites,
   283 passed, 0 failed, 2 ignored).
+
+### M31 remediation closure (2026-12-26)
+
+M31 mandatory gates are now **COMPLETE/PASS** on current source; the earlier
+`331097d` 5 MiB deferred PASS remains withdrawn and is not reused. Current
+full-synchronous 5 MiB helper sync p95 **47.69 ms** (20 representative edits,
+p50 37.12 ms; core 19.74 ms, application 20.48 ms), with fresh parse, runtime,
+structural delta, relationship and workspace index work and baseline >2 MiB
+scale-check skip with explicit coverage uncertainty. 50k helper HWM 122.63 MiB,
+50k app 113.94 MiB, idle 3.30 MiB, 1k 8.08 MiB, 10k 28.39 MiB, 10k edit p95
+0.670 ms, cross-file p95 9.508 ms, 100k growth 0%; cancellation/recovery and
+current `tools/check.sh` pass (full serial application 283 passed/0 failed/2
+ignored; helper 42+3). Stretch targets remain unmet (50k≤64 MiB, 5 MiB≤15 ms,
+cross≤5 ms). See [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) and current receipts
+in [EVIDENCE.md](EVIDENCE.md).
+
+M32 remains **IN PROGRESS / NOT MEASURED** against its independent frozen
+Gate B–G contracts; M31 work is not M32 qualification evidence. See
+[M32-GATE-MATRIX.md](M32-GATE-MATRIX.md).

@@ -174,9 +174,10 @@ compiler fallback.
   precision/recall, freshness and overhead. In helper `--scale` mode a sync
   computes the full baseline pipeline synchronously (outline, structural delta,
   relationship update, workspace index); scale live checks skip sources >2 MiB
-  with explicit `coverage_uncertain=true`, as in M30. Full synchronous 5 MiB
-  sync is currently too slow and M31 remains open (see M31 gate matrix); no
-  deferred response is used to claim capability coverage.
+  with explicit `coverage_uncertain=true`, as in M30. Current full synchronous
+  5 MiB sync p95 is 47.69 ms (M31 mandatory PASS; see M31 gate matrix); no
+  deferred response is used to claim capability coverage. M32 qualification
+  remains open (see M32 gate matrix).
 
 ### 3.4 Configuration, observability, cache and platform
 

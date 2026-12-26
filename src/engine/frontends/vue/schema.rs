@@ -52,7 +52,6 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         facts_projection: false,
     },
     unsupported: &[
-        "template_markup_syntax_not_parsed",
         "embedded_style_language_not_qualified",
         "embedded_script_languages_limited_to_javascript_and_typescript",
     ],

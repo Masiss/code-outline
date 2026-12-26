@@ -25,6 +25,8 @@ const KEYWORDS: &[&str] = &[
     "for",
     "range",
     "switch",
+    "select",
+    "goto",
     "case",
     "default",
     "break",
@@ -39,8 +41,8 @@ const KEYWORDS: &[&str] = &[
 ];
 
 const MULTI_PUNCT: &[&str] = &[
-    "...", ":=", "+=", "-=", "*=", "/=", "%=", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>",
-    "++", "--",
+    "...", ":=", "+=", "-=", "*=", "/=", "%=", "==", "!=", "<-", "<=", ">=", "&&", "||", "<<=",
+    ">>=", "<<", ">>", "++", "--", "&^=", "|=", "&=", "^=", "&^",
 ];
 
 fn is_keyword(text: &str) -> bool {
@@ -139,12 +141,19 @@ impl<'a> GoLexer<'a> {
             }
         }
         let text = &self.source[start..self.pos];
-        let kind = if is_keyword(text) {
+        let contextual_builtin = matches!(text, "make" | "new") && {
+            let mut i = self.pos;
+            while matches!(self.source.as_bytes().get(i), Some(b' ' | b'\t')) {
+                i += 1;
+            }
+            self.source.as_bytes().get(i) == Some(&b'(')
+        };
+        let kind = if is_keyword(text) && !matches!(text, "make" | "new") || contextual_builtin {
             TOK_KEYWORD
         } else {
             TOK_IDENT
         };
-        let trigger = if kind == TOK_KEYWORD {
+        let trigger = if kind == TOK_KEYWORD && !matches!(text, "make" | "new") {
             keyword_triggers_semi(text)
         } else {
             true

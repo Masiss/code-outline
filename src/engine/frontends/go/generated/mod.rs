@@ -11,6 +11,7 @@ use self::binding::{GeneratedArtifacts, artifacts};
 use self::boundary::{raw_item_end_at, scan_item_structure};
 use super::*;
 use crate::engine::budget::ParseBudget;
+use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind, ParseStatus};
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
 };
@@ -30,7 +31,7 @@ use crate::engine::lex_incremental::{
     IncrementalLex, LexDocument, build_lex_document, incremental_lex_document,
 };
 use crate::engine::parse_plan::ParsePlan;
-use crate::engine::schema::{LanguageSpec, TokenKindId};
+use crate::engine::schema::{LanguageSpec, NodeFlags, TokenKindId};
 use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -195,6 +196,34 @@ impl GeneratedGoFrontend {
             )?
         };
         outcome = finalize_item(plan, outcome)?;
+        if plan == ParsePlan::FullSyntax
+            && outcome.status == ParseStatus::Complete
+            && outcome.ambiguity.is_none()
+        {
+            let language = GoDocumentLanguage { artifacts };
+            let validation = language.validation_diagnostics(source, raw);
+            if !validation.is_empty() {
+                outcome.status = ParseStatus::Recovered;
+                for diagnostic in validation {
+                    if budget.diagnostic_slot() {
+                        outcome.diagnostics.push(diagnostic);
+                    }
+                }
+                let added = NodeFlags::TOP_ITEM | NodeFlags::RECOVERED;
+                if !outcome.node.flags.contains(added) {
+                    if let Some(inner) = Arc::get_mut(&mut outcome.node) {
+                        inner.flags |= added;
+                    } else {
+                        outcome.node = Arc::new(GreenNode::new(
+                            outcome.node.kind,
+                            outcome.node.width,
+                            outcome.node.flags | added,
+                            outcome.node.children.clone(),
+                        ));
+                    }
+                }
+            }
+        }
         outcome.node =
             projection::apply_projection_with_tokens(plan, outcome.node, raw, &cut_tokens)?;
         Ok(ItemParse {
@@ -304,6 +333,91 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
 
     fn map_terminal(&self, source: &str, token: LosslessToken) -> Option<u16> {
         tokens::map_terminal(self.artifacts, token, source)
+    }
+
+    fn validation_diagnostics(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+    ) -> Vec<CoreDiagnostic> {
+        let syntax: Vec<&LosslessToken> =
+            tokens.iter().filter(|token| !token.is_trivia()).collect();
+        let mut diagnostics = Vec::new();
+        for window in syntax.windows(2) {
+            let left = window[0].text(source);
+            let right = window[1].text(source);
+            let operator = matches!(
+                left,
+                "+" | "-"
+                    | "*"
+                    | "/"
+                    | "%"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | "<<"
+                    | ">>"
+                    | "&&"
+                    | "||"
+                    | "=="
+                    | "!="
+                    | "<"
+                    | "<="
+                    | ">"
+                    | ">="
+                    | "="
+                    | ":="
+                    | "+="
+                    | "-="
+                    | "*="
+                    | "/="
+                    | "%="
+                    | "&="
+                    | "|="
+                    | "^="
+                    | "<<="
+                    | ">>="
+                    | "&^="
+            );
+            let missing_rhs = matches!(right, "}" | ")" | "]" | "," | ":" | ";");
+            if operator && missing_rhs {
+                diagnostics.push(CoreDiagnostic::new(
+                    DiagnosticKind::UnexpectedToken,
+                    window[0].span,
+                ));
+            }
+        }
+        if let Some(last) = syntax.last() {
+            let text = last.text(source);
+            if matches!(
+                text,
+                "+" | "-"
+                    | "*"
+                    | "/"
+                    | "%"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | "<<"
+                    | ">>"
+                    | "&&"
+                    | "||"
+                    | "=="
+                    | "!="
+                    | "<"
+                    | "<="
+                    | ">"
+                    | ">="
+                    | "="
+                    | ":="
+            ) {
+                diagnostics.push(CoreDiagnostic::new(
+                    DiagnosticKind::UnexpectedToken,
+                    last.span,
+                ));
+            }
+        }
+        diagnostics
     }
 
     fn cut_ranges(&self, source: &str, tokens: &[LosslessToken]) -> Vec<(usize, usize)> {

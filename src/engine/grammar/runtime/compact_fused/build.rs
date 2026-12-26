@@ -104,10 +104,10 @@ pub(super) fn try_fuse_unary(
     state: usize,
     terminal: usize,
     can_fuse: bool,
-    production_count: usize,
+    _production_count: usize,
     terminal_count: usize,
 ) -> Option<u64> {
-    if !can_fuse || production_count > 255 {
+    if !can_fuse {
         return None;
     }
     let state_count = table.state_count as usize;
@@ -124,7 +124,6 @@ pub(super) fn try_fuse_unary(
         if production >= 255
             || table.production_rhs_len[production] != 1
             || is_const_target(constants, production, state_count).is_none()
-            || production_count > 255
         {
             break;
         }
@@ -199,10 +198,10 @@ pub(super) fn try_fuse_single_const(
     state: usize,
     terminal: usize,
     can_fuse: bool,
-    production_count: usize,
+    _production_count: usize,
     terminal_count: usize,
 ) -> Option<u64> {
-    if !can_fuse || production_count > 255 {
+    if !can_fuse {
         return None;
     }
     let state_count = table.state_count as usize;
@@ -211,7 +210,7 @@ pub(super) fn try_fuse_single_const(
         return None;
     }
     let production = (-raw - 1) as u32 as usize;
-    if production >= 255 || production_count > 255 {
+    if production >= 255 {
         return None;
     }
     let rhs_len = *table.production_rhs_len.get(production)?;
@@ -269,10 +268,10 @@ pub(super) fn try_fuse_prefix_unary(
     state: usize,
     terminal: usize,
     can_fuse: bool,
-    production_count: usize,
+    _production_count: usize,
     terminal_count: usize,
 ) -> Option<u64> {
-    if !can_fuse || production_count > 255 {
+    if !can_fuse {
         return None;
     }
     let state_count = table.state_count as usize;

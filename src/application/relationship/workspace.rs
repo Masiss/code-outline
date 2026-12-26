@@ -17,6 +17,7 @@ use super::types::{
 
 mod active;
 mod checks;
+pub(super) mod incremental;
 mod knowledge;
 
 use knowledge::WorkspaceKnowledge;

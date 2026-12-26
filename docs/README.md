@@ -31,8 +31,12 @@ claims.
 - [M31-SCOPE.md](M31-SCOPE.md) — frozen M31 scalability measurement contracts,
   effective configurations and mandatory/stretch gates.
 - [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) — living M31 gate matrix and current
-  source evidence (IN PROGRESS; 5 MiB mandatory gate FAIL after audit; stretch
-  disposition).
+  source evidence (mandatory gates PASS/COMPLETE at 2026-12-26 checkpoint;
+  stretch disposition and historical audit preserved).
+- [M32-SCOPE.md](M32-SCOPE.md) — frozen M32 core completeness, intelligence
+  qualification and consolidation contracts (Gate B–G).
+- [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md) — living M32 gate matrix
+  (IN PROGRESS / NOT MEASURED; independent corpora/oracles not yet frozen).
 
 ## Historical records and evidence (non-normative)
 

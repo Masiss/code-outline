@@ -3,6 +3,7 @@
 
 pub mod generated;
 pub mod lexer;
+mod lexer_path;
 pub mod schema;
 
 use crate::engine::frontends::simple_generated::SimpleGeneratedLanguage;
@@ -53,5 +54,9 @@ impl SimpleGeneratedLanguage for RustGenerated {
 
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
+    }
+
+    fn standalone_item_kind() -> Option<TokenKindId> {
+        Some(TOK_MACRO)
     }
 }

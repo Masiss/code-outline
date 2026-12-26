@@ -3,6 +3,7 @@
 
 pub(crate) mod lexer;
 pub(crate) mod parser;
+pub(crate) mod template;
 pub mod tokens;
 
 use crate::engine::schema::{LanguageSpec, NodeKindId};

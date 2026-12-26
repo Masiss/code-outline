@@ -13,10 +13,11 @@ use crate::outline::ParseResult;
 
 use super::extract;
 use super::types::{
-    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate,
-    content_fingerprint,
+    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipSnapshot,
+    RelationshipUpdate, content_fingerprint,
 };
 
+mod active;
 mod files;
 mod names;
 mod names_hash;
@@ -40,6 +41,9 @@ pub struct RelationshipIndex {
     pub(super) path_keys: NameTable,
     pub(super) next_id: u32,
     pub(super) retained_bytes: usize,
+    /// Single most recently live-edited document snapshot used for conservative
+    /// incremental updates; never populated by passive registration.
+    pub(super) active: Option<(String, u64, RelationshipSnapshot)>,
 }
 
 impl RelationshipIndex {
@@ -52,6 +56,7 @@ impl RelationshipIndex {
             path_keys: NameTable::new(),
             next_id: 1,
             retained_bytes: 0,
+            active: None,
         }
     }
 
@@ -191,9 +196,17 @@ impl RelationshipIndex {
         self.path_keys.clear();
         self.next_id = 1;
         self.retained_bytes = 0;
+        self.active = None;
     }
 
     pub fn remove(&mut self, path: &str) -> bool {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|(active, _, _)| active == path)
+        {
+            self.active = None;
+        }
         storage::remove_file(self, path)
     }
 
@@ -302,6 +315,14 @@ impl RelationshipIndex {
             }
         } else if self.files.len() >= self.limits.max_workspace_files {
             return Err(RelationshipError::FileLimit);
+        }
+        if self.files.len() == 1
+            && let Some((old_source, old_parsed)) = before
+            && let Some(update) = self.try_incremental_active(
+                path, language, revision, old_source, old_parsed, source, parsed,
+            )
+        {
+            return Ok(update);
         }
         let existing = self.files.contains_key(path);
         let declarations_unchanged = before.is_some_and(|(old_source, old_parsed)| {

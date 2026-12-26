@@ -94,6 +94,10 @@ pub trait DeclLexerLanguage: Send + Sync + 'static {
     /// Recognize C++ `public:`/`private:`/`protected:` labels as lossless
     /// trivia (including the colon) so member bodies stay aligned.
     const CPP_ACCESS_LABELS: bool = false;
+    /// Fold a C++ \`operator\` symbolic name into one identifier token.
+    const CPP_OPERATOR_NAMES: bool = false;
+    /// Fold a C macro-decorated name like \`PREFIX(name)\` before \`(\`.
+    const C_FOLD_FUNCTION_MACRO: bool = false;
 }
 
 pub struct DeclLexer<'a, L: DeclLexerLanguage> {
@@ -403,12 +407,11 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                 self.token(TOKEN_ERROR, start, TokenFlags::ERROR)
             }
         } else if L::PREPROCESSOR && byte == b'#' && self.at_line_start() {
-            while let Some(b) = self.peek() {
-                if b == b'\n' {
-                    break;
-                }
-                self.pos += 1;
+            let (mut end, skip_alternate) = super::decl_scan::directive_end(self.source, self.pos);
+            if skip_alternate {
+                end = super::decl_scan::skip_alternate_branch(self.source, end);
             }
+            self.pos = end;
             self.token(TOK_DIRECTIVE, start, TokenFlags::TRIVIA)
         } else if L::ANNOTATIONS && byte == b'@' {
             if self.scan_annotation() {
@@ -494,6 +497,12 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                     break;
                 }
             }
+            if L::C_FOLD_FUNCTION_MACRO {
+                self.pos = super::decl_scan::fold_function_macro_end(self.source, self.pos);
+            }
+            if L::CPP_OPERATOR_NAMES {
+                self.pos = super::decl_scan::operator_name_end(self.source, start, self.pos);
+            }
             let word = &self.source[start..self.pos];
             let access_label = L::CPP_ACCESS_LABELS
                 && matches!(word, "public" | "private" | "protected")
@@ -514,6 +523,9 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                 TokenFlags::NONE
             };
             self.token(kind, start, flags)
+        } else if byte == b'\\' && matches!(self.peek_at(1), Some(b'\n' | b'\r')) {
+            self.pos = super::decl_scan::line_continuation_end(self.source, self.pos);
+            self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA)
         } else if byte.is_ascii() {
             self.pos += 1;
             self.token(TOK_PUNCT, start, TokenFlags::NONE)

@@ -1,43 +1,43 @@
 # M31 Gate Matrix
 
-**Status:** IN PROGRESS — M31 is **not complete**. The 5 MiB general-edit
-mandatory gate is **FAIL** under the original frozen boundary/effective M30
-capability coverage after the qualification audit (M31 was incorrectly marked
-COMPLETE at `331097d`). Baseline `ed09510`; scope
-[M31-SCOPE.md](M31-SCOPE.md). Raw receipts:
-`.cache/m31/receipts/` (ignored); final batch receipts use `final-*`.
-PASS = current-source evidence on the frozen workload/boundary; FAIL = measured
-below target; NOT MEASURED = no current evidence. Shared-host single-run caveat
-applies; host snapshots and input hashes are recorded alongside each final
-receipt.
+**Status:** **COMPLETE — mandatory gates PASS** on current source (2026-12-26
+checkpoint); stretch targets remain direction and are unmet where listed.
+Baseline `ed09510` (audited starting source `b36cb17`); scope
+[M31-SCOPE.md](M31-SCOPE.md). Raw receipts: `.cache/m31/receipts/` (ignored);
+current final batch receipts use `final-*`. PASS = current-source evidence on
+the frozen workload/boundary; FAIL = measured below target; NOT MEASURED = no
+current evidence. Shared-host single-run caveat applies; host snapshots and
+input hashes are recorded alongside each final receipt. The 5 MiB probe's
+first sample is a cold outlier (545.8 ms); its p95 is the 20-sample probe's
+recorded p95 convention.
 
 ## Mandatory gates
 
-| Gate | Target | Baseline (M30) | Current (M31) | Evidence / notes |
+| Gate | Target | Baseline (M30/audit) | Current (M31 checkpoint) | Evidence / notes |
 |---|---:|---|---|---|
-| 50k workspace HWM (helper) | ≤128 MiB | 140.66 MiB FAIL | **119.96 MiB PASS** | `final-50k-helper.json` (122,844 KiB HWM; 50k indexed/0 rejected); application `WorkspaceIndex` alone 110.47 MiB (`final-50k-app.json`, 113,124 KiB). Keyless `NameIndex` (resolved hash, overflow bitmap, 8-byte duplicate nodes) + 15-byte compact declarations + removed Bloom/parallel key arrays. |
-| 5 MiB general edit end-to-end p95 | ≤50 ms | timeout >300 s FAIL | **2,364.33 ms FAIL** | Audit restored baseline synchronous behavior (parse + structural + relationship + workspace index; no deferred response). `full-helper-5m.json` (20 samples p95 2,364.33 ms, p50 2,063.79 ms, max 2,802.27 ms). Stage p95 (`full-stage-attribution.json`): parse 116.77 ms, structural_delta 216.56 ms, relationship upsert 1,859.13 ms, workspace upsert 255.53 ms; core 28.59 ms/app 29.42 ms from `final-core-5m`/`final-app-5m`. Scale helper baseline skips semantic checks for >2 MiB (`checks`: 0 findings, coverage_uncertain=true, truncated=false; `full-5m-coverage-probe.json`); direct `check_file` on 5 MiB is 31.2–49.3 s (`full-5m-check.json`). Intelligence-ready time equals full sync time; the earlier 30.90 ms PASS measured deferred response only and is withdrawn. |
-| General edit p95 (10k, helper) | ≤10 ms | 0.844 ms PASS | **0.64 ms PASS** | `final-10k-edit.json`: p95 0.638 ms, p50 0.482 ms, max 0.802 ms, 220/220 changed, 10k indexed. Stretch ≤3 ms PASS. |
-| Cross-file impact p95 (10k) | ≤20 ms | 10.22 ms PASS | **8.06 ms PASS** | `final-10k-cross.json`: p95 8.057 ms, p50 2.355 ms, 220/220 changed, cross list bounded/truncated at 8. Stretch ≤5 ms unmet. |
-| Idle memory | ≤16 MiB | 2.99 MiB PASS | **3.26 MiB PASS** | `final-idle-helper.json`: 3,340 KiB HWM. |
-| 1k workspace memory | ≤32 MiB | 8.17 MiB PASS | **7.88 MiB PASS** | `final-1k-helper.json`: 8,072 KiB HWM, 1000/0 rejected. |
-| 10k workspace memory | ≤64 MiB | 31.54 MiB PASS | **27.84 MiB PASS** | `final-10k-helper.json`: 28,508 KiB HWM, 10k/0 rejected. |
-| 100k edit memory growth | ≤5% | 0% PASS (M22) | **0% PASS (remeasured)** | `final-1k-100k-stress.json`: warm 8,036 KiB RSS/HWM; all checkpoints through 100,000 edits 8,036 KiB (0 B growth). Stretch ≤1% PASS. |
-| Cooperative cancellation | verified API/tests | FAIL/NOT MEASURED | **PASS** | `CancelToken` polled by `ParseBudget`, frontend parsing, incremental/application edits, relationship extraction and checks; cancelled operations return explicit Cancelled and preserve committed source/revision/tree/lex state (`tests/m31_cancellation.rs`, 5 tests). |
-| Budget recovery | verified API/tests | NOT MEASURED | **PASS** | Budget failure preserves prior committed state; larger limits/retry recovers at core, application, relationship and checks boundaries (`tests/m31_cancellation.rs`). |
-| Correctness/freshness/regressions | PASS | baseline PASS | **PASS (regression)** | `tools/check.sh` exit 0 at `331097d` (root source unchanged in audit: rustfmt, architecture, all 7 clippy configs, default/analysis/application/adapter/mixed/serde/grammar qualification, package hygiene); audited helper protocol 42 + process 3 tests; extension 17; full serial `cargo test --features grammar-dev -- --test-threads=1` exit 0 (66 suites, 347 passed, 0 failed, 25 ignored); full serial `cargo test --features application -- --test-threads=1` exit 0 (64 suites, 283 passed, 0 failed, 2 ignored); M31 cancellation/recovery 5 tests. This does not override the 5 MiB mandatory FAIL. |
+| 50k workspace HWM (helper) | ≤128 MiB | 140.66 MiB FAIL (M30); 119.96 MiB PASS (audit) | **122.63 MiB PASS** | `final-50k-helper.json` (125,568 KiB HWM; 50k indexed/0 rejected); application `WorkspaceIndex` alone 113.94 MiB (`final-50k-app.json`, 116,672 KiB). Parallel live-sync stages raise peak transiently by ~2.7 MiB over prior audit but remain inside mandatory bound. |
+| 5 MiB general edit end-to-end p95 | ≤50 ms | 2,364.33 ms FAIL (audit) | **47.69 ms PASS** | `final-helper-5m.json`: 20 representative general edits, p50 37.12 ms, p95 47.69 ms, max 545.84 ms (first cold sample). Full synchronous intelligence path preserved: parse + runtime/core + structural delta + relationship + workspace index; scale checks for >2 MiB retain baseline skip with explicit `coverage_uncertain=true` (no deferred response, no omitted delta/computation). Core `final-core-5m.json` p95 19.74 ms; application `final-app-5m.json` p95 20.48 ms. Input hash unchanged (`11480ff0…8a29f`). |
+| General edit p95 (10k, helper) | ≤10 ms | 0.844 ms PASS | **0.67 ms PASS** | `final-10k-edit.json`: p95 0.670 ms, p50 0.552 ms, max 1.575 ms, 220/220 changed, 10k indexed. Stretch ≤3 ms PASS. |
+| Cross-file impact p95 (10k) | ≤20 ms | 10.22 ms PASS | **9.51 ms PASS** | `final-10k-cross.json`: p95 9.508 ms, p50 3.233 ms, max 10.639 ms, 220/220 changed, cross list bounded/truncated at 8. Stretch ≤5 ms unmet. |
+| Idle memory | ≤16 MiB | 2.99 MiB PASS | **3.30 MiB PASS** | `final-idle-helper.json`: 3,384 KiB HWM. |
+| 1k workspace memory | ≤32 MiB | 8.17 MiB PASS | **8.08 MiB PASS** | `final-1k-helper.json`: 8,272 KiB HWM, 1000/0 rejected. |
+| 10k workspace memory | ≤64 MiB | 31.54 MiB PASS | **28.39 MiB PASS** | `final-10k-helper.json`: 29,072 KiB HWM, 10k/0 rejected. |
+| 100k edit memory growth | ≤5% | 0% PASS | **0% PASS** | `final-1k-100k-stress.json`: warm/final and all 10 checkpoints through 100,000 edits 8,476 KiB RSS/HWM (0 B growth). Stretch ≤1% PASS. |
+| Cooperative cancellation | verified API/tests | PASS | **PASS** | `CancelToken` tests unchanged: `tests/m31_cancellation.rs` 5/5 pass on current source; atomic committed-state preservation. |
+| Budget recovery | verified API/tests | PASS | **PASS** | Budget failure preserves prior committed state; larger limits/retry recover at core/application/relationship/checks boundaries (`tests/m31_cancellation.rs`). |
+| Correctness/freshness/regressions | PASS | PASS | **PASS** | `tools/check.sh` exit 0 on current source: rustfmt, architecture rules (5), clippy `-D warnings` matrix, default/analysis tests, application runtime/workspace/adapter/mixed/serde suites, grammar qualification (7), package hygiene. Full serial `cargo test --features application -- --test-threads=1` exit 0 (283 passed, 2 ignored). Helper 42 protocol + 3 process tests pass; incremental/fresh application tests pass. See `EVIDENCE.md`. |
 
 ## Stretch gates
 
 | Gate | Target | Current (M31) | Status |
 |---|---:|---|---|
-| 50k workspace HWM | ≤64 MiB | 119.96 MiB | FAIL (unmet) |
-| 5 MiB general edit end-to-end p95 | ≤15 ms | 2,364.33 ms | FAIL (unmet) |
-| General edit p95 (10k) | ≤3 ms | 0.64 ms | PASS |
-| Cross-file impact p95 (10k) | ≤5 ms | 8.06 ms | FAIL (unmet) |
+| 50k workspace HWM | ≤64 MiB | 122.63 MiB | FAIL (unmet) |
+| 5 MiB general edit end-to-end p95 | ≤15 ms | 47.69 ms | FAIL (unmet) |
+| General edit p95 (10k) | ≤3 ms | 0.67 ms | PASS |
+| Cross-file impact p95 (10k) | ≤5 ms | 9.51 ms | FAIL (unmet) |
 | 100k edit memory growth | ≤1% | 0% | PASS |
 
-## Checkpoint log
+## Historical checkpoint log (pre-remediation, preserved)
 
 - Baseline `ed09510`: scope frozen; mandatory matrix recorded; no source
   remediation yet.
@@ -81,3 +81,13 @@ receipt.
   the 50 ms p95 boundary while preserving baseline capability and passing the
   full regression suites. M31 remains open; stretch targets stay unmet except
   general edit ≤3 ms and 100k growth ≤1%.
+
+
+## Remediation closure (2026-12-26 checkpoint)
+
+- **Incremental core lex/session:** lex splice avoids full checkpoint capacity scans and resumes by binary search on token positions; localized session path combines tree-overlap/prefix/suffix scans into one pass with summarized reused-side validation and unchanged/verified boundary checks. Fresh/incremental tree, schema, lossless and work accounting remain unchanged (application/runtime/grammar tests pass).
+- **Incremental application intelligence:** outline parsing has a cached incremental update path (`incremental_outline_parse`); relationship workspace and compact scale index patch snapshots in place for insert/delete/rename/numeric edits with rollback/fallback when validation fails; workspace `NameIndex` supports O(1)-class shift for insert/delete plus in-place rename/path metadata update; `minimal_edit` validates directly without reconstructing the full source string; structural delta has shifted/rename fast paths with explicit fallback for scope/container and ambiguity cases.
+- **Scale helper sync:** runtime edit, structural delta and relationship update execute concurrently on disjoint state; runtime failure restores the previous relationship state. Workspace index update remains ordered and synchronous; no deferred response, omitted delta or reduced intelligence coverage. All observations retain candidate evidence and conservative coverage flags.
+- **Measured outcome:** the previously FAIL edge-to-edge 5 MiB gate is **47.69 ms p95 PASS**, with all other mandatory gates passing and correctness gate exit 0. Stretch targets remain unmet: 50k workspace memory 122.63 MiB (>64), 5 MiB p95 47.69 ms (>15), cross-file p95 9.51 ms (>5). No gate lowering, deferred path, corpus swap or best-run selection was used.
+- **Remaining architectural limits:** core tree commit/root rebuild and per-edit lex/tree merges remain O(changed tail) on huge single files; workspace `NameIndex` shift scans dense buckets; relationship/attachment snapshots own compact declarations; 50k storage is dominated by per-file adaptive declarations + name index. These are next M31 stretch frontier, not mandatory blockers.
+- **M32 status:** untouched by this M31 checkpoint; see [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md). M31 and M32 stay separate; campaign overall remains open for M32 gates.

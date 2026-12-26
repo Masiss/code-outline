@@ -21,7 +21,19 @@ impl<'a> JsParser<'a> {
             "async" if self.at_n(1, "function") => {
                 self.parse_function_declaration(buffer, budget, 0, NodeFlags::NONE)
             }
-            "class" => self.parse_class_declaration(buffer, budget, 0, NodeFlags::NONE),
+            "class" | "abstract" => {
+                self.parse_class_declaration(buffer, budget, 0, NodeFlags::NONE)
+            }
+            "interface" => self.parse_interface(buffer, budget, NodeFlags::NONE),
+            "type" if self.is_type_alias_start() => {
+                self.parse_type_alias(buffer, budget, NodeFlags::NONE)
+            }
+            "enum" => self.parse_enum(buffer, budget, NodeFlags::NONE),
+            "namespace" | "module" if self.peek_ident_at(1) => {
+                self.parse_namespace(buffer, budget, NodeFlags::NONE)
+            }
+            "declare" => self.parse_declare(buffer, budget, NodeFlags::NONE),
+            "export" => self.parse_export(buffer, budget, NodeFlags::NONE),
             "if" => self.parse_if(buffer, budget, 0, NodeFlags::NONE),
             "for" => self.parse_for(buffer, budget, 0, NodeFlags::NONE),
             "while" => self.parse_while(buffer, budget, 0, NodeFlags::NONE),

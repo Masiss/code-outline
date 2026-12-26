@@ -34,6 +34,14 @@ pub(crate) trait GeneratedDocumentLanguage {
 
     fn map_terminal(&self, source: &str, token: LosslessToken) -> Option<TerminalId>;
 
+    fn validation_diagnostics(
+        &self,
+        _source: &str,
+        _tokens: &[LosslessToken],
+    ) -> Vec<CoreDiagnostic> {
+        Vec::new()
+    }
+
     fn cut_ranges(&self, _source: &str, _tokens: &[LosslessToken]) -> Vec<(usize, usize)> {
         Vec::new()
     }
@@ -102,6 +110,22 @@ fn parse_full_document<L: GeneratedDocumentLanguage>(
         CleanEntryOutcome::Complete(outcome) => outcome,
     };
     if is_clean_complete(&outcome, entry.binding.entry_kind, source) {
+        let validation = language.validation_diagnostics(source, tokens);
+        if !validation.is_empty() {
+            let mut children: Vec<GreenChild> = outcome.node.children.iter().cloned().collect();
+            let ranges = child_ranges(&children)?;
+            stamp_recovered_items(&mut children, &ranges, &validation)?;
+            let kept = retained_diagnostics(&validation, budget);
+            budget.record_reparsed_tokens(tokens.len() as u64);
+            budget.record_reparsed_bytes(source.len() as u64);
+            return Some(Ok(DocumentParse {
+                children,
+                diagnostics: kept,
+                ambiguity_forests: Vec::new(),
+                status: ParseStatus::Recovered,
+                resume_token: None,
+            }));
+        }
         return Some(Ok(complete_document(
             outcome.node,
             entry.binding.entry_kind,

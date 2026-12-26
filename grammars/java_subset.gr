@@ -28,10 +28,10 @@ rule items : %empty %node(generated_statements) | items item %node(generated_sta
 rule item : package_declaration %transparent | import_declaration %transparent | class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent ;
 rule package_declaration : PACKAGE semi_tokens SEMI %node(package_declaration;0,path,0) ;
 rule import_declaration : IMPORT semi_tokens SEMI %node(import_declaration;0,path,0) ;
-rule class_declaration : CLASS IDENT tail_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) ;
-rule interface_declaration : INTERFACE IDENT tail_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) ;
-rule enum_declaration : ENUM IDENT tail_tokens LBRACE group_tokens RBRACE %node(enum_declaration;0,name,type,0,body,0) ;
-rule record_declaration : RECORD IDENT tail_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) ;
+rule class_declaration : CLASS IDENT tail_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) | CLASS IDENT tail_tokens LBRACE members RBRACE SEMI %node(class_declaration;0,name,type,0,body,0,0) ;
+rule interface_declaration : INTERFACE IDENT tail_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) | INTERFACE IDENT tail_tokens LBRACE members RBRACE SEMI %node(interface_declaration;0,name,type,0,body,0,0) ;
+rule enum_declaration : ENUM IDENT tail_tokens LBRACE group_tokens RBRACE %node(enum_declaration;0,name,type,0,body,0) | ENUM IDENT tail_tokens LBRACE group_tokens RBRACE SEMI %node(enum_declaration;0,name,type,0,body,0,0) ;
+rule record_declaration : RECORD IDENT tail_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) | RECORD IDENT tail_tokens LBRACE members RBRACE SEMI %node(record_declaration;0,name,type,0,body,0,0) ;
 rule members : %empty %node(generated_statements) | members member %node(generated_statements;0,0) ;
 rule member : class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent | method_declaration %transparent | field_declaration %transparent | block %transparent ;
 rule method_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) ;

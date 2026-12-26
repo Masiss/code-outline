@@ -92,7 +92,12 @@ fn main() {
             }
             None => parse_annotated_grammar(RUST_GRAMMAR_SOURCE),
         };
-        let table = build_table(&grammar, TableAlgorithm::Lalr1)
+        let algorithm = if module_name == "go_subset_lalr" {
+            TableAlgorithm::CanonicalLr1
+        } else {
+            TableAlgorithm::Lalr1
+        };
+        let table = build_table(&grammar, algorithm)
             .unwrap_or_else(|errors| panic!("{module_name}: {errors:?}"));
         let package = resolve_package(package_source, &grammar, &annotations, base_spec)
             .unwrap_or_else(|errors| panic!("{module_name} package: {errors:?}"));

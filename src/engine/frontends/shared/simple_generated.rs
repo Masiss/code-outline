@@ -4,6 +4,7 @@
 //! frontends reuse the canonical generated-document, recovery and checkpoint
 //! paths rather than duplicating them.
 
+use super::decl_scan::ScanItemConfig;
 use crate::engine::budget::ParseBudget;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
@@ -52,6 +53,17 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
         new_source: &str,
     ) -> Result<IncrementalLex, &'static str>;
     fn synthetic_kind() -> TokenKindId;
+    fn standalone_item_kind() -> Option<TokenKindId> {
+        None
+    }
+    fn aggregate_needs_tail_semicolon() -> bool {
+        false
+    }
+    /// C-style top-level macro invocations/statements end without a trailing
+    /// semicolon or brace; recognize them as item boundaries.
+    fn item_ends_after_macro_call() -> bool {
+        false
+    }
 }
 
 pub(crate) struct SimpleGeneratedFrontend<L: SimpleGeneratedLanguage> {
@@ -93,9 +105,15 @@ pub(crate) fn scan_brace_item(
     source: &str,
     tokens: &[LosslessToken],
     start: usize,
-    collect_cuts: bool,
-    cut_markers: &[&str],
+    config: ScanItemConfig<'_>,
 ) -> SimpleItemStructure {
+    let ScanItemConfig {
+        collect_cuts,
+        cut_markers,
+        standalone_kind,
+        aggregate_tail_enabled,
+        macro_style_items,
+    } = config;
     let Some((first, _, first_text)) = peek_syntax(source, tokens, start) else {
         return SimpleItemStructure {
             end: tokens.len(),
@@ -108,10 +126,14 @@ pub(crate) fn scan_brace_item(
             cuts: Vec::new(),
         };
     }
+    let aggregate = matches!(first_text, "struct" | "union" | "enum" | "class");
+    let mut saw_top_paren = false;
     let mut brace = 0i32;
     let mut paren = 0i32;
     let mut bracket = 0i32;
     let mut pending_fn = false;
+    let mut aggregate_tail = false;
+    let mut saw_top_eq = false;
     let mut cut_open: Option<(usize, i32)> = None;
     let mut cuts = Vec::new();
     let mut end = tokens.len();
@@ -122,15 +144,48 @@ pub(crate) fn scan_brace_item(
             continue;
         }
         let text = token.text(source);
+        if index == first && standalone_kind.is_some_and(|kind| token.kind == kind) {
+            let mut next = index + 1;
+            while next < tokens.len() && tokens[next].is_trivia() {
+                next += 1;
+            }
+            end = if next < tokens.len() && tokens[next].text(source) == ";" {
+                next + 1
+            } else {
+                index + 1
+            };
+            break;
+        }
         if cut_markers.contains(&text) {
             pending_fn = true;
         }
         match text {
-            "(" => paren += 1,
-            ")" => paren -= 1,
+            "(" => {
+                if brace == 0 && paren == 0 && bracket == 0 {
+                    saw_top_paren = true;
+                }
+                paren += 1;
+            }
+            ")" => {
+                paren -= 1;
+                if macro_style_items && brace == 0 && paren == 0 && bracket == 0 {
+                    let mut next = index + 1;
+                    while next < tokens.len() && tokens[next].is_trivia() {
+                        next += 1;
+                    }
+                    let next_text = tokens.get(next).map(|t| t.text(source));
+                    if !matches!(next_text, Some("{" | ";" | "," | "=" | "(" | "[")) {
+                        end = index + 1;
+                        break;
+                    }
+                }
+            }
             "[" => bracket += 1,
             "]" => bracket -= 1,
             "{" => {
+                if brace == 0 && paren == 0 && bracket == 0 && saw_top_eq {
+                    saw_top_eq = true;
+                }
                 brace += 1;
                 if pending_fn && cut_open.is_none() {
                     cut_open = Some((index, brace));
@@ -148,21 +203,41 @@ pub(crate) fn scan_brace_item(
                 }
                 brace -= 1;
                 if brace == 0 && paren == 0 && bracket == 0 {
-                    let close = index;
-                    // Include an immediately following top-level semicolon if present.
                     let mut next = index + 1;
                     while next < tokens.len() && tokens[next].is_trivia() {
                         next += 1;
                     }
-                    end = if next < tokens.len() && tokens[next].text(source) == ";" {
-                        next + 1
-                    } else {
-                        close + 1
-                    };
-                    break;
+                    let next_text = tokens.get(next).map(|t| t.text(source));
+                    let mut after_macro = false;
+                    if macro_style_items && saw_top_eq && next_text != Some(";") {
+                        let mut after = next + 1;
+                        while after < tokens.len() && tokens[after].is_trivia() {
+                            after += 1;
+                        }
+                        if next_text.is_some()
+                            && tokens.get(after).map(|t| t.text(source)) == Some("(")
+                        {
+                            after_macro = true;
+                        }
+                    }
+                    if aggregate && !saw_top_paren && aggregate_tail_enabled {
+                        aggregate_tail = true;
+                    } else if !after_macro {
+                        let close = index;
+                        end = if next_text == Some(";") {
+                            next + 1
+                        } else {
+                            close + 1
+                        };
+                        break;
+                    }
                 }
             }
+            "=" if brace == 0 && paren == 0 && bracket == 0 => {
+                saw_top_eq = true;
+            }
             ";" if brace == 0 && paren == 0 && bracket == 0 => {
+                let _ = aggregate_tail;
                 end = index + 1;
                 break;
             }
@@ -231,8 +306,13 @@ fn parse_item<L: SimpleGeneratedLanguage>(
         source,
         tokens,
         start,
-        plan != ParsePlan::FullSyntax,
-        L::function_cut_markers(),
+        ScanItemConfig {
+            collect_cuts: plan != ParsePlan::FullSyntax,
+            cut_markers: L::function_cut_markers(),
+            standalone_kind: L::standalone_item_kind(),
+            aggregate_tail_enabled: L::aggregate_needs_tail_semicolon(),
+            macro_style_items: L::item_ends_after_macro_call(),
+        },
     );
     let end = structure.end;
     if end <= start || end > tokens.len() {
@@ -329,7 +409,19 @@ impl<L: SimpleGeneratedLanguage> GeneratedEntryAdapter for SimpleEntryAdapter<L>
         L::artifacts().spec
     }
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
-        scan_brace_item(source, tokens, start, false, L::function_cut_markers()).end
+        scan_brace_item(
+            source,
+            tokens,
+            start,
+            ScanItemConfig {
+                collect_cuts: false,
+                cut_markers: L::function_cut_markers(),
+                standalone_kind: L::standalone_item_kind(),
+                aggregate_tail_enabled: L::aggregate_needs_tail_semicolon(),
+                macro_style_items: L::item_ends_after_macro_call(),
+            },
+        )
+        .end
     }
     fn map_tokens(
         &self,
@@ -454,7 +546,18 @@ impl<L: SimpleGeneratedLanguage> GeneratedDocumentLanguage for SimpleDocumentLan
         let mut cuts = Vec::new();
         let mut start = 0usize;
         while start < tokens.len() {
-            let structure = scan_brace_item(source, tokens, start, true, L::function_cut_markers());
+            let structure = scan_brace_item(
+                source,
+                tokens,
+                start,
+                ScanItemConfig {
+                    collect_cuts: true,
+                    cut_markers: L::function_cut_markers(),
+                    standalone_kind: L::standalone_item_kind(),
+                    aggregate_tail_enabled: L::aggregate_needs_tail_semicolon(),
+                    macro_style_items: L::item_ends_after_macro_call(),
+                },
+            );
             cuts.extend(structure.cuts);
             if structure.end <= start || structure.end > tokens.len() {
                 break;

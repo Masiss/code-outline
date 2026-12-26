@@ -13,6 +13,7 @@ mod frontend;
 pub mod generated;
 mod lexer;
 mod parser;
+mod types;
 use crate::engine::lex::{LexedSource, LosslessToken};
 use crate::engine::parser_support::{GreenTrivia, PooledChildren, TokenCursor};
 use crate::engine::schema::{
@@ -83,6 +84,7 @@ pub const LABELED_STATEMENT: NodeKindId = 57;
 pub const NEW_EXPRESSION: NodeKindId = 58;
 pub const DECORATED_DECLARATION: NodeKindId = 59;
 pub const OPAQUE_REGION: NodeKindId = 60;
+pub const YIELD_EXPRESSION: NodeKindId = 61;
 
 // Fields
 pub const FIELD_NAME: FieldId = 1;
@@ -120,7 +122,7 @@ pub const TOK_COMMENT: TokenKindId = 23;
 pub const TOK_DOC_COMMENT: TokenKindId = 24;
 pub const TOK_WHITESPACE: TokenKindId = 25;
 
-static JS_NODE_KINDS: [NodeKindSpec; 60] = [
+static JS_NODE_KINDS: [NodeKindSpec; 61] = [
     NodeKindSpec {
         id: PROGRAM,
         name: "program",
@@ -360,6 +362,10 @@ static JS_NODE_KINDS: [NodeKindSpec; 60] = [
     NodeKindSpec {
         id: OPAQUE_REGION,
         name: "opaque_region",
+    },
+    NodeKindSpec {
+        id: YIELD_EXPRESSION,
+        name: "yield_expression",
     },
 ];
 
