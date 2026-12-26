@@ -75,6 +75,7 @@ pub(super) fn snapshot_impl(
             &declarations,
             limits,
             !remote_only && !names_only,
+            names_only,
             cancel,
         )?;
         let imports_truncated = analysis.imports_truncated;

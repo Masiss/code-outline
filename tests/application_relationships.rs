@@ -1238,3 +1238,26 @@ fn compact_scale_index_reuses_owned_name_and_path_slots_across_updates() {
     assert_eq!(index.name_count(), 1);
     assert_eq!(index.retained_bytes(), expected_retained.unwrap());
 }
+
+#[test]
+fn compact_remote_name_index_preserves_imported_and_unresolved_names() {
+    let source = "import { ext } from './x';\nexport function helper(a) {\n  const local = a;\n  local();\n  helper(a);\n  ext();\n  missingName();\n  obj.method();\n  return local + a;\n}\n";
+    let parsed = parse_outline(source, Language::JavaScript).unwrap();
+    let mut index = RelationshipIndex::new(RelationshipLimits::default());
+    index
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 1, source, &parsed)
+        .unwrap();
+    for name in ["ext", "missingName", "obj"] {
+        assert_eq!(
+            index.files_using_name(name, 8),
+            vec!["src/a.js".to_owned()],
+            "remote name {name} must be indexed"
+        );
+    }
+    for name in ["local", "a", "helper", "method"] {
+        assert!(
+            index.files_using_name(name, 8).is_empty(),
+            "non-remote name {name} must not be indexed"
+        );
+    }
+}

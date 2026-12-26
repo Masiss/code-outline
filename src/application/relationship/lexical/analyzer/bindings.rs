@@ -48,7 +48,12 @@ impl<'s, 't> Analyzer<'s, 't> {
         }
         let scope_range = if self.language == Language::Python {
             if let Some(&declaration) = self.decl_stack.last() {
-                self.decl_scopes[declaration].insert(binding.name.clone(), ());
+                if !self.decl_scopes[declaration]
+                    .iter()
+                    .any(|name| name == &binding.name)
+                {
+                    self.decl_scopes[declaration].push(binding.name.clone());
+                }
                 let range = self.decl_ranges[declaration];
                 Some(ByteRange {
                     start: range.0,
@@ -117,7 +122,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 .decl_stack
                 .iter()
                 .rev()
-                .any(|&index| self.decl_scopes[index].contains_key(name))
+                .any(|&index| self.decl_scopes[index].iter().any(|entry| entry == name))
             || self.root_bindings.contains_key(name)
     }
 

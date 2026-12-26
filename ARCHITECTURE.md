@@ -659,6 +659,11 @@ check reports key dependencies by a file-level observable-interface fingerprint
 (declarations including ranges, imports/exports, semantics, coverage and
 language; excluding same-document usages/bindings), so interface-preserving
 dependency edits reuse reports while observable changes invalidate them.
+Compact scale name-index extraction skips binding/declaration/type/flow
+annotation stages and call-argument shape work that only full snapshots
+consume, while preserving imported/unresolved/local/qualified name selection;
+declaration parameter scope names use compact per-declaration vectors instead of
+per-declaration hash maps.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/

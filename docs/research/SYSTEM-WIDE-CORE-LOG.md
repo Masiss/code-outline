@@ -680,3 +680,35 @@ baseline and T1:
 - Extend similar summary/difference reuse to the compact scale index/check
   path; investigate workspace freshness/provenance for negative results and
   remaining representation (checkpoint/tree) experiments.
+
+## Checkpoint 18 — compact scale relationship indexing skips non-consumed semantic work (2026-12-27)
+
+`RelationshipIndex` scale registration/update uses `remote_name_index` to retain
+only cross-file usage names and counts, but its shared analyze path still ran
+closure-range collection, binding/declaration annotations, variable facts and
+per-call argument shape extraction that only full snapshots consume; analyzer
+also allocated one `HashMap` per declaration for parameter scopes.
+
+### Change
+- `analyze` now runs closure ranges, binding/declaration annotation, declaration
+  type facts and variable facts only when semantic facts are requested; compact
+  name-index extraction skips call-argument shape computation.
+- Analyzer parameter scopes use `Vec<Vec<String>>` (with duplicate suppression)
+  instead of per-declaration `HashMap<String, ()>`; active-scope lookup scans
+  the small per-declaration parameter list.
+- Added regression `compact_remote_name_index_preserves_imported_and_unresolved_names`
+  (application_relationships now 12) verifying imported/unresolved bare names
+  remain indexed while local bindings, declarations and qualified members are
+  excluded.
+
+### Measurement (release, 1,000,085-byte synthetic JS, 10,995 declarations,
+54,975 usages, temporary probe removed)
+- `RelationshipIndex::index_snapshot_parsed` (remote name/index path):
+  24.26 ms → 18.99 ms (−21.7%); full snapshot 37.25 ms → 36.38 ms (unchanged).
+  Single-host probe, not a formal benchmark; all relationship/workspace/
+  semantic-contract suites pass.
+
+### Verification
+- `application_relationships` (12), `application_research_regressions` (9),
+  `application_workspace_intelligence` (5), `application_semantic_contracts`
+  (8) pass; application clippy/fmt/architecture rules rechecked before commit.

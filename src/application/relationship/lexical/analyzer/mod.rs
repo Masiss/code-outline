@@ -21,7 +21,7 @@ struct Analyzer<'s, 't> {
     tokens: &'t [Token],
     skipped: Vec<bool>,
     import_bindings: HashMap<String, ()>,
-    decl_scopes: Vec<HashMap<String, ()>>,
+    decl_scopes: Vec<Vec<String>>,
     root_bindings: HashMap<String, ()>,
     brace_scopes: Vec<HashMap<String, ()>>,
     brace_scope_starts: Vec<u32>,
@@ -39,6 +39,7 @@ struct Analyzer<'s, 't> {
     round_depth: usize,
     square_depth: usize,
     nested_ranges: Vec<ByteRange>,
+    compute_argument_shape: bool,
     cancel: Option<CancelToken>,
 }
 
@@ -380,22 +381,23 @@ impl<'s, 't> Analyzer<'s, 't> {
                         && self.round_depth == 0
                         && self.square_depth == 0)
             });
-            let (argument_count, argument_literals, argument_spans) = if call {
-                call_argument_shape(tokens, source, index + 1, language).map_or(
+            let (argument_count, argument_literals, argument_spans) =
+                if call && self.compute_argument_shape {
+                    call_argument_shape(tokens, source, index + 1, language).map_or(
+                        (
+                            None,
+                            crate::application::relationship::types::ArgumentLiterals::empty(),
+                            Vec::new(),
+                        ),
+                        |(count, literals, spans)| (Some(count), literals, spans),
+                    )
+                } else {
                     (
                         None,
                         crate::application::relationship::types::ArgumentLiterals::empty(),
                         Vec::new(),
-                    ),
-                    |(count, literals, spans)| (Some(count), literals, spans),
-                )
-            } else {
-                (
-                    None,
-                    crate::application::relationship::types::ArgumentLiterals::empty(),
-                    Vec::new(),
-                )
-            };
+                    )
+                };
             self.usages.push(RawUsage {
                 name: word,
                 start: token.start,

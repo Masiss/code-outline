@@ -1,6 +1,7 @@
 use super::super::super::types::{RelationshipError, RelationshipImportKind};
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::application::relationship) fn analyze<'a>(
     source: &'a str,
     language: Language,
@@ -8,6 +9,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
     declarations: &[RelationshipDeclaration],
     limits: RelationshipLimits,
     annotate_semantics: bool,
+    names_only: bool,
     cancel: Option<&CancelToken>,
 ) -> Result<Analysis<'a>, RelationshipError> {
     let tokens = &stream.tokens;
@@ -81,6 +83,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
         skipped,
         import_bindings,
         limits,
+        !names_only,
         cancel.cloned(),
     );
     if cancel.is_some_and(CancelToken::is_cancelled) {
@@ -91,8 +94,8 @@ pub(in crate::application::relationship) fn analyze<'a>(
         return Err(RelationshipError::Cancelled);
     }
     let mut nested_ranges = std::mem::take(&mut analyzer.nested_ranges);
-    nested::collect_closure_ranges(source, language, tokens, declarations, &mut nested_ranges);
     let (returns, return_expressions, returns_truncated) = if annotate_semantics {
+        nested::collect_closure_ranges(source, language, tokens, declarations, &mut nested_ranges);
         returns::collect_returns(source, language, tokens, declarations, &nested_ranges)
     } else {
         (Vec::new(), Vec::new(), false)
@@ -108,11 +111,18 @@ pub(in crate::application::relationship) fn analyze<'a>(
     );
     let mut bindings = analyzer.bindings;
     bindings.sort_by_key(|binding| (binding.range.start, binding.range.end));
-    annotations::annotate_bindings(source, language, tokens, &mut bindings);
-    let declaration_types =
-        annotations::annotate_declarations(source, language, tokens, declarations);
-    let variables =
-        annotations::collect_variable_facts(source, language, tokens, &bindings, declarations);
+    // Compact remote name/index and remote snapshot extraction discard binding
+    // annotations, declaration types and variable facts; computing them only
+    // for full snapshots avoids duplicate semantic work on scale indexing.
+    let (declaration_types, variables) = if annotate_semantics {
+        annotations::annotate_bindings(source, language, tokens, &mut bindings);
+        (
+            annotations::annotate_declarations(source, language, tokens, declarations),
+            annotations::collect_variable_facts(source, language, tokens, &bindings, declarations),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
     if cancel.is_some_and(CancelToken::is_cancelled) {
         return Err(RelationshipError::Cancelled);
     }

@@ -4,6 +4,7 @@ use super::*;
 
 impl<'s, 't> Analyzer<'s, 't> {
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         source: &'s str,
         language: Language,
@@ -12,6 +13,7 @@ impl<'s, 't> Analyzer<'s, 't> {
         mut skipped: Vec<bool>,
         import_bindings: HashMap<String, ()>,
         limits: RelationshipLimits,
+        compute_argument_shape: bool,
         cancel: Option<CancelToken>,
     ) -> Self {
         let max_bindings = limits.max_bindings_per_file;
@@ -32,8 +34,7 @@ impl<'s, 't> Analyzer<'s, 't> {
             .map(|(index, declaration)| (declaration.range.start, declaration.range.end, index))
             .collect();
         decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-        let mut decl_scopes: Vec<HashMap<String, ()>> =
-            (0..declarations.len()).map(|_| HashMap::new()).collect();
+        let mut decl_scopes: Vec<Vec<String>> = vec![Vec::new(); declarations.len()];
         let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
         let mut bindings = Vec::new();
         let mut bindings_truncated = false;
@@ -57,7 +58,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                 } else {
                     bindings_truncated = true;
                 }
-                decl_scopes[index].insert(name, ());
+                decl_scopes[index].push(name);
                 parameter_ranges.push((start, end));
             }
         }
@@ -116,6 +117,7 @@ impl<'s, 't> Analyzer<'s, 't> {
             round_depth: 0,
             square_depth: 0,
             nested_ranges,
+            compute_argument_shape,
             cancel,
         }
     }
