@@ -73,15 +73,6 @@ fn scanner_flags(state: ScannerState) -> u8 {
         | (u8::from(state.line_break) << 2)
 }
 
-fn flags_to_scanner(flags: u8, offset: usize) -> ScannerState {
-    ScannerState {
-        offset,
-        can_start_regex: flags & 1 != 0,
-        can_start_jsx: flags & 2 != 0,
-        line_break: flags & 4 != 0,
-    }
-}
-
 fn lexeme_kind_tag(kind: LexemeKind) -> u8 {
     match kind {
         LexemeKind::Ident => 0,
