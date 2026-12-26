@@ -3,8 +3,8 @@
 use code_outline::Language;
 use code_outline::application::{
     AppParseStatus, ApplicationRuntime, IndexLimits, RelationshipLimits, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SymbolVisibility, WorkspaceIndex, WorkspaceRoot,
-    incremental_outline_parse,
+    RelationshipWorkspace, RuntimeLimits, SymbolVisibility, TypeKind, WorkspaceIndex,
+    WorkspaceRoot, incremental_outline_parse, relationship_snapshot,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
@@ -243,4 +243,37 @@ fn relationship_incremental_rename_updates_name_dependent_visibility() {
         .upsert_parsed("src/a.py", Language::Python, 1, after_source, &after_parsed)
         .unwrap();
     assert_eq!(snapshot, fresh.snapshot("src/a.py").unwrap());
+}
+
+#[test]
+fn relationship_argument_types_preserve_shadowing_and_flow_sensitivity() {
+    let source = r#"
+let outer = 1;
+function first(x) { call(x); }
+function second(x) { call(x); }
+function shadow(outer) { call(outer); }
+function assigned(x) { x = "s"; call(x); }
+"#;
+    let parsed = parse_outline(source, Language::JavaScript).unwrap();
+    let snapshot = relationship_snapshot(
+        source,
+        Language::JavaScript,
+        &parsed,
+        RelationshipLimits::default(),
+    );
+    let call_kinds: Vec<_> = snapshot
+        .usages
+        .iter()
+        .filter(|usage| usage.name == "call")
+        .map(|usage| usage.argument_literals.get(0))
+        .collect();
+    assert_eq!(
+        call_kinds,
+        vec![
+            TypeKind::Unknown,
+            TypeKind::Unknown,
+            TypeKind::Unknown,
+            TypeKind::String,
+        ]
+    );
 }

@@ -227,91 +227,122 @@ pub(super) fn collect_assignments(
     (facts, truncated)
 }
 
-fn binding_type_at(
-    binding: usize,
-    position: u32,
-    variables: &[VariableFact],
-    assignments: &[AssignmentFact],
-) -> TypeKind {
-    let binding_id = u32::try_from(binding).unwrap_or(u32::MAX);
-    if let Some(latest) = assignments
-        .iter()
-        .filter(|fact| fact.binding == Some(binding_id) && fact.target_range.start < position)
-        .max_by_key(|fact| fact.target_range.start)
-    {
-        return latest.value_kind;
+struct TypeIndex {
+    binding_variables: std::collections::HashMap<usize, TypeKind>,
+    declaration_variables: std::collections::HashMap<usize, TypeKind>,
+    binding_assignments: std::collections::HashMap<usize, Vec<(u32, TypeKind)>>,
+    declaration_assignments: std::collections::HashMap<usize, Vec<(u32, TypeKind)>>,
+}
+
+impl TypeIndex {
+    fn new(variables: &[VariableFact], assignments: &[AssignmentFact]) -> Self {
+        let mut binding_variables = std::collections::HashMap::new();
+        let mut declaration_variables = std::collections::HashMap::new();
+        for fact in variables {
+            let kind = if fact.initializer_kind.is_concrete_value() {
+                fact.initializer_kind
+            } else if fact.declared_type.is_concrete_value() {
+                fact.declared_type
+            } else {
+                TypeKind::Unknown
+            };
+            if let Some(binding) = fact.binding {
+                binding_variables.entry(binding as usize).or_insert(kind);
+            }
+            if let Some(declaration) = fact.declaration {
+                declaration_variables
+                    .entry(declaration as usize)
+                    .or_insert(kind);
+            }
+        }
+        let mut binding_assignments: std::collections::HashMap<usize, Vec<(u32, TypeKind)>> =
+            std::collections::HashMap::new();
+        let mut declaration_assignments: std::collections::HashMap<usize, Vec<(u32, TypeKind)>> =
+            std::collections::HashMap::new();
+        for fact in assignments {
+            if let Some(binding) = fact.binding {
+                binding_assignments
+                    .entry(binding as usize)
+                    .or_default()
+                    .push((fact.target_range.start, fact.value_kind));
+            }
+            if let Some(declaration) = fact.declaration {
+                declaration_assignments
+                    .entry(declaration as usize)
+                    .or_default()
+                    .push((fact.target_range.start, fact.value_kind));
+            }
+        }
+        for values in binding_assignments
+            .values_mut()
+            .chain(declaration_assignments.values_mut())
+        {
+            values.sort_by_key(|(start, _)| *start);
+        }
+        Self {
+            binding_variables,
+            declaration_variables,
+            binding_assignments,
+            declaration_assignments,
+        }
     }
-    let Some(fact) = variables
-        .iter()
-        .find(|fact| fact.binding == Some(binding_id))
-    else {
-        return TypeKind::Unknown;
-    };
-    if fact.initializer_kind.is_concrete_value() {
-        fact.initializer_kind
-    } else if fact.declared_type.is_concrete_value() {
-        fact.declared_type
-    } else {
-        TypeKind::Unknown
+
+    fn latest(
+        assignments: Option<&Vec<(u32, TypeKind)>>,
+        position: u32,
+        fallback: TypeKind,
+    ) -> TypeKind {
+        let Some(assignments) = assignments else {
+            return fallback;
+        };
+        let index = assignments.partition_point(|(start, _)| *start < position);
+        if index == 0 {
+            fallback
+        } else {
+            assignments[index - 1].1
+        }
+    }
+
+    fn binding_type(&self, binding: usize, position: u32) -> TypeKind {
+        let fallback = self
+            .binding_variables
+            .get(&binding)
+            .copied()
+            .unwrap_or(TypeKind::Unknown);
+        Self::latest(self.binding_assignments.get(&binding), position, fallback)
+    }
+
+    fn declaration_type(&self, declaration: usize, position: u32) -> TypeKind {
+        let fallback = self
+            .declaration_variables
+            .get(&declaration)
+            .copied()
+            .unwrap_or(TypeKind::Unknown);
+        Self::latest(
+            self.declaration_assignments.get(&declaration),
+            position,
+            fallback,
+        )
     }
 }
 
-fn declaration_type_at(
-    declaration: usize,
-    position: u32,
-    variables: &[VariableFact],
-    assignments: &[AssignmentFact],
-) -> TypeKind {
-    let declaration_id = u32::try_from(declaration).unwrap_or(u32::MAX);
-    if let Some(latest) = assignments
-        .iter()
-        .filter(|fact| {
-            fact.declaration == Some(declaration_id) && fact.target_range.start < position
-        })
-        .max_by_key(|fact| fact.target_range.start)
-    {
-        return latest.value_kind;
-    }
-    let Some(fact) = variables
-        .iter()
-        .find(|fact| fact.declaration == Some(declaration_id))
-    else {
-        return TypeKind::Unknown;
-    };
-    if fact.initializer_kind.is_concrete_value() {
-        fact.initializer_kind
-    } else if fact.declared_type.is_concrete_value() {
-        fact.declared_type
-    } else {
-        TypeKind::Unknown
-    }
-}
-
-fn identifier_in_scope(
+fn declaration_for_position(
     by_name: &std::collections::HashMap<&str, Vec<usize>>,
-    bindings: &[RawBinding],
+    declarations: &[RelationshipDeclaration],
     name: &str,
     position: u32,
 ) -> Option<usize> {
-    let mut best: Option<(usize, u32)> = None;
     let indices = by_name.get(name)?;
-    for &index in indices {
-        let binding = &bindings[index];
-        if binding.range.start > position
-            || binding.scope_range.start > position
-            || binding.scope_range.end < position
-        {
-            continue;
-        }
-        let span = binding
-            .scope_range
-            .end
-            .saturating_sub(binding.scope_range.start);
-        if best.is_none_or(|(_, best_span)| span <= best_span) {
-            best = Some((index, span));
-        }
-    }
-    best.map(|(index, _)| index)
+    let index = indices.partition_point(|&index| declarations[index].name_range.start < position);
+    index.checked_sub(1).map(|index| indices[index])
+}
+
+#[derive(Clone, Copy)]
+struct ArgumentQuery<'a> {
+    position: u32,
+    name: &'a str,
+    usage_index: usize,
+    argument_index: usize,
 }
 
 pub(super) fn infer_argument_types(
@@ -323,14 +354,6 @@ pub(super) fn infer_argument_types(
     assignments: &[AssignmentFact],
     usages: &mut [RawUsage<'_>],
 ) {
-    let mut bindings_by_name: std::collections::HashMap<&str, Vec<usize>> =
-        std::collections::HashMap::new();
-    for (binding_index, binding) in bindings.iter().enumerate() {
-        bindings_by_name
-            .entry(binding.name.as_str())
-            .or_default()
-            .push(binding_index);
-    }
     let mut declarations_by_name: std::collections::HashMap<&str, Vec<usize>> =
         std::collections::HashMap::new();
     for (declaration_index, declaration) in declarations.iter().enumerate() {
@@ -341,13 +364,23 @@ pub(super) fn infer_argument_types(
                 .push(declaration_index);
         }
     }
-    for usage in usages {
+    for indices in declarations_by_name.values_mut() {
+        indices.sort_by_key(|&index| declarations[index].name_range.start);
+    }
+    let types = TypeIndex::new(variables, assignments);
+    let mut queries = Vec::new();
+    for (usage_index, usage) in usages.iter().enumerate() {
         if usage.argument_spans.is_empty() {
             continue;
         }
         let argument_count = usage.argument_count.unwrap_or(0) as usize;
-        for (index, span) in usage.argument_spans.iter().enumerate() {
-            if index >= argument_count || usage.argument_literals.get(index).is_concrete_value() {
+        for (argument_index, span) in usage.argument_spans.iter().enumerate() {
+            if argument_index >= argument_count
+                || usage
+                    .argument_literals
+                    .get(argument_index)
+                    .is_concrete_value()
+            {
                 continue;
             }
             let token_index = tokens.partition_point(|token| token.start < span.start);
@@ -358,24 +391,90 @@ pub(super) fn infer_argument_types(
             {
                 continue;
             }
-            let name = token.text(source);
-            let kind = if let Some(binding) =
-                identifier_in_scope(&bindings_by_name, bindings, name, token.start)
-            {
-                binding_type_at(binding, token.start, variables, assignments)
-            } else if let Some(declaration) = declaration_for_assignment(
-                &declarations_by_name,
-                declarations,
-                name,
-                token.start.saturating_add(1),
-            ) {
-                declaration_type_at(declaration, token.start, variables, assignments)
-            } else {
-                TypeKind::Unknown
-            };
-            if kind.is_concrete_value() {
-                usage.argument_literals.set(index, kind);
+            queries.push(ArgumentQuery {
+                position: token.start,
+                name: token.text(source),
+                usage_index,
+                argument_index,
+            });
+        }
+    }
+    if queries.is_empty() {
+        return;
+    }
+    queries.sort_by_key(|query| query.position);
+    let mut binding_order: Vec<usize> = (0..bindings.len())
+        .filter(|&index| {
+            let binding = &bindings[index];
+            binding.range.start.max(binding.scope_range.start) <= binding.scope_range.end
+        })
+        .collect();
+    binding_order.sort_by_key(|&index| {
+        let binding = &bindings[index];
+        binding.range.start.max(binding.scope_range.start)
+    });
+    let mut active: std::collections::HashMap<
+        &str,
+        std::collections::BTreeSet<(u32, std::cmp::Reverse<usize>)>,
+    > = std::collections::HashMap::new();
+    let mut expiry: std::collections::BinaryHeap<std::cmp::Reverse<(u32, usize)>> =
+        std::collections::BinaryHeap::new();
+    let mut binding_cursor = 0usize;
+    let mut results = Vec::with_capacity(queries.len());
+    for query in queries {
+        while binding_cursor < binding_order.len() {
+            let binding_index = binding_order[binding_cursor];
+            let binding = &bindings[binding_index];
+            let start = binding.range.start.max(binding.scope_range.start);
+            if start > query.position {
+                break;
             }
+            binding_cursor += 1;
+            let span = binding
+                .scope_range
+                .end
+                .saturating_sub(binding.scope_range.start);
+            active
+                .entry(binding.name.as_str())
+                .or_default()
+                .insert((span, std::cmp::Reverse(binding_index)));
+            expiry.push(std::cmp::Reverse((binding.scope_range.end, binding_index)));
+        }
+        while let Some(&std::cmp::Reverse((end, binding_index))) = expiry.peek() {
+            if end >= query.position {
+                break;
+            }
+            expiry.pop();
+            let binding = &bindings[binding_index];
+            let span = binding
+                .scope_range
+                .end
+                .saturating_sub(binding.scope_range.start);
+            if let Some(set) = active.get_mut(binding.name.as_str()) {
+                set.remove(&(span, std::cmp::Reverse(binding_index)));
+            }
+        }
+        let kind = if let Some(&(_, std::cmp::Reverse(binding_index))) =
+            active.get(query.name).and_then(|set| set.iter().next())
+        {
+            types.binding_type(binding_index, query.position)
+        } else if let Some(declaration) = declaration_for_position(
+            &declarations_by_name,
+            declarations,
+            query.name,
+            query.position.saturating_add(1),
+        ) {
+            types.declaration_type(declaration, query.position)
+        } else {
+            TypeKind::Unknown
+        };
+        results.push((query.usage_index, query.argument_index, kind));
+    }
+    for (usage_index, argument_index, kind) in results {
+        if kind.is_concrete_value() {
+            usages[usage_index]
+                .argument_literals
+                .set(argument_index, kind);
         }
     }
 }

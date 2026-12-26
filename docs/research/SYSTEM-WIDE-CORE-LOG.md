@@ -275,3 +275,42 @@ Instrumentation localized the cost to `lex_incremental/prefix.rs`:
 - Continue representation/ownership track: compare Core Outline/FullSyntax
   transcript duplication, relationship extraction substrate, and persistent
   tree layout experiments.
+
+## Checkpoint 6 — relationship extraction removes quadratic same-name scope/type scans (2026-12-27)
+
+Release profiling on 15,000-function synthetic JS/Python (~1.0/0.8MB) found
+`relationship_snapshot` taking ~56–65ms baseline despite outline parse only
+3–11ms. Stage timing showed `values::infer_argument_types` dominating
+(22ms JS / 44ms Python in trace):
+- `identifier_in_scope` scanned every binding with the same name for every
+  identifier argument, so repeated parameter names (`x`, `a`, `b`) across many
+  functions produced quadratic work.
+- `binding_type_at` / `declaration_type_at` scanned the full variables and
+  assignments arrays for every argument before choosing the latest assignment.
+
+### Change
+- Replaced per-query scope scan with a sorted sweep over argument query
+  positions, activating bindings at `max(declaration_start, scope_start)` and
+  expiring by inclusive `scope_end`; active bindings per name use
+  `(scope_span, Reverse(binding_index))` so smallest-scope/last-index tie
+  semantics match the prior linear search.
+- Pre-indexed variable/assignment facts by binding/declaration once
+  (`TypeIndex`) and post-indexed Value declarations by name for binary search.
+- Added regression test
+  `relationship_argument_types_preserve_shadowing_and_flow_sensitivity`
+  (shadowed outer literal, untyped params, flow-sensitive reassignment).
+- Existing relationship/live-check/workspace-intelligence suites pass
+  (`application_relationships` 11, `application_live_checks` 7,
+  `application_workspace_intelligence` 5).
+
+### Observed probe result
+- Same 15k-function synthetic workload in release: JS ~56–65ms baseline →
+  ~37–48ms after; Python ~65–75ms baseline → ~26–37ms after (single host/noisy
+  runs; not a formal benchmark). Remaining costs include multiple token passes
+  and per-signature re-tokenization in declaration/parameter projection.
+
+### Next
+- Reuse the single token stream for per-declaration parameter shape/name
+  extraction instead of re-tokenizing each signature (duplicated computation).
+- Evaluate whether missing semantic stages (returns/control/values) can share
+  one token cursor/pass without changing coverage bounds.

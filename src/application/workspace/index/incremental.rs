@@ -114,7 +114,7 @@ fn validate_same_length_edit(
         }
         let old_name = old.name.text(before_source);
         let new_name = new.name.text(source);
-        if index == changed.map(|index| index).unwrap_or(usize::MAX) {
+        if index == changed.unwrap_or(usize::MAX) {
             if old_name == new_name {
                 return false;
             }

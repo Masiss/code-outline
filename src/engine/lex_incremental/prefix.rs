@@ -131,15 +131,15 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                 }
                 if !is_append {
                     let expected = c.checked_add(suffix_tokens.len());
-                    if let Some(expected) = expected {
-                        if old.lexed.tokens.get(expected) != Some(&step.token) {
-                            // The edit changed token boundaries/tokens: this
-                            // in-place path only accepts an unchanged document
-                            // token sequence, so waiting for a later checkpoint
-                            // would relex the whole suffix without possibility
-                            // of convergence.
-                            return Ok(None);
-                        }
+                    if let Some(expected) = expected
+                        && old.lexed.tokens.get(expected) != Some(&step.token)
+                    {
+                        // The edit changed token boundaries/tokens: this
+                        // in-place path only accepts an unchanged document
+                        // token sequence, so waiting for a later checkpoint
+                        // would relex the whole suffix without possibility of
+                        // convergence.
+                        return Ok(None);
                     }
                 }
                 if !is_append && step.boundary >= edit_end && step.boundary >= resume_offset {
