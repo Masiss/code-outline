@@ -3,6 +3,7 @@ use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
 use code_outline::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use code_outline::engine::registry::find;
 use code_outline::engine::source::EngineSpan as Span;
+use code_outline::engine::tree::lossless_yield;
 
 fn js() -> &'static dyn Frontend {
     find("javascript").expect("javascript frontend")
@@ -85,4 +86,38 @@ fn syntax_facts_use_name_fields_and_preserve_multi_declarators() {
         .filter_map(|fact| fact.name.clone())
         .collect();
     assert_eq!(names, vec!["a", "b"]);
+}
+
+#[test]
+fn repeated_leaf_shapes_share_parse_structure_without_changing_lossless_tree() {
+    let mut source = String::new();
+    for index in 0..48 {
+        source.push_str(&format!(
+            "export function fn{index}(a, b) {{ const x = a + b; return x * {index}; }}\n"
+        ));
+    }
+    let result = parse_js(&source);
+    assert_eq!(
+        result.status,
+        code_outline::engine::diagnostics::ParseStatus::Complete
+    );
+    assert_eq!(
+        lossless_yield(&result.tree, &source).as_deref(),
+        Some(source.as_str())
+    );
+    assert!(result.work.reused_leaves > 0);
+    assert!(result.work.reused_leaves < result.work.nodes);
+    let fresh = parse_js(&source);
+    assert_eq!(
+        lossless_yield(&fresh.tree, &source).as_deref(),
+        Some(source.as_str())
+    );
+    let query = CompiledQuery::compile(js().spec(), "(identifier) @id").expect("compile");
+    let first = query
+        .execute(&result.tree, &source, None, QueryLimits::default())
+        .expect("execute");
+    let second = query
+        .execute(&fresh.tree, &source, None, QueryLimits::default())
+        .expect("execute");
+    assert_eq!(first, second);
 }

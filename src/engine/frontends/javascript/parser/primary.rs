@@ -162,11 +162,13 @@ impl<'a> JsParser<'a> {
                     let (mut children, ident) = self.next_green_parts(budget)?;
                     children.push(Self::token_child(ident));
                     let mut param_tokens = std::mem::take(&mut children);
-                    let param_node = crate::engine::frontends::common::finish_direct_node(
-                        IDENTIFIER,
-                        NodeFlags::NONE,
-                        std::mem::take(&mut param_tokens),
-                    );
+                    let param_node =
+                        crate::engine::frontends::common::finish_direct_node_with_budget(
+                            IDENTIFIER,
+                            NodeFlags::NONE,
+                            std::mem::take(&mut param_tokens),
+                            budget,
+                        );
                     let (trivia, arrow) = self.next_green_trivia(budget)?;
                     let mut children = param_node.into_children(FIELD_PARAMETERS);
                     trivia.append_to(&mut children);
@@ -425,10 +427,11 @@ impl<'a> JsParser<'a> {
             let (mut t, name) = self.next_green_parts(budget)?;
             let mut nc = std::mem::take(&mut t);
             nc.push(Self::token_child(name));
-            let node = crate::engine::frontends::common::finish_direct_node(
+            let node = crate::engine::frontends::common::finish_direct_node_with_budget(
                 IDENTIFIER,
                 NodeFlags::NONE,
                 nc,
+                budget,
             );
             node.push_to(&mut children, FIELD_NAME);
         }
@@ -465,10 +468,11 @@ impl<'a> JsParser<'a> {
                 }
             }
             let mut all = ann;
-            crate::engine::frontends::common::finish_direct_node(
+            crate::engine::frontends::common::finish_direct_node_with_budget(
                 IDENTIFIER,
                 NodeFlags::NONE,
                 type_children,
+                budget,
             )
             .push_to(&mut all, 0);
             crate::engine::frontends::common::finish_direct_node(
@@ -499,10 +503,11 @@ impl<'a> JsParser<'a> {
             let (mut t, name) = self.next_green_parts(budget)?;
             let mut nc = std::mem::take(&mut t);
             nc.push(Self::token_child(name));
-            let node = crate::engine::frontends::common::finish_direct_node(
+            let node = crate::engine::frontends::common::finish_direct_node_with_budget(
                 IDENTIFIER,
                 NodeFlags::NONE,
                 nc,
+                budget,
             );
             node.push_to(&mut children, FIELD_NAME);
         }

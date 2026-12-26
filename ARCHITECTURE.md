@@ -381,6 +381,11 @@ contracts below and in tests are their current enforcement points.
   parent-free, position-free width-based storage with kind, flags, children and
   compact field map; leaves are tokens/trivia/error/missing. A snapshot binds a
   tree to its exact source revision.
+- Single-token leaf nodes may be structurally shared within one parse via a
+  bounded parse-scoped `LeafCache` keyed by node/token kind/width/flags;
+  sharing changes allocation identity only (never spans/source ownership), is
+  dropped with the parse budget/request, and reports `reused_leaves` in work
+  counters. Speculative budget clones start with an empty cache.
 - Invariants: non-missing leaves plus explicit gaps/error spans reproduce the
   declared included source byte-for-byte; every byte belongs to one leaf/error/
   gap; sibling extents are ordered/non-overlapping; parent width equals sum of

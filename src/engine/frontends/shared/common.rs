@@ -159,6 +159,39 @@ pub(crate) fn finish_direct_node<C: Into<Vec<crate::engine::tree::GreenChild>>>(
     flags: crate::engine::schema::NodeFlags,
     children: C,
 ) -> BuiltNode {
+    finish_direct_node_inner(kind, flags, children, None).0
+}
+
+/// Cached variant used by direct parsers for single-token leaf nodes.
+pub(crate) fn finish_direct_node_cached<C: Into<Vec<crate::engine::tree::GreenChild>>>(
+    kind: crate::engine::schema::NodeKindId,
+    flags: crate::engine::schema::NodeFlags,
+    children: C,
+    cache: &mut crate::engine::tree::leaf_cache::LeafCache,
+) -> (BuiltNode, bool) {
+    finish_direct_node_inner(kind, flags, children, Some(cache))
+}
+
+/// Cached leaf-node builder with parse-level accounting.
+pub(crate) fn finish_direct_node_with_budget<C: Into<Vec<crate::engine::tree::GreenChild>>>(
+    kind: crate::engine::schema::NodeKindId,
+    flags: crate::engine::schema::NodeFlags,
+    children: C,
+    budget: &mut ParseBudget,
+) -> BuiltNode {
+    let (node, reused) = finish_direct_node_cached(kind, flags, children, budget.leaf_cache_mut());
+    if reused {
+        budget.record_reused_leaf();
+    }
+    node
+}
+
+fn finish_direct_node_inner<C: Into<Vec<crate::engine::tree::GreenChild>>>(
+    kind: crate::engine::schema::NodeKindId,
+    flags: crate::engine::schema::NodeFlags,
+    children: C,
+    mut cache: Option<&mut crate::engine::tree::leaf_cache::LeafCache>,
+) -> (BuiltNode, bool) {
     let mut children: Vec<crate::engine::tree::GreenChild> = children.into();
     let split = children
         .iter()
@@ -185,6 +218,20 @@ pub(crate) fn finish_direct_node<C: Into<Vec<crate::engine::tree::GreenChild>>>(
             crate::engine::tree::GreenChild::Token(_) => 1,
         });
     }
+    let leaf_key = (children.len() == 1)
+        .then(|| match &children[0] {
+            crate::engine::tree::GreenChild::Token(token) => Some(
+                crate::engine::tree::leaf_cache::LeafCache::key(kind, flags, *token),
+            ),
+            crate::engine::tree::GreenChild::Node { .. } => None,
+        })
+        .flatten();
+    if let Some(key) = leaf_key
+        && let Some(cache) = cache.as_mut()
+        && let Some(existing) = cache.get(key)
+    {
+        return (BuiltNode::from_parts(prefix, existing), true);
+    }
     let green_children = crate::engine::parser_support::green_children_from_vec(children);
     let node = std::sync::Arc::new(crate::engine::tree::GreenNode {
         kind,
@@ -193,7 +240,12 @@ pub(crate) fn finish_direct_node<C: Into<Vec<crate::engine::tree::GreenChild>>>(
         flags,
         children: green_children,
     });
-    BuiltNode::from_parts(prefix, node)
+    if let Some(key) = leaf_key
+        && let Some(cache) = cache.as_mut()
+    {
+        cache.insert(key, std::sync::Arc::clone(&node));
+    }
+    (BuiltNode::from_parts(prefix, node), false)
 }
 
 /// Emit a normalized direct-built node into an event buffer, emitting its

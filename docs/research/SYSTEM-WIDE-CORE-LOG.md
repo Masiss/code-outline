@@ -376,3 +376,41 @@ new source; `ApplicationSnapshot` only exposed the committed revision/bytes.
 - Make helper-level stale/coverage reporting consume observed identity where
   source sync fails, and explore progressive workspace freshness/provenance
   (new files/unindexed reasons) rather than boolean coverage only.
+
+## Checkpoint 9 — parse-scoped structural sharing of single-token leaf nodes (2026-12-27)
+
+Checkpoint 4 showed CoreTree retained memory still dominates sessions
+(~21× source bytes for the 65KB JS probe). A large fraction of nodes are
+single-token leaves (`identifier`, `literal`, `number`, string, etc.) whose
+green representation stores only kind/width/flags/token data, never source
+text or position. Within one parse, repeated leaf shapes are structurally
+identical.
+
+### Change
+- Added `engine/tree/leaf_cache.rs`: bounded parse-scoped `LeafCache` (8192
+  entries) keyed by `(node kind, node flags, token kind, token width, token
+  flags)`.
+- `ParseBudget` owns the cache; cloning a budget for speculative branches starts
+  with an empty cache (immutable interned leaves cannot leak observable state),
+  and `WorkCounters` records `reused_leaves` for transparent accounting.
+- `finish_direct_node_inner` reuses cached leaf Arcs on `make_node` and selected
+  direct-builder leaf sites; prefix trivia/prefices remain separate, so
+  lossless ownership, source spans, red traversal, and incremental reuse are
+  unchanged. No cross-parse global cache or retained cache after parse.
+- Regression test: repeated JS declarations preserve lossless yield and query
+  captures, with `0 < reused_leaves < nodes`.
+
+### Observed probe (global allocator net-live bytes, release, single run)
+Same 5k-function synthetic sources (337,780 JS / 262,780 Python bytes):
+- JS retained net allocation: 8.52MB → 7.40MB (−13%), reused 19,995 leaves;
+  parse 22.9ms → 22.4–25.0ms (host noise; no slowdown assumed).
+- Python retained net allocation: 7.12MB → 5.72MB (−20%), reused 24,994 leaves;
+  parse 15.9ms → 14.9–16.3ms.
+- After drop, live delta returned to ~0 (all tree allocations reclaimed).
+This is a local representation win, not a claim about all real-world corpus
+distributions; node-count/array layouts remain the larger limitation.
+
+### Next
+- Evaluate whether leaf interning also helps generated/python/go frontends via
+  `GreenNode::new`/event paths, and whether wider width/kind classes or
+  per-session sharing across incremental edits are justified vs cache lifetime.

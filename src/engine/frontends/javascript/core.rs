@@ -155,7 +155,9 @@ impl<'a> JsParser<'a> {
         children: C,
     ) -> BuiltNode {
         let _ = budget.node();
-        crate::engine::frontends::common::finish_direct_node(kind, flags, children)
+        crate::engine::frontends::common::finish_direct_node_with_budget(
+            kind, flags, children, budget,
+        )
     }
     pub(super) fn token_child(token: LosslessToken) -> GreenChild {
         let mut flags = token.flags;

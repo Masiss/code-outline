@@ -427,6 +427,7 @@ pub struct TreeStats {
 
 mod forest;
 mod leading;
+pub(crate) mod leaf_cache;
 mod validate;
 pub(crate) use leading::Leading;
 pub(crate) use validate::{ParseTreeValidationError, TreeOpaqueKind, TreeOpaqueRegion};

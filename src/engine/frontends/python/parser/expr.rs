@@ -401,10 +401,11 @@ impl<'a> PyParser<'a> {
                     let (mut t, ident) = self.next_green_parts(budget)?;
                     let mut ic = std::mem::take(&mut t);
                     ic.push(Self::token_child(ident));
-                    let attr = crate::engine::frontends::common::finish_direct_node(
+                    let attr = crate::engine::frontends::common::finish_direct_node_with_budget(
                         IDENTIFIER,
                         NodeFlags::NONE,
                         ic,
+                        budget,
                     );
                     attr.push_to(&mut children, FIELD_ATTRIBUTE);
                 } else {

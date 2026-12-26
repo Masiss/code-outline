@@ -2,6 +2,7 @@
 
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::ParseStatus;
+use crate::engine::tree::leaf_cache::LeafCache;
 
 /// Hard ceiling for logical parser depth and LR state-stack depth.
 /// Recursive descent uses the lower native-stack-safe ceiling below.
@@ -63,6 +64,8 @@ pub struct WorkCounters {
     pub incremental_fallbacks: u64,
     /// Peak recursive parser-call depth or logical LR state-stack depth.
     pub max_depth: u32,
+    /// Logical leaf nodes satisfied by parse-scoped structural interning.
+    pub reused_leaves: u64,
 }
 
 impl WorkCounters {
@@ -117,7 +120,7 @@ pub(crate) struct CheckpointWork {
 
 /// Private per-session budget used by parsers/lexers. Every loop must either
 /// advance input or consume a step; zero-width repairs are guarded by callers.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct ParseBudget {
     limits: ParseLimits,
     work_counters: WorkCounters,
@@ -126,6 +129,26 @@ pub struct ParseBudget {
     halt_reason: Option<&'static str>,
     status: ParseStatus,
     cancel: Option<CancelToken>,
+    leaf_cache: LeafCache,
+}
+
+impl Clone for ParseBudget {
+    fn clone(&self) -> Self {
+        let counters = self.work_counters.clone();
+        Self {
+            limits: self.limits,
+            work_counters: counters,
+            depth: self.depth,
+            halted: self.halted,
+            halt_reason: self.halt_reason,
+            status: self.status,
+            cancel: self.cancel.clone(),
+            // Speculative parse branches start with an empty cache; interned
+            // green leaves are immutable, so dropped branches cannot leak
+            // observable state into the committed tree.
+            leaf_cache: LeafCache::default(),
+        }
+    }
 }
 
 impl ParseBudget {
@@ -158,6 +181,7 @@ impl ParseBudget {
                 .then_some("max_source_bytes"),
             status,
             cancel,
+            leaf_cache: LeafCache::default(),
         }
     }
 
@@ -190,6 +214,14 @@ impl ParseBudget {
 
     #[must_use]
     #[inline]
+    pub(crate) fn leaf_cache_mut(&mut self) -> &mut LeafCache {
+        &mut self.leaf_cache
+    }
+
+    pub(crate) fn record_reused_leaf(&mut self) {
+        self.work_counters.reused_leaves = self.work_counters.reused_leaves.saturating_add(1);
+    }
+
     pub fn counters(&self) -> WorkCounters {
         self.work_counters.clone()
     }

@@ -339,10 +339,11 @@ impl<'a> JsParser<'a> {
                             t.append_to(&mut prop_children);
                             prop_children.push(Self::token_child(ident));
                         }
-                        let prop = crate::engine::frontends::common::finish_direct_node(
+                        let prop = crate::engine::frontends::common::finish_direct_node_with_budget(
                             IDENTIFIER,
                             NodeFlags::NONE,
                             prop_children,
+                            budget,
                         );
                         prop.push_to(&mut children, FIELD_PROPERTY);
                     } else {
