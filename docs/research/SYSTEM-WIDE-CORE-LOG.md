@@ -110,6 +110,10 @@ Fixed root causes rather than individual keyword/case patches:
 - `cargo clippy --features application --all-targets -- -D warnings` PASS.
 - `tests/architecture_rules.rs` PASS after splitting `walk_range`.
 - `cargo fmt --all` applied.
+- `tools/check.sh` PASS on checkpoint source (rustfmt, architecture rules,
+  clippy matrix, default/analysis/application/application-serde/mixed suites,
+  grammar-dev qualification, package hygiene; grammar-dev qualification ran
+  serial as one heavy workload).
 
 ### Still open / research next
 - **Workspace freshness/negative results:** explicit-registration index misses
