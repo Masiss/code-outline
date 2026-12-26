@@ -17,6 +17,13 @@ Entry maps: [../README.md](../README.md) (project entry) and `MEMORY.md`
 (short agent pointer). Neither is a separate source of product/architecture
 claims.
 
+## Research records
+
+- [research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md](research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md)
+  — saved independent architecture review; research input, non-normative.
+- [research/SYSTEM-WIDE-CORE-LOG.md](research/SYSTEM-WIDE-CORE-LOG.md) — live
+  research log/checkpoints for branch `research/system-wide-core`.
+
 ## Audit record
 
 - [ARCHITECTURE-AUDIT-20261226.md](ARCHITECTURE-AUDIT-20261226.md) — dated

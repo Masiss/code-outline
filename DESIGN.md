@@ -66,10 +66,15 @@ stale requests fail before mutation; results carry the revision they describe;
 snapshots/captures are detached DTOs. Cooperative cancellation (`CancelToken`)
 is opt-in on engine/application edit APIs, returns `Cancelled`, and preserves
 the last committed source/revision/tree; budget failures likewise preserve
-committed state and recover with larger limits or a retry. Helper/Pi reject stale candidates and
-verify tracked document/index revisions. Stale results are never presented as
-current. Conflicting-source-edit blocking is owner-approved source-integrity
-protection (§1.1), not a semantic feedback block.
+committed state and recover with larger limits or a retry. Observed source
+revision and successful analysis revision are distinct identities where a
+runtime observes source that failed analysis; source-integrity evidence must
+survive parser-cache eviction and analysis failure (owner decision ARCH-13).
+Helper/Pi reject stale candidates, distinguish source change from analysis-state
+eviction/unavailability, and verify tracked document/index revisions. Stale
+results are never presented as current. Conflicting-source-edit blocking is
+owner-approved source-integrity protection (§1.1), not a semantic feedback
+block.
 
 ## 2. Library and engine interfaces
 
@@ -175,7 +180,9 @@ compiler fallback.
   relationship facts and change-impact candidates across the 11 languages
   (compact facts + selective materialization and storage-versus-recomputation
   trade-offs remain research directions; full-file recomputation is valid when
-  cheaper, and no globally stable node identity is required):
+  cheaper, file-level summaries and semantic differences are the research
+  baseline per owner decision ARCH-04, and no globally stable node identity is
+  required):
   explicit imports/exports, parameter/local/block bindings, qualified facts and
   conservative unresolved/ambiguous evidence. They retain no source/trees,
   respect `RelationshipLimits`, expose coverage/truncation and label every usage
@@ -194,10 +201,11 @@ compiler fallback.
   precision/recall, freshness and overhead. In helper `--scale` mode a sync
   computes the full baseline pipeline synchronously (outline, structural delta,
   relationship update, workspace index); scale live checks skip sources >2 MiB
-  with explicit `coverage_uncertain=true`, as in M30. Current full synchronous
-  5 MiB sync p95 is 47.69 ms (M31 mandatory PASS; see M31 gate matrix); no
-  deferred response is used to claim capability coverage. M32 qualification
-  remains open (see M32 gate matrix).
+  with explicit `coverage_uncertain=true`, as in M30. The M31 audited checkpoint recorded full synchronous
+  5 MiB sync p95 47.69 ms; the later M32 final verification recorded 52.05 ms on
+  a noisy host, so no clean current-source PASS is claimed. No deferred response
+  is used to claim capability coverage. M32 qualification remains open (see M32
+  gate matrix and M32 final verification record).
 
 ### 3.4 Configuration, observability, cache and platform
 

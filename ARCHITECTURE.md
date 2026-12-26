@@ -25,8 +25,11 @@ capability**.
 
 1. **Canonical language foundation with selective execution**, not mandatory
    full-tree materialization.
-2. **Declarative-first hybrid parsing**, sharing machinery and keeping only
-   justified specialized extensions.
+2. **Shared machinery with empirical parser-strategy competition** (owner
+   decision ARCH-02, 2026-12-26): generated, procedural, hybrid and other
+   parsing algorithms compete through experiments; declarative-first is not an
+   architectural default. Language packages own language knowledge and
+   observable behavior; specialized extensions remain allowed when justified.
 3. **Shared intelligence machinery with language-specific semantics.**
 4. **Minimal adaptive computation**; avoid generic computation engines and
    speculative infrastructure.
@@ -45,9 +48,13 @@ capability**.
     permanent restriction.
 12. **Composable intelligence primitives** that evolve from real language
     requirements.
-13. **Revision consistency and semantic continuity**: full-file recomputation
-    is valid when cheaper; reuse existing intelligence and relink affected
-    dependencies; no mandatory globally stable node identities.
+13. **Revision consistency and semantic continuity** (owner decision ARCH-13,
+    2026-12-26): distinguish observed source revision from successful analysis
+    revision; source-integrity evidence is independent of parser cache lifetime.
+    Retain transactional rollback contracts where APIs require them and never
+    publish stale intelligence as current. Full-file recomputation is valid when
+    cheaper; reuse existing intelligence and relink affected dependencies; no
+    mandatory globally stable node identities.
 14. **Selective intermediate representations**: choose a simple baseline and
     experimentally improve, merge or remove representations.
 15. **Correct grammar first**; research grammar compilation, ambiguity,
@@ -55,7 +62,10 @@ capability**.
 16. **Error-tolerant parsing across the entire source**: preserve valid
     intelligence and report incomplete or invalid regions appropriately.
 17. **Compact facts and selective relationship materialization**; research
-    storage-versus-recomputation trade-offs.
+    storage-versus-recomputation trade-offs. Owner decision ARCH-04
+    (2026-12-26): file-level summaries and semantic differences are the
+    research baseline; finer dependency tracking is investigated only with
+    evidence of benefit.
 18. **Native default, configurable ordered LSP/native providers and
     capability-aware fallback**; Neovim coexistence remains open.
 19. **Progressive workspace discovery** without false completeness claims.
@@ -258,11 +268,15 @@ contracts below and in tests are their current enforcement points.
   logical accounting from physical resources (C8, C11).
 - **T5 — Revision consistency.** Results, snapshots and cached facts name the
   exact revision/source they describe; stale data is rejected or marked, never
-  presented as current (C1, C18, DESIGN §1.3).
-- **T6 — Failure/cancellation-safe publication.** Rejected, cancelled,
-  budget-exhausted or failed operations leave previously committed source,
-  revision, tree and index state unchanged; publication is all-or-nothing at the
-  API boundary (C4, C6, C18).
+  presented as current. Observed source revision, successful analysis revision
+  and artifact/cache lifetime are distinct concepts; source-integrity evidence
+  must not depend on parser-cache retention (C1, C18, DESIGN §1.3).
+- **T6 — Failure/cancellation-safe publication.** Transactional APIs preserve
+  their committed source/revision state on rejected, cancelled, budget-exhausted
+  or failed operations; publication is all-or-nothing at the API boundary
+  (C4, C6, C18). Runtime/workflow APIs may separately observe newer source while
+  exposing only the latest successful analysis revision and must not present
+  stale analysis as current.
 - **T7 — Physical memory reclamation under churn.** Dropped sessions, snapshots,
   workspaces and caches release retained/backing memory under edit/connect
   churn; logical byte accounting is not a substitute for physical reclamation
@@ -292,6 +306,11 @@ contracts below and in tests are their current enforcement points.
 - Ranges in a result are tied to the declared source revision; revision identity
   is separate from content fingerprints (`SourceId`/hash is not proof of source
   equality for reuse).
+- Observed source revision and successful analysis revision are separate
+  identities where a runtime/workflow observes source that failed analysis
+  (budget/cancellation/rejection). Transactional APIs retain rollback semantics;
+  source-integrity tracking must survive parser-cache eviction and analysis
+  failure (ARCH-13).
 
 ### C2. Lexical contract
 
@@ -535,7 +554,8 @@ parser/resolver.
 sessions and live-source accounting. Every edit/replace/query/close names the
 current revision; stale requests fail before mutating source/revision; rejected
 edits/replacements leave content/revision unchanged; successful ones advance
-once. Returned `ApplicationSnapshot` is detached DTO (no tree/session/source
+once, including explicit rollback/preservation on budget exhaustion and
+cancellation (T5/T6, ARCH-13). Returned `ApplicationSnapshot` is detached DTO (no tree/session/source
 ownership). Close releases accounting/session. Default caps: 8 open documents,
 4 MiB live source, 1 MiB per source plus core parse limits. Default incremental
 Core backend: JS/TS/Python; other languages legacy outline and must remain
@@ -546,6 +566,12 @@ unsupported/opaque coverage stays uncertain. No syntax fact claims type/module/
 compiler semantics; optional JS/TS analysis adapter returns existing analysis
 result without upgrading `Syntactic`/`Unresolved` references or inventing
 undefined-variable diagnostics.
+
+Source-integrity verification/tracking is independent of parser-cache eviction:
+evicting a cached analysis session must not be reported or used as evidence that
+the source changed. Observed-source identity can be revalidated from source
+while successful-analysis/derived-intelligence revisions remain separately
+reported (ARCH-13).
 
 `WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
 watch/global completeness claim. Its name index is a keyless open-addressed
@@ -598,17 +624,18 @@ until independent qualification (see gap matrix and owner decision).
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro
   modeling are not implemented.
-- M31 mandatory gates are **COMPLETE** on current source: the 5 MiB general
-  edit end-to-end p95 is 47.69 ms with full synchronous parse, runtime,
-  structural, relationship and workspace work (no deferred response); 50k HWM
-  122.63 MiB; 10k edit/cross, idle/1k/10k memory and 100k growth pass. Live
-  sync overlaps disjoint runtime, structural-delta and relationship updates
-  (runtime failure restores relationship state); workspace index update stays
-  ordered/synchronous. Helper scale still skips >2 MiB semantic checks with
-  explicit coverage uncertainty, as in the frozen baseline. See
-  [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md). Stretch targets 50k≤64 MiB,
-  5 MiB≤15 ms and cross-file≤5 ms remain unmet. M32 (grammar/intelligence
-  qualification and consolidation) remains open; see
+- M31 mandatory gates were recorded **COMPLETE** on the audited checkpoint
+  (historical evidence includes 5 MiB end-to-end p95 47.69 ms and 50k HWM
+  122.63 MiB). The later M32 final-verification run on current source recorded
+  helper 5 MiB p95 52.05 ms on a noisy host; it is not treated as a clean current
+  PASS and does not rewrite M31's historical verdict. Live sync overlaps
+  disjoint runtime, structural-delta and relationship updates (runtime failure
+  restores relationship state); workspace index update stays ordered/
+  synchronous. Helper scale still skips >2 MiB semantic checks with explicit
+  coverage uncertainty. See [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md)
+  and [docs/M32-FINAL-VERIFICATION-a5cb006.md](docs/M32-FINAL-VERIFICATION-a5cb006.md).
+  Stretch targets 50k≤64 MiB, 5 MiB≤15 ms and cross-file≤5 ms remain unmet. M32
+  (grammar/intelligence qualification and consolidation) remains open; see
   [docs/M32-GATE-MATRIX.md](docs/M32-GATE-MATRIX.md).
 - No shared daemon across long-lived clients; no public plugin/package
   isolation ABI; no persistent cache/CLI/Neovim implementation. M30 baseline

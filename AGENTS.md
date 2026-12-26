@@ -142,10 +142,11 @@ process:
   parallelism only when measured benefits justify it. Default to **one heavy
   Rust build/test/benchmark workload at a time** to avoid distorting timings and
   contending for host resources.
-- **Goal + Gate + Detail:** owner sets product goals, acceptance targets, scope
-  and limits; agent researches root causes/alternatives/architecture/work
-  packages/implementation and may set experiment-level hypotheses/gates, but
-  must not change product/milestone gates.
+- **Owner direction and qualification:** owner sets product goals, acceptance
+  targets, scope and limits. Agent researches problem-driven across layers,
+  selects experiments/hypotheses, and may set experiment-level gates, but must
+  not change product/milestone gates. Formal qualification remains needed for
+  release/capability claims; research is not a gate-closure checklist.
 - Before formal qualification freeze scope, baseline, corpus/workloads, oracle,
   denominator, sample size, measurement method, environment and exception
   handling. Qualification sets are independent of development sets. Report

@@ -9,7 +9,7 @@
 - `DESIGN.md` sở hữu interaction, input/output contracts, interfaces và trải nghiệm cụ thể.
 - `ARCHITECTURE.md` sở hữu module, ownership, data flow, dependency boundaries và các quyết định kỹ thuật.
 - `AGENTS.md` sở hữu quy tắc thực thi, lệnh kiểm thử và điều hướng tài liệu.
-- Scope của milestone cụ thể hóa **Goal + Gate + Detail + Budget**, không thay đổi các cam kết sản phẩm. Evidence, experiments và report là hồ sơ chứng minh, không phải nguồn chỉ dẫn song song.
+- Owner chốt product goals, acceptance targets, phạm vi và giới hạn; research/implementation direction do evidence và problem-driven inquiry dẫn dắt, không bị giới hạn bởi checklist hoặc cấu trúc milestone cố định. Evidence, experiments và report là hồ sơ chứng minh, không phải nguồn chỉ dẫn song song.
 
 Một yêu cầu chỉ có một nơi định nghĩa. Nếu có mâu thuẫn, phải làm rõ với owner; không âm thầm hạ gate, bỏ contract hoặc chọn tài liệu thuận tiện hơn. Tài liệu này không thay đổi trạng thái qualification lịch sử, không mặc định công nhận implementation hiện tại là qualified và không tự mở milestone mới.
 
@@ -255,7 +255,7 @@ Linux là nền tảng chính và có thể là nền tảng duy nhất trong gi
 
 ### 8.1. Core consolidation & optimization (PRODUCT-12, PRODUCT-13, PRODUCT-14)
 
-Core vẫn là đối tượng nghiên cứu; không khóa architecture, representation, ownership, execution, API hoặc package format trước khi đủ trưởng thành. Owner-approved architecture vision và 22 technical directions (2026-12-26) được ghi trong [ARCHITECTURE.md](ARCHITECTURE.md) §0; đó là định hướng kỹ thuật, không phải numerical gates hay subsystem inventory cố định. Cho phép frontend phát triển riêng để khám phá đặc thù, sau đó có consolidation checkpoint theo batch. Đưa shared machinery đã được chứng minh vào core, giữ specialization khi có evidence; không ép mọi khác biệt thành abstraction chung.
+Core vẫn là đối tượng nghiên cứu; không khóa architecture, representation, ownership, execution, API hoặc package format trước khi đủ trưởng thành. Owner-approved architecture vision, 22 technical directions (2026-12-26) và các bổ sung ARCH-02/ARCH-13/ARCH-04 được ghi trong [ARCHITECTURE.md](ARCHITECTURE.md) §0; đó là định hướng kỹ thuật, không phải numerical gates hay subsystem inventory cố định. Kết quả independent architecture review được lưu tại [docs/research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md](docs/research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md); research log dài hạn ở [docs/research/SYSTEM-WIDE-CORE-LOG.md](docs/research/SYSTEM-WIDE-CORE-LOG.md). Owner decisions: shared machinery/empirical parser strategy competition (ARCH-02); observed source revision tách khỏi successful analysis revision với source integrity độc lập parser cache (ARCH-13); file-level summaries và semantic differences là research baseline, finer dependency tracking chỉ khi có evidence (ARCH-04). Cho phép frontend phát triển riêng để khám phá đặc thù, sau đó có consolidation checkpoint theo batch. Đưa shared machinery đã được chứng minh vào core, giữ specialization khi có evidence; không ép mọi khác biệt thành abstraction chung.
 
 Consolidation quality gates (dùng để thẩm định kết quả, không quyết định chiến lược nghiên cứu):
 
@@ -278,7 +278,7 @@ Nghiên cứu là **system-wide, problem-driven**: điều tra globally, xác đ
 
 Áp dụng cho từng capability và language frontend; một capability có thể qualified trên một ngôn ngữ nhưng experimental trên ngôn ngữ khác. Implementation và seeded test success không đồng nghĩa qualified rộng. Regression phải được sửa hoặc hạ trạng thái minh bạch; không âm thầm bỏ gate.
 
-**Goal + Gate + Detail** là yêu cầu đối với mọi milestone/campaign. Owner chốt product goals, acceptance targets, phạm vi và giới hạn; agent tự nghiên cứu root causes, alternatives, architecture, work packages và implementation. Agent được đặt experiment-level hypotheses/gates, không tự thay product/milestone gates.
+Owner chốt product goals, acceptance targets, phạm vi và giới hạn. Agent nghiên cứu problem-driven, system-wide: root causes, alternatives across layers, architecture, experiments và implementation; agent được đặt experiment-level hypotheses/gates nhưng không tự thay product/milestone gates. Gates xác nhận kết quả, không quyết định research strategy hay chấm dứt valuable research chỉ vì đã đạt target.
 
 Trước qualification, phải freeze scope, baseline, corpus/workloads, oracle, denominator, sample size, phương pháp đo, điều kiện môi trường và cách xử lý exceptions. Bộ qualification độc lập với development. Báo kết quả per-language, per-capability, per-workload; không dùng aggregate để bù gate riêng thất bại. Evidence phải đủ để tái kiểm chứng. Các điểm chưa đủ detail phải được làm rõ trước khi chạy gate chính thức, không chọn lại sau khi thấy kết quả.
 
