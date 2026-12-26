@@ -8,8 +8,8 @@ Use exactly these four living sources for guidance; every fact has one owner:
 |---|---|---|
 | [PRODUCT.md](PRODUCT.md) | Product goals, users, scope, capabilities, quality/product gates, pending boundaries | Implementation, module details, commands |
 | [DESIGN.md](DESIGN.md) | Product-facing behavior, input/output, interfaces, interaction and UX | Module ownership, build commands, gates |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, modules, ownership, data flow, dependency boundaries, technical contracts | Product goals/gates, execution checklists |
-| [AGENTS.md](AGENTS.md) | Execution rules, build/test commands, qualification process, navigation | Product goals, architecture rationale |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries, technical contracts/invariants | Product goals/gates, execution checklists |
+| [AGENTS.md](AGENTS.md) | Execution rules, research process, build/test commands, qualification process, navigation | Product goals, architecture rationale |
 
 All other files under `docs/` are **records, not parallel guidance**:
 [QUALIFICATION.md](docs/QUALIFICATION.md) (historical verification ledger),
@@ -114,10 +114,34 @@ freshness/round-trip tests and regenerate via `grammar_codegen` (never hand-edit
 `generated_tables.rs`). Independent frontend conformance reference:
 `experiments/independent_frontend/` (frozen assets, not a production dependency).
 
-## Qualification contract
+## Research process and qualification contract
 
-PRODUCT.md owns gates and capability lifecycle; this section owns process:
+PRODUCT.md owns gates and capability lifecycle; ARCHITECTURE.md owns the
+owner-approved technical directions and invariants T1–T10; this section owns
+process:
 
+- **Problem-driven, system-wide research.** Investigate globally, identify root
+  causes, evaluate alternatives across layers and simplify continuously.
+  Research may challenge existing algorithms, representations, ownership, module
+  boundaries and core architecture; prefer the simplest sufficient solution and
+  do not retain local optimizations that introduce systemic debt. Do not
+  prescribe or prematurely freeze solutions before investigation. **Gates
+  verify results; they do not determine implementation strategy or terminate
+  valuable research merely because a target is reached.**
+- **Research freedom and consolidation.** Use long-lived research branches for
+  exploration; experimental freedom is expected, followed by deliberate
+  consolidation. Do not accumulate experimental backends in production; keep
+  experimental code hidden/feature-gated and remove or integrate it deliberately.
+  Evidence-based architectural decisions (representations, algorithms,
+  ownership, module boundaries, core architecture) require a recorded rationale
+  (ADR/dated record). Preserve ARCHITECTURE invariants T1–T10 and technical
+  contracts while exploring alternatives.
+- **Resource/workload discipline.** Expose and understand actual resource costs
+  during research before optimizing or establishing production protection;
+  retain emergency safety limits. Prefer algorithmic efficiency; use selective
+  parallelism only when measured benefits justify it. Default to **one heavy
+  Rust build/test/benchmark workload at a time** to avoid distorting timings and
+  contending for host resources.
 - **Goal + Gate + Detail:** owner sets product goals, acceptance targets, scope
   and limits; agent researches root causes/alternatives/architecture/work
   packages/implementation and may set experiment-level hypotheses/gates, but
@@ -126,12 +150,17 @@ PRODUCT.md owns gates and capability lifecycle; this section owns process:
   denominator, sample size, measurement method, environment and exception
   handling. Qualification sets are independent of development sets. Report
   per-language/per-capability/per-workload; never use aggregate to mask a failed
-  gate. Preserve evidence sufficient for re-verification.
+  gate. Preserve evidence sufficient for re-verification. Research may open
+  parallel investigations across layers, but formal qualification uses a
+  frozen, reproducible contract and does not rewrite historical verdicts.
 - Track gates separately: **PASS** only with evidence matching the contract;
   **OPEN/FAIL** when unmet; **NOT MEASURED** when no contract-valid evidence exists.
   No PASS from improvement alone, empty output, or absent samples. Milestones
   are COMPLETE only when mandatory assigned gates pass; otherwise PARTIAL with
-  explicit blocker/gap. Stretch gates remain direction while budget allows.
+  explicit blocker/gap. Stretch targets remain direction without changing scope;
+  research priorities are driven by problems/evidence rather than a gate-closure
+  checklist, and gates do not terminate valuable research merely because a
+  target is reached.
 - Do not rewrite historical receipts, scopes or frozen archived reports to match
   a change. Add new evidence/decisions and link the old record. Raw receipts
   remain ignored under `.cache/` and are cited in `docs/EVIDENCE.md`; only

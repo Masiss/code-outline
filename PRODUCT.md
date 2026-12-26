@@ -17,7 +17,7 @@ Một yêu cầu chỉ có một nơi định nghĩa. Nếu có mâu thuẫn, ph
 
 ## 1. Sản phẩm và người dùng
 
-Code-outline là một framework phân tích code **nhẹ, độc lập, đa ngôn ngữ, local-first và incremental**, cung cấp parsing, structural intelligence và language intelligence cho developer tools, editors và coding agents.
+Code-outline là một framework phân tích code **nhẹ, hiệu năng cao, có thể mở rộng, native-first, độc lập, đa ngôn ngữ, local-first và incremental**, cung cấp parsing, structural intelligence và language intelligence cho developer tools, editors và coding agents. Triết lý xuyên suốt là **minimal machinery, maximal useful capability**.
 
 Mục tiêu là xây một parser có thể vượt Tree-sitter, đồng thời cung cấp intelligence đáng tin cậy để người dùng hiểu code, điều hướng code và giúp agent viết code ít lỗi hơn. Chất lượng, khả năng sử dụng và chi phí tài nguyên đều là thuộc tính sản phẩm, không phải việc làm sau cùng.
 
@@ -255,9 +255,9 @@ Linux là nền tảng chính và có thể là nền tảng duy nhất trong gi
 
 ### 8.1. Core consolidation & optimization (PRODUCT-12, PRODUCT-13, PRODUCT-14)
 
-Core vẫn là đối tượng nghiên cứu; không khóa architecture, representation, ownership, execution, API hoặc package format trước khi đủ trưởng thành. Cho phép frontend phát triển riêng để khám phá đặc thù, sau đó bắt buộc có consolidation checkpoint theo batch. Đưa shared machinery đã được chứng minh vào core, giữ specialization khi có evidence; không ép mọi khác biệt thành abstraction chung.
+Core vẫn là đối tượng nghiên cứu; không khóa architecture, representation, ownership, execution, API hoặc package format trước khi đủ trưởng thành. Owner-approved architecture vision và 22 technical directions (2026-12-26) được ghi trong [ARCHITECTURE.md](ARCHITECTURE.md) §0; đó là định hướng kỹ thuật, không phải numerical gates hay subsystem inventory cố định. Cho phép frontend phát triển riêng để khám phá đặc thù, sau đó có consolidation checkpoint theo batch. Đưa shared machinery đã được chứng minh vào core, giữ specialization khi có evidence; không ép mọi khác biệt thành abstraction chung.
 
-Consolidation gates:
+Consolidation quality gates (dùng để thẩm định kết quả, không quyết định chiến lược nghiên cứu):
 
 - Audit 100% frontend hiện có; shared machinery được hợp nhất hoặc có evidence vì sao giữ riêng.
 - Generic core không phụ thuộc trực tiếp vào frontend cụ thể; language-specific semantics không được đưa vào core thiếu lý do.
@@ -265,7 +265,7 @@ Consolidation gates:
 - 100% regression gates tiếp tục pass; không làm suy giảm các performance/resource gates.
 - Abstraction mới có giá trị trên nhiều frontend thực tế; evidence cho thấy cải thiện extensibility/complexity hoặc hiệu quả. Không dùng LOC hoặc tỷ lệ code gộp làm mục tiêu thay cho chất lượng.
 
-Optimization theo các đợt nghiên cứu **toàn hệ thống**, xen kẽ capability scaling và consolidation. Trong scale phase, tối ưu đủ để đạt gates; tại optimization checkpoint, nghiên cứu root causes, so sánh giải pháp và tối ưu across layers. Không chia milestone theo từng fast path hoặc optimization nhỏ. Đạt gate là điều kiện chất lượng, không phải lý do bỏ qua các stretch goals đã giao.
+Nghiên cứu là **system-wide, problem-driven**: điều tra globally, xác định root causes, đánh giá alternatives across layers và liên tục simplify; không chia milestone theo từng fast path hoặc optimization nhỏ. Representation, algorithms, materialization, grammar specialization, ownership và module boundaries vẫn là miền nghiên cứu mở; research được phép thách thức core architecture và phải ưu tiên giải pháp đơn giản đủ dùng thay vì giữ local optimization tạo systemic debt. Nghiên cứu dài hạn dùng research branch riêng, tự do thử nghiệm và consolidation có chủ đích; không tích lũy experimental backends trong production. **Gates xác nhận kết quả, không quyết định implementation strategy và không kết thúc valuable research chỉ vì một target đã đạt.** Mục tiêu chất lượng và các stretch goals vẫn được giữ nguyên; evidence mới phải tuân thủ đúng contract đo lường.
 
 ### 8.2. Qualification contract & capability lifecycle (PRODUCT-05, PRODUCT-22)
 
@@ -282,7 +282,7 @@ Optimization theo các đợt nghiên cứu **toàn hệ thống**, xen kẽ cap
 
 Trước qualification, phải freeze scope, baseline, corpus/workloads, oracle, denominator, sample size, phương pháp đo, điều kiện môi trường và cách xử lý exceptions. Bộ qualification độc lập với development. Báo kết quả per-language, per-capability, per-workload; không dùng aggregate để bù gate riêng thất bại. Evidence phải đủ để tái kiểm chứng. Các điểm chưa đủ detail phải được làm rõ trước khi chạy gate chính thức, không chọn lại sau khi thấy kết quả.
 
-Gate được theo dõi riêng: PASS khi có evidence đúng contract, OPEN/FAIL khi chưa đạt, không tự chuyển thành PASS vì đã cải thiện. Milestone có thể COMPLETE khi đạt mandatory gates đã giao; nếu kết thúc trước khi đạt thì PARTIAL và ghi rõ blocker/gap. Stretch gates đã giao là hướng tiếp tục khi còn ngân sách. Không cần làm cho hết giờ nếu có evidence không còn hướng khả thi đáng giá, nhưng không dừng chỉ vì một vài experiments thành công trong khi còn gate OPEN có thể giải quyết. Quy trình chi tiết và lệnh kiểm thử thuộc AGENTS; số đo/receipts thuộc hồ sơ evidence.
+Gate được theo dõi riêng: PASS khi có evidence đúng contract, OPEN/FAIL khi chưa đạt, không tự chuyển thành PASS vì đã cải thiện. Milestone chỉ COMPLETE khi đạt các mandatory gates đã giao; nếu kết thúc trước khi đạt thì PARTIAL và ghi rõ blocker/gap. Gates xác nhận kết quả; chúng không quyết định chiến lược implementation, không thay thế owner direction và không kết thúc valuable research chỉ vì một target đã đạt. Việc đóng campaign/milestone theo assigned gates và owner direction; research direction mới được ưu tiên theo problem/evidence, không theo checklist đóng gate. Quy trình chi tiết và lệnh kiểm thử thuộc AGENTS; số đo/receipts thuộc hồ sơ evidence.
 
 ### 8.3. Release strategy (PRODUCT-11, PRODUCT-19)
 
@@ -319,6 +319,6 @@ Các điểm còn cần quyết định hoặc cụ thể hóa, không được 
 - Danh sách và tiêu chí độ bao phủ ngôn ngữ dài hạn cho 1.0; thứ tự batch sau 11 frontend.
 - Exact capability contracts L1–L4 theo ngôn ngữ, representative corpus, oracle/rubric và sample sizes cho các gate chưa có detail đầy đủ. DESIGN định nghĩa output; milestone scope freeze qualification details, owner xác nhận trước thực thi.
 - Các ngưỡng adoption, multi-client và resource stretch đánh dấu Proposed. Mục tiêu hành vi tương ứng đã được chốt.
-- Cơ chế packaging/runtime discovery, isolation, API/package compatibility, cache/storage, editor interactions và timing cụ thể: DESIGN/ARCHITECTURE nghiên cứu dựa trên source, không khóa ở PRODUCT. Thời điểm ổn định public API, mở plugin ecosystem và mở các platform phụ chưa chốt.
+- Cơ chế packaging/runtime discovery, isolation, API/package compatibility, cache/storage, editor interactions, provider ordering/fallback và timing cụ thể: DESIGN/ARCHITECTURE nghiên cứu dựa trên source, không khóa ở PRODUCT. Neovim coexistence vẫn mở. Thời điểm ổn định public API, mở plugin ecosystem và mở các platform phụ chưa chốt.
 
 Owner đã xác nhận hướng từ `80bf037`: giữ stale-edit blocking cho conflicting source edit/source integrity, semantic intelligence vẫn advisory-only; giữ L5a default ON để kiểm thử và qualification trên implementation hiện tại (chưa tự động coi là Qualified); giữ nguyên resource, language, grammar và intelligence reliability targets. Các implementation/gap còn lại phải được đối chiếu bằng evidence đúng contract; giữ nguyên evidence và trạng thái các gate lịch sử cho tới khi qualification đúng contract chứng minh khác đi.

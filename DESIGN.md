@@ -99,14 +99,24 @@ protection (§1.1), not a semantic feedback block.
   existing fact/evidence semantics; no implicit compiler/type-resolution claim.
 - Mixed component APIs (`engine::mixed`) return region descriptors, embedded
   parse results, source-mapped diagnostics/queries; spans crossing segment
-  boundaries are explicitly unmappable; opaque template/style is coverage
-  uncertainty.
+  boundaries are explicitly unmappable; opaque regions (currently style bodies)
+  are coverage uncertainty. **Direction (owner-approved 2026-12-26):** composable
+  language regions with unified logical views; current per-region routing/source
+  maps do not yet expose a single logical document view across all regions.
+- **Direction:** canonical language foundation with selective execution rather
+  than mandatory full-tree materialization; selective intermediate
+  representations and compact facts remain research frontiers. Current
+  `ParsePlan` (`FullSyntax`/`Surface`/`Outline`), projections and event sinks
+  are the simple baseline; no future representation is committed here.
 
 ### 2.2 Standalone CLI
 
 Target PRODUCT includes a standalone parser/CLI with no daemon requirement.
 **Current:** the crate has library/examples only; there is no installed `bin`
-CLI or user configuration file. CLI remains an implementation gap.
+CLI or user configuration file. CLI remains an implementation gap. Provider
+configuration/ordering (native default, ordered LSP/native providers with
+capability-aware fallback) is also not implemented as an interface today; the
+Pi helper currently selects its in-process engine/native-tool fallback directly.
 
 ## 3. Application API (`code_outline::application`)
 
@@ -138,6 +148,13 @@ compiler fallback.
   Callers own file discovery, root/symlink checks and path normalization;
   normalized relative paths are validated. No crawl/watch or global completeness
   claim; `complete_for_registered_inputs` covers only registered inputs.
+- **Direction (owner-approved):** working-set-centric intelligence — current
+  file, open buffers, agent-active files and relevant dependencies, with compact
+  metadata for the rest of the workspace — and progressive workspace discovery
+  without false completeness claims. Current registration/tracking provides
+  active-file metadata but no explicit working-set prioritization, progressive
+  discovery protocol or dependency-selected materialization; these are research
+  targets, not current promises.
 - Registering/updating stores declaration candidates (not source/trees/sessions)
   and a fast FNV-1a-64+length fingerprint (not cryptographic). Rejected/oversized
   updates invalidate prior facts for that path and mark coverage incomplete.
@@ -155,7 +172,10 @@ compiler fallback.
 
 - `relationship_snapshot`/`relationship_delta`/`RelationshipWorkspace` (and
   compact `RelationshipIndex` used by helper `--scale`) provide shared lexical
-  relationship facts and change-impact candidates across the 11 languages:
+  relationship facts and change-impact candidates across the 11 languages
+  (compact facts + selective materialization and storage-versus-recomputation
+  trade-offs remain research directions; full-file recomputation is valid when
+  cheaper, and no globally stable node identity is required):
   explicit imports/exports, parameter/local/block bindings, qualified facts and
   conservative unresolved/ambiguous evidence. They retain no source/trees,
   respect `RelationshipLimits`, expose coverage/truncation and label every usage
@@ -185,8 +205,16 @@ compiler fallback.
   `application-serde`/`grammar-dev`); helper flags `--root <workspace>` and
   `--scale`; no user config file, no persistent cache, no telemetry/network code,
   no language-package auto-download. Runtime/helper expose stats/capability/limit
-  fields in snapshots/responses. Linux is the only development/verification
-  platform.
+  fields in snapshots/responses; parser work counters/limits are explicit, but
+  there is no first-class runtime time/memory/retention cost report. Linux is
+  the only development/verification platform.
+- **Direction (owner-approved):** expose and understand actual resource costs
+  (including measured versus logical accounting) during research before
+  optimization/production protection; retain emergency safety limits; prefer
+  algorithmic efficiency and selective parallelism only where benefits are
+  measured. Native-first with configurable ordered LSP/native providers and
+  capability-aware fallback is the target; current behavior remains the
+  in-process engine plus native-tool fallback.
 - **Target (PRODUCT §6.4/§7):** an official simple configuration with documented
   options, clear invalid-config errors, shared/targeted integration settings,
   observable runtime/capability/resource usage, and user-controlled persistent
@@ -285,7 +313,7 @@ semantics; compiler/LSP/tests remain authority for type/semantic correctness.
 |---|---|---|
 | JS, TS, Python | Incremental Core | Lossless/query/feedback where supported; generated JS/Python optional under `grammar-dev` |
 | Rust, C, C++, Java, C#, Go | Legacy outline (`OutlineOnly`) | Declaration/ranges only; generated Core opt-in under `grammar-dev` |
-| Vue, Svelte | Legacy outline / component structure | Template/style opaque; embedded JS/TS routed only under relevant capability |
+| Vue, Svelte | Legacy outline / component structure | Shared parsed template markup under `grammar-dev`; style bodies opaque; embedded JS/TS routed only under relevant capability |
 
 The Pi product gate in PRODUCT §3.3 (≥55 independent tasks, ≥5 per 11 languages,
 3 runs/task/condition, ≥2 models, real workspaces, independent oracle) has
@@ -301,8 +329,10 @@ Neovim plugin is a PRODUCT target after Pi (not current implementation); no
 Neovim adapter, shared runtime service or editor protocol exists in this tree.
 Shared runtime/single-instance/multi-client behavior in PRODUCT §5.1/§6.2 is a
 target for official long-lived integrations; current Pi launches a per-session
-helper and is not that shared service. PRODUCT explicitly excludes Pi/Neovim/
-shared-service from core 0.1 release gates.
+helper and is not that shared service. Native default, configurable ordered
+LSP/native providers and capability-aware fallback are owner-approved
+directions; Neovim coexistence remains open. PRODUCT explicitly excludes
+Pi/Neovim/shared-service from core 0.1 release gates.
 
 ## 6. Error, truncation and degradation behavior
 

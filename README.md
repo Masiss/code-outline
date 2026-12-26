@@ -12,8 +12,8 @@ opt-in Pi extension/helper. Product direction and gates are defined in
 |---|---|
 | [PRODUCT.md](PRODUCT.md) | Product goals, scope, capabilities and product gates |
 | [DESIGN.md](DESIGN.md) | Behavior, input/output, interfaces, interaction and UX |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Current architecture, modules, ownership, data flow, dependency boundaries and technical contracts |
-| [AGENTS.md](AGENTS.md) | Execution rules, build/test commands, qualification process and navigation |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries and technical contracts/invariants |
+| [AGENTS.md](AGENTS.md) | Execution rules, research process, build/test commands, qualification process and navigation |
 
 Everything else under `docs/` is a record/evidence ledger or entry map; see
 [docs/README.md](docs/README.md). The current PRODUCT 0.1 audit is in

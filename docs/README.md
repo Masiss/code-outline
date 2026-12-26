@@ -10,8 +10,8 @@ four sources and must not become parallel guidance.
 |---|---|
 | [PRODUCT.md](../PRODUCT.md) | Goals, users, scope, capabilities, product gates, pending/decision boundaries |
 | [DESIGN.md](../DESIGN.md) | Behavior, input/output, interfaces, interaction and UX |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Actual architecture, modules, ownership, data flow, dependency boundaries, technical contracts |
-| [AGENTS.md](../AGENTS.md) | Execution rules, build/test commands, qualification process, navigation |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries, technical contracts/invariants |
+| [AGENTS.md](../AGENTS.md) | Execution rules, research process, build/test commands, qualification process, navigation |
 
 Entry maps: [../README.md](../README.md) (project entry) and `MEMORY.md`
 (short agent pointer). Neither is a separate source of product/architecture
@@ -19,6 +19,10 @@ claims.
 
 ## Audit record
 
+- [ARCHITECTURE-AUDIT-20261226.md](ARCHITECTURE-AUDIT-20261226.md) — dated
+  vision reconciliation, global source audit (implementation facts, measured
+  evidence, limitations, hypotheses) and system-wide research directions;
+  non-normative, M32 remains OPEN.
 - [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) — updated PRODUCT
   0.1 gap audit with M30/M31 evidence, PASS/FAIL/NOT MEASURED statuses,
   conflicts and owner decisions. Non-normative record; PRODUCT remains the gate

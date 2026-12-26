@@ -6,10 +6,72 @@ goals/gates are in [PRODUCT.md](PRODUCT.md); behavior/interfaces/UX are in
 [DESIGN.md](DESIGN.md); execution rules and commands are in [AGENTS.md](AGENTS.md).
 Evidence, decisions and dated reports are records, not parallel guidance.
 
-**Current checkpoint:** implementation through M29 (`849cfe4` / `93c3de1`, docs
-close `e1bf247`), default feature `outline`. This document describes current
-source, not the 0.1 target. The gap audit against PRODUCT 0.1 is recorded in
-[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md).
+**Current checkpoint:** implementation through M32 (`a5cb006`), docs close
+`f9f7551`, default feature `outline`. This document describes current source,
+not the 0.1 target. M31 mandatory gates passed on their audited checkpoint;
+M32 remains OPEN/NOT PASS and historical campaign verdicts are unchanged. The
+gap audit against PRODUCT 0.1 is recorded in
+[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md); the
+2026-12-26 vision audit and research direction are in
+[docs/ARCHITECTURE-AUDIT-20261226.md](docs/ARCHITECTURE-AUDIT-20261226.md).
+
+## 0. Owner-approved architecture vision and technical directions
+
+These directions were approved by the owner on 2026-12-26. They are technical
+directions, not numerical gates or a fixed subsystem inventory. Representation,
+algorithms, materialization and grammar specialization remain open research
+frontiers. The overarching principle is **minimal machinery, maximal useful
+capability**.
+
+1. **Canonical language foundation with selective execution**, not mandatory
+   full-tree materialization.
+2. **Declarative-first hybrid parsing**, sharing machinery and keeping only
+   justified specialized extensions.
+3. **Shared intelligence machinery with language-specific semantics.**
+4. **Minimal adaptive computation**; avoid generic computation engines and
+   speculative infrastructure.
+5. **Composable language regions with unified logical views.**
+6. **Working-set-centric intelligence**: current file, open buffers,
+   agent-active files and relevant dependencies; compact metadata for the
+   remaining workspace.
+7. **Expose and understand actual resource costs during research** before
+   optimizing and establishing production protection; retain emergency safety
+   limits.
+8. **Algorithmic efficiency first**; selective parallelism based on actual
+   benefits.
+9. **Package-first extensibility**, inheriting PRODUCT.
+10. **Experimental workload-oriented data representation.**
+11. **Evolving parsing algorithms**; LR/GLR is the current baseline, not a
+    permanent restriction.
+12. **Composable intelligence primitives** that evolve from real language
+    requirements.
+13. **Revision consistency and semantic continuity**: full-file recomputation
+    is valid when cheaper; reuse existing intelligence and relink affected
+    dependencies; no mandatory globally stable node identities.
+14. **Selective intermediate representations**: choose a simple baseline and
+    experimentally improve, merge or remove representations.
+15. **Correct grammar first**; research grammar compilation, ambiguity,
+    specialization and execution machinery.
+16. **Error-tolerant parsing across the entire source**: preserve valid
+    intelligence and report incomplete or invalid regions appropriately.
+17. **Compact facts and selective relationship materialization**; research
+    storage-versus-recomputation trade-offs.
+18. **Native default, configurable ordered LSP/native providers and
+    capability-aware fallback**; Neovim coexistence remains open.
+19. **Progressive workspace discovery** without false completeness claims.
+20. **Embeddable core and shared runtime** for official long-lived integrations.
+21. **Long-lived research branches, experimental freedom and deliberate
+    consolidation**; avoid accumulating experimental backends in production;
+    default to one heavy Rust build/test/benchmark workload at a time.
+22. **System-wide, problem-driven research**: investigate globally, identify root
+    causes, evaluate alternatives across layers and simplify continuously.
+
+Current code implements a subset of these directions and also contains legacy
+and research paths. This document distinguishes actual current architecture
+from target direction; the dated audit records implementation facts, measured
+evidence, limitations, hypotheses and proposed research directions. These
+directions do not alter PRODUCT scope, numerical gates, correctness contracts,
+historical evidence or qualification verdicts; M32 remains OPEN.
 
 ## 1. System identity and build profiles
 
@@ -44,10 +106,12 @@ library source.
 |---|---|---|---|
 | JavaScript, TypeScript, Python | Legacy outline + procedural engine frontend (`javascript`, `typescript`, `python`) | Incremental Core | Procedural + opt-in generated JS/Python frontends |
 | Rust, C, C++, Java, C#, Go | Legacy outline only | Legacy outline backend (`OutlineOnly`) | Opt-in generated subset frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) |
-| Vue, Svelte | Legacy component outline | Legacy outline backend | Component frontends with explicit opaque template/style regions and embedded JS/TS routing |
+| Vue, Svelte | Legacy component outline | Legacy outline backend | Component frontends with shared parsed template markup, explicit opaque style regions and embedded JS/TS routing |
 
 Generated frontends are bounded subsets, not full-language or Tree-sitter
-parity. `legacy_language_support()` advertises full-syntax capability only for
+parity; Go now uses structured canonical LR(1) tables with contextual brace
+terminals (M32 Gate F audit), while style embedding and other subsets remain
+explicitly bounded. `legacy_language_support()` advertises full-syntax capability only for
 JS/TS/Python by default. The engine registry is deterministic and sorted by id;
 custom frontends validate their `LanguageSpec` on registration.
 
@@ -173,6 +237,48 @@ applications/integrations compose the library without changing defaults.
 
 These clauses are binding for current code and supersede the former standalone
 `docs/CORE-CONTRACTS.md`; contract changes require source/tests and an ADR.
+
+### Cross-cutting architecture invariants (T1–T10)
+
+These invariants apply across current and future research/implementation; they
+are constraints on designs and evidence, not a separate gate matrix. Existing
+contracts below and in tests are their current enforcement points.
+
+- **T1 — Avoid unjustified duplicated computation.** Do not repeat parse,
+  projection, analysis or index work without a measured reason or reuse
+  contract; shared machinery is preferred over duplicate execution variants.
+- **T2 — Dependency-aware invalidation.** Invalidate or reuse only what recorded
+  lexical/parser/index dependencies and validated descriptors permit; widen or
+  recompute when dependencies are uncertain.
+- **T3 — Incremental/fresh equivalence.** Incremental syntax results must match
+  fresh parsing under the defined structural/lossless/diagnostic equivalence;
+  syntax reuse never silently implies semantic equivalence (C6).
+- **T4 — Transparent computation accounting.** Budgets, limits, fallback causes,
+  retained/measured memory and work counters are explicit and distinguish
+  logical accounting from physical resources (C8, C11).
+- **T5 — Revision consistency.** Results, snapshots and cached facts name the
+  exact revision/source they describe; stale data is rejected or marked, never
+  presented as current (C1, C18, DESIGN §1.3).
+- **T6 — Failure/cancellation-safe publication.** Rejected, cancelled,
+  budget-exhausted or failed operations leave previously committed source,
+  revision, tree and index state unchanged; publication is all-or-nothing at the
+  API boundary (C4, C6, C18).
+- **T7 — Physical memory reclamation under churn.** Dropped sessions, snapshots,
+  workspaces and caches release retained/backing memory under edit/connect
+  churn; logical byte accounting is not a substitute for physical reclamation
+  evidence (C6, C8, C18).
+- **T8 — Explicit and correct fallback.** Unsupported, uncertain, ambiguous or
+  resource-limited paths fall back only to a declared compatible path and
+  report status/coverage; never to an unrelated language/parser or silent
+  completeness (C4, C7, C9, C11).
+- **T9 — Adversarial robustness.** Malformed/ambiguous/large/deep/cyclic or
+  otherwise hostile inputs, edits, packages and queries terminate with bounded
+  work/recursion, no panic/corruption and explicit outcomes (C7, C8, C12).
+- **T10 — Evidence-based architectural decisions.** Material changes to
+  representations, algorithms, ownership, module boundaries or core
+  architecture require recorded rationale/evidence (ADR/experiment record);
+  local optimizations that create systemic debt are not retained without
+  justification.
 
 ### C1. Source, coordinates, edits and ranges
 
