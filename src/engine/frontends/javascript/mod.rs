@@ -8,6 +8,7 @@ use crate::engine::frontend::{Frontend, ItemParse};
 use crate::engine::frontends::common::BuiltNode;
 
 mod core;
+pub(super) mod declarations;
 mod frontend;
 #[cfg(feature = "grammar-dev")]
 pub mod generated;

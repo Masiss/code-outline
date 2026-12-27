@@ -12,6 +12,7 @@ use crate::engine::budget::ParseBudget;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
 };
+use crate::engine::facts::DeclarationLowering;
 use crate::engine::frontend::{DocumentParse, Frontend, ItemParse};
 use crate::engine::grammar::lr::ParseTable;
 use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
@@ -254,6 +255,10 @@ impl GeneratedEntryAdapter for GeneratedJsEntryAdapter {
 impl Frontend for GeneratedJsFrontend {
     fn spec(&self) -> &'static LanguageSpec {
         artifacts().spec
+    }
+
+    fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
+        Some(&super::declarations::JS_DECLARATION_LOWERING)
     }
 
     fn guarantees_tree_invariants(&self) -> bool {

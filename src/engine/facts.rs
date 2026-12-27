@@ -35,6 +35,7 @@ pub struct DeclarationFact {
 pub trait DeclarationLowering: Send + Sync {
     fn item_declaration_facts(
         &self,
+        spec: &crate::engine::schema::LanguageSpec,
         source: &str,
         node: &crate::engine::tree::GreenNode,
         base: u32,

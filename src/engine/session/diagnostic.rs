@@ -158,18 +158,7 @@ impl DiagnosticSession {
         let State::Summary(summary) = &mut self.state else {
             return None;
         };
-        let items = summary.declaration_items.take()?;
-        let mut facts = Vec::new();
-        for item in items {
-            let base = u32::try_from(facts.len()).ok()?;
-            for mut fact in item {
-                if let Some(parent) = fact.parent {
-                    fact.parent = Some(base.checked_add(parent)?);
-                }
-                facts.push(fact);
-            }
-        }
-        Some(facts)
+        summary.declaration_facts.take()
     }
 
     /// Borrow the canonical lossless token sequence for this revision.
@@ -441,7 +430,7 @@ impl DiagnosticSession {
         new_items.extend(middle_items);
         new_items.extend(suffix);
         summary.items = new_items;
-        summary.declaration_items = None;
+        summary.declaration_facts = None;
         summary.work = work;
         self.revision = self.revision.saturating_add(1);
         Ok(self.snapshot())

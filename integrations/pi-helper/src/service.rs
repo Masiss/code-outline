@@ -13,9 +13,20 @@ use code_outline::application::{
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
 
-/// Bound for Python Core declaration lowering on helper open; larger files
-/// keep the legacy parse path to bound transient fact-to-declaration memory.
+/// Bounds for Core declaration lowering on helper open; larger files keep the
+/// legacy parse path to bound transient fact-to-declaration memory.
 const PYTHON_CORE_LOWERING_MAX_BYTES: usize = 256 * 1024;
+const JAVASCRIPT_CORE_LOWERING_MAX_BYTES: usize = 6 * 1024 * 1024;
+
+fn core_lowering_allowed(language: Language, source_len: usize) -> bool {
+    match language {
+        Language::Python => source_len <= PYTHON_CORE_LOWERING_MAX_BYTES,
+        Language::JavaScript | Language::TypeScript => {
+            source_len <= JAVASCRIPT_CORE_LOWERING_MAX_BYTES
+        }
+        _ => false,
+    }
+}
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -977,8 +988,7 @@ impl Service {
         if let Some(parsed) = self.index.cached_parsed_verified(relative, verified) {
             return Some(parsed);
         }
-        if language == Language::Python
-            && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES
+        if core_lowering_allowed(language, source.len())
             && self.documents.get(relative).is_none()
         {
             return None;
@@ -1093,22 +1103,16 @@ impl Service {
                     Arc::clone(&source),
                     Arc::clone(parsed),
                 ),
-                None if language == Language::Python
-                    && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES =>
-                {
-                    self.runtime
-                        .open_shared_with_declaration_lowering(language, Arc::clone(&source))
-                }
+                None if core_lowering_allowed(language, source.len()) => self
+                    .runtime
+                    .open_shared_with_declaration_lowering(language, Arc::clone(&source)),
                 None => self.runtime.open_shared(language, Arc::clone(&source)),
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
             let mut effective_parsed = parsed.clone();
-            if effective_parsed.is_none()
-                && language == Language::Python
-                && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES
-            {
+            if effective_parsed.is_none() && core_lowering_allowed(language, source.len()) {
                 if let Some(lowered) = self
                     .runtime
                     .lower_outline_artifact(snapshot.document_id, snapshot.revision)

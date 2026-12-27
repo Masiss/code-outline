@@ -541,10 +541,6 @@ pub fn frontend() -> &'static dyn Frontend {
     &PY_FRONTEND
 }
 
-pub(super) fn py_spec_ref() -> &'static LanguageSpec {
-    &PY_SPEC
-}
-
 const PY_KEYWORDS: &[&str] = &[
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
     "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",

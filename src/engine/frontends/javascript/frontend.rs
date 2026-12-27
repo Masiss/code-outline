@@ -2,6 +2,7 @@
 
 use super::core::JsParser;
 use super::*;
+use crate::engine::facts::DeclarationLowering;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::lex_incremental::{
     IncrementalLex, IncrementalLexInPlace, LexDocument, PrefixPreservingLex, build_lex_document,
@@ -13,6 +14,10 @@ use crate::engine::source::Edit;
 impl Frontend for JsFrontend {
     fn spec(&self) -> &'static LanguageSpec {
         self.spec
+    }
+
+    fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
+        Some(&super::declarations::JS_DECLARATION_LOWERING)
     }
 
     fn guarantees_tree_invariants(&self) -> bool {

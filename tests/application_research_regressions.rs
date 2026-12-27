@@ -1037,3 +1037,39 @@ fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_qu
             .is_none()
     );
 }
+
+#[test]
+fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupported() {
+    use std::sync::Arc;
+    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\n";
+    let legacy = parse_outline(source, Language::JavaScript).unwrap();
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(source))
+        .unwrap();
+    let lowered = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("javascript lowering facts");
+    assert_eq!(lowered.declarations.len(), legacy.declarations.len());
+    for (lowered_decl, legacy_decl) in lowered.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(lowered_decl.kind, legacy_decl.kind);
+        assert_eq!(lowered_decl.name, legacy_decl.name);
+        assert_eq!(lowered_decl.range, legacy_decl.range);
+        assert_eq!(lowered_decl.signature, legacy_decl.signature);
+        assert_eq!(lowered_decl.parent_scope, legacy_decl.parent_scope);
+        assert_eq!(lowered_decl.own_scope, legacy_decl.own_scope);
+    }
+
+    let unsupported = "class Box { method(x) { return x; } }\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(unsupported))
+        .unwrap();
+    assert!(
+        runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .is_none()
+    );
+}

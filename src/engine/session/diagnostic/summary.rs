@@ -24,7 +24,7 @@ pub(super) struct SummaryState {
     pub(super) source: Arc<str>,
     pub(super) lex: LexDocument,
     pub(super) items: Vec<ItemRange>,
-    pub(super) declaration_items: Option<Vec<Vec<DeclarationFact>>>,
+    pub(super) declaration_facts: Option<Vec<DeclarationFact>>,
     pub(super) work: WorkCounters,
 }
 
@@ -32,11 +32,7 @@ pub(super) enum Reject {
     NotClean,
 }
 
-type CleanItems = (
-    Vec<ItemRange>,
-    WorkCounters,
-    Option<Vec<Vec<DeclarationFact>>>,
-);
+type CleanItems = (Vec<ItemRange>, WorkCounters, Option<Vec<DeclarationFact>>);
 
 fn clean_item(
     frontend: &'static dyn Frontend,
@@ -78,8 +74,9 @@ fn clean_item(
     if !collect_opaque_regions(&tree).is_empty() {
         return Err(Reject::NotClean);
     }
-    let facts = lowering
-        .and_then(|lowering| lowering.item_declaration_facts(source, &parsed.node, previous_end));
+    let facts = lowering.and_then(|lowering| {
+        lowering.item_declaration_facts(frontend.spec(), source, &parsed.node, previous_end)
+    });
     let item_tokens = (next - index) as u64;
     let item_bytes = tokens[next - 1].span.end.saturating_sub(previous_end);
     budget.record_reparsed_tokens(item_tokens);
@@ -113,8 +110,7 @@ pub(super) fn parse_clean_items(
     budget.inspect(source.len() as u64);
     budget.record_lex_bytes(source.len() as u64);
     let mut items = Vec::new();
-    let mut item_facts: Vec<Vec<DeclarationFact>> = Vec::new();
-    let mut facts_available = lowering.is_some();
+    let mut declaration_facts: Option<Vec<DeclarationFact>> = lowering.map(|_| Vec::new());
     let mut index = start_index;
     while index < end_index {
         while index < end_index
@@ -139,12 +135,25 @@ pub(super) fn parse_clean_items(
             index,
             plan,
             &mut budget,
-            lowering.filter(|_| facts_available),
+            lowering.filter(|_| declaration_facts.is_some()),
         )?;
-        if facts_available {
+        if let Some(collected) = declaration_facts.as_mut() {
             match facts {
-                Some(facts) => item_facts.push(facts),
-                None => facts_available = false,
+                Some(item_facts) => {
+                    let base = u32::try_from(collected.len()).ok();
+                    for mut fact in item_facts {
+                        if let Some(parent) = fact.parent {
+                            let Some(shifted) = base.and_then(|base| base.checked_add(parent))
+                            else {
+                                declaration_facts = None;
+                                break;
+                            };
+                            fact.parent = Some(shifted);
+                        }
+                        collected.push(fact);
+                    }
+                }
+                None => declaration_facts = None,
             }
         }
         items.push(item);
@@ -165,11 +174,7 @@ pub(super) fn parse_clean_items(
     if index != end_index || budget.is_halted() || budget.status() != ParseStatus::Complete {
         return Err(Reject::NotClean);
     }
-    Ok((
-        items,
-        budget.counters(),
-        facts_available.then_some(item_facts),
-    ))
+    Ok((items, budget.counters(), declaration_facts))
 }
 
 pub(super) fn build_summary(
@@ -192,7 +197,7 @@ pub(super) fn build_summary(
     let lowering = (collect_facts && plan == ParsePlan::FullSyntax)
         .then(|| frontend.declaration_lowering())
         .flatten();
-    let (items, work, declaration_items) = parse_clean_items(
+    let (items, work, declaration_facts) = parse_clean_items(
         frontend,
         source_text,
         &lex.lexed.tokens,
@@ -207,7 +212,7 @@ pub(super) fn build_summary(
         source,
         lex,
         items,
-        declaration_items,
+        declaration_facts,
         work,
     })
 }

@@ -224,7 +224,11 @@ compiler fallback.
   the runtime shared outline artifact (signature/parent/own-scope/docstring
   compatible) without a separate legacy outline parse; same-line header-comment
   quirks, non-clean summaries, edits and larger files fall back to the legacy
-  parse and share that artifact through the same cache. Default (bounded)
+  parse and share that artifact through the same cache. JavaScript/TypeScript
+  use the same neutral lowering path for bounded clean top-level
+  function/variable declarations and export wrappers (6 MiB bound); classes,
+  interfaces and other forms fall back to legacy parse with exact response
+  parity. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

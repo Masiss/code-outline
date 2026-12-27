@@ -816,9 +816,14 @@ item parse; the runtime lowers them into its shared outline artifact cache
 (`lower_outline_artifact`) instead of running the legacy outline parser.
 Python lowering owns kind/name/range/signature/parent/own-scope/docstring
 facts in the Python frontend and returns no artifact for same-line header-
-comment legacy quirks or non-clean summaries; helper falls back to legacy
-`parse_outline` and caches that shared artifact (`cache_outline_artifact_shared`),
-and edits/larger files keep the legacy parse path. Unsupported edits fall back to full
+comment legacy quirks or non-clean summaries. JavaScript/TypeScript lowering
+owns the bounded clean top-level function/variable declaration subset
+(including export wrappers) with legacy-compatible ranges/signatures and
+returns no artifact for classes/interfaces/ambiguous/multiline initializer
+forms; helper falls back to legacy `parse_outline` and caches that shared
+artifact (`cache_outline_artifact_shared`) for those shapes. Edits/larger files
+keep the legacy parse path (bounds: Python 256 KiB, JS/TS 6 MiB to bound
+fact-to-declaration transient memory). Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
 derivation or fresh parsed-declaration validation is uncertain.
 

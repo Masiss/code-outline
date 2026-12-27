@@ -3274,3 +3274,50 @@ language-owned Core declaration lowering for **Python**:
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 93.26 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 66 — Bounded JavaScript/TypeScript Core declaration lowering (2026-12-27)
+
+### Change
+- Added schema-driven `engine::frontends::javascript::declarations` neutral
+  lowering for the bounded clean top-level JS/TS subset: `function_declaration`
+  and single simple `variable_declaration` statements, optionally wrapped by a
+  single `export_statement`; import statements emit no facts. Legacy-compatible
+  range/signature/name spans are produced; classes, interfaces, enums, type
+  aliases, namespaces, destructuring/multi-declarator/type-annotated variables,
+  arrow/function/class initializers, multiline initializers and multiline
+  headers return `None` so the helper falls back to legacy `parse_outline`.
+  Wired into both procedural and generated JS frontend `declaration_lowering`.
+- Consolidated DiagnosticSession summary fact accumulation into one flat
+  `Vec<DeclarationFact>` (parent indices remapped incrementally per item)
+  instead of retaining one heap `Vec` per top-level item and reallocating on
+  `take_declaration_facts`; this removed the large JS retained-RSS regression
+  observed in the first prototype.
+- Helper open lowering is enabled for JS/TS clean sources <=6 MiB (Python stays
+  <=256 KiB); edits/unsupported forms use legacy parse and share the runtime
+  artifact cache. Added JS lowering regression test (supported exports/vars
+  exact; class shape returns None).
+
+### Parity and measurements (release, frozen corpora)
+- Direct lowering probe over all JS/TS files in tests/fixtures + corpus-50k
+  (9,138 files): **9,091 lowered with 0 mismatches** (exact kind/name/range/
+  signature/parent/own-scope vs legacy); 47 unsupported files fall back.
+- Helper end-to-end c73 (legacy) vs c75:
+  - **9,000** JS/TS corpus files `context`: **0 response diffs**, identical
+    aggregate hash; latency **8,589.5 → 7,718.2 ms** (~−10.1%, 0.954→0.858 ms/page);
+  - 48 JS/TS fixture files `context` + `outline`: **0 diffs**;
+  - frozen large-5m JS `context`: response SHA-256 identical; latency
+    **404.1 → 376.1 ms** (~−6.9%); HWM **68,288 → 66,920 KiB** (−1.4 MiB),
+    RSS 59,868→62,168 KiB (+2.3 MiB retained declarations/allocator nuance);
+  - large-5m `context` + 4 edit responses: all SHA-256 exact (4/4), including
+    work counters; edit-stream HWM ~95.4 MB vs 92.2 MB baseline (allocation
+    order; edit latency neutral ~26–31 ms).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; JS lowering regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  JS/TS context/outline/edit parity exact over frozen corpus/fixtures; JS
+  lowering regression test PASS; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application
+  suites, release grammar qualification 7 tests in 93.47 s, package-list
+  hygiene). M32 remains OPEN.

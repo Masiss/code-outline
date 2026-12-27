@@ -282,15 +282,11 @@ pub(super) static PY_DECLARATION_LOWERING: PythonDeclarationLowering = PythonDec
 impl DeclarationLowering for PythonDeclarationLowering {
     fn item_declaration_facts(
         &self,
+        spec: &crate::engine::schema::LanguageSpec,
         source: &str,
         node: &GreenNode,
         base: u32,
     ) -> Option<Vec<DeclarationFact>> {
-        item_declaration_facts(
-            crate::engine::frontends::python::py_spec_ref(),
-            source,
-            node,
-            base,
-        )
+        item_declaration_facts(spec, source, node, base)
     }
 }
