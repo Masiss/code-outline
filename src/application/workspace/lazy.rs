@@ -420,6 +420,24 @@ impl SourceBackedWorkspaceIndex {
         let parsed = Arc::new(
             crate::parse_outline(&source, language).map_err(|_| WorkspaceError::SourceMismatch)?,
         );
+        self.insert_cache(
+            id,
+            identity,
+            stamp,
+            Arc::clone(&source),
+            Arc::clone(&parsed),
+        );
+        Ok((source, parsed))
+    }
+
+    pub(super) fn insert_cache(
+        &mut self,
+        id: u32,
+        identity: u128,
+        stamp: Option<WorkspaceSourceStamp>,
+        source: Arc<str>,
+        parsed: Arc<ParseResult>,
+    ) {
         let bytes = source
             .len()
             .saturating_add(std::mem::size_of::<ParseResult>())
@@ -436,30 +454,32 @@ impl SourceBackedWorkspaceIndex {
                     .saturating_mul(std::mem::size_of::<TextRange>()),
             )
             .saturating_add(256);
-        if self.cache_limit > 0 && bytes <= self.cache_limit {
-            while self.cache_bytes.saturating_add(bytes) > self.cache_limit {
-                let Some(oldest) = self.cache_order.pop_front() else {
-                    break;
-                };
-                if let Some(entry) = self.cache.remove(&oldest) {
-                    self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
-                }
-            }
-            if !self.cache.contains_key(&id) {
-                self.cache_order.push_back(id);
-            }
-            self.cache.insert(
-                id,
-                CachedParse {
-                    identity,
-                    stamp,
-                    source: Arc::clone(&source),
-                    parsed: Arc::clone(&parsed),
-                    bytes,
-                },
-            );
-            self.cache_bytes = self.cache_bytes.saturating_add(bytes);
+        if self.cache_limit == 0 || bytes > self.cache_limit {
+            return;
         }
-        Ok((source, parsed))
+        if let Some(old) = self.cache.remove(&id) {
+            self.cache_bytes = self.cache_bytes.saturating_sub(old.bytes);
+            self.cache_order.retain(|item| *item != id);
+        }
+        while self.cache_bytes.saturating_add(bytes) > self.cache_limit {
+            let Some(oldest) = self.cache_order.pop_front() else {
+                break;
+            };
+            if let Some(entry) = self.cache.remove(&oldest) {
+                self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
+            }
+        }
+        self.cache_order.push_back(id);
+        self.cache.insert(
+            id,
+            CachedParse {
+                identity,
+                stamp,
+                source,
+                parsed,
+                bytes,
+            },
+        );
+        self.cache_bytes = self.cache_bytes.saturating_add(bytes);
     }
 }

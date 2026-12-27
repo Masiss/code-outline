@@ -3734,3 +3734,60 @@ outline parser is pure duplicated computation.
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 95.92 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 74 — Cross-capability artifact-provenance unification: seed lazy workspace cache from runtime artifacts (2026-12-27)
+
+### Hypothesis / experiment
+Runtime (`ApplicationRuntime` outline cache), helper documents, lazy workspace
+source+parsed cache, and relationship snapshots each owned different parsed
+artifacts for the same verified source. After helper `context` opened a Core
+document and lowered/reused one `Arc<ParseResult>`, a later `search` in the lazy
+workspace index still missed its cache, re-read the source, and parsed a second
+legacy outline artifact. Prototype: seed the bounded lazy workspace cache with
+the already-shared runtime source/parsed allocations keyed by verified source
+identity, and validate/track cache state correctly.
+
+### Change
+- Added `SourceBackedWorkspaceIndex::seed_parsed_verified`: validates matching
+  source text, language, and `VerifiedSource` identity against the indexed
+  file, captures the provider stamp, and inserts shared `Arc<str>` source +
+  `Arc<ParseResult>` into the bounded cache without cloning either allocation.
+- Refactored lazy cache insertion into `insert_cache`: replacing an existing
+  entry now removes its old bytes/order entry before insertion (fixing byte
+  accounting leak) and evicts deterministically under the cache byte limit.
+- Exposed helper `WorkspaceIndexStore::seed_parsed_verified` (eager index no-op;
+  lazy index seeds) and `Service::seed_workspace_parsed`; helper
+  `context`/`outline`/`sync` seed after successful index update when the runtime
+  already holds the parsed `Arc` and shared source Arc.
+- Prototyped and rejected seeding transient standalone `sync_paths` local parses:
+  it changed stats and raised 800-file sync HWM (~6.3 → ~22.4 MB) for no
+  runtime-shared allocation benefit; only runtime-owned shared artifacts are
+  seeded.
+- Added lazy-index regression test for identity validation, `Arc` reuse
+  (`Arc::ptr_eq`), missing/mismatched rejection, and bounded byte accounting
+  across repeated replacements.
+
+### Result / evidence
+- Integrated scale-helper workflow on frozen large-5m copy: `context
+  src/large.js` then `search name=fn_40000 path=src/large.js`, 3 alternating
+  fresh-helper runs:
+  - search latency **51.0 / 57.4 / 57.7 ms → 8.9 / 7.7 / 10.6 ms** (~5.5–7×
+    faster); response JSON exact (hash `87e4dd68ea759991`);
+  - process HWM **73.2–73.3 MB → 67.0–67.3 MB**; RSS after search **~73.2 MB →
+    ~62.5 MB** (sharing runtime parsed artifact removes the duplicate lazily
+    parsed legacy artifact);
+  - context latency ~434–495 ms → ~472–496 ms (within noise), responses exact.
+- Helper c82→c85: **9,000 corpus `context` 0 diffs**; 48 fixture 0 diffs;
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**; 800-file `sync_paths`
+  response exact (hash `3f0deb42ed915533`; timing within noise).
+- Lazy-index regression tests 2/2 PASS.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  helper 9,000 corpus/fixture/large-5m/workflow response parity exact;
+  lazy-index regression tests 2/2 PASS; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 98.96 s,
+  package-list hygiene). M32 remains OPEN.

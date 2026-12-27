@@ -8,6 +8,7 @@ use super::SourceBackedWorkspaceIndex;
 use crate::application::source_identity::VerifiedSource;
 use crate::application::types::{ByteRange, truncate_utf8};
 use crate::language::Language;
+use std::sync::Arc;
 
 impl SourceBackedWorkspaceIndex {
     pub fn upsert(
@@ -184,6 +185,40 @@ impl SourceBackedWorkspaceIndex {
             retained_logical_bytes: self.retained_bytes(),
             rejected_registrations_at_file_limit: self.rejected_at_file_limit,
         }
+    }
+
+    /// Seed the bounded source/parsed cache with an artifact already produced
+    /// by another capability (for example runtime lowering), sharing the same
+    /// source and parsed allocations for later verified lookups.
+    pub fn seed_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        source_text: Arc<str>,
+        parsed: Arc<crate::outline::ParseResult>,
+    ) -> Result<(), WorkspaceError> {
+        if source_text.as_ref() != source.as_str() {
+            return Err(WorkspaceError::SourceMismatch);
+        }
+        let path = WorkspacePath::new(path)?;
+        let id = self
+            .find_path(path.as_str())
+            .ok_or(WorkspaceError::StaleCandidate)?;
+        let file = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .ok_or(WorkspaceError::StaleCandidate)?;
+        let identity = source.identity();
+        if file.language != language || file.identity != identity.as_u128() {
+            return Err(WorkspaceError::SourceMismatch);
+        }
+        let Some(stamp) = self.provider.stamp(path.as_str()) else {
+            return Ok(());
+        };
+        self.insert_cache(id, identity.as_u128(), Some(stamp), source_text, parsed);
+        Ok(())
     }
 
     /// Borrow the cached parsed outline for a caller-verified source identity

@@ -579,6 +579,9 @@ impl Service {
             refresh_relationship,
             None,
         )?;
+        if let Some(parsed) = parsed.as_ref() {
+            self.seed_workspace_parsed(relative, language, verified, Arc::clone(&source), parsed);
+        }
         let checks_json = match opened_checks {
             Some(checks) if !refresh_relationship => checks,
             _ => self.live_checks_json(relative, &[], None),
@@ -747,6 +750,9 @@ impl Service {
             refresh_relationship,
             None,
         )?;
+        if let Some(parsed) = parsed.as_ref() {
+            self.seed_workspace_parsed(relative, language, verified, Arc::clone(&source), parsed);
+        }
         let checks_json = match opened_checks {
             Some(checks) if !refresh_relationship => checks,
             _ => self.live_checks_json(relative, &[], None),
@@ -954,6 +960,9 @@ impl Service {
                     (before_source.as_ref(), before_parsed.as_ref())
                 }),
         )?;
+        if let Some(parsed) = parsed.as_ref() {
+            self.seed_workspace_parsed(relative, language, verified, Arc::clone(&source), parsed);
+        }
         let state = self.documents.get(relative).ok_or_else(|| {
             ServiceError::new("document_unavailable", "document session was not opened")
         })?;

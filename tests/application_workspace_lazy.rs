@@ -153,3 +153,117 @@ fn source_backed_index_matches_workspace_index_and_rejects_stale_sources() {
     assert_eq!(lazy.file_count(), 3);
     let _ = std::fs::remove_dir_all(root_path);
 }
+
+#[test]
+fn lazy_index_seeded_parsed_is_reused_by_identity_and_cache_is_bounded() {
+    use std::sync::Arc;
+    let root_path = std::env::temp_dir().join(format!(
+        "code-outline-workspace-lazy-seed-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root_path);
+    std::fs::create_dir_all(root_path.join("src")).unwrap();
+    let source_text = "export function seeded(x) { return x; }\n";
+    std::fs::write(root_path.join("src/seed.js"), source_text).unwrap();
+    let root_text = root_path.to_str().unwrap().to_owned();
+    let root = WorkspaceRoot::new(root_text).unwrap();
+    let limits = IndexLimits {
+        max_files: 16,
+        max_source_bytes_per_file: 1024 * 1024,
+        max_declarations: 10_000,
+        max_retained_logical_bytes: 16 * 1024 * 1024,
+        ..IndexLimits::default()
+    };
+    let source: Arc<str> = Arc::from(source_text);
+    let parsed = Arc::new(parse_outline(&source, Language::JavaScript).unwrap());
+    let cache_limit = 2048;
+    let mut lazy = SourceBackedWorkspaceIndex::new_filesystem(&root, limits, cache_limit);
+    lazy.upsert_parsed_verified(
+        "src/seed.js",
+        Language::JavaScript,
+        VerifiedSource::new(&source),
+        &parsed,
+    )
+    .unwrap();
+    lazy.seed_parsed_verified(
+        "src/seed.js",
+        Language::JavaScript,
+        VerifiedSource::new(&source),
+        Arc::clone(&source),
+        Arc::clone(&parsed),
+    )
+    .unwrap();
+    let cached = lazy
+        .cached_parsed_verified("src/seed.js", VerifiedSource::new(&source))
+        .expect("seeded parse");
+    assert!(Arc::ptr_eq(&cached, &parsed));
+    assert!(lazy.cache_bytes() <= cache_limit);
+    assert!(
+        lazy.seed_parsed_verified(
+            "src/seed.js",
+            Language::JavaScript,
+            VerifiedSource::new("different"),
+            Arc::clone(&source),
+            Arc::clone(&parsed),
+        )
+        .is_err()
+    );
+    assert!(
+        lazy.seed_parsed_verified(
+            "src/missing.js",
+            Language::JavaScript,
+            VerifiedSource::new(&source),
+            Arc::clone(&source),
+            Arc::clone(&parsed),
+        )
+        .is_err()
+    );
+
+    // Replacing an existing cache entry must not leak its byte accounting.
+    let changed = "export function changed(x) { return x + 1; }\n";
+    let changed_arc: Arc<str> = Arc::from(changed);
+    let changed_parsed = Arc::new(parse_outline(changed, Language::JavaScript).unwrap());
+    lazy.upsert_parsed_verified(
+        "src/seed.js",
+        Language::JavaScript,
+        VerifiedSource::new(&changed_arc),
+        &changed_parsed,
+    )
+    .unwrap();
+    lazy.seed_parsed_verified(
+        "src/seed.js",
+        Language::JavaScript,
+        VerifiedSource::new(&changed_arc),
+        Arc::clone(&changed_arc),
+        Arc::clone(&changed_parsed),
+    )
+    .unwrap();
+    let cached = lazy
+        .cached_parsed_verified("src/seed.js", VerifiedSource::new(&changed_arc))
+        .expect("replaced parse");
+    assert!(Arc::ptr_eq(&cached, &changed_parsed));
+    for iteration in 0..20 {
+        let source =
+            format!("export function changed_{iteration}(x) {{ return x + {iteration}; }}\n");
+        let source_arc: Arc<str> = Arc::from(source.into_boxed_str());
+        let parsed = Arc::new(parse_outline(&source_arc, Language::JavaScript).unwrap());
+        lazy.upsert_parsed_verified(
+            "src/seed.js",
+            Language::JavaScript,
+            VerifiedSource::new(&source_arc),
+            &parsed,
+        )
+        .unwrap();
+        lazy.seed_parsed_verified(
+            "src/seed.js",
+            Language::JavaScript,
+            VerifiedSource::new(&source_arc),
+            Arc::clone(&source_arc),
+            parsed,
+        )
+        .unwrap();
+        assert!(lazy.cache_bytes() <= cache_limit);
+    }
+    assert!(lazy.cache_bytes() <= 1024);
+    let _ = std::fs::remove_dir_all(root_path);
+}

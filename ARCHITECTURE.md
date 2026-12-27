@@ -702,7 +702,12 @@ field roles (not first-descendant identifier heuristics) and preserve multiple
 declarators where the language exposes them. Helper workspace/relationship
 refresh paths that receive no pre-parsed artifact parse each changed source
 once and bind that shared outline to both the workspace index and relationship
-snapshot instead of reparsing independently.
+snapshot instead of reparsing independently. Helper context/outline/sync paths
+that already hold a runtime-owned `Arc<ParseResult>` and shared source seed the
+bounded lazy workspace source/parsed cache by verified source identity, so later
+lookup/search reuses the same allocations instead of reading and reparsing a
+second legacy artifact; transient standalone sync parses are not retained in
+that cache.
 
 `WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
 watch/global completeness claim. Its name index is a keyless open-addressed

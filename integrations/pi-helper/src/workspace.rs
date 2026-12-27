@@ -154,6 +154,22 @@ impl WorkspaceIndexStore {
         }
     }
 
+    pub(super) fn seed_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        source_text: Arc<str>,
+        parsed: Arc<code_outline::ParseResult>,
+    ) -> Result<(), WorkspaceError> {
+        match self {
+            Self::Eager(_) => Ok(()),
+            Self::Lazy(index) => {
+                index.seed_parsed_verified(path, language, source, source_text, parsed)
+            }
+        }
+    }
+
     pub(super) fn cached_parsed_verified(
         &self,
         path: &str,
@@ -351,6 +367,25 @@ impl Service {
         self.source_stamps.remove(relative);
         self.relationship.remove(relative);
         Ok(removed_index)
+    }
+
+    pub(super) fn seed_workspace_parsed(
+        &mut self,
+        relative: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        source_text: Arc<str>,
+        parsed: &Arc<code_outline::ParseResult>,
+    ) {
+        if self.index.source_matches_verified(relative, source) {
+            let _ = self.index.seed_parsed_verified(
+                relative,
+                language,
+                source,
+                source_text,
+                Arc::clone(parsed),
+            );
+        }
     }
 
     pub(super) fn index_source_verified(

@@ -257,7 +257,10 @@ compiler fallback.
   bind the parsed outline to source/language identity and reject mismatched
   artifacts before publishing; helper sync/index refresh parses an unbound
   source once and passes that bound outline to both workspace and relationship
-  indexes; helper open and workspace-index paths use the
+  indexes; helper open/context paths seed the bounded lazy workspace cache with
+  their shared runtime source/parsed allocations so later verified lookup/search
+  reuses them without a second legacy parse; helper open and workspace-index
+  paths use the
   bound boundary.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
