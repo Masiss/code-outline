@@ -4559,3 +4559,48 @@ TypeScript remain byte-for-byte on the full-node path.
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 86.54 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 90 — Packed borrow-view token encoding and kind-only import prefilter (2026-12-27)
+
+### Negative aside — summary-node Arc interning
+Trialed interning childless summary direct nodes by `(kind, width,
+token_count, flags)` in `LeafCache` to eliminate repeated `Arc<GreenNode>`
+allocation in the checkpoint-89 summary trim path. Paired 5 MB summary
+timings were unchanged (plain ~188.7 → 189.7 ms, collecting ~198.5 →
+200.7 ms); allocation of those nodes is not the dominant remaining cost, so
+the interning prototype was reverted.
+
+### Retained change — packed borrowed relationship-token view
+- `BorrowedTokenView` now packs kind code, variant, line-break flag and
+  runtime-token index into one `u32` per relationship token, removing the
+  separate `kind_map` and `line_break_bits` decoding paths from `get`.
+  Fallback to the application scanner occurs if runtime index or variant
+  counts exceed packed bounds.
+- Added `TokenSlice::kind_at` so import/export prefiltering reads only the
+  packed kind bits for non-identifier tokens without decoding spans/flags or
+  touching the lossless token slice; `scan_imports` uses it for directive and
+  identifier gating.
+
+### Result / evidence
+- `RelationshipIndex::upsert_active_parsed_verified` probe on 5 MB corpus
+  (25 interleaved fresh-index runs each):
+  - Baseline median **89.24 ms** (min 86.50, max 99.00).
+  - Optimized median **81.36 ms** (min 78.29, max 87.39), ~**8.8% lower**
+    active extraction latency.
+- Integrated helper first `context` open (5 alternating fresh-process pairs):
+  baseline median **314.5 ms** → optimized **307.2 ms** (~2.3% lower, ~7 ms),
+  matching the active-extraction saving.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper c104 parity: 9,000 corpus 0 diffs (`2938e90394f9b615`); 48 JS/TS
+  fixture 0 diffs (`b250967a5aaa3e00`); Python 500 corpus hash
+  `5ee47fbf0acf94ac`; rename edit 4/4 JSON SHA-256 exact; small numeric-edit
+  fixture exact.
+- Helper protocol 47/47 PASS; relationship unit tests 7/7 and application
+  relationship tests 14/14 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper c104 parity
+  suites exact; helper protocol 47/47; relationship/application tests PASS;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 86.85 s, package-list hygiene). M32 remains OPEN.

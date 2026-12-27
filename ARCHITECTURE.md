@@ -832,8 +832,10 @@ directive scanning dispatches only on identifier tokens through one
 language-selected scanner function pointer, and analyzer setup skips sorting
 declaration-name/range metadata that is already source-ordered. Borrowed
 runtime-token views precompute per-language token class/embedded-syntax
-tables once and validate/map in one pass instead of rescanning token specs per
-token, keeping active relationship extraction cheap while passive extraction
+tables once and pack kind/variant/line-break/runtime-index into one direct
+`u32` per relationship token, avoiding separate kind-map and line-break bitset
+storage; token-kind-only consumers such as import/export directive prefiltering
+use the packed kind without decoding spans/lossless tokens. Passive extraction
 keeps its single-pass application scanner.
 The scale index retains the active document snapshot in a compact columnar form
 (declarations/usages/bindings with source-span-derived names rather than

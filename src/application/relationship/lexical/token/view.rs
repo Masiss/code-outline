@@ -44,6 +44,15 @@ impl<'a> TokenSlice<'a> {
         self.get(index).expect("token index out of bounds")
     }
 
+    pub(in crate::application::relationship) fn kind_at(self, index: usize) -> TokenKind {
+        match self {
+            Self::Owned(tokens) => tokens[index].kind,
+            Self::Borrowed { view, start, .. } => view
+                .kind_at(start + index)
+                .expect("token index out of bounds"),
+        }
+    }
+
     pub(in crate::application::relationship) fn slice<R: std::ops::RangeBounds<usize>>(
         self,
         range: R,
@@ -188,11 +197,12 @@ impl<'a> TokenStream<'a> {
 pub(in crate::application::relationship) struct BorrowedTokenView<'a> {
     source: &'a str,
     lossless: &'a [LosslessToken],
-    kind_map: Vec<Option<TokenKind>>,
     direct: Vec<u32>,
-    line_break_bits: Vec<u64>,
     count: usize,
 }
+
+const MAX_DIRECT_RUNTIME_TOKENS: usize = 1 << 23;
+const MAX_DIRECT_VARIANTS: u32 = 31;
 
 impl<'a> BorrowedTokenView<'a> {
     fn new(source: &'a str, language: Language, lossless: &'a [LosslessToken]) -> Option<Self> {
@@ -251,8 +261,10 @@ impl<'a> BorrowedTokenView<'a> {
             }
         }
         let bytes = source.as_bytes();
+        if lossless.len() > MAX_DIRECT_RUNTIME_TOKENS {
+            return None;
+        }
         let mut direct: Vec<u32> = Vec::new();
-        let mut line_break_bits = Vec::new();
         let mut line_break = true;
         for (runtime_index, item) in lossless.iter().enumerate() {
             let mapped = kind_map.get(usize::from(item.kind)).copied().flatten();
@@ -296,13 +308,19 @@ impl<'a> BorrowedTokenView<'a> {
                 }
             }
             let kind = mapped?;
+            let kind_code = match kind {
+                TokenKind::Punct => 0u32,
+                TokenKind::Ident => 1u32,
+                TokenKind::Number => 2u32,
+                TokenKind::String => 3u32,
+                TokenKind::Directive => 4u32,
+            };
             let start = item.span.start as usize;
             let end = item.span.end as usize;
             if end > bytes.len() || start >= end {
                 return None;
             }
-            let runtime_bits = u32::try_from(runtime_index).ok()?.checked_shl(8)?;
-            let mut variants = 1u8;
+            let mut variants = 1u32;
             if kind == TokenKind::Ident
                 && is_js_like
                 && bytes.get(start) == Some(&b'#')
@@ -310,7 +328,7 @@ impl<'a> BorrowedTokenView<'a> {
             {
                 variants = 2;
             } else if kind == TokenKind::Punct && end - start > 1 {
-                let mut count = 1u8;
+                let mut count = 1u32;
                 let mut cursor = start;
                 while cursor < end {
                     let width = punct_width_runtime(bytes, cursor).min(end - cursor).max(1);
@@ -321,12 +339,17 @@ impl<'a> BorrowedTokenView<'a> {
                 }
                 variants = count;
             }
+            if variants > MAX_DIRECT_VARIANTS {
+                return None;
+            }
+            let runtime_bits = (runtime_index as u32) << 9;
             for variant in 0..variants {
                 let encoded_variant = if variants == 1 { 0 } else { variant + 1 };
-                direct.push(runtime_bits | u32::from(encoded_variant));
-                if line_break {
-                    set_bit(&mut line_break_bits, direct.len() - 1);
-                }
+                let encoded = runtime_bits
+                    | (u32::from(line_break) << 8)
+                    | (encoded_variant << 3)
+                    | kind_code;
+                direct.push(encoded);
                 line_break = false;
             }
         }
@@ -335,9 +358,7 @@ impl<'a> BorrowedTokenView<'a> {
         Some(Self {
             source,
             lossless,
-            kind_map,
             direct,
-            line_break_bits,
             count,
         })
     }
@@ -346,16 +367,31 @@ impl<'a> BorrowedTokenView<'a> {
         self.count
     }
 
+    fn kind_at(&self, index: usize) -> Option<TokenKind> {
+        let encoded = *self.direct.get(index)?;
+        match encoded & 0x7 {
+            0 => Some(TokenKind::Punct),
+            1 => Some(TokenKind::Ident),
+            2 => Some(TokenKind::Number),
+            3 => Some(TokenKind::String),
+            4 => Some(TokenKind::Directive),
+            _ => None,
+        }
+    }
+
     fn get(&self, index: usize) -> Option<Token> {
         let encoded = *self.direct.get(index)?;
-        let runtime_index = (encoded >> 8) as usize;
-        let variant = (encoded & 0xff) as u8;
+        let runtime_index = (encoded >> 9) as usize;
+        let variant = ((encoded >> 3) & 0x1f) as u8;
+        let kind = match encoded & 0x7 {
+            0 => TokenKind::Punct,
+            1 => TokenKind::Ident,
+            2 => TokenKind::Number,
+            3 => TokenKind::String,
+            4 => TokenKind::Directive,
+            _ => return None,
+        };
         let item = self.lossless.get(runtime_index)?;
-        let kind = self
-            .kind_map
-            .get(usize::from(item.kind))
-            .copied()
-            .flatten()?;
         let start = item.span.start;
         let end = item.span.end;
         let (kind, start, end) = if variant == 0 {
@@ -392,24 +428,13 @@ impl<'a> BorrowedTokenView<'a> {
         };
         Some(Token {
             kind,
-            flags: u8::from(bit_at(&self.line_break_bits, index)),
+            flags: ((encoded >> 8) & 1) as u8,
             start,
             end,
         })
     }
 }
 
-fn set_bit(bits: &mut Vec<u64>, index: usize) {
-    let word = index / 64;
-    if bits.len() <= word {
-        bits.resize(word + 1, 0);
-    }
-    bits[word] |= 1u64 << (index % 64);
-}
-fn bit_at(bits: &[u64], index: usize) -> bool {
-    bits.get(index / 64)
-        .is_some_and(|word| word & (1u64 << (index % 64)) != 0)
-}
 fn punct_width_runtime(bytes: &[u8], index: usize) -> usize {
     let pair = bytes.get(index..index + 2);
     let multi = matches!(

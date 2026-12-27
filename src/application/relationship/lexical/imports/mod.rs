@@ -133,13 +133,13 @@ pub(super) fn scan_imports(source: &str, language: Language, stream: &TokenStrea
         Language::Python => None,
     };
     while index < tokens.len() {
-        let token = tokens.at(index);
-        if token.kind == TokenKind::Directive && matches!(language, Language::C | Language::Cpp) {
-            scan_c_directive(source, token, &mut scan);
+        let kind = tokens.kind_at(index);
+        if kind == TokenKind::Directive && matches!(language, Language::C | Language::Cpp) {
+            scan_c_directive(source, tokens.at(index), &mut scan);
             index += 1;
             continue;
         }
-        if token.kind != TokenKind::Ident {
+        if kind != TokenKind::Ident {
             index += 1;
             continue;
         }
