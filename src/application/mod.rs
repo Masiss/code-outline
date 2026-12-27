@@ -44,10 +44,11 @@ pub use types::{
 };
 pub use workspace::detect_language;
 pub use workspace::{
-    FileRevision, IndexLimits, IndexOutcome, IndexRejection, IndexStats, LookupCoverage,
-    LookupResult, QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind,
-    QualifiedSyntaxIssue, ScopeFrame, SymbolCandidate, WorkspaceContext, WorkspaceError,
-    WorkspaceIndex, WorkspacePath, WorkspaceRevision, WorkspaceRoot,
+    FileRevision, FileSystemSourceProvider, IndexLimits, IndexOutcome, IndexRejection, IndexStats,
+    LookupCoverage, LookupResult, QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind,
+    QualifiedSyntaxIssue, ScopeFrame, SourceBackedWorkspaceIndex, SymbolCandidate, UnindexedFile,
+    WorkspaceContext, WorkspaceError, WorkspaceIndex, WorkspacePath, WorkspaceRevision,
+    WorkspaceRoot, WorkspaceSourceProvider, WorkspaceSourceStamp,
 };
 
 #[cfg(feature = "analysis")]

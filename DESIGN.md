@@ -192,7 +192,14 @@ compiler fallback.
   discovery protocol or dependency-selected materialization; these are research
   targets, not current promises.
 - Registering/updating stores declaration candidates (not source/trees/sessions)
-  and a fast FNV-1a-64+length fingerprint (not cryptographic). Rejected/oversized
+  and a fast FNV-1a-64+length fingerprint (not cryptographic). In helper
+  `--scale` mode the workspace index is source-backed: cold files retain compact
+  declaration names/qualified-chain hashes and materialize declaration details
+  from validated disk reads on candidate lookup, with a bounded source+parsed
+  cache and stamp/content-identity freshness validation. Default (bounded)
+  helper mode retains the eager in-memory index. Both modes preserve the same
+  lookup, qualification, rejection/coverage, revision, freshness and context
+  semantics. Rejected/oversized
   updates invalidate prior facts for that path and mark coverage incomplete.
   Helper declaration refresh may reuse a cached legacy outline only when a
   same-length identifier-byte edit inside one top-level declaration is

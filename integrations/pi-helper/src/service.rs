@@ -21,7 +21,7 @@ use crate::protocol::{
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
     required_path, source_window, string_array, success, valid_id, validate_relative,
 };
-use crate::workspace::{DocumentState, SourceEvidence, SourceStamp};
+use crate::workspace::{DocumentState, SourceEvidence, SourceStamp, WorkspaceIndexStore};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
@@ -319,7 +319,7 @@ impl RelationshipStore {
 pub struct Service {
     pub(super) root: PathBuf,
     pub(super) runtime: ApplicationRuntime,
-    pub(super) index: WorkspaceIndex,
+    pub(super) index: WorkspaceIndexStore,
     pub(super) relationship: RelationshipStore,
     pub(super) documents: BTreeMap<String, DocumentState>,
     pub(super) source_evidence: BTreeMap<String, SourceEvidence>,
@@ -375,7 +375,7 @@ impl Service {
             }
         };
         Ok(Self {
-            root,
+            root: root.clone(),
             runtime: ApplicationRuntime::diagnostics_only(if limits.scale {
                 RuntimeLimits {
                     max_open_documents: MAX_LIVE_DOCUMENTS,
@@ -396,7 +396,16 @@ impl Service {
             } else {
                 RuntimeLimits::default()
             }),
-            index: WorkspaceIndex::new(workspace_root, index_limits),
+            index: if limits.scale {
+                WorkspaceIndexStore::new_lazy(
+                    &workspace_root,
+                    &root,
+                    index_limits,
+                    16 * 1024 * 1024,
+                )
+            } else {
+                WorkspaceIndexStore::new_eager(workspace_root, index_limits)
+            },
             relationship: if limits.scale {
                 RelationshipStore::Scale(Box::new(RelationshipIndex::new(relationship_limits)))
             } else {
@@ -1333,7 +1342,15 @@ impl Service {
         };
 
         for _ in 0..3 {
-            let lookup = self.index.lookup_query_in_path(name, path_filter);
+            let lookup = self
+                .index
+                .lookup_query_in_path(name, path_filter)
+                .map_err(|_| {
+                    ServiceError::new(
+                        "stale_candidate",
+                        "indexed source changed while resolving candidates",
+                    )
+                })?;
             if lookup.query_truncated {
                 return Err(ServiceError::new(
                     "query_too_large",

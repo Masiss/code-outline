@@ -697,7 +697,23 @@ Index owns no source/trees/sessions; file discovery/symlink/root checks are call
 responsibilities. Defaults: 256 files, 256-byte normalized paths, 1 MiB/source,
 50,000 declarations, 512-byte names, 16 MiB estimated logical bytes, 32
 candidates/lookup, 256-byte excerpts, 32 scope frames; rejected/truncated results
-observable. Vue/Svelte source-map helpers only with `application,grammar-dev`;
+observable.
+
+`SourceBackedWorkspaceIndex` is the source-backed continuation of that API for
+cold bulk workspaces: files retain front-coded declaration names, compact name
+refs, qualified-chain suffix hashes and source content identity; declaration
+ranges/signatures/scopes are materialized by parsing selected candidates
+through a caller-supplied `WorkspaceSourceProvider`. Warm hits require matching
+file stamps `(len, modified)` and content identity; reads/misses verify full
+content identity before parsing, and stale/mutated sources fail with
+`SourceMismatch`. A bounded caller-configured source+parsed cache is keyed by
+file; pending ref/qualified-ref deltas avoid whole-index rewrites for single-file
+updates and compact when bounded thresholds are reached. Helper `--scale` uses
+this index behind a validated filesystem provider (symlink/excluded-path/root
+checks) with a 16 MiB cache; default helper mode keeps eager `WorkspaceIndex`.
+Both expose the same `IndexOutcome`/rejection coverage/freshness and query
+semantics; scale-mode search still defaults to unverified freshness and
+context validates the supplied source identity. Vue/Svelte source-map helpers only with `application,grammar-dev`;
 one-shot mapping, explicit unmappable spans, no incremental embedded-session
 manager. No filesystem indexer/background worker/persistent DB/Pi adapter/LSP/
 general resolver/type inference/compiler fallback in the library.

@@ -1903,3 +1903,78 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   temporary probe removed from repository. Docs-only change; `git diff --check`
   checked. Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per
   AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 43 — Production source-backed helper scale index integration (2026-12-27)
+
+### Change
+- Promoted the checkpoint-42 lazy prototype into library API
+  `SourceBackedWorkspaceIndex` (`src/application/workspace/lazy.rs` with
+  `names`, `lookup`, `api`, `update` submodules), preserving the
+  `WorkspaceIndex` update/query/context/coverage surface:
+  - `WorkspaceSourceProvider` abstraction (stamp + read) and
+    `FileSystemSourceProvider`; helper scale supplies a validated provider
+    rejecting symlinks/excluded paths/root escapes and bounding reads.
+  - Front-coded per-file names, narrow/wide name refs, qualified-chain suffix
+    hashes, sort-on-first-lookup, and bounded pending ref/qualified-ref deltas
+    with dirty-file compaction so single-file edits avoid whole-index rewrites.
+  - Bounded source+parsed cache (helper scale: 16 MiB) with stamp-validated warm
+    hits and full content-identity verification on reads/misses; `context`
+    reuses the validated cached parse when available and otherwise materializes
+    from supplied source with canonical field checks.
+  - `WorkspaceIndex`-compatible `IndexOutcome`/`IndexRejection` coverage,
+    `unindexed_files`, `registered_paths`, `file_revision`, `stats`, `clear`,
+    bound parsed/incremental entry points and stale-source rejection.
+- Helper `Service::new_scaled` now uses `WorkspaceIndexStore::Lazy`; default
+  bounded helper mode remains eager `WorkspaceIndex`. Production helper scale
+  tests (all 47 protocol tests, including rejection/coverage/freshness/context)
+  pass unchanged; new `tests/application_workspace_lazy.rs` checks lookup,
+  qualification, path-filter, context and update/stale parity with eager
+  `WorkspaceIndex`.
+
+### Integrated helper measurement vs eager helper binary (release, noisy host)
+- Corpus-50k (50,000 files, 3,827,252 declarations), 303 sampled searches +
+  qualified/bare-fallback/missing queries, same protocol scripts and source:
+  - eager helper: registration **22,471 ms**, queries **163.4 ms** (539 us avg),
+    sync single-file edit **0.85 ms**, VmHWM/RSS **126,396 / 126,396 KiB**,
+    workspace retained logical **164,877,332 B**.
+  - lazy source-backed helper: registration **17,689 ms**, queries **289.0 ms**
+    (954 us avg), sync **0.93 ms**, VmHWM/RSS **86,324 / 86,324 KiB**,
+    workspace retained logical **94,977,775 B** (cache starts empty at stats).
+  - parity: **303/303 query results identical** (candidates, ranges,
+    signatures, scopes, revisions, qualification/truncation/coverage), including
+    `C4.fn_0`, `C4.missing`; memory saved **40,072 KiB RSS (~31.7%)**.
+    Registration is slightly faster than eager; cold query latency is ~1.8x
+    eager but sub-millisecond average on this sample; one edit is near eager.
+- large-5m (single 5,242,607 B JS file, 104,694 declarations), 55 searches cold
+  then warm + sync edit:
+  - eager helper: query passes **547 / 598 / 585 ms** (~10.6–10.9 ms/query);
+    register **419 ms**; sync **997 ms**; HWM/RSS after sync **128,240 /
+    126,156 KiB**; workspace logical **5,295,066 B**.
+  - lazy helper: query passes **688 / 598 / 605 ms** after `context` reuses the
+    validated cached parse (before that fix query passes were ~4.8–5.1 s
+    because context reparsed the 5 MiB file per candidate); register **359 ms**;
+    sync **876 ms**; measured HWM **138,220 KiB** at that post-sync point while
+    the HWM edit script observed **128,776 KiB** vs eager **131,924 KiB**
+    (~3.1 MiB lower); workspace logical **14,509,115 B** including ~12.6 MiB
+    source+parsed cache. Parity **55/55** on all three query passes.
+  - Takeaway: lazy wins bulk cold workspace memory and is competitive for
+    updates/registration, but duplicate-heavy cold queries and repeated context
+    on uncached large files remain the cost; the bounded cache + context cache
+    reuse makes hot large-file lookups parity-level while still retaining
+    source-backed semantics.
+
+### Decision
+- Keep eager `WorkspaceIndex` for default/bounded workspace use; helper
+  `--scale` now uses source-backed lazy indexing with validated provider,
+  16 MiB cache, qualified-chain indexing, pending delta refs and context cache
+  reuse. This removes 3.8M eager declaration records from resident memory for
+  cold scale workspaces while preserving the public semantics tested by the
+  helper protocol suite.
+
+### Verification
+- `cargo test --features application --test application_workspace_lazy -- --test-threads=1` PASS.
+- `cargo test --manifest-path integrations/pi-helper/Cargo.toml --test protocol -- --test-threads=1` PASS (47/47).
+- Release helper rebuilt and measured as above. Canonical `tools/check.sh`
+  PASS after final code/docs edits (rustfmt, architecture rules, clippy matrix
+  through application-serde, default/analysis/application tests, grammar-dev
+  qualification 939.28s, package-list hygiene). M32 remains OPEN.

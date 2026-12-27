@@ -6,7 +6,10 @@ use std::time::SystemTime;
 
 use code_outline::Language;
 use code_outline::application::{
-    DocumentId, DocumentRevision, IndexOutcome, IndexStats, SourceBoundOutline, detect_language,
+    DocumentId, DocumentRevision, FileRevision, IndexLimits, IndexOutcome, IndexRejection,
+    IndexStats, QualifiedLookupResult, SourceBackedWorkspaceIndex, SourceBoundOutline,
+    UnindexedFile, WorkspaceContext, WorkspaceError, WorkspaceIndex, WorkspacePath, WorkspaceRoot,
+    WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
 };
 use serde_json::{Value, json};
 
@@ -24,6 +27,223 @@ pub(super) struct SourceEvidence {
 pub(super) struct SourceStamp {
     pub(super) len: u64,
     pub(super) modified: Option<SystemTime>,
+}
+
+struct HelperSourceProvider {
+    root: PathBuf,
+    max_read_bytes: usize,
+}
+
+impl WorkspaceSourceProvider for HelperSourceProvider {
+    fn stamp(&self, relative_path: &str) -> Option<WorkspaceSourceStamp> {
+        let absolute = self.root.join(relative_path);
+        let metadata = fs::symlink_metadata(&absolute).ok()?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return None;
+        }
+        Some(WorkspaceSourceStamp {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+        })
+    }
+
+    fn read(&self, relative_path: &str) -> Option<String> {
+        let relative = validate_relative(relative_path).ok()?;
+        let mut absolute = self.root.clone();
+        let parts: Vec<_> = relative.split('/').collect();
+        for (index, part) in parts.iter().enumerate() {
+            if excluded_component(part, index + 1 == parts.len()) {
+                return None;
+            }
+            absolute.push(part);
+            let metadata = fs::symlink_metadata(&absolute).ok()?;
+            if metadata.file_type().is_symlink() {
+                return None;
+            }
+            if index + 1 == parts.len() {
+                if !metadata.is_file() || metadata.len() > self.max_read_bytes as u64 {
+                    return None;
+                }
+            } else if !metadata.is_dir() {
+                return None;
+            }
+        }
+        let canonical = absolute.canonicalize().ok()?;
+        if !canonical.starts_with(&self.root) {
+            return None;
+        }
+        let mut source = String::new();
+        File::open(&canonical)
+            .and_then(|file| {
+                file.take((self.max_read_bytes + 1) as u64)
+                    .read_to_string(&mut source)
+            })
+            .ok()?;
+        if source.len() > self.max_read_bytes {
+            return None;
+        }
+        Some(source)
+    }
+}
+
+pub(super) enum WorkspaceIndexStore {
+    Eager(WorkspaceIndex),
+    Lazy(Box<SourceBackedWorkspaceIndex>),
+}
+
+impl WorkspaceIndexStore {
+    pub(super) fn new_eager(root: WorkspaceRoot, limits: IndexLimits) -> Self {
+        Self::Eager(WorkspaceIndex::new(root, limits))
+    }
+
+    pub(super) fn new_lazy(
+        _root: &WorkspaceRoot,
+        root_path: &std::path::Path,
+        limits: IndexLimits,
+        cache_limit: usize,
+    ) -> Self {
+        let provider = HelperSourceProvider {
+            root: root_path.to_path_buf(),
+            max_read_bytes: limits.max_source_bytes_per_file,
+        };
+        Self::Lazy(Box::new(SourceBackedWorkspaceIndex::new(
+            Box::new(provider),
+            limits,
+            cache_limit,
+        )))
+    }
+
+    pub(super) fn source_matches(&self, path: &str, source: &str) -> bool {
+        match self {
+            Self::Eager(index) => index.source_matches(path, source),
+            Self::Lazy(index) => index.source_matches(path, source),
+        }
+    }
+
+    pub(super) fn file_revision(&self, path: &str) -> Option<FileRevision> {
+        match self {
+            Self::Eager(index) => index.file_revision(path),
+            Self::Lazy(index) => index.file_revision(path),
+        }
+    }
+
+    pub(super) fn rejection_reason(&self, path: &str) -> Option<IndexRejection> {
+        match self {
+            Self::Eager(index) => index.rejection_reason(path),
+            Self::Lazy(index) => index.rejection_reason(path),
+        }
+    }
+
+    pub(super) fn remove(&mut self, path: &str) -> Result<bool, WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.remove(path),
+            Self::Lazy(index) => Ok(index.remove(path)),
+        }
+    }
+
+    pub(super) fn clear(&mut self) -> Result<(), WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.clear(),
+            Self::Lazy(index) => index.clear(),
+        }
+    }
+
+    pub(super) fn upsert(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.upsert(path, language, source),
+            Self::Lazy(index) => index.upsert(path, language, source),
+        }
+    }
+
+    pub(super) fn upsert_bound_parsed(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+        bound: SourceBoundOutline<'_>,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.upsert_bound_parsed(path, language, source, bound),
+            Self::Lazy(index) => index.upsert_bound_parsed(path, language, source, bound),
+        }
+    }
+
+    pub(super) fn upsert_bound_parsed_incremental(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: &str,
+        bound: SourceBoundOutline<'_>,
+        before_source: &str,
+        before_parsed: &code_outline::ParseResult,
+    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.upsert_bound_parsed_incremental(
+                path,
+                language,
+                source,
+                bound,
+                before_source,
+                before_parsed,
+            ),
+            Self::Lazy(index) => index.upsert_bound_parsed_incremental(
+                path,
+                language,
+                source,
+                bound,
+                before_source,
+                before_parsed,
+            ),
+        }
+    }
+
+    pub(super) fn lookup_query_in_path(
+        &mut self,
+        name: &str,
+        path_filter: Option<&str>,
+    ) -> Result<QualifiedLookupResult, WorkspaceError> {
+        match self {
+            Self::Eager(index) => Ok(index.lookup_query_in_path(name, path_filter)),
+            Self::Lazy(index) => index.lookup_query_in_path(name, path_filter),
+        }
+    }
+
+    pub(super) fn context(
+        &self,
+        candidate: &code_outline::application::SymbolCandidate,
+        source: &str,
+    ) -> Result<WorkspaceContext, WorkspaceError> {
+        match self {
+            Self::Eager(index) => index.context(candidate, source),
+            Self::Lazy(index) => index.context(candidate, source),
+        }
+    }
+
+    pub(super) fn registered_paths(&self, limit: usize) -> (Vec<WorkspacePath>, bool) {
+        match self {
+            Self::Eager(index) => index.registered_paths(limit),
+            Self::Lazy(index) => index.registered_paths(limit),
+        }
+    }
+
+    pub(super) fn unindexed_files(&self, limit: usize) -> (Vec<UnindexedFile>, bool) {
+        match self {
+            Self::Eager(index) => index.unindexed_files(limit),
+            Self::Lazy(index) => index.unindexed_files(limit),
+        }
+    }
+
+    pub(super) fn stats(&self) -> IndexStats {
+        match self {
+            Self::Eager(index) => index.stats(),
+            Self::Lazy(index) => index.stats(),
+        }
+    }
 }
 
 pub(super) struct DocumentState {
