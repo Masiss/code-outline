@@ -4363,3 +4363,61 @@ possibly opaque).
   PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 90.10 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 86 — Negative prototype: GreenNode-free summary parser vs streaming projection (2026-12-27)
+
+### Question / prototype hypothesis
+After checkpoint 85, Core full-syntax summary parsing on the 5 MB /
+104,694-declaration JS corpus is ~200–220 ms (plain) / ~215–260 ms
+(collecting), while streaming declaration projection is ~40–48 ms. Could a
+summary-only parser path avoid building/retaining the full GreenNode tree while
+preserving diagnostics, opaque-region semantics and declaration facts?
+
+### Findings (comparative measures)
+- Current summary breakdown (instrumented earlier): JS event parse
+  (`parse_top_level` + direct builders) ~87 ms, `event_buffer_to_green` ~27 ms,
+  lexing ~54–62 ms; declaration-fact lowering from the Core tree adds only
+  ~10 ms. Removing the checkpoint-85 opaque walk already eliminated ~25 ms.
+- A prototype pooling the three scratch vectors used by `event_buffer_to_green`
+  was measured and reverted: summary medians were unchanged/noisy (plain
+  217.9 → 222.1 ms, collecting 236.3 → 234.5 ms), because the remaining cost is
+  GreenNode allocation/tree construction, not scratch Vec growth.
+- Skipping only the event-to-green wrapper would still leave JS direct
+  `make_node`/`BuiltNode` construction inside `parse_top_level` and cannot feed
+  `DeclarationLowering::item_declaration_facts(&GreenNode)` (lowering consumes
+  normalized GreenNode children); the theoretical lower bound (~62 ms lex +
+  ~87 ms parse = ~149 ms) remains ~3× streaming projection and still requires
+  substantial parser representation work (validating event sink + fact
+  extraction without GreenNode) to actually eliminate the tree.
+- Replacing summary with the existing streaming declaration projection is not
+  semantically valid while diagnostics are required. On the clean 5 MB corpus
+  streaming projection is 47.65 ms and yields 104,694 declarations matching
+  Core lowering, but on malformed-body probes Core reports diagnostics while
+  streaming reports none:
+  - `return (1 + ;` → Core 2 diagnostics vs streaming 0;
+  - `if ( ) { }` → Core 2 vs streaming 0;
+  - `const = ;` → Core 1 vs streaming 0;
+  - `let 123 = ;` → Core 2 vs streaming 0;
+  - `() => ;` → Core 1 vs streaming 0.
+  The streaming projection intentionally skips function bodies and retains its
+  six JS/TS legacy lowering fallback shapes; using it as the diagnostic summary
+  would silently drop malformed-body diagnostics.
+
+### Outcome / selective-execution split
+- No production change retained this checkpoint (negative parser-unification
+  prototype). The existing split is intentional: Core full-syntax summary owns
+  diagnostics/recovery/opaque validation; streaming declaration projection is
+  the fast declaration-only fallback/fact path. Closing the gap requires an
+  engine-level parser mode that validates full syntax and emits neutral
+  declaration facts without materializing GreenNodes—recorded as an open
+  architectural frontier, not a local optimization.
+- Frozen 13,714-file relationship snapshot oracle: exact.
+- Helper c101 parity rechecks: 9,000 corpus hash `2938e90394f9b615`; 48 JS/TS
+  fixture `b250967a5aaa3e00`; Python 500 corpus hash `5ee47fbf0acf94ac`;
+  protocol 47/47 PASS.
+
+### Verification
+- Docs-only checkpoint (no production source changed). Canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 97.32 s, package-list hygiene). M32 remains OPEN.
