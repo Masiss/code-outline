@@ -1505,5 +1505,11 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   distinct from the disk-read source; workspace/relationship source-span/name
   ownership remains a separate representation frontier.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 35 source)
+- `tools/check.sh` PASS on `348f6de` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 613.74s, package
+  hygiene). First canonical run exposed the new test suite missing
+  `#![cfg(feature = "application")]` under the default clippy matrix; fixed in
+  `348f6de` before rerun. M32 remains OPEN; no product gates/historical verdicts
+  changed.
