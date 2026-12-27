@@ -830,3 +830,39 @@ lexical/comment/string/expression context; this is language-frontend knowledge.
 ### Verification
 - 119 unit tests and `application_research_regressions` 10 pass; application
   clippy and architecture rules to recheck before commit.
+
+
+## Checkpoint 22 — workspace lookup planning: direct path scope + bounded qualified selection (2026-12-27)
+
+Workspace lookup still violated the constrain/match/rank/limit model internally
+even after path-before-limit fixes:
+- exact path filter called `name_refs` globally and filtered all postings;
+- common-name unqualified lookup sorted every posting before truncation;
+- qualified lookup sorted all postings, materialized `SymbolCandidate` strings
+  for every discarded candidate, and could retain unbounded fallback vectors.
+
+### Change
+- `refs_for_name` now resolves an exact normalized path filter directly to that
+  file's compact symbol tier and scans only its symbols; invalid/nonexistent
+  path filters yield empty refs without touching global name postings.
+- Unqualified lookup uses `select_nth_unstable_by` + bounded sort (top-k) when
+  postings exceed `max_results`, preserving path/symbol order and truncation.
+- Qualified lookup classifies refs without materializing candidates, keeps
+  bounded top-k `(IndexRef, match_kind)` lists by path/symbol key (exact/suffix
+  priority preserved over fallback), and materializes only returned candidates.
+- Added regression
+  `qualified_lookup_keeps_bounded_path_sorted_exact_and_fallback_results`
+  (`application_research_regressions` now 11).
+
+### Measurement (release, 50,000 synthetic JS files, `max_results=32`, matched
+host worktree comparison at `b180504` vs current, temporary probe removed)
+- Path-filtered unqualified lookup on a common name: ~571 µs → ~0.23 µs
+  (direct file symbol scan replaces 50k posting scan).
+- Qualified `Box.shared` all-fallback lookup: ~10.25 ms → ~2.54 ms (~4× lower;
+  bounded ref-level selection + deferred materialization).
+- Global common-name lookup: ~1.03 ms → ~0.84–1.19 ms (host noise; no claimed
+  improvement). Single-host probe, not a formal benchmark.
+
+### Verification
+- `application_workspace` 13, `application_research_regressions` 11 pass;
+  application clippy/fmt/architecture rules to recheck before commit.

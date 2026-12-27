@@ -617,9 +617,10 @@ back to fresh parsing.
 Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.
-Bounded lookup constrains path/name before sorting and truncation, and coverage
-counters are maintained incrementally rather than rescanning all files per
-lookup. Syntax facts take declaration names only from schema-declared `name`
+Bounded lookup constrains path/name before sorting and truncation, uses
+direct per-file symbol scans for exact path filters and bounded top-k selection
+without fully sorting common-name postings, and coverage counters are maintained
+incrementally rather than rescanning all files per lookup. Syntax facts take declaration names only from schema-declared `name`
 field roles (not first-descendant identifier heuristics) and preserve multiple
 declarators where the language exposes them.
 

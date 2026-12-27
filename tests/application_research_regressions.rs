@@ -447,3 +447,55 @@ fn outline_line_insertion_inside_block_comment_falls_back() {
         "line insertion inside a comment must not publish a declaration absent from fresh parse"
     );
 }
+
+#[test]
+fn qualified_lookup_keeps_bounded_path_sorted_exact_and_fallback_results() {
+    let mut index = WorkspaceIndex::new(
+        WorkspaceRoot::new("qualified-bounded").unwrap(),
+        IndexLimits {
+            max_files: 64,
+            max_declarations: 1024,
+            max_retained_logical_bytes: 8 * 1024 * 1024,
+            max_results: 4,
+            ..IndexLimits::default()
+        },
+    );
+    for i in 0..24 {
+        index
+            .upsert(
+                &format!("src/f{i:02}.js"),
+                Language::JavaScript,
+                "function shared() {}\n",
+            )
+            .unwrap();
+    }
+    index
+        .upsert(
+            "src/z.js",
+            Language::JavaScript,
+            "class Box {\n  shared() {}\n}\n",
+        )
+        .unwrap();
+
+    let exact = index.lookup_query("Box.shared");
+    assert_eq!(exact.candidates.len(), 1, "{exact:?}");
+    assert_eq!(exact.candidates[0].candidate.path.as_str(), "src/z.js");
+    assert_eq!(
+        exact.candidates[0].match_kind,
+        Some(code_outline::application::QualifiedMatchKind::Exact)
+    );
+    assert!(!exact.truncated);
+
+    let fallback = index.lookup_query("Other.shared");
+    assert_eq!(fallback.candidates.len(), 4);
+    assert!(fallback.truncated);
+    assert_eq!(fallback.candidates[0].candidate.path.as_str(), "src/f00.js");
+    assert!(fallback.candidates.iter().all(|candidate| {
+        candidate.match_kind == Some(code_outline::application::QualifiedMatchKind::BareFallback)
+    }));
+
+    let filtered = index.lookup_query_in_path("Other.shared", Some("src/f23.js"));
+    assert_eq!(filtered.candidates.len(), 1);
+    assert_eq!(filtered.candidates[0].candidate.path.as_str(), "src/f23.js");
+    assert!(!filtered.truncated);
+}

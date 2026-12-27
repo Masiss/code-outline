@@ -84,18 +84,26 @@ impl WorkspaceIndex {
         let mut refs = if query_truncated {
             Vec::new()
         } else {
-            self.name_refs(name)
+            self.refs_for_name(name, path_filter)
         };
-        self.filter_refs_for_path(&mut refs, path_filter);
-        refs.sort_by(|left, right| {
+        let compare = |left: &IndexRef, right: &IndexRef| {
             let left_path = self.files.path_of_id(u64::from(left.file_id));
             let right_path = self.files.path_of_id(u64::from(right.file_id));
             left_path
                 .cmp(&right_path)
                 .then_with(|| left.symbol_index.cmp(&right.symbol_index))
-        });
+        };
         let truncated = refs.len() > self.limits.max_results;
-        refs.truncate(self.limits.max_results);
+        if self.limits.max_results == 0 {
+            refs.clear();
+        } else if truncated {
+            let limit = self.limits.max_results;
+            refs.select_nth_unstable_by(limit, compare);
+            refs.truncate(limit);
+            refs.sort_unstable_by(compare);
+        } else {
+            refs.sort_unstable_by(compare);
+        }
         let candidates = refs
             .into_iter()
             .filter_map(|reference| self.candidate(reference))
@@ -201,73 +209,83 @@ impl WorkspaceIndex {
             };
         };
         let qualifier = &parsed.segments[..parsed.segments.len() - 1];
-        let mut refs = self.name_refs(last);
-        self.filter_refs_for_path(&mut refs, path_filter);
-        refs.sort_by(|left, right| {
-            let left_path = self.files.path_of_id(u64::from(left.file_id));
-            let right_path = self.files.path_of_id(u64::from(right.file_id));
-            left_path
-                .cmp(&right_path)
-                .then_with(|| left.symbol_index.cmp(&right.symbol_index))
-        });
-        let mut matched: Vec<QualifiedCandidate> = Vec::new();
-        let mut fallback: Vec<QualifiedCandidate> = Vec::new();
-        let mut more_matches = false;
+        let refs = self.refs_for_name(last, path_filter);
+        let limit = self.limits.max_results;
+        let mut matched: Vec<(IndexRef, QualifiedMatchKind)> = Vec::new();
+        let mut fallback: Vec<(IndexRef, QualifiedMatchKind)> = Vec::new();
+        let mut matched_count = 0usize;
+        let mut fallback_count = 0usize;
         for reference in refs {
-            let Some(candidate) = self.candidate(reference) else {
+            let Some(entry) = self.files.entry_by_id(u64::from(reference.file_id)) else {
                 continue;
             };
-            let Some(entry) = self.files.get(&candidate.path) else {
+            let Some(symbol) = entry.symbols.get(reference.symbol_index as usize) else {
                 continue;
             };
-            let Some(symbol) = entry.symbols.get(candidate.symbol_index) else {
-                continue;
-            };
-            let (chain, chain_truncated) =
-                enclosing_chain_names(entry, symbol, self.limits.max_scope_depth);
             if !supports_qualified_separator(entry.language, separator) {
-                fallback.push(QualifiedCandidate {
-                    candidate,
-                    match_kind: Some(QualifiedMatchKind::BareFallback),
-                });
-                continue;
-            }
-            if !chain_truncated && chain.len() == qualifier.len() && chain == qualifier {
-                if matched.len() >= self.limits.max_results {
-                    more_matches = true;
-                } else {
-                    matched.push(QualifiedCandidate {
-                        candidate,
-                        match_kind: Some(QualifiedMatchKind::Exact),
-                    });
+                fallback_count += 1;
+                if matched_count == 0 {
+                    push_bounded_ref(
+                        &mut fallback,
+                        reference,
+                        QualifiedMatchKind::BareFallback,
+                        limit,
+                        self,
+                    );
                 }
                 continue;
             }
-            let suffix_match = chain.len() >= qualifier.len()
-                && chain[chain.len() - qualifier.len()..] == *qualifier;
-            if suffix_match {
-                if matched.len() >= self.limits.max_results {
-                    more_matches = true;
+            let (chain, chain_truncated) = if symbol.parent_scope_index().is_some() {
+                enclosing_chain_names(entry, symbol, self.limits.max_scope_depth)
+            } else {
+                (Vec::new(), false)
+            };
+            let match_kind =
+                if !chain_truncated && chain.len() == qualifier.len() && chain == qualifier {
+                    Some(QualifiedMatchKind::Exact)
+                } else if chain.len() >= qualifier.len()
+                    && chain[chain.len() - qualifier.len()..] == *qualifier
+                {
+                    Some(QualifiedMatchKind::Suffix)
                 } else {
-                    matched.push(QualifiedCandidate {
-                        candidate,
-                        match_kind: Some(QualifiedMatchKind::Suffix),
-                    });
+                    None
+                };
+            match match_kind {
+                Some(match_kind) => {
+                    matched_count += 1;
+                    push_bounded_ref(&mut matched, reference, match_kind, limit, self);
                 }
-                continue;
+                None => {
+                    fallback_count += 1;
+                    if matched_count == 0 {
+                        push_bounded_ref(
+                            &mut fallback,
+                            reference,
+                            QualifiedMatchKind::BareFallback,
+                            limit,
+                            self,
+                        );
+                    }
+                }
             }
-            fallback.push(QualifiedCandidate {
-                candidate,
-                match_kind: Some(QualifiedMatchKind::BareFallback),
-            });
         }
-        let (candidates, truncated) = if matched.is_empty() {
-            let truncated = fallback.len() > self.limits.max_results;
-            fallback.truncate(self.limits.max_results);
-            (fallback, truncated)
+        let (selected, truncated) = if matched_count > 0 {
+            let truncated = matched_count > matched.len();
+            (matched, truncated)
         } else {
-            (matched, more_matches)
+            let truncated = fallback_count > fallback.len();
+            (fallback, truncated)
         };
+        let candidates: Vec<QualifiedCandidate> = selected
+            .into_iter()
+            .filter_map(|(reference, match_kind)| {
+                Some(QualifiedCandidate {
+                    candidate: self.candidate(reference)?,
+                    match_kind: Some(match_kind),
+                })
+            })
+            .collect();
+        let truncated = truncated && candidates.len() == limit;
         QualifiedLookupResult {
             query,
             query_truncated,
@@ -363,11 +381,33 @@ impl WorkspaceIndex {
         })
     }
 
-    fn filter_refs_for_path(&self, refs: &mut Vec<IndexRef>, path_filter: Option<&str>) {
-        let Some(path) = path_filter else {
-            return;
+    fn refs_for_name(&self, name: &str, path_filter: Option<&str>) -> Vec<IndexRef> {
+        let Some(filter) = path_filter else {
+            return self.name_refs(name);
         };
-        refs.retain(|reference| self.files.path_of_id(u64::from(reference.file_id)) == Some(path));
+        let Ok(path) = WorkspacePath::new(filter) else {
+            return Vec::new();
+        };
+        let Some(entry) = self.files.get(&path) else {
+            return Vec::new();
+        };
+        let Ok(file_id) = u32::try_from(entry.id) else {
+            return Vec::new();
+        };
+        entry
+            .symbols
+            .iter()
+            .enumerate()
+            .filter(|(_, symbol)| symbol.name(&entry.name_arena) == name)
+            .filter_map(|(symbol_index, _)| {
+                u32::try_from(symbol_index)
+                    .ok()
+                    .map(|symbol_index| IndexRef {
+                        file_id,
+                        symbol_index,
+                    })
+            })
+            .collect()
     }
 
     #[must_use]
@@ -414,6 +454,41 @@ impl WorkspaceIndex {
             rejected_files,
             rejected_registrations_at_file_limit: self.rejected_at_file_limit,
             complete_for_registered_inputs: rejected_files == 0 && self.rejected_at_file_limit == 0,
+        }
+    }
+}
+
+fn push_bounded_ref(
+    candidates: &mut Vec<(IndexRef, QualifiedMatchKind)>,
+    reference: IndexRef,
+    match_kind: QualifiedMatchKind,
+    limit: usize,
+    index: &WorkspaceIndex,
+) {
+    if limit == 0 {
+        return;
+    }
+    let key = |reference: IndexRef| {
+        (
+            index.files.path_of_id(u64::from(reference.file_id)),
+            reference.symbol_index,
+        )
+    };
+    let new_key = key(reference);
+    if candidates.len() == limit
+        && candidates
+            .last()
+            .is_some_and(|(last, _)| key(*last) <= new_key)
+    {
+        return;
+    }
+    let position = candidates
+        .binary_search_by(|(existing, _)| key(*existing).cmp(&new_key))
+        .unwrap_or_else(|position| position);
+    if position < limit {
+        candidates.insert(position, (reference, match_kind));
+        if candidates.len() > limit {
+            candidates.pop();
         }
     }
 }

@@ -177,7 +177,9 @@ compiler fallback.
   `unindexed_truncated` alongside coverage counts; callers must not treat the
   registered set as complete for unknown files.
 - Lookup/context returns path-sorted bounded candidates with file revision and
-  evidence; never a winner/resolved symbol. Context revalidates caller-visible
+  evidence; never a winner/resolved symbol. Exact path filters inspect only the
+  named file's symbols, and common-name/qualified lookups retain bounded top-k
+  results without materializing/sorting all discarded candidates. Context revalidates caller-visible
   metadata against the canonical record so mutated DTOs cannot alter name/range/
   evidence. Unrelated file updates do not stale a candidate; changed source
   identity/revision does. Candidate source display is bounded and truncated
