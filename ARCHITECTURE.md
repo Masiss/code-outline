@@ -541,7 +541,11 @@ expression nodes (arrow/function/class expressions and destructuring patterns)
 and top-level expression statements intact while omitting child storage from
 other multi-child direct expression nodes, so diagnostics, item ranges and
 Core-tree declaration lowering remain exact with less transient tree memory.
-TypeScript keeps full-node storage.
+The summary event-tree builder additionally collapses function/method body
+`statement_block` subtrees: the body node keeps its kind/width/token-count/
+flags for declaration spans, while descendant event nodes/tokens are dropped
+and nested collapsed frames allocate no GreenNodes. TypeScript keeps
+full-node storage.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
 session from committed source and releases it after the query. When declaration

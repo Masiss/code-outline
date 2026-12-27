@@ -224,6 +224,9 @@ pub fn event_buffer_to_green(buffer: &EventBuffer) -> Result<Arc<GreenNode>, Str
     buffer.to_green()
 }
 
+mod summary;
+pub use summary::event_buffer_to_green_summary;
+
 impl EventBuffer {
     fn to_green(&self) -> Result<Arc<GreenNode>, String> {
         let events = self.events.as_slice();

@@ -216,7 +216,23 @@ fn parse_frontend_top_item<'a>(
     };
     let mut buffer = EventBuffer::new();
     parser.parse_top_level(&mut buffer, budget);
-    let node = event_buffer_to_green(&buffer).map_err(|_| "unbalanced_events")?;
+    let node = if summary {
+        crate::engine::events::event_buffer_to_green_summary(&buffer, |kind, parent| {
+            kind == super::STATEMENT_BLOCK
+                && matches!(
+                    parent,
+                    Some(
+                        super::FUNCTION_DECLARATION
+                            | super::METHOD_DEFINITION
+                            | super::FUNCTION_EXPRESSION
+                            | super::ARROW_FUNCTION
+                    )
+                )
+        })
+    } else {
+        event_buffer_to_green(&buffer)
+    }
+    .map_err(|_| "unbalanced_events")?;
     let diagnostics = std::mem::take(&mut parser.pending_diagnostics);
     Ok(crate::engine::frontends::common::finish_item(
         node,

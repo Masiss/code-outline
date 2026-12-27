@@ -4604,3 +4604,48 @@ the interning prototype was reverted.
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 86.85 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 91 — Collapse function-body event subtrees in JS summary item tree (2026-12-27)
+
+### Negative aside — leaf+summary Arc interning
+Trialed routing trimmed summary leaf nodes through a structural summary-node
+cache instead of full leaf-cache nodes to avoid leaf Arc allocation; paired
+5 MB summary medians regressed/noised (plain 188.8 → 192.2 ms, collecting
+194.8 → 200.6 ms), so the prototype was reverted.
+
+### Retained change — summary event-tree body collapse
+- Added `event_buffer_to_green_summary` (owned in `engine/events/summary.rs`)
+  with a collapse predicate over `(node_kind, parent_kind)`.
+- JS `parse_top_item_summary` collapses `statement_block` subtrees whose
+  parent is a function/method/function-expression/arrow declaration: body node
+  retains its kind/width/token_count/flags for declaration span lowering, while
+  descendant event tokens/nodes are not stored and nested collapsed frames
+  allocate no GreenNodes. TypeScript keeps full event trees.
+- Diagnostics, top-level item ranges, declaration-fact lowering and opaque
+  contract checks remain unchanged; complex declaration-header fallback
+  behavior is preserved conservatively.
+
+### Result / evidence
+- `DiagnosticSession` summary on 5 MB corpus (5 paired runs):
+  - Plain summary median **194.6 → 181.2 ms** (~7% lower).
+  - Collecting summary median **208.0 → 189.4 ms** (~9% lower).
+  - Facts still exactly **104,694**; malformed-body probes still report
+    Core diagnostics 2/2/1/2/1 with no zero-diagnostic regressions.
+- Integrated helper first `context` open median **295.5 → 291.1 ms** (~1.5%,
+  within host-load noise as summary is part of the open path).
+- `js_core_decl_probe` (fixtures + 500 corpus JS/TS): lowered 542/548,
+  exact 542/542, 0 mismatches (same 6 known fallback shapes).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper c105 parity: 9,000 corpus 0 diffs (`2938e90394f9b615`); 48 JS/TS
+  fixture 0 diffs (`b250967a5aaa3e00`); Python 500 corpus hash
+  `5ee47fbf0acf94ac`; rename edit 4/4 JSON SHA-256 exact; small numeric-edit
+  fixture exact.
+- Helper protocol 47/47 PASS; application research regressions 25/25 and
+  diagnostic session tests 9/9 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper c105 parity
+  suites exact; helper protocol 47/47; application/diagnostic tests PASS;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 87.91 s, package-list hygiene). M32 remains OPEN.
