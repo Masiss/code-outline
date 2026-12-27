@@ -1332,9 +1332,8 @@ has identical kind/range/signature/scope structure.
   47 + process tests pass.
 
 ### Comparative measurement (release, noisy host; not a formal gate)
-- Helper `--scale` 5 MiB 20-rename stream: p50 33.9ms → 32.7ms, p95 87.3? (prior
-  checkpoint 31 35.7ms) → 38.3ms on this run; HWM 221,364 KiB → 212,876 KiB
-  (−8,488 KiB).
+- Helper `--scale` 5 MiB 20-rename stream: p50 33.9ms → 32.7ms, p95 35.7ms →
+  38.3ms on this noisy-host run; HWM 221,364 KiB → 212,876 KiB (−8,488 KiB).
 - Helper numeric-literal stream: HWM 178,640 KiB → 173,188 KiB (−5,452 KiB);
   p50 19.3 → 19.6ms; p95 24.1 → 22.9ms. Transient edit peak still includes the
   disk-read source plus the session's `Edit::apply` source allocation; only the
