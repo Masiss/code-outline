@@ -1,0 +1,501 @@
+//! Borrowed runtime lossless-token view and TokenSlice/TokenStream storage.
+
+use crate::engine::lex::LosslessToken;
+use crate::language::Language;
+
+use super::{Token, TokenKind, tokenize};
+
+/// Cheap, copyable view over a token sequence: either the existing owned
+/// relationship scanner storage or a borrowed canonical runtime lossless-token
+/// view (coarse direct index without a second owned token Vec).
+#[derive(Clone, Copy)]
+pub(in crate::application::relationship) enum TokenSlice<'a> {
+    Owned(&'a [Token]),
+    Borrowed {
+        view: &'a BorrowedTokenView<'a>,
+        start: usize,
+        end: usize,
+    },
+}
+
+impl<'a> TokenSlice<'a> {
+    pub(in crate::application::relationship) fn len(self) -> usize {
+        match self {
+            Self::Owned(tokens) => tokens.len(),
+            Self::Borrowed { start, end, .. } => end.saturating_sub(start),
+        }
+    }
+
+    pub(in crate::application::relationship) fn is_empty(self) -> bool {
+        self.len() == 0
+    }
+
+    pub(in crate::application::relationship) fn get(self, index: usize) -> Option<Token> {
+        if index >= self.len() {
+            return None;
+        }
+        match self {
+            Self::Owned(tokens) => tokens.get(index).copied(),
+            Self::Borrowed { view, start, .. } => view.get(start + index),
+        }
+    }
+
+    pub(in crate::application::relationship) fn at(self, index: usize) -> Token {
+        self.get(index).expect("token index out of bounds")
+    }
+
+    pub(in crate::application::relationship) fn slice<R: std::ops::RangeBounds<usize>>(
+        self,
+        range: R,
+    ) -> Self {
+        use std::ops::Bound;
+        let start = match range.start_bound() {
+            Bound::Included(index) => *index,
+            Bound::Excluded(index) => index.saturating_add(1),
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(index) => Some(index.saturating_add(1)),
+            Bound::Excluded(index) => Some(*index),
+            Bound::Unbounded => None,
+        };
+        let len = self.len();
+        let end = end.unwrap_or(len);
+        assert!(start <= end && end <= len, "token slice out of bounds");
+        match self {
+            Self::Owned(tokens) => Self::Owned(&tokens[start..end]),
+            Self::Borrowed {
+                view, start: base, ..
+            } => Self::Borrowed {
+                view,
+                start: base + start,
+                end: base + end,
+            },
+        }
+    }
+
+    pub(in crate::application::relationship) fn iter(self) -> TokenSliceIter<'a> {
+        match self {
+            Self::Owned(tokens) => TokenSliceIter::Owned(tokens.iter()),
+            Self::Borrowed { view, start, end } => TokenSliceIter::Borrowed {
+                view,
+                next: start,
+                end,
+            },
+        }
+    }
+
+    pub(in crate::application::relationship) fn partition_point(
+        self,
+        mut predicate: impl FnMut(&Token) -> bool,
+    ) -> usize {
+        let mut low = 0usize;
+        let mut high = self.len();
+        while low < high {
+            let mid = low + (high - low) / 2;
+            let token = self.at(mid);
+            if predicate(&token) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        low
+    }
+}
+
+pub(in crate::application::relationship) enum TokenSliceIter<'a> {
+    Owned(std::slice::Iter<'a, Token>),
+    Borrowed {
+        view: &'a BorrowedTokenView<'a>,
+        next: usize,
+        end: usize,
+    },
+}
+
+impl Iterator for TokenSliceIter<'_> {
+    type Item = Token;
+
+    fn next(&mut self) -> Option<Token> {
+        match self {
+            Self::Owned(iter) => iter.next().copied(),
+            Self::Borrowed { view, next, end } => {
+                if *next >= *end {
+                    return None;
+                }
+                let token = view.get(*next);
+                *next += 1;
+                token
+            }
+        }
+    }
+
+    fn nth(&mut self, n: usize) -> Option<Token> {
+        match self {
+            Self::Owned(iter) => iter.nth(n).copied(),
+            Self::Borrowed { view, next, end } => {
+                let skip = n.checked_add(1)?;
+                let target = next.checked_add(skip)?;
+                if target > *end {
+                    *next = *end;
+                    return None;
+                }
+                *next = target;
+                view.get(target - 1)
+            }
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = match self {
+            Self::Owned(iter) => iter.len(),
+            Self::Borrowed { next, end, .. } => end.saturating_sub(*next),
+        };
+        (remaining, Some(remaining))
+    }
+}
+
+impl ExactSizeIterator for TokenSliceIter<'_> {}
+
+pub(in crate::application::relationship) struct TokenStream<'a> {
+    storage: TokenStorage<'a>,
+}
+
+enum TokenStorage<'a> {
+    Owned(Vec<Token>),
+    Borrowed(BorrowedTokenView<'a>),
+}
+
+impl<'a> TokenStream<'a> {
+    pub(super) fn owned(tokens: Vec<Token>) -> Self {
+        Self {
+            storage: TokenStorage::Owned(tokens),
+        }
+    }
+
+    pub(in crate::application::relationship) fn view(&self) -> TokenSlice<'_> {
+        match &self.storage {
+            TokenStorage::Owned(tokens) => TokenSlice::Owned(tokens),
+            TokenStorage::Borrowed(view) => TokenSlice::Borrowed {
+                view,
+                start: 0,
+                end: view.len(),
+            },
+        }
+    }
+}
+
+pub(in crate::application::relationship) struct BorrowedTokenView<'a> {
+    source: &'a str,
+    lossless: &'a [LosslessToken],
+    kind_map: Vec<Option<TokenKind>>,
+    direct: Vec<u32>,
+    line_break_bits: Vec<u64>,
+    count: usize,
+}
+
+impl<'a> BorrowedTokenView<'a> {
+    fn new(source: &'a str, language: Language, lossless: &'a [LosslessToken]) -> Option<Self> {
+        if !matches!(
+            language,
+            Language::JavaScript | Language::TypeScript | Language::Python
+        ) {
+            return None;
+        }
+        let frontend = crate::engine::registry::frontend_for_language(language)?;
+        let specs = frontend.spec().token_kinds;
+        let kind_name = |kind: u16| {
+            specs
+                .iter()
+                .find(|spec| spec.id == kind)
+                .map_or("", |spec| spec.name)
+        };
+        if matches!(language, Language::JavaScript | Language::TypeScript) {
+            for item in lossless {
+                let name = kind_name(item.kind);
+                if matches!(name, "template" | "regex" | "jsx")
+                    || item.is_error()
+                    || item.is_missing()
+                {
+                    return None;
+                }
+            }
+        } else if language == Language::Python {
+            let bytes = source.as_bytes();
+            if bytes
+                .windows(2)
+                .any(|pair| pair == b"\\\n" || pair == b"\\\r")
+                || source.contains("::")
+            {
+                return None;
+            }
+            for item in lossless {
+                if kind_name(item.kind) == "string" {
+                    let text = item.text(source);
+                    let lower = text.as_bytes();
+                    if lower
+                        .first()
+                        .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
+                        || (lower
+                            .get(1)
+                            .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
+                            && lower
+                                .first()
+                                .is_some_and(|byte| matches!(byte, b'r' | b'R' | b'b' | b'B')))
+                    {
+                        return None;
+                    }
+                }
+            }
+        }
+        let max_id = specs
+            .iter()
+            .map(|spec| usize::from(spec.id))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut kind_map: Vec<Option<TokenKind>> = vec![None; max_id];
+        for spec in specs {
+            let kind = match spec.name {
+                "ident" | "keyword" => Some(TokenKind::Ident),
+                "number" => Some(TokenKind::Number),
+                "string" | "template" | "regex" | "jsx" | "char" | "rune" => {
+                    Some(TokenKind::String)
+                }
+                "punct" => Some(TokenKind::Punct),
+                "directive" => Some(TokenKind::Directive),
+                _ => None,
+            };
+            if let Some(slot) = kind_map.get_mut(usize::from(spec.id)) {
+                *slot = kind;
+            }
+        }
+        let bytes = source.as_bytes();
+        let mut direct: Vec<u32> = Vec::new();
+        let mut line_break_bits = Vec::new();
+        let mut line_break = true;
+        for (runtime_index, item) in lossless.iter().enumerate() {
+            let mapped = kind_map.get(usize::from(item.kind)).copied().flatten();
+            if item.is_trivia() || item.width() == 0 {
+                let text = item.text(source);
+                if text.bytes().any(|byte| byte == b'\n' || byte == b'\r') {
+                    line_break = true;
+                }
+                continue;
+            }
+            if item.is_error() || item.is_missing() || mapped.is_none() {
+                return None;
+            }
+            let kind = mapped?;
+            let start = item.span.start as usize;
+            let end = item.span.end as usize;
+            if end > bytes.len() || start >= end {
+                return None;
+            }
+            let runtime_bits = u32::try_from(runtime_index).ok()?.checked_shl(8)?;
+            let mut variants = 1u8;
+            if kind == TokenKind::Ident
+                && matches!(language, Language::JavaScript | Language::TypeScript)
+                && bytes.get(start) == Some(&b'#')
+                && end > start + 1
+            {
+                variants = 2;
+            } else if kind == TokenKind::Punct && end - start > 1 {
+                let mut count = 1u8;
+                let mut cursor = start;
+                while cursor < end {
+                    let width = punct_width_runtime(bytes, cursor).min(end - cursor).max(1);
+                    cursor += width;
+                    if cursor < end {
+                        count = count.checked_add(1)?;
+                    }
+                }
+                variants = count;
+            }
+            for variant in 0..variants {
+                let encoded_variant = if variants == 1 { 0 } else { variant + 1 };
+                direct.push(runtime_bits | u32::from(encoded_variant));
+                if line_break {
+                    set_bit(&mut line_break_bits, direct.len() - 1);
+                }
+                line_break = false;
+            }
+        }
+        direct.shrink_to_fit();
+        let count = direct.len();
+        Some(Self {
+            source,
+            lossless,
+            kind_map,
+            direct,
+            line_break_bits,
+            count,
+        })
+    }
+
+    fn len(&self) -> usize {
+        self.count
+    }
+
+    fn get(&self, index: usize) -> Option<Token> {
+        let encoded = *self.direct.get(index)?;
+        let runtime_index = (encoded >> 8) as usize;
+        let variant = (encoded & 0xff) as u8;
+        let item = self.lossless.get(runtime_index)?;
+        let kind = self
+            .kind_map
+            .get(usize::from(item.kind))
+            .copied()
+            .flatten()?;
+        let start = item.span.start;
+        let end = item.span.end;
+        let (kind, start, end) = if variant == 0 {
+            (kind, start, end)
+        } else if kind == TokenKind::Ident
+            && self.source.as_bytes().get(start as usize) == Some(&b'#')
+        {
+            match variant {
+                1 => (TokenKind::Punct, start, start + 1),
+                2 => (TokenKind::Ident, start + 1, end),
+                _ => return None,
+            }
+        } else if kind == TokenKind::Punct {
+            let bytes = self.source.as_bytes();
+            let end_usize = end as usize;
+            let mut cursor = start as usize;
+            let mut remaining = variant;
+            let mut found = None;
+            while cursor < end_usize {
+                let width = punct_width_runtime(bytes, cursor)
+                    .min(end_usize - cursor)
+                    .max(1);
+                remaining = remaining.checked_sub(1)?;
+                if remaining == 0 {
+                    found = Some((cursor as u32, (cursor + width) as u32));
+                    break;
+                }
+                cursor += width;
+            }
+            let (chunk_start, chunk_end) = found?;
+            (TokenKind::Punct, chunk_start, chunk_end)
+        } else {
+            return None;
+        };
+        Some(Token {
+            kind,
+            flags: u8::from(bit_at(&self.line_break_bits, index)),
+            start,
+            end,
+        })
+    }
+}
+
+fn set_bit(bits: &mut Vec<u64>, index: usize) {
+    let word = index / 64;
+    if bits.len() <= word {
+        bits.resize(word + 1, 0);
+    }
+    bits[word] |= 1u64 << (index % 64);
+}
+fn bit_at(bits: &[u64], index: usize) -> bool {
+    bits.get(index / 64)
+        .is_some_and(|word| word & (1u64 << (index % 64)) != 0)
+}
+fn punct_width_runtime(bytes: &[u8], index: usize) -> usize {
+    let pair = bytes.get(index..index + 2);
+    let multi = matches!(
+        pair,
+        Some(b"::")
+            | Some(b"->")
+            | Some(b"=>")
+            | Some(b":=")
+            | Some(b"==")
+            | Some(b"!=")
+            | Some(b"<=")
+            | Some(b">=")
+            | Some(b"&&")
+            | Some(b"||")
+            | Some(b"??")
+            | Some(b"?.")
+            | Some(b"..")
+            | Some(b"++")
+            | Some(b"--")
+            | Some(b"+=")
+            | Some(b"-=")
+            | Some(b"*=")
+            | Some(b"/=")
+    );
+    if multi { 2 } else { 1 }
+}
+
+pub(in crate::application::relationship) fn tokenize_with_runtime_tokens<'a>(
+    source: &'a str,
+    language: Language,
+    runtime_tokens: Option<&'a [LosslessToken]>,
+) -> TokenStream<'a> {
+    if let Some(lossless) = runtime_tokens
+        && let Some(view) = BorrowedTokenView::new(source, language, lossless)
+    {
+        return TokenStream {
+            storage: TokenStorage::Borrowed(view),
+        };
+    }
+    tokenize(source, language)
+}
+
+#[cfg(test)]
+mod borrowed_view_tests {
+    use super::*;
+
+    fn assert_view_matches(source: &str, language: Language) {
+        let frontend = crate::engine::registry::frontend_for_language(language).unwrap();
+        let lexed = frontend.tokenize(source);
+        let view = BorrowedTokenView::new(source, language, &lexed.tokens).expect("borrowed view");
+        let slice = TokenSlice::Borrowed {
+            view: &view,
+            start: 0,
+            end: view.len(),
+        };
+        let scanner = tokenize(source, language);
+        let scanner_tokens = scanner.view();
+        assert_eq!(slice.len(), scanner_tokens.len());
+        for index in 0..slice.len() {
+            let left = scanner_tokens.at(index);
+            let right = slice.at(index);
+            assert_eq!(left.kind, right.kind, "kind at {index}");
+            assert_eq!(left.flags, right.flags, "flags at {index}");
+            assert_eq!(left.start, right.start, "start at {index}");
+            assert_eq!(left.end, right.end, "end at {index}");
+        }
+        assert_eq!(slice.iter().collect::<Vec<_>>().len(), scanner_tokens.len());
+        let sub = slice.slice(1..slice.len().saturating_sub(1));
+        assert_eq!(sub.len(), slice.len().saturating_sub(2));
+    }
+
+    #[test]
+    fn borrowed_view_matches_scanner_and_falls_back_for_embedded_syntax() {
+        assert_view_matches(
+            "export function f(x) { return x + 1; }\nconst y = f(1);\n",
+            Language::JavaScript,
+        );
+        assert_view_matches(
+            "function g(a: number): number { return a * 2; }\n",
+            Language::TypeScript,
+        );
+        assert_view_matches("def f(x):\n    y = x + 1\n    return y\n", Language::Python);
+        for (source, language) in [
+            ("const t = `a${x}b`;", Language::JavaScript),
+            ("const e = <Widget x={1} />;", Language::JavaScript),
+            ("const r = /a\\/b/g;", Language::JavaScript),
+            ("def f(x):\n    return f\"{x}\"\n", Language::Python),
+            ("x = 1\\\n    + 2\n", Language::Python),
+        ] {
+            let frontend = crate::engine::registry::frontend_for_language(language).unwrap();
+            let lexed = frontend.tokenize(source);
+            assert!(
+                BorrowedTokenView::new(source, language, &lexed.tokens).is_none(),
+                "expected fallback for {source:?}"
+            );
+        }
+    }
+}

@@ -2,7 +2,7 @@
 //! the top-level outline declaration table.
 
 use super::super::syntax::{is_keyword, parameter_names_from_tokens};
-use super::super::token::{Token, TokenKind};
+use super::super::token::{TokenKind, TokenSlice};
 use super::RawBinding;
 use crate::application::relationship::types::BindingKind;
 use crate::application::types::ByteRange;
@@ -10,14 +10,14 @@ use crate::engine::cancel::CancelToken;
 use crate::language::Language;
 
 fn matching(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     open_index: usize,
     open: &str,
     close: &str,
 ) -> Option<usize> {
     let mut depth = 0usize;
-    for (offset, token) in tokens[open_index..].iter().enumerate() {
+    for (offset, token) in tokens.slice(open_index..).iter().enumerate() {
         if token.kind != TokenKind::Punct {
             continue;
         }
@@ -36,7 +36,7 @@ fn matching(
 }
 
 fn matching_open(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     close_index: usize,
     open: &str,
@@ -62,11 +62,11 @@ fn matching_open(
     None
 }
 
-fn expression_scope_end(tokens: &[Token], source: &str, start_index: usize) -> u32 {
+fn expression_scope_end(tokens: TokenSlice<'_>, source: &str, start_index: usize) -> u32 {
     let mut round = 0usize;
     let mut square = 0usize;
     let mut curly = 0usize;
-    for token in &tokens[start_index..] {
+    for token in tokens.slice(start_index..).iter() {
         if token.kind == TokenKind::Punct {
             match token.text(source) {
                 "(" => round += 1,
@@ -149,7 +149,7 @@ impl RangeIndex {
 pub(super) fn collect_nested_bindings(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     skipped: &mut [bool],
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
@@ -186,7 +186,7 @@ pub(super) fn collect_nested_bindings(
         if index & 1023 == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
             return;
         }
-        let token = tokens[index];
+        let token = tokens.at(index);
         if token.kind == TokenKind::Ident && token.text(source) == "function" {
             let mut cursor = index + 1;
             let name_index = match tokens.get(cursor) {
@@ -213,8 +213,8 @@ pub(super) fn collect_nested_bindings(
                             matching(tokens, source, close + 1, "{", "}")
                         {
                             nested_ranges.push(ByteRange {
-                                start: tokens[close + 1].start,
-                                end: tokens[body_close].end,
+                                start: tokens.at(close + 1).start,
+                                end: tokens.at(body_close).end,
                             });
                         }
                         add_params(
@@ -261,8 +261,8 @@ pub(super) fn collect_nested_bindings(
                     }) && let Some(body_close) = matching(tokens, source, close + 1, "{", "}")
                     {
                         nested_ranges.push(ByteRange {
-                            start: tokens[close + 1].start,
-                            end: tokens[body_close].end,
+                            start: tokens.at(close + 1).start,
+                            end: tokens.at(body_close).end,
                         });
                     }
                     push(
@@ -372,7 +372,7 @@ pub(super) fn collect_nested_bindings(
 fn add_params(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     open: usize,
     close: usize,
     skipped: &mut [bool],
@@ -400,8 +400,8 @@ fn add_params(
         })
         .unwrap_or_else(|| {
             range_index.enclosing_or_all(
-                tokens[open].start,
-                tokens.get(close).map_or(tokens[open].end, |t| t.end),
+                tokens.at(open).start,
+                tokens.get(close).map_or(tokens.at(open).end, |t| t.end),
                 source_len,
             )
         });
@@ -433,7 +433,7 @@ fn add_params(
 pub(super) fn collect_closure_ranges(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[crate::application::relationship::types::RelationshipDeclaration],
     nested_ranges: &mut Vec<ByteRange>,
 ) {
@@ -471,7 +471,7 @@ pub(super) fn collect_closure_ranges(
                     if let Some(body_close) = matching(tokens, source, cursor, "{", "}") {
                         nested_ranges.push(ByteRange {
                             start: next.start,
-                            end: tokens[body_close].end,
+                            end: tokens.at(body_close).end,
                         });
                     }
                     break;
@@ -495,7 +495,7 @@ pub(super) fn collect_closure_ranges(
             {
                 nested_ranges.push(ByteRange {
                     start: body_open.start,
-                    end: tokens[body_close].end,
+                    end: tokens.at(body_close).end,
                 });
             }
         }

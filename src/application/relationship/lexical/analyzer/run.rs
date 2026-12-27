@@ -13,7 +13,7 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
     cancel: Option<&CancelToken>,
     usage_consumer: Option<&'c mut dyn FnMut(RawUsage<'a>)>,
 ) -> Result<Analysis<'a>, RelationshipError> {
-    let tokens = &stream.tokens;
+    let tokens = stream.view();
     let import_scan = scan_imports(source, language, stream);
     let mut import_bindings: HashMap<String, ()> = HashMap::new();
     for import in &import_scan.imports {

@@ -6,13 +6,13 @@ use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
 use super::super::super::syntax::classify_type_word;
-use super::super::super::token::{Token, TokenKind};
+use super::super::super::token::{Token, TokenKind, TokenSlice};
 use super::super::{RawBinding, RelationshipDeclaration};
 
 fn declared_info_for_token(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> (TypeKind, bool) {
     let next = tokens.get(index + 1);
@@ -124,7 +124,7 @@ fn is_js_like(language: Language) -> bool {
     )
 }
 
-fn expression_terminator(source: &str, language: Language, next: Option<&Token>) -> bool {
+fn expression_terminator(source: &str, language: Language, next: Option<Token>) -> bool {
     let Some(next) = next else {
         return true;
     };
@@ -138,7 +138,7 @@ fn expression_terminator(source: &str, language: Language, next: Option<&Token>)
 fn simple_initializer_range(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     start_index: usize,
 ) -> Option<crate::application::types::ByteRange> {
     let first = tokens.get(start_index)?;
@@ -179,7 +179,7 @@ fn simple_initializer_range(
         let open_index = cursor + 1;
         let mut depth = 0usize;
         let mut close_index = None;
-        for (offset, token) in tokens[open_index..].iter().enumerate() {
+        for (offset, token) in tokens.slice(open_index..).iter().enumerate() {
             let offset = open_index + offset;
             if token.kind == TokenKind::Punct {
                 match token.text(source) {
@@ -201,7 +201,7 @@ fn simple_initializer_range(
         }
         return Some(crate::application::types::ByteRange {
             start: first.start,
-            end: tokens[close_index].end,
+            end: tokens.at(close_index).end,
         });
     }
     if expression_terminator(source, language, after) {
@@ -216,7 +216,7 @@ fn simple_initializer_range(
 fn initializer_for_token(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> Option<(crate::application::types::ByteRange, TypeKind)> {
     let mut cursor = index + 1;
@@ -262,7 +262,7 @@ fn initializer_for_token(
                     TypeKind::Number,
                 ));
             }
-            let kind = literal_kind(*first, source, language);
+            let kind = literal_kind(first, source, language);
             if kind == TypeKind::Unknown {
                 return simple_initializer_range(source, language, tokens, value_cursor)
                     .map(|range| (range, TypeKind::Unknown));
@@ -297,7 +297,7 @@ fn initializer_for_token(
 pub(in crate::application::relationship) fn collect_variable_facts(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     bindings: &[RawBinding],
     declarations: &[RelationshipDeclaration],
 ) -> Vec<VariableFact> {

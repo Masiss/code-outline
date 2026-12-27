@@ -2692,3 +2692,54 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 80.69s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 56 — Borrowed runtime lexical token view integrated into relationship analyzer (2026-12-27)
+
+### Change
+- Mechanical `TokenSlice` migration across relationship lexical analyzer,
+  imports, syntax and extraction modules (29 files): analyzer signatures now
+  take copyable `TokenSlice<'_>` over owned scanner storage or borrowed runtime
+  view; added value accessors (`len/get/at/slice/iter/partition_point`) and
+  `TokenSliceIter::nth` O(1) jump so existing `.iter().skip(n)` paths do not
+  regress (verified fix: borrowed active extraction dropped from >60 s stuck
+  behavior to 207 ms after implementing `nth`).
+- Added `BorrowedTokenView` over canonical runtime `DiagnosticSession` lossless
+  tokens using a compact direct `u32` coarse->runtime index (~5.5 MiB on
+  large-5m), kind map and line-break bitset (no second owned token Vec).
+  Normalizes punct pairs and JS private identifiers on demand; falls back to
+  the existing scanner for JS/TS template/regex/JSX tokens and Python
+  formatted strings, backslash continuations or `::` to preserve frozen
+  semantics.
+- Exposed `DiagnosticSession::lexed_tokens` / `IncrementalSession::lexed_tokens`
+  and `ApplicationRuntime::core_lexed_tokens`; helper scale initial/open active
+  extraction passes runtime tokens into
+  `RelationshipIndex::upsert_active_parsed_verified`; helper bounded profile
+  keeps existing behavior.
+- Split borrowed view into `lexical/token/view.rs` to stay under the source
+  size budget.
+
+### Parity and measurements
+- Token-stream oracle: fixtures + corpus-50k + large-5m JS (13,714 files):
+  borrowed view used for **13,669** files with **0 token mismatches**;
+  **45** files fell back to scanner; therefore frozen snapshot oracle remains
+  **13,714/13,714 exact** (borrowed path only used when its token stream equals
+  the scanner; otherwise scanner handles). Representative embedded/edge
+  constructs are covered by permanent unit test.
+- Helper scale large-5m sync/edit stream (release, noisy host):
+  - baseline c55: initial sync 593.56 ms; HWM/RSS after initial 114,136 /
+    85,556 KiB; HWM flat through edit-19 114,136 KiB.
+  - c56: initial sync 589.49 ms; HWM/RSS after initial **105,832 / 87,440 KiB**
+    (**−8,304 KiB HWM**, −7.3%); edit-19 HWM 111,560 KiB; RSS 111,560 KiB
+    (allocator/arena effects on repeated edits; still below baseline HWM).
+  - `context` command c55/c56: 542.3/574.6 ms, HWM 140,484/141,908 KiB — helper
+    `context` still indexes relationship compact names before opening the
+    runtime session, so it does not yet take the borrowed active path; noted
+    for next integration step.
+- Helper protocol PASS 47/47; quick gate PASS (190 nextest tests).
+
+### Verification (pending canonical gate)
+- `cargo test --features application --lib borrowed_view_matches_scanner_and_falls_back -- --nocapture` PASS.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 101.66s, package-list hygiene). M32 remains
+  OPEN.

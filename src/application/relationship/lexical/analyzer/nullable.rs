@@ -6,7 +6,7 @@ use crate::application::relationship::types::{
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{TokenKind, TokenSlice};
 use super::{RawBinding, RawUsage};
 
 const MAX_NULLABLE_ACCESSES: usize = 512;
@@ -33,7 +33,7 @@ fn binding_for_receiver(bindings: &[RawBinding], name: &str, position: u32) -> O
 }
 
 fn function_token_bounds(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[RelationshipDeclaration],
     position: u32,
 ) -> (usize, usize) {
@@ -60,7 +60,7 @@ fn function_token_bounds(
 }
 
 fn guarded_before(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     name: &str,
     index: usize,
@@ -69,18 +69,21 @@ fn guarded_before(
     // Current-statement logical/conditional operators involving the binding.
     let mut statement_start = function_start;
     for cursor in (function_start..index).rev() {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if token.kind == TokenKind::Punct && matches!(token.text(source), ";" | "{" | "}") {
             statement_start = cursor + 1;
             break;
         }
     }
-    for token in &tokens[statement_start..index] {
+    for token in tokens.slice(statement_start..index).iter() {
         if token.kind == TokenKind::Punct
             && matches!(token.text(source), "?" | "&&" | "||" | "??")
-            && tokens[statement_start..index].iter().any(|candidate| {
-                candidate.kind == TokenKind::Ident && candidate.text(source) == name
-            })
+            && tokens
+                .slice(statement_start..index)
+                .iter()
+                .any(|candidate| {
+                    candidate.kind == TokenKind::Ident && candidate.text(source) == name
+                })
         {
             return true;
         }
@@ -89,13 +92,17 @@ fn guarded_before(
     // may have narrowed it or exited early.
     let mut cursor = function_start;
     while cursor < index {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if token.kind == TokenKind::Ident && matches!(token.text(source), "if" | "while" | "assert")
         {
             let window_end = (cursor + 64).min(index);
-            if tokens[cursor + 1..window_end].iter().any(|candidate| {
-                candidate.kind == TokenKind::Ident && candidate.text(source) == name
-            }) {
+            if tokens
+                .slice(cursor + 1..window_end)
+                .iter()
+                .any(|candidate| {
+                    candidate.kind == TokenKind::Ident && candidate.text(source) == name
+                })
+            {
                 return true;
             }
         }
@@ -107,7 +114,7 @@ fn guarded_before(
 pub(super) fn collect_nullable_accesses(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     bindings: &[RawBinding],
     variables: &[VariableFact],
     declarations: &[RelationshipDeclaration],
@@ -122,12 +129,12 @@ pub(super) fn collect_nullable_accesses(
     let mut facts = Vec::new();
     let mut truncated = false;
     for index in 0..tokens.len().saturating_sub(2) {
-        let receiver = tokens[index];
+        let receiver = tokens.at(index);
         if receiver.kind != TokenKind::Ident {
             continue;
         }
-        let dot = tokens[index + 1];
-        let member = tokens[index + 2];
+        let dot = tokens.at(index + 1);
+        let member = tokens.at(index + 2);
         if dot.kind != TokenKind::Punct
             || dot.text(source) != "."
             || member.kind != TokenKind::Ident
@@ -135,7 +142,7 @@ pub(super) fn collect_nullable_accesses(
             continue;
         }
         if index > 0 {
-            let previous = tokens[index - 1];
+            let previous = tokens.at(index - 1);
             if previous.kind == TokenKind::Punct
                 && matches!(previous.text(source), "." | "::" | "?")
             {

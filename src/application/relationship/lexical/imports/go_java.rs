@@ -90,29 +90,30 @@ fn push_go_import(
 
 pub(super) fn scan_go(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if !is_ident(token, source, "import") {
         return index + 1;
     }
     let mut cursor = index + 1;
-    if cursor < tokens.len() && is_punct(tokens[cursor], source, "(") {
+    if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "(") {
         cursor += 1;
         let mut entries = Vec::new();
-        while cursor < tokens.len() && !is_punct(tokens[cursor], source, ")") {
+        while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, ")") {
             let mut prefix = None;
-            if tokens[cursor].kind == TokenKind::Ident {
-                prefix = Some(tokens[cursor]);
+            if tokens.at(cursor).kind == TokenKind::Ident {
+                prefix = Some(tokens.at(cursor));
                 cursor += 1;
-            } else if is_punct(tokens[cursor], source, ".") || is_punct(tokens[cursor], source, "_")
+            } else if is_punct(tokens.at(cursor), source, ".")
+                || is_punct(tokens.at(cursor), source, "_")
             {
                 cursor += 1;
             }
-            if cursor < tokens.len() && tokens[cursor].kind == TokenKind::String {
-                entries.push((prefix, tokens[cursor]));
+            if cursor < tokens.len() && tokens.at(cursor).kind == TokenKind::String {
+                entries.push((prefix, tokens.at(cursor)));
                 cursor += 1;
             } else {
                 cursor += 1;
@@ -123,7 +124,7 @@ pub(super) fn scan_go(
         } else {
             cursor
         };
-        let end_token = tokens[end.saturating_sub(1).max(index)];
+        let end_token = tokens.at(end.saturating_sub(1).max(index));
         for (prefix, specifier_token) in entries {
             push_go_import(scan, prefix, specifier_token, source, token, end_token);
         }
@@ -132,16 +133,16 @@ pub(super) fn scan_go(
     }
     let mut prefix = None;
     if cursor < tokens.len()
-        && tokens[cursor].kind == TokenKind::Ident
-        && (cursor + 1 < tokens.len() && tokens[cursor + 1].kind == TokenKind::String)
+        && tokens.at(cursor).kind == TokenKind::Ident
+        && (cursor + 1 < tokens.len() && tokens.at(cursor + 1).kind == TokenKind::String)
     {
-        prefix = Some(tokens[cursor]);
+        prefix = Some(tokens.at(cursor));
         cursor += 1;
     }
-    if cursor < tokens.len() && tokens[cursor].kind == TokenKind::String {
-        let specifier_token = tokens[cursor];
+    if cursor < tokens.len() && tokens.at(cursor).kind == TokenKind::String {
+        let specifier_token = tokens.at(cursor);
         cursor += 1;
-        if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+        if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
             cursor += 1;
         }
         push_go_import(
@@ -150,7 +151,7 @@ pub(super) fn scan_go(
             specifier_token,
             source,
             token,
-            tokens[cursor.saturating_sub(1).max(index)],
+            tokens.at(cursor.saturating_sub(1).max(index)),
         );
         scan.skip(index, cursor);
         return cursor;
@@ -160,24 +161,24 @@ pub(super) fn scan_go(
 
 pub(super) fn scan_java(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if !is_ident(token, source, "import") {
         return index + 1;
     }
     let mut cursor = index + 1;
-    if cursor < tokens.len() && is_ident(tokens[cursor], source, "static") {
+    if cursor < tokens.len() && is_ident(tokens.at(cursor), source, "static") {
         cursor += 1;
     }
     let start_cursor = cursor;
     let mut wildcard = false;
     let mut last_ident = None;
     let mut path = String::new();
-    while cursor < tokens.len() && !is_punct(tokens[cursor], source, ";") {
-        let current = tokens[cursor];
+    while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, ";") {
+        let current = tokens.at(cursor);
         if current.kind == TokenKind::Ident {
             if !path.is_empty() && !path.ends_with('.') {
                 path.push('.');
@@ -196,13 +197,13 @@ pub(super) fn scan_java(
             cursor += 1;
         }
     }
-    if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+    if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
         cursor += 1;
     }
     if cursor > start_cursor {
         let range = ByteRange {
             start: token.start,
-            end: tokens[cursor.saturating_sub(1).max(index)].end,
+            end: tokens.at(cursor.saturating_sub(1).max(index)).end,
         };
         if wildcard {
             push_import(
@@ -233,22 +234,22 @@ pub(super) fn scan_java(
 
 pub(super) fn scan_csharp(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if !is_ident(token, source, "using") {
         return index + 1;
     }
-    if index + 1 < tokens.len() && is_punct(tokens[index + 1], source, "(") {
+    if index + 1 < tokens.len() && is_punct(tokens.at(index + 1), source, "(") {
         return index + 1;
     }
     let mut cursor = index + 1;
-    if cursor < tokens.len() && is_ident(tokens[cursor], source, "static") {
+    if cursor < tokens.len() && is_ident(tokens.at(cursor), source, "static") {
         cursor += 1;
     }
-    if cursor < tokens.len() && is_ident(tokens[cursor], source, "global") {
+    if cursor < tokens.len() && is_ident(tokens.at(cursor), source, "global") {
         cursor += 1;
     }
     let mut first_path = String::new();
@@ -257,13 +258,13 @@ pub(super) fn scan_csharp(
     let mut target_path = String::new();
     let mut target_last = None;
     let path_end = |source: &str,
-                    tokens: &[Token],
+                    tokens: TokenSlice<'_>,
                     cursor: &mut usize,
                     path: &mut String,
                     last: &mut Option<Token>,
                     stop_at_equal: bool| {
         while *cursor < tokens.len() {
-            let current = tokens[*cursor];
+            let current = tokens.at(*cursor);
             if current.kind == TokenKind::Punct {
                 let text_value = current.text(source);
                 if text_value == ";"
@@ -299,7 +300,7 @@ pub(super) fn scan_csharp(
         &mut first_last,
         true,
     );
-    if cursor < tokens.len() && is_punct(tokens[cursor], source, "=") {
+    if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "=") {
         alias = first_last;
         cursor += 1;
         path_end(
@@ -311,18 +312,18 @@ pub(super) fn scan_csharp(
             false,
         );
     }
-    while cursor < tokens.len() && !is_punct(tokens[cursor], source, ";") {
-        if cursor > index + 1 && tokens[cursor].has_line_break_before() {
+    while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, ";") {
+        if cursor > index + 1 && tokens.at(cursor).has_line_break_before() {
             break;
         }
         cursor += 1;
     }
-    if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+    if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
         cursor += 1;
     }
     let range = ByteRange {
         start: token.start,
-        end: tokens[cursor.saturating_sub(1).max(index)].end,
+        end: tokens.at(cursor.saturating_sub(1).max(index)).end,
     };
     if let Some(alias_token) = alias {
         let alias_name = text(alias_token, source).to_owned();

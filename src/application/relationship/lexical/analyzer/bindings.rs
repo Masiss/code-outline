@@ -38,7 +38,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     }
 
     pub(super) fn add_binding_kind(&mut self, binding: &BindingToken, kind: BindingKind) {
-        let token = self.tokens[binding.index];
+        let token = self.tokens.at(binding.index);
         if token.kind != TokenKind::Ident
             || binding.name == "_"
             || is_keyword(self.language, &binding.name)

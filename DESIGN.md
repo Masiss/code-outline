@@ -287,6 +287,11 @@ compiler fallback.
   spans instead of repeated strings; open/active updates stream analyzer usages directly into
   the compact snapshot and store it so the first local edit avoids a full
   snapshot extraction, while unsupported shapes fall back to full extraction.
+  The relationship analyzer reads tokens through a borrowed `TokenSlice` over
+  the runtime `DiagnosticSession` lossless token document (direct coarse index,
+  no second owned token Vec) for eligible sources, falling back to the
+  lightweight scanner for template/JSX/regex/formatted-string edge syntax so
+  relationship snapshots stay exact.
   The active snapshot is accounted in the relationship index's retained-byte
   limit (dropped if it would exceed the limit, and cleared by passive
   replacement of the same path). Cached dependent check reports are keyed by a file-level

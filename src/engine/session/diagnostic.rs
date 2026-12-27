@@ -12,6 +12,7 @@ use crate::engine::budget::{ParseLimits, WorkCounters};
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::frontend::{EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment};
+use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::LexCheckpoint;
 use crate::engine::query::{Capture, SyntaxQuery};
 use crate::engine::session::IncrementalSession;
@@ -128,7 +129,15 @@ impl DiagnosticSession {
         })
     }
 
+    /// Borrow the canonical lossless token sequence for this revision.
     #[must_use]
+    pub fn lexed_tokens(&self) -> &[LosslessToken] {
+        match &self.state {
+            State::Summary(summary) => &summary.lex.lexed.tokens,
+            State::Full(session) => session.lexed_tokens(),
+        }
+    }
+
     pub fn source(&self) -> Arc<str> {
         match &self.state {
             State::Summary(summary) => Arc::clone(&summary.source),

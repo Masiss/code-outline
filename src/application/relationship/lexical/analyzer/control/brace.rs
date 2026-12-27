@@ -2,13 +2,13 @@ use crate::application::relationship::types::{RelationshipDeclaration, Unreachab
 use crate::application::types::ByteRange;
 use crate::language::Language;
 
-use super::super::super::token::{Token, TokenKind};
+use super::super::super::token::{TokenKind, TokenSlice};
 use super::{Flow, MAX_UNREACHABLE_FACTS, combine};
 
 pub(super) fn brace_function_flow(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declaration: &RelationshipDeclaration,
     declaration_id: Option<u32>,
     unreachable: &mut Vec<UnreachableFact>,
@@ -17,7 +17,7 @@ pub(super) fn brace_function_flow(
     let start = tokens.partition_point(|token| token.start < declaration.name_range.end);
     let end = tokens.partition_point(|token| token.start < declaration.range.end);
     let open = (start..end).find(|&index| {
-        tokens[index].kind == TokenKind::Punct && tokens[index].text(source) == "{"
+        tokens.at(index).kind == TokenKind::Punct && tokens.at(index).text(source) == "{"
     })?;
     let close = matching(tokens, source, open, "{", "}")?;
     let mut parser = BraceParser {
@@ -31,7 +31,13 @@ pub(super) fn brace_function_flow(
     Some(parser.scan_block(open + 1, close) == Flow::FallsThrough)
 }
 
-fn matching(tokens: &[Token], source: &str, open: usize, left: &str, right: &str) -> Option<usize> {
+fn matching(
+    tokens: TokenSlice<'_>,
+    source: &str,
+    open: usize,
+    left: &str,
+    right: &str,
+) -> Option<usize> {
     let mut depth = 0usize;
     for (index, token) in tokens.iter().enumerate().skip(open) {
         if token.kind != TokenKind::Punct {
@@ -54,7 +60,7 @@ fn matching(tokens: &[Token], source: &str, open: usize, left: &str, right: &str
 struct BraceParser<'a> {
     source: &'a str,
     language: Language,
-    tokens: &'a [Token],
+    tokens: TokenSlice<'a>,
     declaration: Option<u32>,
     unreachable: &'a mut Vec<UnreachableFact>,
     truncated: &'a mut bool,
@@ -62,7 +68,7 @@ struct BraceParser<'a> {
 
 impl<'a> BraceParser<'a> {
     fn text(&self, index: usize) -> &'a str {
-        self.tokens[index].text(self.source)
+        self.tokens.at(index).text(self.source)
     }
 
     fn is_punct(&self, index: usize, text: &str) -> bool {
@@ -126,7 +132,7 @@ impl<'a> BraceParser<'a> {
                     if remaining >= end {
                         return Flow::Terminates;
                     }
-                    let token = self.tokens[remaining];
+                    let token = self.tokens.at(remaining);
                     if self.language == Language::Rust
                         && (self.is_punct(remaining, "#")
                             || (token.kind == TokenKind::Ident
@@ -170,7 +176,7 @@ impl<'a> BraceParser<'a> {
         if start >= end {
             return false;
         }
-        let token = self.tokens[start];
+        let token = self.tokens.at(start);
         if token.kind == TokenKind::Punct && token.text(self.source) == "#" {
             return false;
         }
@@ -202,14 +208,14 @@ impl<'a> BraceParser<'a> {
         {
             return false;
         }
-        !self.tokens[end - 1].kind.eq(&TokenKind::Punct) || self.text(end - 1) != ";"
+        !self.tokens.at(end - 1).kind.eq(&TokenKind::Punct) || self.text(end - 1) != ";"
     }
 
     fn parse_statement(&mut self, index: usize, end: usize) -> (Flow, usize) {
         if index >= end {
             return (Flow::FallsThrough, end);
         }
-        let token = self.tokens[index];
+        let token = self.tokens.at(index);
         if token.kind == TokenKind::Directive {
             return (Flow::FallsThrough, index + 1);
         }
@@ -258,7 +264,7 @@ impl<'a> BraceParser<'a> {
         } else {
             let mut depth = 0usize;
             while cursor < end {
-                if self.tokens[cursor].kind == TokenKind::Punct {
+                if self.tokens.at(cursor).kind == TokenKind::Punct {
                     match self.text(cursor) {
                         "(" | "[" => depth += 1,
                         ")" | "]" => depth = depth.saturating_sub(1),
@@ -304,7 +310,7 @@ impl<'a> BraceParser<'a> {
         let mut round = 0usize;
         let condition_start = cursor;
         while cursor < end {
-            if self.tokens[cursor].kind == TokenKind::Punct {
+            if self.tokens.at(cursor).kind == TokenKind::Punct {
                 match self.text(cursor) {
                     "(" | "[" => round += 1,
                     ")" | "]" => round = round.saturating_sub(1),

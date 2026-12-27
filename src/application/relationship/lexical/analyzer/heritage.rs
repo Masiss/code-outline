@@ -4,7 +4,7 @@ use crate::application::relationship::types::{HeritageFact, RelationshipDeclarat
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{Token, TokenKind, TokenSlice};
 
 const MAX_HERITAGE_FACTS: usize = 1024;
 
@@ -29,12 +29,15 @@ fn is_modifier(word: &str) -> bool {
     )
 }
 
-fn skip_generic(tokens: &[Token], source: &str, mut index: usize, end: usize) -> usize {
-    if index < end && tokens[index].kind == TokenKind::Punct && tokens[index].text(source) == "<" {
+fn skip_generic(tokens: TokenSlice<'_>, source: &str, mut index: usize, end: usize) -> usize {
+    if index < end
+        && tokens.at(index).kind == TokenKind::Punct
+        && tokens.at(index).text(source) == "<"
+    {
         let mut depth = 0usize;
         while index < end {
-            if tokens[index].kind == TokenKind::Punct {
-                match tokens[index].text(source) {
+            if tokens.at(index).kind == TokenKind::Punct {
+                match tokens.at(index).text(source) {
                     "<" => depth += 1,
                     ">" => {
                         depth = depth.saturating_sub(1);
@@ -54,7 +57,7 @@ fn skip_generic(tokens: &[Token], source: &str, mut index: usize, end: usize) ->
 }
 
 fn base_names_in_range(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     start: usize,
     end: usize,
@@ -89,7 +92,7 @@ fn base_names_in_range(
         segment.clear();
     };
     while index < end {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if token.kind == TokenKind::Punct {
             let text = token.text(source);
             match text {
@@ -121,7 +124,7 @@ fn base_names_in_range(
 pub(super) fn collect_heritage(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[RelationshipDeclaration],
 ) -> (Vec<HeritageFact>, bool) {
     let mut facts = Vec::new();
@@ -148,7 +151,6 @@ pub(super) fn collect_heritage(
                         && !(token.kind == TokenKind::Ident && token.text(source) == "where")
                 }
             })
-            .map(|(position, token)| (position, *token))
             .collect();
         let Some((first_index, _)) = header.first().copied() else {
             continue;
@@ -188,14 +190,14 @@ pub(super) fn collect_heritage(
                 .map(|(index, _)| *index)
                 .unwrap_or(first_index);
             while scan < last_index {
-                let token = tokens[scan];
+                let token = tokens.at(scan);
                 if token.kind == TokenKind::Ident
                     && matches!(token.text(source), "extends" | "implements")
                 {
                     let section_start = scan + 1;
                     let mut section_end = section_start;
                     while section_end < last_index {
-                        let candidate = tokens[section_end];
+                        let candidate = tokens.at(section_end);
                         if candidate.kind == TokenKind::Ident
                             && matches!(candidate.text(source), "extends" | "implements" | "where")
                         {

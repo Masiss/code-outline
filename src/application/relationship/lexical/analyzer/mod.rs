@@ -13,12 +13,12 @@ use super::syntax::{
     is_brace_language, is_js_like, is_keyword, is_primitive_type, js_declarator_names,
     parameter_names_for_declaration, python_assignment_names, python_for_names, rust_pattern_names,
 };
-use super::token::{Token, TokenKind, TokenStream};
+use super::token::{TokenKind, TokenSlice, TokenStream};
 
 struct Analyzer<'s, 't, 'c> {
     source: &'s str,
     language: Language,
-    tokens: &'t [Token],
+    tokens: TokenSlice<'t>,
     skipped: Vec<bool>,
     import_bindings: HashMap<String, ()>,
     decl_scopes: Vec<Vec<String>>,
@@ -73,7 +73,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             if index & 1023 == 0 && self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
                 break;
             }
-            let token = tokens[index];
+            let token = tokens.at(index);
             self.advance_declarations(token.start);
             if self.skipped[index] {
                 chain.clear();
@@ -165,7 +165,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             if word == "package" && matches!(language, Language::Go | Language::Java) {
                 let mut cursor = index + 1;
                 while cursor < tokens.len() {
-                    let current = tokens[cursor];
+                    let current = tokens.at(cursor);
                     if current.kind == TokenKind::Punct && current.text(source) == ";" {
                         self.skipped[cursor] = true;
                         break;
@@ -300,7 +300,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             }
             if word == "catch" {
                 if let Some(binding_index) = catch_binding_name(tokens, source, index, language) {
-                    let binding_token = tokens[binding_index];
+                    let binding_token = tokens.at(binding_index);
                     let binding = BindingToken {
                         index: binding_index,
                         name: binding_token.text(source).to_owned(),
@@ -320,7 +320,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 && (!is_keyword(language, word) || is_primitive_type(word))
                 && let Some(name_index) = c_like_decl_name(tokens, source, index, language)
             {
-                let name_token = tokens[name_index];
+                let name_token = tokens.at(name_index);
                 let binding = BindingToken {
                     index: name_index,
                     name: name_token.text(source).to_owned(),

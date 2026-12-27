@@ -304,6 +304,7 @@ impl RelationshipStore {
         source: VerifiedSource<'_>,
         before_identity: Option<SourceIdentity>,
         parsed: &ParseResult,
+        runtime_tokens: Option<&[code_outline::engine::lex::LosslessToken]>,
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
         match self {
@@ -323,6 +324,7 @@ impl RelationshipStore {
                 source,
                 before_identity,
                 parsed,
+                runtime_tokens,
                 context,
             ),
         }
@@ -1001,6 +1003,11 @@ impl Service {
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
+            let runtime_tokens = self
+                .runtime
+                .core_lexed_tokens(snapshot.document_id, snapshot.revision)
+                .ok()
+                .flatten();
             let relationship = match parsed.as_deref() {
                 Some(parsed) => {
                     let root = &self.root;
@@ -1013,6 +1020,7 @@ impl Service {
                             verified,
                             None,
                             parsed,
+                            runtime_tokens,
                             RelationshipUpdateContext {
                                 before: None,
                                 source_provider: &provider,
@@ -1137,6 +1145,7 @@ impl Service {
                                     verified,
                                     before_identity,
                                     new,
+                                    None,
                                     RelationshipUpdateContext {
                                         before: old_parse
                                             .as_deref()

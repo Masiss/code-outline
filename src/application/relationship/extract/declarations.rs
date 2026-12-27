@@ -1,7 +1,7 @@
 //! Bounded declaration projection from outline syntax into relationship facts.
 
 use super::super::lexical::{
-    Token, parameter_bounds_in_signature, parameter_shape, parameter_shape_from_tokens,
+    TokenSlice, parameter_bounds_in_signature, parameter_shape, parameter_shape_from_tokens,
 };
 use super::super::types::{
     RelationshipDeclaration, RelationshipError, RelationshipEvidence, RelationshipLimits,
@@ -23,7 +23,7 @@ pub(super) fn build_declarations(
     limits: RelationshipLimits,
     remote_only: bool,
     names_only: bool,
-    tokens: Option<&[Token]>,
+    tokens: Option<TokenSlice<'_>>,
     cancel: Option<&CancelToken>,
 ) -> Result<(Vec<RelationshipDeclaration>, bool), RelationshipError> {
     let mut declarations_truncated = parsed.declarations.len() > limits.max_declarations_per_file;

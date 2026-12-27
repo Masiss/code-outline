@@ -2,13 +2,13 @@
 
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{TokenKind, TokenSlice};
 use super::{
     BindingToken, binding_from_token, is_js_like, is_keyword, is_modifier, is_primitive_type,
 };
 
 pub(crate) fn js_declarator_names(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     start: usize,
 ) -> Vec<BindingToken> {
@@ -19,7 +19,7 @@ pub(crate) fn js_declarator_names(
     let mut square = 0usize;
     let mut curly = 0usize;
     while cursor < tokens.len() && names.len() < 64 {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if cursor > start
             && round == 0
             && square == 0
@@ -84,7 +84,7 @@ pub(crate) fn js_declarator_names(
 }
 
 pub(crate) fn rust_pattern_names(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     start: usize,
     stop_at_in: bool,
@@ -93,7 +93,7 @@ pub(crate) fn rust_pattern_names(
     let mut cursor = start;
     let mut depth = 0usize;
     while cursor < tokens.len() && names.len() < 64 {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if token.kind == TokenKind::Punct {
             let value = token.text(source);
             match value {
@@ -116,8 +116,8 @@ pub(crate) fn rust_pattern_names(
                 continue;
             }
             let previous_sep = cursor > start
-                && tokens[cursor - 1].kind == TokenKind::Punct
-                && tokens[cursor - 1].text(source) == "::";
+                && tokens.at(cursor - 1).kind == TokenKind::Punct
+                && tokens.at(cursor - 1).text(source) == "::";
             let next = tokens.get(cursor + 1);
             let next_sep =
                 next.is_some_and(|next| next.kind == TokenKind::Punct && next.text(source) == "::");
@@ -136,12 +136,16 @@ pub(crate) fn rust_pattern_names(
     names
 }
 
-pub(crate) fn python_for_names(tokens: &[Token], source: &str, start: usize) -> Vec<BindingToken> {
+pub(crate) fn python_for_names(
+    tokens: TokenSlice<'_>,
+    source: &str,
+    start: usize,
+) -> Vec<BindingToken> {
     let mut names = Vec::new();
     let mut cursor = start;
     let mut depth = 0usize;
     while cursor < tokens.len() && names.len() < 64 {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if token.kind == TokenKind::Punct {
             match token.text(source) {
                 "(" | "[" => depth += 1,
@@ -166,12 +170,12 @@ pub(crate) fn python_for_names(tokens: &[Token], source: &str, start: usize) -> 
 }
 
 pub(crate) fn python_assignment_names(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     token_index: usize,
     allow_annotated: bool,
 ) -> Vec<BindingToken> {
-    let token = tokens[token_index];
+    let token = tokens.at(token_index);
     if token.kind != TokenKind::Ident || is_keyword(Language::Python, token.text(source)) {
         return Vec::new();
     }
@@ -181,7 +185,7 @@ pub(crate) fn python_assignment_names(
     let mut candidate_tokens = Vec::new();
     let mut found_equal = false;
     while cursor < tokens.len() && cursor - token_index < 64 {
-        let current = tokens[cursor];
+        let current = tokens.at(cursor);
         if cursor > token_index && round == 0 && square == 0 && current.has_line_break_before() {
             break;
         }
@@ -230,12 +234,12 @@ pub(crate) fn python_assignment_names(
     }
     candidate_tokens
         .into_iter()
-        .map(|index| binding_from_token(index, tokens[index], source))
+        .map(|index| binding_from_token(index, tokens.at(index), source))
         .collect()
 }
 
 pub(crate) fn go_short_binding_names(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     start: usize,
 ) -> Option<Vec<BindingToken>> {
@@ -243,7 +247,7 @@ pub(crate) fn go_short_binding_names(
     if token.kind != TokenKind::Ident || is_keyword(Language::Go, token.text(source)) {
         return None;
     }
-    let mut names = vec![binding_from_token(start, *token, source)];
+    let mut names = vec![binding_from_token(start, token, source)];
     let mut cursor = start + 1;
     loop {
         let current = tokens.get(cursor)?;
@@ -255,7 +259,7 @@ pub(crate) fn go_short_binding_names(
             if next.kind != TokenKind::Ident || is_keyword(Language::Go, next.text(source)) {
                 return None;
             }
-            names.push(binding_from_token(cursor + 1, *next, source));
+            names.push(binding_from_token(cursor + 1, next, source));
             cursor += 2;
             continue;
         }
@@ -263,12 +267,16 @@ pub(crate) fn go_short_binding_names(
     }
 }
 
-pub(crate) fn go_var_names(tokens: &[Token], source: &str, start: usize) -> Vec<BindingToken> {
+pub(crate) fn go_var_names(
+    tokens: TokenSlice<'_>,
+    source: &str,
+    start: usize,
+) -> Vec<BindingToken> {
     let mut names = Vec::new();
     let mut cursor = start;
     let mut expect_name = true;
     while cursor < tokens.len() && names.len() < 64 {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if cursor > start && token.has_line_break_before() {
             break;
         }
@@ -292,14 +300,14 @@ pub(crate) fn go_var_names(tokens: &[Token], source: &str, start: usize) -> Vec<
 /// Return the token index of a local variable name in a C-family declaration
 /// starting at `start`, or `None` when the statement is not a declaration.
 pub(crate) fn c_like_decl_name(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     start: usize,
     language: Language,
 ) -> Option<usize> {
     let mut cursor = start;
     while cursor < tokens.len() {
-        let token = tokens[cursor];
+        let token = tokens.at(cursor);
         if token.kind == TokenKind::Ident && is_modifier(token.text(source)) {
             cursor += 1;
             continue;
@@ -326,28 +334,28 @@ pub(crate) fn c_like_decl_name(
             consumed_type = true;
             cursor += 1;
             while cursor + 1 < tokens.len()
-                && tokens[cursor].kind == TokenKind::Punct
-                && matches!(tokens[cursor].text(source), "::" | ".")
-                && tokens[cursor + 1].kind == TokenKind::Ident
+                && tokens.at(cursor).kind == TokenKind::Punct
+                && matches!(tokens.at(cursor).text(source), "::" | ".")
+                && tokens.at(cursor + 1).kind == TokenKind::Ident
             {
                 cursor += 2;
             }
             if cursor < tokens.len()
-                && tokens[cursor].kind == TokenKind::Ident
-                && is_primitive_type(tokens[cursor].text(source))
+                && tokens.at(cursor).kind == TokenKind::Ident
+                && is_primitive_type(tokens.at(cursor).text(source))
                 && matches!(first_word, "unsigned" | "signed")
             {
                 consumed_type = true;
                 cursor += 1;
             }
             if cursor < tokens.len()
-                && tokens[cursor].kind == TokenKind::Punct
-                && tokens[cursor].text(source) == "<"
+                && tokens.at(cursor).kind == TokenKind::Punct
+                && tokens.at(cursor).text(source) == "<"
             {
                 let mut depth = 0usize;
                 while cursor < tokens.len() {
-                    if tokens[cursor].kind == TokenKind::Punct {
-                        match tokens[cursor].text(source) {
+                    if tokens.at(cursor).kind == TokenKind::Punct {
+                        match tokens.at(cursor).text(source) {
                             "<" => depth += 1,
                             ">" => {
                                 depth = depth.saturating_sub(1);
@@ -368,16 +376,16 @@ pub(crate) fn c_like_decl_name(
         return None;
     }
     while cursor < tokens.len()
-        && tokens[cursor].kind == TokenKind::Punct
-        && matches!(tokens[cursor].text(source), "*" | "&" | "?" | "&&")
+        && tokens.at(cursor).kind == TokenKind::Punct
+        && matches!(tokens.at(cursor).text(source), "*" | "&" | "?" | "&&")
     {
         cursor += 1;
     }
     while cursor + 1 < tokens.len()
-        && tokens[cursor].kind == TokenKind::Punct
-        && tokens[cursor].text(source) == "["
-        && tokens[cursor + 1].kind == TokenKind::Punct
-        && tokens[cursor + 1].text(source) == "]"
+        && tokens.at(cursor).kind == TokenKind::Punct
+        && tokens.at(cursor).text(source) == "["
+        && tokens.at(cursor + 1).kind == TokenKind::Punct
+        && tokens.at(cursor + 1).text(source) == "]"
     {
         cursor += 2;
     }
@@ -397,14 +405,14 @@ pub(crate) fn c_like_decl_name(
 }
 
 pub(crate) fn catch_binding_name(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     catch_index: usize,
     language: Language,
 ) -> Option<usize> {
     let mut cursor = catch_index + 1;
     while cursor < tokens.len()
-        && !(tokens[cursor].kind == TokenKind::Punct && tokens[cursor].text(source) == "(")
+        && !(tokens.at(cursor).kind == TokenKind::Punct && tokens.at(cursor).text(source) == "(")
     {
         cursor += 1;
     }
@@ -415,8 +423,8 @@ pub(crate) fn catch_binding_name(
     let mut depth = 0usize;
     let mut close = open;
     while close < tokens.len() {
-        if tokens[close].kind == TokenKind::Punct {
-            match tokens[close].text(source) {
+        if tokens.at(close).kind == TokenKind::Punct {
+            match tokens.at(close).text(source) {
                 "(" => depth += 1,
                 ")" => {
                     depth = depth.saturating_sub(1);
@@ -429,7 +437,7 @@ pub(crate) fn catch_binding_name(
         }
         close += 1;
     }
-    let inside = &tokens[open + 1..close.min(tokens.len())];
+    let inside = tokens.slice(open + 1..close.min(tokens.len()));
     if is_js_like(language) {
         return inside
             .iter()
@@ -442,9 +450,9 @@ pub(crate) fn catch_binding_name(
     inside
         .iter()
         .enumerate()
-        .rev()
-        .find(|(_, token)| {
+        .filter(|(_, token)| {
             token.kind == TokenKind::Ident && !is_keyword(language, token.text(source))
         })
         .map(|(offset, _)| open + 1 + offset)
+        .last()
 }

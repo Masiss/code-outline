@@ -6,7 +6,7 @@ use crate::application::relationship::types::{
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{Token, TokenKind, TokenSlice};
 use crate::application::relationship::types::RelationshipDeclaration;
 
 const MAX_RETURN_FACTS: usize = 1024;
@@ -14,7 +14,7 @@ const MAX_RETURN_FACTS: usize = 1024;
 pub(super) fn collect_returns(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[RelationshipDeclaration],
     nested_ranges: &[ByteRange],
 ) -> (Vec<ReturnFact>, Vec<ReturnExprFact>, bool) {
@@ -96,7 +96,12 @@ pub(super) fn collect_returns(
     (returns, expressions, truncated)
 }
 
-fn return_value(source: &str, language: Language, tokens: &[Token], index: usize) -> ReturnValue {
+fn return_value(
+    source: &str,
+    language: Language,
+    tokens: TokenSlice<'_>,
+    index: usize,
+) -> ReturnValue {
     let Some(next) = tokens.get(index + 1) else {
         return ReturnValue::Bare;
     };
@@ -118,7 +123,7 @@ fn return_value(source: &str, language: Language, tokens: &[Token], index: usize
 fn classify_return_token(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> TypeKind {
     let Some(token) = tokens.get(index) else {
@@ -160,12 +165,11 @@ fn classify_return_token(
 fn rust_tail_return(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     range: ByteRange,
 ) -> Option<(Token, ReturnValue)> {
     let inside: Vec<(usize, Token)> = tokens
         .iter()
-        .copied()
         .enumerate()
         .filter(|(_, token)| token.start >= range.start && token.end <= range.end)
         .collect();
@@ -185,7 +189,7 @@ fn rust_tail_return(
     None
 }
 
-fn previous_index(tokens: &[Token], target: Token) -> usize {
+fn previous_index(tokens: TokenSlice<'_>, target: Token) -> usize {
     tokens
         .iter()
         .position(|token| token.start == target.start && token.end == target.end)
@@ -200,7 +204,7 @@ fn is_js_like(language: Language) -> bool {
 }
 
 fn is_terminator_after_expression(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     language: Language,
     index: usize,
@@ -222,7 +226,7 @@ fn is_terminator_after_expression(
 fn return_expression(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     return_index: usize,
     declaration: u32,
     range: ByteRange,
@@ -265,7 +269,7 @@ fn return_expression(
         }
     }
     let last_index = *chain_indices.last()?;
-    let last_token = tokens[last_index];
+    let last_token = tokens.at(last_index);
     let after = tokens.get(last_index + 1);
     let is_call =
         after.is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == "(");
@@ -298,7 +302,7 @@ fn return_expression(
         }
         let mut qualifier = Vec::new();
         for &chain_index in &chain_indices[..chain_indices.len().saturating_sub(1)] {
-            qualifier.push(tokens[chain_index].text(source).to_owned());
+            qualifier.push(tokens.at(chain_index).text(source).to_owned());
         }
         return Some(ReturnExprFact {
             declaration,

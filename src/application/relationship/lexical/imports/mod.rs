@@ -19,7 +19,7 @@ use js::scan_js;
 use python::scan_python;
 use rust::scan_rust;
 
-use super::token::{Token, TokenKind, TokenStream};
+use super::token::{Token, TokenKind, TokenSlice, TokenStream};
 
 struct PendingJsImport {
     kind: RelationshipImportKind,
@@ -114,7 +114,7 @@ pub(super) fn push_import(
 }
 
 pub(super) fn scan_imports(source: &str, language: Language, stream: &TokenStream) -> ImportScan {
-    let tokens = &stream.tokens;
+    let tokens = stream.view();
     let mut scan = ImportScan::new();
     let mut index = 0usize;
     let component = matches!(language, Language::Vue | Language::Svelte);
@@ -123,7 +123,7 @@ pub(super) fn scan_imports(source: &str, language: Language, stream: &TokenStrea
         Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
     );
     while index < tokens.len() {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if token.kind == TokenKind::Directive && matches!(language, Language::C | Language::Cpp) {
             scan_c_directive(source, token, &mut scan);
             index += 1;

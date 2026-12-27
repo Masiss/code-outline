@@ -1,10 +1,10 @@
 use super::*;
 
-fn js_statement_end(tokens: &[Token], source: &str, start: usize) -> usize {
+fn js_statement_end(tokens: TokenSlice<'_>, source: &str, start: usize) -> usize {
     let mut depth = 0usize;
     let mut index = start;
     while index < tokens.len() {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if token.kind == TokenKind::Punct {
             match token.text(source) {
                 "(" | "[" | "{" => depth += 1,
@@ -14,7 +14,7 @@ fn js_statement_end(tokens: &[Token], source: &str, start: usize) -> usize {
             }
         }
         if depth == 0 && index > start && token.has_line_break_before() {
-            let previous = tokens[index - 1];
+            let previous = tokens.at(index - 1);
             if previous.kind == TokenKind::Ident
                 && matches!(
                     previous.text(source),
@@ -38,30 +38,30 @@ fn js_statement_end(tokens: &[Token], source: &str, start: usize) -> usize {
 
 pub(super) fn scan_js(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if is_ident(token, source, "import") {
         let mut cursor = index + 1;
         if cursor >= tokens.len()
-            || is_punct(tokens[cursor], source, "(")
-            || is_punct(tokens[cursor], source, ".")
+            || is_punct(tokens.at(cursor), source, "(")
+            || is_punct(tokens.at(cursor), source, ".")
         {
             return index + 1;
         }
         let statement_start = token.start;
-        if is_ident(tokens[cursor], source, "type")
+        if is_ident(tokens.at(cursor), source, "type")
             && cursor + 1 < tokens.len()
-            && !is_ident(tokens[cursor + 1], source, "from")
+            && !is_ident(tokens.at(cursor + 1), source, "from")
         {
             cursor += 1;
         }
         let mut pending = Vec::new();
         let specifier;
-        if cursor < tokens.len() && tokens[cursor].kind == TokenKind::String {
-            specifier = Some(unquote(text(tokens[cursor], source)));
+        if cursor < tokens.len() && tokens.at(cursor).kind == TokenKind::String {
+            specifier = Some(unquote(text(tokens.at(cursor), source)));
             pending.push(PendingJsImport {
                 kind: RelationshipImportKind::SideEffect,
                 imported_name: None,
@@ -72,10 +72,10 @@ pub(super) fn scan_js(
             cursor += 1;
         } else {
             if cursor < tokens.len()
-                && tokens[cursor].kind == TokenKind::Ident
-                && !is_ident(tokens[cursor], source, "from")
+                && tokens.at(cursor).kind == TokenKind::Ident
+                && !is_ident(tokens.at(cursor), source, "from")
             {
-                let local_token = tokens[cursor];
+                let local_token = tokens.at(cursor);
                 pending.push(PendingJsImport {
                     kind: RelationshipImportKind::Default,
                     imported_name: Some("default".to_owned()),
@@ -84,17 +84,17 @@ pub(super) fn scan_js(
                     local_range: Some(byte_range(local_token)),
                 });
                 cursor += 1;
-                if cursor < tokens.len() && is_punct(tokens[cursor], source, ",") {
+                if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ",") {
                     cursor += 1;
                 }
             }
-            if cursor < tokens.len() && is_punct(tokens[cursor], source, "*") {
+            if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "*") {
                 cursor += 1;
                 if cursor + 1 < tokens.len()
-                    && is_ident(tokens[cursor], source, "as")
-                    && tokens[cursor + 1].kind == TokenKind::Ident
+                    && is_ident(tokens.at(cursor), source, "as")
+                    && tokens.at(cursor + 1).kind == TokenKind::Ident
                 {
-                    let local_token = tokens[cursor + 1];
+                    let local_token = tokens.at(cursor + 1);
                     pending.push(PendingJsImport {
                         kind: RelationshipImportKind::Namespace,
                         imported_name: None,
@@ -104,26 +104,26 @@ pub(super) fn scan_js(
                     });
                     cursor += 2;
                 }
-            } else if cursor < tokens.len() && is_punct(tokens[cursor], source, "{") {
+            } else if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "{") {
                 cursor += 1;
-                while cursor < tokens.len() && !is_punct(tokens[cursor], source, "}") {
-                    if is_punct(tokens[cursor], source, ",") {
+                while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, "}") {
+                    if is_punct(tokens.at(cursor), source, ",") {
                         cursor += 1;
                         continue;
                     }
-                    if tokens[cursor].kind != TokenKind::Ident {
+                    if tokens.at(cursor).kind != TokenKind::Ident {
                         cursor += 1;
                         continue;
                     }
-                    let imported_token = tokens[cursor];
+                    let imported_token = tokens.at(cursor);
                     let imported = text(imported_token, source).to_owned();
                     cursor += 1;
                     let mut local_token = imported_token;
                     if cursor + 1 < tokens.len()
-                        && is_ident(tokens[cursor], source, "as")
-                        && tokens[cursor + 1].kind == TokenKind::Ident
+                        && is_ident(tokens.at(cursor), source, "as")
+                        && tokens.at(cursor + 1).kind == TokenKind::Ident
                     {
-                        local_token = tokens[cursor + 1];
+                        local_token = tokens.at(cursor + 1);
                         cursor += 2;
                     }
                     pending.push(PendingJsImport {
@@ -134,15 +134,15 @@ pub(super) fn scan_js(
                         local_range: Some(byte_range(local_token)),
                     });
                 }
-                if cursor < tokens.len() && is_punct(tokens[cursor], source, "}") {
+                if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "}") {
                     cursor += 1;
                 }
             }
             if cursor + 1 < tokens.len()
-                && is_ident(tokens[cursor], source, "from")
-                && tokens[cursor + 1].kind == TokenKind::String
+                && is_ident(tokens.at(cursor), source, "from")
+                && tokens.at(cursor + 1).kind == TokenKind::String
             {
-                specifier = Some(unquote(text(tokens[cursor + 1], source)));
+                specifier = Some(unquote(text(tokens.at(cursor + 1), source)));
                 cursor += 2;
             } else {
                 let end = js_statement_end(tokens, source, cursor)
@@ -152,11 +152,11 @@ pub(super) fn scan_js(
                 return end;
             }
         }
-        if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+        if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
             cursor += 1;
         }
         if let Some(specifier) = specifier {
-            let range_end = tokens[cursor.saturating_sub(1).max(index)].end;
+            let range_end = tokens.at(cursor.saturating_sub(1).max(index)).end;
             let range = ByteRange {
                 start: statement_start,
                 end: range_end,
@@ -182,30 +182,30 @@ pub(super) fn scan_js(
         if cursor >= tokens.len() {
             return cursor;
         }
-        if is_punct(tokens[cursor], source, "*") {
+        if is_punct(tokens.at(cursor), source, "*") {
             cursor += 1;
             let mut exported_name = "*".to_owned();
             if cursor + 1 < tokens.len()
-                && is_ident(tokens[cursor], source, "as")
-                && tokens[cursor + 1].kind == TokenKind::Ident
+                && is_ident(tokens.at(cursor), source, "as")
+                && tokens.at(cursor + 1).kind == TokenKind::Ident
             {
-                exported_name = text(tokens[cursor + 1], source).to_owned();
+                exported_name = text(tokens.at(cursor + 1), source).to_owned();
                 cursor += 2;
             }
             let mut specifier = None;
             if cursor + 1 < tokens.len()
-                && is_ident(tokens[cursor], source, "from")
-                && tokens[cursor + 1].kind == TokenKind::String
+                && is_ident(tokens.at(cursor), source, "from")
+                && tokens.at(cursor + 1).kind == TokenKind::String
             {
-                specifier = Some(unquote(text(tokens[cursor + 1], source)));
+                specifier = Some(unquote(text(tokens.at(cursor + 1), source)));
                 cursor += 2;
             }
-            if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+            if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
                 cursor += 1;
             }
             let range = ByteRange {
                 start: statement_start,
-                end: tokens[cursor.saturating_sub(1).max(index)].end,
+                end: tokens.at(cursor.saturating_sub(1).max(index)).end,
             };
             scan.exports.push(RelationshipExport {
                 name: None,
@@ -218,46 +218,46 @@ pub(super) fn scan_js(
             scan.skip(index, cursor);
             return cursor;
         }
-        if is_punct(tokens[cursor], source, "{") {
+        if is_punct(tokens.at(cursor), source, "{") {
             cursor += 1;
             let mut entries: Vec<(String, String, ByteRange)> = Vec::new();
-            while cursor < tokens.len() && !is_punct(tokens[cursor], source, "}") {
-                if is_punct(tokens[cursor], source, ",") {
+            while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, "}") {
+                if is_punct(tokens.at(cursor), source, ",") {
                     cursor += 1;
                     continue;
                 }
-                if tokens[cursor].kind != TokenKind::Ident {
+                if tokens.at(cursor).kind != TokenKind::Ident {
                     cursor += 1;
                     continue;
                 }
-                let name_token = tokens[cursor];
+                let name_token = tokens.at(cursor);
                 let local_name = text(name_token, source).to_owned();
                 cursor += 1;
                 let mut exported_name = local_name.clone();
                 if cursor + 1 < tokens.len()
-                    && is_ident(tokens[cursor], source, "as")
-                    && tokens[cursor + 1].kind == TokenKind::Ident
+                    && is_ident(tokens.at(cursor), source, "as")
+                    && tokens.at(cursor + 1).kind == TokenKind::Ident
                 {
-                    exported_name = text(tokens[cursor + 1], source).to_owned();
+                    exported_name = text(tokens.at(cursor + 1), source).to_owned();
                     cursor += 2;
                 }
                 entries.push((local_name, exported_name, byte_range(name_token)));
             }
-            if cursor < tokens.len() && is_punct(tokens[cursor], source, "}") {
+            if cursor < tokens.len() && is_punct(tokens.at(cursor), source, "}") {
                 cursor += 1;
             }
             let mut specifier = None;
             if cursor + 1 < tokens.len()
-                && is_ident(tokens[cursor], source, "from")
-                && tokens[cursor + 1].kind == TokenKind::String
+                && is_ident(tokens.at(cursor), source, "from")
+                && tokens.at(cursor + 1).kind == TokenKind::String
             {
-                specifier = Some(unquote(text(tokens[cursor + 1], source)));
+                specifier = Some(unquote(text(tokens.at(cursor + 1), source)));
                 cursor += 2;
             }
-            if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+            if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
                 cursor += 1;
             }
-            let end = tokens[cursor.saturating_sub(1).max(index)].end;
+            let end = tokens.at(cursor.saturating_sub(1).max(index)).end;
             let range = ByteRange {
                 start: statement_start,
                 end,
@@ -279,36 +279,39 @@ pub(super) fn scan_js(
             scan.skip(index, cursor);
             return cursor;
         }
-        if is_ident(tokens[cursor], source, "default") {
+        if is_ident(tokens.at(cursor), source, "default") {
             cursor += 1;
             let mut name = None;
             let mut name_range = None;
             let mut probe = cursor;
             while probe < tokens.len()
-                && tokens[probe].kind == TokenKind::Ident
-                && matches!(text(tokens[probe], source), "function" | "class" | "async")
+                && tokens.at(probe).kind == TokenKind::Ident
+                && matches!(
+                    text(tokens.at(probe), source),
+                    "function" | "class" | "async"
+                )
             {
                 probe += 1;
             }
             if probe < tokens.len()
-                && tokens[probe].kind == TokenKind::Punct
-                && text(tokens[probe], source) == "*"
+                && tokens.at(probe).kind == TokenKind::Punct
+                && text(tokens.at(probe), source) == "*"
             {
                 probe += 1;
             }
             if probe < tokens.len()
-                && tokens[probe].kind == TokenKind::Ident
+                && tokens.at(probe).kind == TokenKind::Ident
                 && !matches!(
-                    text(tokens[probe], source),
+                    text(tokens.at(probe), source),
                     "function" | "class" | "async" | "new"
                 )
             {
-                name = Some(text(tokens[probe], source).to_owned());
-                name_range = Some(byte_range(tokens[probe]));
+                name = Some(text(tokens.at(probe), source).to_owned());
+                name_range = Some(byte_range(tokens.at(probe)));
             }
             let range = ByteRange {
                 start: statement_start,
-                end: tokens[cursor.saturating_sub(1).max(index)].end,
+                end: tokens.at(cursor.saturating_sub(1).max(index)).end,
             };
             scan.exports.push(RelationshipExport {
                 name,

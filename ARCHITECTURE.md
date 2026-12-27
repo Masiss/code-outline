@@ -768,7 +768,14 @@ updates stream raw analyzer usages directly through the shared resolver into the
 compact snapshot without materializing either a full `RelationshipSnapshot` or a
 raw usage vector; site usages are injected in source order, the token stream is
 dropped before finalization, and full-snapshot extraction preallocates expected
-usage/token capacity to avoid reallocation/copy churn. Unsupported edits fall back to full
+usage/token capacity to avoid reallocation/copy churn. The analyzer consumes a
+copyable `TokenSlice` abstraction over either owned scanner tokens or a borrowed
+canonical runtime `DiagnosticSession` lossless-token document (compact direct
+coarse-to-runtime index plus line-break bitset; no second owned token Vec);
+helper scale initial/open active extraction uses runtime tokens when the source
+is eligible and falls back to the lightweight scanner for template/JSX/regex,
+formatted/continued-string and related edge constructs so legacy snapshot
+semantics remain exact. Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
 derivation or fresh parsed-declaration validation is uncertain.
 

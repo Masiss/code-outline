@@ -2,16 +2,16 @@
 
 use crate::language::Language;
 
-use super::super::super::token::{Token, TokenKind};
+use super::super::super::token::{TokenKind, TokenSlice};
 
-fn is_punct(tokens: &[Token], source: &str, index: usize, text: &str) -> bool {
+fn is_punct(tokens: TokenSlice<'_>, source: &str, index: usize, text: &str) -> bool {
     tokens
         .get(index)
         .is_some_and(|token| token.kind == TokenKind::Punct && token.text(source) == text)
 }
 
 pub(super) fn is_line_terminator(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     language: Language,
     index: usize,
@@ -27,7 +27,7 @@ pub(super) fn is_line_terminator(
         Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
     ) {
         if index > 0 {
-            let previous = tokens[index - 1];
+            let previous = tokens.at(index - 1);
             if previous.kind == TokenKind::Punct
                 && matches!(
                     previous.text(source),
@@ -100,7 +100,11 @@ pub(super) fn is_line_terminator(
         return true;
     }
     if language == Language::Go {
-        let previous = if index > 0 { tokens[index - 1] } else { *token };
+        let previous = if index > 0 {
+            tokens.at(index - 1)
+        } else {
+            token
+        };
         if previous.kind == TokenKind::Punct
             && matches!(
                 previous.text(source),
@@ -132,27 +136,27 @@ pub(super) fn is_line_terminator(
     false
 }
 
-fn closing_brace_boundary(tokens: &[Token], source: &str, next: usize, end: usize) -> bool {
+fn closing_brace_boundary(tokens: TokenSlice<'_>, source: &str, next: usize, end: usize) -> bool {
     if next < end && is_punct(tokens, source, next, ";") {
         return true;
     }
     let continuation = next < end
-        && tokens[next].kind == TokenKind::Punct
+        && tokens.at(next).kind == TokenKind::Punct
         && matches!(
-            tokens[next].text(source),
+            tokens.at(next).text(source),
             "." | "(" | "[" | "?" | ":" | "," | ")" | "]" | ";"
         );
     let else_like = next < end
-        && tokens[next].kind == TokenKind::Ident
+        && tokens.at(next).kind == TokenKind::Ident
         && matches!(
-            tokens[next].text(source),
+            tokens.at(next).text(source),
             "else" | "catch" | "finally" | "while"
         );
     !continuation && !else_like
 }
 
 pub(super) fn skip_statement(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     language: Language,
     start: usize,
@@ -162,7 +166,7 @@ pub(super) fn skip_statement(
     let mut index = start;
     let mut consumed = false;
     while index < end {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if consumed
             && round == 0
             && square == 0
@@ -204,7 +208,7 @@ pub(super) fn skip_statement(
 }
 
 pub(super) fn skip_return(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     language: Language,
     start: usize,
@@ -214,7 +218,7 @@ pub(super) fn skip_return(
     let mut index = start;
     let mut consumed = false;
     while index < end {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if consumed
             && round == 0
             && square == 0

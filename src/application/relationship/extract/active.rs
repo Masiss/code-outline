@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use super::super::active_snapshot::{
     ActiveBinding, ActiveDeclaration, ActiveSnapshot, ActiveUsage,
 };
-use super::super::lexical::{Analysis, RawUsage, analyze, tokenize};
+use super::super::lexical::{Analysis, RawUsage, analyze, tokenize_with_runtime_tokens};
 use super::super::types::{
     RelationshipCoverage, RelationshipEvidence, RelationshipLimits, UsageForm,
 };
@@ -95,6 +95,7 @@ pub(in crate::application::relationship) fn active_snapshot(
     active_snapshot_with_identity(source, language, parsed, limits, source_identity)
 }
 
+#[cfg(test)]
 pub(in crate::application::relationship) fn active_snapshot_with_identity(
     source: &str,
     language: crate::language::Language,
@@ -102,8 +103,27 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity(
     limits: RelationshipLimits,
     source_identity: SourceIdentity,
 ) -> (ActiveSnapshot, Vec<String>) {
+    active_snapshot_with_identity_and_tokens(
+        source,
+        language,
+        parsed,
+        limits,
+        source_identity,
+        None,
+    )
+}
+
+pub(in crate::application::relationship) fn active_snapshot_with_identity_and_tokens(
+    source: &str,
+    language: crate::language::Language,
+    parsed: &crate::outline::ParseResult,
+    limits: RelationshipLimits,
+    source_identity: SourceIdentity,
+    runtime_tokens: Option<&[crate::engine::lex::LosslessToken]>,
+) -> (ActiveSnapshot, Vec<String>) {
     let lexical_usages = lexical_supported(language);
-    let stream = lexical_usages.then(|| tokenize(source, language));
+    let stream =
+        lexical_usages.then(|| tokenize_with_runtime_tokens(source, language, runtime_tokens));
     let (declarations, declarations_truncated) = declarations::build_declarations(
         source,
         language,
@@ -111,7 +131,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity(
         limits,
         false,
         false,
-        stream.as_ref().map(|stream| stream.tokens.as_slice()),
+        stream.as_ref().map(|stream| stream.view()),
         None,
     )
     .expect("non-cancellable active extraction cannot be cancelled");

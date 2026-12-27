@@ -3,14 +3,14 @@
 use crate::application::relationship::types::RelationshipDeclaration;
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind, tokenize};
+use super::super::token::{Token, TokenKind, TokenSlice, tokenize};
 use super::is_keyword;
 
 pub(crate) fn collect_param_names(
     signature: &str,
     base: u32,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     names: &mut Vec<(String, u32, u32)>,
 ) {
     if tokens.is_empty() {
@@ -33,7 +33,7 @@ pub(crate) fn collect_param_names(
         if let Some(token) = tokens.iter().find(|token| {
             token.kind == TokenKind::Ident && !is_keyword(language, token.text(signature))
         }) {
-            push_token(*token, names);
+            push_token(token, names);
         }
         return;
     }
@@ -64,10 +64,15 @@ pub(crate) fn collect_param_names(
                 }
             }
         }
-        if let Some(token) = tokens[..end].iter().rev().find(|token| {
-            token.kind == TokenKind::Ident && !is_keyword(language, token.text(signature))
-        }) {
-            push_token(*token, names);
+        if let Some(token) = tokens
+            .slice(..end)
+            .iter()
+            .filter(|token| {
+                token.kind == TokenKind::Ident && !is_keyword(language, token.text(signature))
+            })
+            .last()
+        {
+            push_token(token, names);
         }
         return;
     }
@@ -75,7 +80,7 @@ pub(crate) fn collect_param_names(
         let mut depth = 0usize;
         let mut index = 0usize;
         while index < tokens.len() {
-            let token = tokens[index];
+            let token = tokens.at(index);
             if token.kind == TokenKind::Punct {
                 let value = token.text(signature);
                 match value {
@@ -108,9 +113,9 @@ pub(crate) fn collect_param_names(
         return;
     }
     if language == Language::Python {
-        for token in tokens {
+        for token in tokens.iter() {
             if token.kind == TokenKind::Ident && !is_keyword(language, token.text(signature)) {
-                push_token(*token, names);
+                push_token(token, names);
                 break;
             }
         }
@@ -121,7 +126,7 @@ pub(crate) fn collect_param_names(
     let mut skip_until_comma_at: Option<usize> = None;
     let mut index = 0usize;
     while index < tokens.len() {
-        let token = tokens[index];
+        let token = tokens.at(index);
         if let Some(skip_depth) = skip_until_comma_at {
             if token.kind == TokenKind::Punct {
                 let value = token.text(signature);
@@ -176,7 +181,11 @@ pub(crate) fn collect_param_names(
     }
 }
 
-fn find_parameter_bounds(source: &str, tokens: &[Token], name_end: u32) -> Option<(usize, usize)> {
+fn find_parameter_bounds(
+    source: &str,
+    tokens: TokenSlice<'_>,
+    name_end: u32,
+) -> Option<(usize, usize)> {
     let open = tokens.iter().position(|token| {
         token.kind == TokenKind::Punct && token.text(source) == "(" && token.start >= name_end
     })?;
@@ -200,21 +209,21 @@ fn find_parameter_bounds(source: &str, tokens: &[Token], name_end: u32) -> Optio
 
 pub(in crate::application::relationship) fn parameter_bounds_in_signature(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     signature_start: u32,
     signature_end: u32,
     name_end: u32,
 ) -> Option<(usize, usize)> {
     let start = tokens.partition_point(|token| token.end <= signature_start);
     let end = tokens.partition_point(|token| token.start < signature_end);
-    let slice = tokens.get(start..end)?;
+    let slice = tokens.slice(start..end);
     let (open, close) = find_parameter_bounds(source, slice, name_end)?;
     Some((start + open, start + close))
 }
 
 fn declaration_parameter_bounds(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declaration: &RelationshipDeclaration,
 ) -> Option<(usize, usize)> {
     parameter_bounds_in_signature(
@@ -229,7 +238,7 @@ fn declaration_parameter_bounds(
 pub(in crate::application::relationship) fn parameter_names_for_declaration(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declaration: &RelationshipDeclaration,
 ) -> Vec<(String, u32, u32)> {
     let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
@@ -241,7 +250,7 @@ pub(in crate::application::relationship) fn parameter_names_for_declaration(
 pub(in crate::application::relationship) fn parameter_shape_from_tokens(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     open: usize,
     close: usize,
     method_like: bool,
@@ -249,8 +258,8 @@ pub(in crate::application::relationship) fn parameter_shape_from_tokens(
     if open >= close || close >= tokens.len() {
         return None;
     }
-    let inside = &tokens[open + 1..close];
-    let mut segments: Vec<&[Token]> = Vec::new();
+    let inside = tokens.slice(open + 1..close);
+    let mut segments: Vec<TokenSlice<'_>> = Vec::new();
     let mut segment_start = 0usize;
     let mut round = 0usize;
     let mut square = 0usize;
@@ -278,7 +287,7 @@ pub(in crate::application::relationship) fn parameter_shape_from_tokens(
                 ">" if track_angle => angle = angle.saturating_sub(1),
                 "," if round == 0 && square == 0 && curly == 0 && angle == 0 => {
                     if segment_start < index {
-                        segments.push(&inside[segment_start..index]);
+                        segments.push(inside.slice(segment_start..index));
                     }
                     segment_start = index + 1;
                 }
@@ -287,7 +296,7 @@ pub(in crate::application::relationship) fn parameter_shape_from_tokens(
         }
     }
     if segment_start < inside.len() {
-        segments.push(&inside[segment_start..]);
+        segments.push(inside.slice(segment_start..));
     }
     let mut min_args = 0u16;
     let mut param_count = 0u16;
@@ -414,21 +423,14 @@ pub(crate) fn parameter_shape(
         other => other,
     };
     let stream = tokenize(signature, profile);
-    let (open, close) = find_parameter_bounds(signature, &stream.tokens, local_name_end)?;
-    parameter_shape_from_tokens(
-        signature,
-        language,
-        &stream.tokens,
-        open,
-        close,
-        method_like,
-    )
+    let (open, close) = find_parameter_bounds(signature, stream.view(), local_name_end)?;
+    parameter_shape_from_tokens(signature, language, stream.view(), open, close, method_like)
 }
 
 pub(in crate::application::relationship) fn parameter_names_from_tokens(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     open: usize,
     close: usize,
 ) -> Vec<(String, u32, u32)> {
@@ -439,7 +441,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
         Language::Vue | Language::Svelte => Language::TypeScript,
         other => other,
     };
-    let inside = &tokens[open + 1..close];
+    let inside = tokens.slice(open + 1..close);
     let mut names = Vec::new();
     let mut segment_start = 0usize;
     let mut round = 0usize;
@@ -471,7 +473,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
                         source,
                         0,
                         profile,
-                        &inside[segment_start..index],
+                        inside.slice(segment_start..index),
                         &mut names,
                     );
                     segment_start = index + 1;
@@ -481,7 +483,13 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
         }
     }
     if segment_start < inside.len() {
-        collect_param_names(source, 0, profile, &inside[segment_start..], &mut names);
+        collect_param_names(
+            source,
+            0,
+            profile,
+            inside.slice(segment_start..),
+            &mut names,
+        );
     }
     names.sort_by_key(|(_, start, _)| *start);
     names.dedup_by_key(|(_, start, _)| *start);

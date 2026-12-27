@@ -198,6 +198,12 @@ impl IncrementalSession {
         Arc::clone(&self.source)
     }
 
+    /// Borrow the canonical lossless token sequence for this revision.
+    #[must_use]
+    pub fn lexed_tokens(&self) -> &[LosslessToken] {
+        &self.lex_document.lexed.tokens
+    }
+
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision

@@ -4,10 +4,10 @@ use crate::application::relationship::types::{ArgumentLiterals, TypeKind};
 use crate::application::types::ByteRange;
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{Token, TokenKind, TokenSlice};
 
 pub(super) fn call_argument_shape(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     open_index: usize,
     language: Language,
@@ -36,7 +36,7 @@ pub(super) fn call_argument_shape(
                     if has_token {
                         literals.set(
                             count as usize,
-                            classify_argument(&current, source, language),
+                            classify_argument(TokenSlice::Owned(&current), source, language),
                         );
                         if let (Some(first), Some(last)) = (current.first(), current.last()) {
                             spans.push(ByteRange {
@@ -51,38 +51,38 @@ pub(super) fn call_argument_shape(
                 ")" => {
                     round = round.saturating_sub(1);
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "(" => {
                     round += 1;
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "]" => {
                     square = square.saturating_sub(1);
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "[" => {
                     square += 1;
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "}" => {
                     curly = curly.saturating_sub(1);
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "{" => {
                     curly += 1;
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
                 "," if round == 0 && square == 0 && curly == 0 => {
                     if has_token {
                         literals.set(
                             count as usize,
-                            classify_argument(&current, source, language),
+                            classify_argument(TokenSlice::Owned(&current), source, language),
                         );
                         if let (Some(first), Some(last)) = (current.first(), current.last()) {
                             spans.push(ByteRange {
@@ -103,12 +103,12 @@ pub(super) fn call_argument_shape(
                 }
                 _ => {
                     has_token = true;
-                    current.push(*token);
+                    current.push(token);
                 }
             }
         } else {
             has_token = true;
-            current.push(*token);
+            current.push(token);
         }
     }
     None
@@ -131,41 +131,69 @@ fn string_literal_kind(token: Token, source: &str, language: Language) -> TypeKi
     TypeKind::String
 }
 
-fn classify_argument(tokens: &[Token], source: &str, language: Language) -> TypeKind {
-    if let [open, element, close] = tokens
-        && open.kind == TokenKind::Punct
-        && open.text(source) == "["
-        && close.kind == TokenKind::Punct
-        && close.text(source) == "]"
-    {
-        return TypeKind::array_of(classify_argument(&[*element], source, language));
-    }
-    if let [name, bang, open, element, close] = tokens
-        && name.kind == TokenKind::Ident
-        && name.text(source) == "vec"
-        && bang.kind == TokenKind::Punct
-        && bang.text(source) == "!"
-        && open.kind == TokenKind::Punct
-        && open.text(source) == "["
-        && close.kind == TokenKind::Punct
-        && close.text(source) == "]"
-    {
-        return TypeKind::array_of(classify_argument(&[*element], source, language));
-    }
-    match tokens {
-        [token] if token.kind == TokenKind::String => string_literal_kind(*token, source, language),
-        [token] if token.kind == TokenKind::Number => TypeKind::Number,
-        [token] if token.kind == TokenKind::Ident => match token.text(source) {
-            "true" | "false" | "True" | "False" => TypeKind::Bool,
-            _ => TypeKind::Unknown,
-        },
-        [sign, number]
-            if sign.kind == TokenKind::Punct
-                && matches!(sign.text(source), "-" | "+")
-                && number.kind == TokenKind::Number =>
+fn classify_argument(tokens: TokenSlice<'_>, source: &str, language: Language) -> TypeKind {
+    if tokens.len() == 3 {
+        let open = tokens.at(0);
+        let element = tokens.at(1);
+        let close = tokens.at(2);
+        if open.kind == TokenKind::Punct
+            && open.text(source) == "["
+            && close.kind == TokenKind::Punct
+            && close.text(source) == "]"
         {
-            TypeKind::Number
+            return TypeKind::array_of(classify_argument(
+                TokenSlice::Owned(&[element]),
+                source,
+                language,
+            ));
         }
-        _ => TypeKind::Unknown,
     }
+    if tokens.len() == 5 {
+        let name = tokens.at(0);
+        let bang = tokens.at(1);
+        let open = tokens.at(2);
+        let element = tokens.at(3);
+        let close = tokens.at(4);
+        if name.kind == TokenKind::Ident
+            && name.text(source) == "vec"
+            && bang.kind == TokenKind::Punct
+            && bang.text(source) == "!"
+            && open.kind == TokenKind::Punct
+            && open.text(source) == "["
+            && close.kind == TokenKind::Punct
+            && close.text(source) == "]"
+        {
+            return TypeKind::array_of(classify_argument(
+                TokenSlice::Owned(&[element]),
+                source,
+                language,
+            ));
+        }
+    }
+    if tokens.len() == 1 {
+        let token = tokens.at(0);
+        if token.kind == TokenKind::String {
+            return string_literal_kind(token, source, language);
+        }
+        if token.kind == TokenKind::Number {
+            return TypeKind::Number;
+        }
+        if token.kind == TokenKind::Ident {
+            return match token.text(source) {
+                "true" | "false" | "True" | "False" => TypeKind::Bool,
+                _ => TypeKind::Unknown,
+            };
+        }
+    }
+    if tokens.len() == 2 {
+        let sign = tokens.at(0);
+        let number = tokens.at(1);
+        if sign.kind == TokenKind::Punct
+            && matches!(sign.text(source), "-" | "+")
+            && number.kind == TokenKind::Number
+        {
+            return TypeKind::Number;
+        }
+    }
+    TypeKind::Unknown
 }

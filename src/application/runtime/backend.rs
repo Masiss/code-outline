@@ -189,6 +189,22 @@ impl super::ApplicationRuntime {
         self.apply_edit_internal(id, expected, edit, Some(parsed), None, None)
     }
 
+    /// Borrow the canonical runtime lexical document token slice when the
+    /// document uses a Core backend.
+    pub fn core_lexed_tokens(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<Option<&[crate::engine::lex::LosslessToken]>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        Ok(match &entry.backend {
+            Backend::Core(session) => Some(session.lexed_tokens()),
+            Backend::CoreDiagnostics(session) => Some(session.lexed_tokens()),
+            Backend::Outline { .. } => None,
+        })
+    }
+
     /// Return the shared legacy outline artifact for an Outline backend:
     /// `Some(None)` when not outline-backed, `Some(Some(artifact))` when shared.
     pub fn outline_artifact(

@@ -5,7 +5,11 @@
 use crate::language::Language;
 
 mod literals;
+mod view;
 use literals::*;
+pub(in crate::application::relationship) use view::{
+    TokenSlice, TokenStream, tokenize_with_runtime_tokens,
+};
 
 const LINE_BREAK: u8 = 1;
 
@@ -35,10 +39,6 @@ impl Token {
     pub(super) fn text(self, source: &str) -> &str {
         &source[self.start as usize..self.end as usize]
     }
-}
-
-pub(in crate::application::relationship) struct TokenStream {
-    pub tokens: Vec<Token>,
 }
 
 struct Scanner<'a> {
@@ -315,7 +315,7 @@ impl<'a> Scanner<'a> {
 pub(in crate::application::relationship) fn tokenize(
     source: &str,
     language: Language,
-) -> TokenStream {
+) -> TokenStream<'static> {
     let mut tokens = Vec::new();
     if matches!(language, Language::Vue | Language::Svelte) {
         for (start, end, is_ts) in script_ranges(source) {
@@ -341,7 +341,7 @@ pub(in crate::application::relationship) fn tokenize(
         scanner.scan_range(0, source.len(), true);
         tokens = scanner.tokens;
     }
-    TokenStream { tokens }
+    TokenStream::owned(tokens)
 }
 
 pub(super) fn script_ranges(source: &str) -> Vec<(usize, usize, bool)> {

@@ -33,17 +33,17 @@ pub(super) fn scan_c_directive(source: &str, token: Token, scan: &mut ImportScan
 
 pub(super) fn scan_cpp_using(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if !is_ident(token, source, "using") {
         return index + 1;
     }
     let mut cursor = index + 1;
     let mut namespace_using = false;
-    if cursor < tokens.len() && is_ident(tokens[cursor], source, "namespace") {
+    if cursor < tokens.len() && is_ident(tokens.at(cursor), source, "namespace") {
         namespace_using = true;
         cursor += 1;
     }
@@ -51,8 +51,8 @@ pub(super) fn scan_cpp_using(
     let mut path = String::new();
     let mut last_ident = None;
     let mut alias = None;
-    while cursor < tokens.len() && !is_punct(tokens[cursor], source, ";") {
-        let current = tokens[cursor];
+    while cursor < tokens.len() && !is_punct(tokens.at(cursor), source, ";") {
+        let current = tokens.at(cursor);
         if current.kind == TokenKind::Ident {
             if !path.is_empty() && !path.ends_with("::") && !path.ends_with('.') {
                 path.push('.');
@@ -76,9 +76,9 @@ pub(super) fn scan_cpp_using(
             let mut depth = 1usize;
             cursor += 1;
             while cursor < tokens.len() && depth > 0 {
-                if is_punct(tokens[cursor], source, "<") {
+                if is_punct(tokens.at(cursor), source, "<") {
                     depth += 1;
-                } else if is_punct(tokens[cursor], source, ">") {
+                } else if is_punct(tokens.at(cursor), source, ">") {
                     depth -= 1;
                 }
                 cursor += 1;
@@ -87,7 +87,7 @@ pub(super) fn scan_cpp_using(
             cursor += 1;
         }
     }
-    if cursor < tokens.len() && is_punct(tokens[cursor], source, ";") {
+    if cursor < tokens.len() && is_punct(tokens.at(cursor), source, ";") {
         cursor += 1;
     }
     if cursor == start_cursor {
@@ -95,7 +95,7 @@ pub(super) fn scan_cpp_using(
     }
     let range = ByteRange {
         start: token.start,
-        end: tokens[cursor.saturating_sub(1).max(index)].end,
+        end: tokens.at(cursor.saturating_sub(1).max(index)).end,
     };
     if namespace_using && let Some(last) = last_ident {
         let local = text(last, source).to_owned();

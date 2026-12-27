@@ -10,7 +10,7 @@ use crate::application::relationship::types::{
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
-use super::super::token::Token;
+use super::super::token::TokenSlice;
 
 mod brace;
 mod python;
@@ -34,7 +34,7 @@ pub(super) struct ControlAnalysis {
 pub(super) fn collect_control_flow(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[RelationshipDeclaration],
 ) -> ControlAnalysis {
     let mut analysis = ControlAnalysis {

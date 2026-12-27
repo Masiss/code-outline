@@ -23,7 +23,7 @@ pub(in crate::application::relationship) use helpers::{
 mod api;
 mod finish;
 mod semantics;
-pub(super) use active::active_snapshot_with_identity;
+pub(super) use active::active_snapshot_with_identity_and_tokens;
 pub(super) use api::{
     lexical_snapshot, remote_name_index, remote_snapshot, snapshot, snapshot_cancellable,
 };
@@ -47,7 +47,7 @@ pub(super) fn snapshot_impl(
         limits,
         remote_only,
         names_only,
-        stream.as_ref().map(|stream| stream.tokens.as_slice()),
+        stream.as_ref().map(|stream| stream.view()),
         cancel,
     )?;
     let mut usages = Vec::new();

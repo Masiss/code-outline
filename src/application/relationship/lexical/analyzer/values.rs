@@ -4,7 +4,7 @@ use crate::application::relationship::types::{AssignmentFact, TypeKind, Variable
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind};
+use super::super::token::{Token, TokenKind, TokenSlice};
 use super::{RawBinding, RawUsage, RelationshipDeclaration};
 
 const MAX_ASSIGNMENTS: usize = 2048;
@@ -38,7 +38,7 @@ fn literal_kind(token: Token, source: &str, language: Language) -> TypeKind {
 }
 
 fn value_at(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     language: Language,
     index: usize,
@@ -57,7 +57,7 @@ fn value_at(
             TypeKind::Number,
         ));
     }
-    let kind = literal_kind(*first, source, language);
+    let kind = literal_kind(first, source, language);
     Some((
         ByteRange {
             start: first.start,
@@ -116,7 +116,7 @@ fn declaration_for_assignment(
 pub(super) fn collect_assignments(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     bindings: &[RawBinding],
     declarations: &[RelationshipDeclaration],
     cancel: Option<&crate::engine::cancel::CancelToken>,
@@ -149,7 +149,7 @@ pub(super) fn collect_assignments(
         {
             break;
         }
-        let token = tokens[index];
+        let token = tokens.at(index);
         if token.kind != TokenKind::Ident {
             continue;
         }
@@ -347,7 +347,7 @@ struct ArgumentQuery<'a> {
 
 pub(super) fn infer_argument_types(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     bindings: &[RawBinding],
     declarations: &[RelationshipDeclaration],
     variables: &[VariableFact],
@@ -384,7 +384,7 @@ pub(super) fn infer_argument_types(
                 continue;
             }
             let token_index = tokens.partition_point(|token| token.start < span.start);
-            let Some(token) = tokens.get(token_index).copied() else {
+            let Some(token) = tokens.get(token_index) else {
                 continue;
             };
             if token.start != span.start || token.end != span.end || token.kind != TokenKind::Ident

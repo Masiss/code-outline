@@ -8,7 +8,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     pub(super) fn new(
         source: &'s str,
         language: Language,
-        tokens: &'t [Token],
+        tokens: TokenSlice<'t>,
         declarations: &[RelationshipDeclaration],
         mut skipped: Vec<bool>,
         import_bindings: HashMap<String, ()>,

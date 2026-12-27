@@ -42,7 +42,7 @@ fn flush_rust_use(
 
 fn parse_rust_use_node(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     cursor: &mut usize,
     end: usize,
     prefix: &[String],
@@ -52,11 +52,11 @@ fn parse_rust_use_node(
     let mut name_tok = None;
     let mut alias: Option<(String, ByteRange)> = None;
     while *cursor < end {
-        let token = tokens[*cursor];
+        let token = tokens.at(*cursor);
         if token.kind == TokenKind::Ident && text(token, source) == "as" {
             *cursor += 1;
-            if *cursor < end && tokens[*cursor].kind == TokenKind::Ident {
-                let alias_token = tokens[*cursor];
+            if *cursor < end && tokens.at(*cursor).kind == TokenKind::Ident {
+                let alias_token = tokens.at(*cursor);
                 alias = Some((
                     text(alias_token, source).to_owned(),
                     byte_range(alias_token),
@@ -70,18 +70,18 @@ fn parse_rust_use_node(
             segments.push(segment.to_owned());
             name_tok = Some(byte_range(token));
             *cursor += 1;
-            if *cursor < end && is_punct(tokens[*cursor], source, "::") {
+            if *cursor < end && is_punct(tokens.at(*cursor), source, "::") {
                 *cursor += 1;
-                if *cursor < end && is_punct(tokens[*cursor], source, "{") {
+                if *cursor < end && is_punct(tokens.at(*cursor), source, "{") {
                     *cursor += 1;
                     let mut nested = prefix.to_vec();
                     nested.append(&mut segments);
                     while *cursor < end {
-                        if is_punct(tokens[*cursor], source, ",") {
+                        if is_punct(tokens.at(*cursor), source, ",") {
                             *cursor += 1;
                             continue;
                         }
-                        if is_punct(tokens[*cursor], source, "}") {
+                        if is_punct(tokens.at(*cursor), source, "}") {
                             *cursor += 1;
                             break;
                         }
@@ -96,21 +96,21 @@ fn parse_rust_use_node(
                 continue;
             }
             if *cursor < end
-                && tokens[*cursor].kind == TokenKind::Ident
-                && text(tokens[*cursor], source) == "as"
+                && tokens.at(*cursor).kind == TokenKind::Ident
+                && text(tokens.at(*cursor), source) == "as"
             {
                 continue;
             }
-            if *cursor < end && is_punct(tokens[*cursor], source, "{") {
+            if *cursor < end && is_punct(tokens.at(*cursor), source, "{") {
                 *cursor += 1;
                 let mut nested = prefix.to_vec();
                 nested.append(&mut segments);
                 while *cursor < end {
-                    if is_punct(tokens[*cursor], source, ",") {
+                    if is_punct(tokens.at(*cursor), source, ",") {
                         *cursor += 1;
                         continue;
                     }
-                    if is_punct(tokens[*cursor], source, "}") {
+                    if is_punct(tokens.at(*cursor), source, "}") {
                         *cursor += 1;
                         break;
                     }
@@ -147,17 +147,17 @@ fn parse_rust_use_node(
 
 pub(super) fn scan_rust(
     source: &str,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
     scan: &mut ImportScan,
 ) -> usize {
-    let token = tokens[index];
+    let token = tokens.at(index);
     if !is_ident(token, source, "use") {
         return index + 1;
     }
     let mut cursor = index + 1;
     let mut end = cursor;
-    while end < tokens.len() && !is_punct(tokens[end], source, ";") {
+    while end < tokens.len() && !is_punct(tokens.at(end), source, ";") {
         end += 1;
     }
     let mut uses = Vec::new();
@@ -167,18 +167,18 @@ pub(super) fn scan_rust(
         if cursor == before {
             cursor += 1;
         }
-        while cursor < end && is_punct(tokens[cursor], source, ",") {
+        while cursor < end && is_punct(tokens.at(cursor), source, ",") {
             cursor += 1;
         }
     }
-    if end < tokens.len() && is_punct(tokens[end], source, ";") {
+    if end < tokens.len() && is_punct(tokens.at(end), source, ";") {
         end += 1;
     }
     let range = ByteRange {
         start: token.start,
-        end: tokens[end.saturating_sub(1).max(index)].end,
+        end: tokens.at(end.saturating_sub(1).max(index)).end,
     };
-    let is_public = index > 0 && is_ident(tokens[index - 1], source, "pub");
+    let is_public = index > 0 && is_ident(tokens.at(index - 1), source, "pub");
     for item in uses {
         if item.wildcard {
             push_import(

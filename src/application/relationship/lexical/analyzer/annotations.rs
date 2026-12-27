@@ -6,31 +6,31 @@ use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
 use super::super::syntax::{is_keyword, is_primitive_type, parameter_shape_from_tokens};
-use super::super::token::{Token, TokenKind};
+use super::super::token::{TokenKind, TokenSlice};
 use super::{RawBinding, RelationshipDeclaration};
 
 mod variables;
 
 pub(super) use variables::collect_variable_facts;
 
-pub(super) fn token_index(tokens: &[Token], start: u32, end: u32) -> Option<usize> {
+pub(super) fn token_index(tokens: TokenSlice<'_>, start: u32, end: u32) -> Option<usize> {
     let first = tokens.partition_point(|token| token.start < start);
     (first..tokens.len())
-        .take_while(|&index| tokens[index].start == start)
-        .find(|&index| tokens[index].end == end)
+        .take_while(|&index| tokens.at(index).start == start)
+        .find(|&index| tokens.at(index).end == end)
 }
 
 pub(super) fn annotate_bindings(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     bindings: &mut [RawBinding],
 ) {
     for binding in bindings {
         let Some(token_index) = token_index(tokens, binding.range.start, binding.range.end) else {
             continue;
         };
-        if tokens[token_index].kind != TokenKind::Ident {
+        if tokens.at(token_index).kind != TokenKind::Ident {
             continue;
         }
         binding.type_name = binding_type_name(source, language, tokens, token_index);
@@ -75,14 +75,14 @@ fn valid_type_name(word: &str, language: Language) -> bool {
 }
 
 fn matching(
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     source: &str,
     open_index: usize,
     open: &str,
     close: &str,
 ) -> Option<usize> {
     let mut depth = 0usize;
-    for (offset, token) in tokens[open_index..].iter().enumerate() {
+    for (offset, token) in tokens.slice(open_index..).iter().enumerate() {
         let index = open_index + offset;
         if token.kind != TokenKind::Punct {
             continue;
@@ -104,7 +104,7 @@ fn matching(
 fn binding_type_name(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> Option<String> {
     let next = tokens.get(index + 1);
@@ -148,7 +148,7 @@ fn binding_type_name(
 fn colon_type_name(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     type_index: usize,
 ) -> Option<String> {
     let type_token = tokens.get(type_index)?;
@@ -172,7 +172,7 @@ fn colon_type_name(
 fn infer_initializer_type(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> Option<String> {
     if !matches!(
@@ -265,7 +265,7 @@ fn infer_initializer_type(
 fn binding_callable(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     index: usize,
 ) -> Option<CallableSignature> {
     if !matches!(
@@ -344,7 +344,7 @@ fn binding_callable(
 fn function_signature_after(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     cursor: usize,
 ) -> Option<CallableSignature> {
     let mut open_cursor = cursor;
@@ -366,7 +366,7 @@ fn function_signature_after(
 pub(super) fn annotate_declarations(
     source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     declarations: &[RelationshipDeclaration],
 ) -> Vec<DeclarationTypeFact> {
     let mut facts = Vec::new();
@@ -381,7 +381,7 @@ pub(super) fn annotate_declarations(
         ) else {
             continue;
         };
-        if tokens[token_index].kind != TokenKind::Ident {
+        if tokens.at(token_index).kind != TokenKind::Ident {
             continue;
         }
         if let Some(type_name) = binding_type_name(source, language, tokens, token_index) {

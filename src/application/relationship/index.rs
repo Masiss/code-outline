@@ -210,10 +210,12 @@ impl RelationshipIndex {
             VerifiedSource::new(source),
             None,
             parsed,
+            None,
             context,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
     pub fn upsert_active_parsed_verified(
         &mut self,
@@ -223,6 +225,7 @@ impl RelationshipIndex {
         source: VerifiedSource<'_>,
         before_identity: Option<SourceIdentity>,
         parsed: &ParseResult,
+        runtime_tokens: Option<&[crate::engine::lex::LosslessToken]>,
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, RelationshipError> {
         let source_text = source.as_str();
@@ -273,12 +276,13 @@ impl RelationshipIndex {
         }
         let existing = self.files.contains_key(path);
         if before.is_none() {
-            let (snapshot, remote_names) = extract::active_snapshot_with_identity(
+            let (snapshot, remote_names) = extract::active_snapshot_with_identity_and_tokens(
                 source_text,
                 language,
                 parsed,
                 self.limits,
                 source_identity,
+                runtime_tokens,
             );
             let delta = if existing {
                 RelationshipDelta {

@@ -5,7 +5,7 @@ use crate::application::relationship::types::TypeKind;
 use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 
-use super::super::token::{Token, TokenKind, tokenize};
+use super::super::token::{Token, TokenKind, TokenSlice, tokenize};
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::application::relationship) struct CallableTypeInfo {
@@ -42,7 +42,7 @@ pub(in crate::application::relationship) fn callable_type_info(
         other => other,
     };
     let stream = tokenize(signature, profile);
-    let tokens = &stream.tokens;
+    let tokens = stream.view();
     let Some(open) = tokens.iter().position(|token| {
         token.kind == TokenKind::Punct
             && token.text(signature) == "("
@@ -88,7 +88,7 @@ pub(in crate::application::relationship) fn callable_type_info(
     }
 }
 
-fn matching_close(tokens: &[Token], source: &str, open: usize) -> Option<usize> {
+fn matching_close(tokens: TokenSlice<'_>, source: &str, open: usize) -> Option<usize> {
     let mut depth = 0usize;
     for (offset, token) in tokens.iter().enumerate().skip(open) {
         if token.kind != TokenKind::Punct {
@@ -109,13 +109,13 @@ fn matching_close(tokens: &[Token], source: &str, open: usize) -> Option<usize> 
 }
 
 fn parameter_segments<'a>(
-    tokens: &'a [Token],
+    tokens: TokenSlice<'a>,
     source: &str,
     language: Language,
     open: usize,
     close: usize,
-) -> Vec<&'a [Token]> {
-    let inside = &tokens[open + 1..close];
+) -> Vec<TokenSlice<'a>> {
+    let inside = tokens.slice(open + 1..close);
     let track_angle = matches!(
         language,
         Language::C
@@ -148,7 +148,7 @@ fn parameter_segments<'a>(
             ">" if track_angle => angle = angle.saturating_sub(1),
             "," if round == 0 && square == 0 && curly == 0 && angle == 0 => {
                 if start < index {
-                    segments.push(&inside[start..index]);
+                    segments.push(inside.slice(start..index));
                 }
                 start = index + 1;
             }
@@ -156,20 +156,19 @@ fn parameter_segments<'a>(
         }
     }
     if start < inside.len() {
-        segments.push(&inside[start..]);
+        segments.push(inside.slice(start..));
     }
     segments
 }
 
-fn segment_tokens(segment: &[Token]) -> Vec<Token> {
+fn segment_tokens(segment: TokenSlice<'_>) -> Vec<Token> {
     segment
         .iter()
-        .copied()
         .filter(|token| matches!(token.kind, TokenKind::Ident | TokenKind::Punct))
         .collect()
 }
 
-fn segment_texts<'a>(segment: &[Token], source: &'a str) -> Vec<&'a str> {
+fn segment_texts<'a>(segment: TokenSlice<'_>, source: &'a str) -> Vec<&'a str> {
     segment
         .iter()
         .filter(|token| matches!(token.kind, TokenKind::Ident | TokenKind::Punct))
@@ -215,7 +214,7 @@ fn is_implicit_parameter(
     first && language == Language::CSharp && texts.first().copied() == Some("this") && method_like
 }
 
-fn top_level_index(tokens: &[Token], source: &str, needle: &str) -> Option<usize> {
+fn top_level_index(tokens: TokenSlice<'_>, source: &str, needle: &str) -> Option<usize> {
     let mut round = 0usize;
     let mut square = 0usize;
     let mut curly = 0usize;
@@ -242,8 +241,14 @@ fn top_level_index(tokens: &[Token], source: &str, needle: &str) -> Option<usize
     None
 }
 
-fn parameter_type(language: Language, segment: &[Token], source: &str, texts: &[&str]) -> TypeKind {
-    let tokens = segment_tokens(segment);
+fn parameter_type(
+    language: Language,
+    segment: TokenSlice<'_>,
+    source: &str,
+    texts: &[&str],
+) -> TypeKind {
+    let tokens_vec = segment_tokens(segment);
+    let tokens = TokenSlice::Owned(&tokens_vec);
     if tokens.is_empty() {
         return TypeKind::Unknown;
     }
@@ -253,12 +258,12 @@ fn parameter_type(language: Language, segment: &[Token], source: &str, texts: &[
         | Language::Svelte
         | Language::Python
         | Language::Rust => {
-            let Some(colon) = top_level_index(&tokens, source, ":") else {
+            let Some(colon) = top_level_index(tokens, source, ":") else {
                 return TypeKind::Unknown;
             };
-            let after = &tokens[colon + 1..];
+            let after = tokens.slice(colon + 1..);
             let end = top_level_index(after, source, "=").unwrap_or(after.len());
-            classify_type_tokens(language, &after[..end], source)
+            classify_type_tokens(language, after.slice(..end), source)
         }
         Language::Go => {
             let Some(name_index) = tokens
@@ -267,17 +272,20 @@ fn parameter_type(language: Language, segment: &[Token], source: &str, texts: &[
             else {
                 return TypeKind::Unknown;
             };
-            classify_type_tokens(language, &tokens[name_index + 1..], source)
+            classify_type_tokens(language, tokens.slice(name_index + 1..), source)
         }
         Language::Java | Language::CSharp | Language::C | Language::Cpp => {
             let Some(name_index) = tokens
                 .iter()
-                .rposition(|token| token.kind == TokenKind::Ident)
+                .enumerate()
+                .filter(|(_, token)| token.kind == TokenKind::Ident)
+                .map(|(index, _)| index)
+                .last()
             else {
                 return TypeKind::Unknown;
             };
             let _ = texts;
-            classify_type_tokens(language, &tokens[..name_index], source)
+            classify_type_tokens(language, tokens.slice(..name_index), source)
         }
         Language::JavaScript => TypeKind::Unknown,
     }
@@ -286,13 +294,13 @@ fn parameter_type(language: Language, segment: &[Token], source: &str, texts: &[
 fn return_type(
     _source: &str,
     language: Language,
-    tokens: &[Token],
+    tokens: TokenSlice<'_>,
     signature: &str,
     open: usize,
     close: usize,
     local_name_start: u32,
 ) -> TypeKind {
-    let after = &tokens[close + 1..];
+    let after = tokens.slice(close + 1..);
     match language {
         Language::TypeScript | Language::Vue | Language::Svelte | Language::JavaScript => {
             let Some(colon) = after
@@ -301,7 +309,7 @@ fn return_type(
             else {
                 return TypeKind::Unknown;
             };
-            let rest = &after[colon + 1..];
+            let rest = after.slice(colon + 1..);
             let end = rest
                 .iter()
                 .position(|token| {
@@ -309,7 +317,7 @@ fn return_type(
                         && matches!(token.text(signature), "{" | "=>" | ";")
                 })
                 .unwrap_or(rest.len());
-            classify_type_tokens(language, &rest[..end], signature)
+            classify_type_tokens(language, rest.slice(..end), signature)
         }
         Language::Python => {
             let Some(arrow) = after
@@ -318,12 +326,12 @@ fn return_type(
             else {
                 return TypeKind::Unknown;
             };
-            let rest = &after[arrow + 1..];
+            let rest = after.slice(arrow + 1..);
             let end = rest
                 .iter()
                 .position(|token| token.kind == TokenKind::Punct && token.text(signature) == ":")
                 .unwrap_or(rest.len());
-            classify_type_tokens(language, &rest[..end], signature)
+            classify_type_tokens(language, rest.slice(..end), signature)
         }
         Language::Rust => {
             let Some(arrow) = after
@@ -332,32 +340,32 @@ fn return_type(
             else {
                 return TypeKind::Void;
             };
-            let rest = &after[arrow + 1..];
+            let rest = after.slice(arrow + 1..);
             let end = rest
                 .iter()
                 .position(|token| {
                     token.kind == TokenKind::Ident && token.text(signature) == "where"
                 })
                 .unwrap_or(rest.len());
-            classify_type_tokens(language, &rest[..end], signature)
+            classify_type_tokens(language, rest.slice(..end), signature)
         }
         Language::Go => {
             let end = after
                 .iter()
                 .position(|token| token.kind == TokenKind::Punct && token.text(signature) == "{")
                 .unwrap_or(after.len());
-            let rest = &after[..end];
+            let rest = after.slice(..end);
             if rest.is_empty() {
                 return TypeKind::Void;
             }
             if rest
-                .first()
+                .get(0)
                 .is_some_and(|token| token.text(signature) == "(")
                 && rest
-                    .last()
+                    .get(rest.len().saturating_sub(1))
                     .is_some_and(|token| token.text(signature) == ")")
             {
-                let inner = &rest[1..rest.len() - 1];
+                let inner = rest.slice(1..rest.len() - 1);
                 if inner.iter().any(|token| token.text(signature) == ",") {
                     return TypeKind::Unknown;
                 }
@@ -368,7 +376,6 @@ fn return_type(
         Language::Java | Language::CSharp | Language::C | Language::Cpp => {
             let before: Vec<Token> = tokens
                 .iter()
-                .copied()
                 .filter(|token| token.end <= local_name_start)
                 .collect();
             let _ = open;
@@ -378,7 +385,7 @@ fn return_type(
                     !(token.kind == TokenKind::Ident && is_type_modifier(token.text(signature)))
                 })
                 .collect();
-            classify_type_tokens(language, &filtered, signature)
+            classify_type_tokens(language, TokenSlice::Owned(&filtered), signature)
         }
     }
 }
@@ -420,7 +427,7 @@ pub(super) fn is_type_modifier(word: &str) -> bool {
     )
 }
 
-fn classify_type_tokens(language: Language, tokens: &[Token], source: &str) -> TypeKind {
+fn classify_type_tokens(language: Language, tokens: TokenSlice<'_>, source: &str) -> TypeKind {
     let texts: Vec<&str> = tokens
         .iter()
         .filter(|token| matches!(token.kind, TokenKind::Ident | TokenKind::Punct))
