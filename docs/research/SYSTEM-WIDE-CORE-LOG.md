@@ -1567,5 +1567,8 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   (and duplicate lexing versus the runtime diagnostic session). Streaming
   resolution or sharing core lexical output is the next foundational lever.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 36 source)
+- `tools/check.sh` PASS on `02d81b5` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 614.39s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
