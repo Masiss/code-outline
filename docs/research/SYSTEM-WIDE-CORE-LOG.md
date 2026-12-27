@@ -2505,3 +2505,52 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   `git diff --check` PASS after revert.
 - Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
   per AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 52 — Compact zero-copy random-access runtime token view data-structure prototype (2026-12-27)
+
+### Prototype (temporary; removed after measurement)
+- Exposed `DiagnosticSession::lexed_tokens` / `IncrementalSession::lexed_tokens`
+  temporarily and built an engine-side borrowed token view over the canonical
+  runtime lossless token slice with coarse kind mapping table, line-break
+  bitset, and two random-access index variants:
+  1. rank/select over a nontrivia bitset (`word_prefix` + bitset);
+  2. direct coarse->runtime `u32` index (`direct` + line-break bitset).
+- Token count matched the checkpoint-50 projection exactly on frozen large-5m:
+  runtime lossless tokens **2,198,574**, coarse view tokens **1,308,675**.
+- Probe checksums over sequential iteration and 2,000,000 deterministic random
+  accesses matched between view and materialized token vector.
+
+### Measured data-structure costs (release, large-5m JS, single runs)
+- rank/select variant: index **674,410 B**, build p50 **6.13 ms**, all-token
+  iteration **37.75 ms**, 2M random accesses **229.13 ms** vs materialized Vec
+  **8.41 ms** (too slow for analyzer-style random access).
+- direct-u32-index variant: index **5,496,870 B (~5.24 MiB)** vs materialized
+  coarse token Vec **15,704,100 B (~15.0 MiB)** (65% smaller, ~10.2 MiB saved);
+  build p50 **8.83 ms**, all-token iteration **3.39 ms**, 2M random accesses
+  **43.21 ms** vs Vec **19.11 ms** (~2.26× slower; ~21.6 ns vs ~9.6 ns/access).
+- Helper baseline from checkpoint 51 remains the integration reference (fresh
+  large-5m scale `context` 538.4 ms / 121,136 KiB HWM, `outline` 540.2 ms /
+  121,292 KiB). No integrated borrowed-view helper variant was measured yet
+  because the relationship analyzer still consumes `&[Token]` slices across
+  ~40 modules (253 indexing sites); the direct view demonstrates the memory
+  representation is viable, while the analyzer migration is the remaining
+  integration cost.
+
+### Decision / next direction
+- Not integrated; temporary view and session accessors reverted. The direct
+  sparse index (or a compressed coarse->runtime index) is the viable borrowed
+  storage format if the analyzer is migrated to a `TokenSlice`/`TokenView`
+  trait. Rank/select alone is rejected for hot analyzer access due to random
+  access latency.
+- Next step: mechanical analyzer migration to borrowed `TokenSlice` semantics
+  (preserving segment helpers), layer canonical JSX tag/attribute/embedded
+  projection, measure helper initial-open/context HWM/RSS/latency and re-run
+  the 13,714-file frozen oracle with qualification classification for the 28
+  semantic deltas.
+
+### Verification
+- Temporary source reverted; working tree contains only this log.
+- `cargo fmt --all -- --check`, `cargo check --features application`,
+  `git diff --check` PASS after revert.
+- Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
+  per AGENTS docs-only rule. M32 remains OPEN.
