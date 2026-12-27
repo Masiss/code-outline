@@ -1513,3 +1513,59 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   `#![cfg(feature = "application")]` under the default clippy matrix; fixed in
   `348f6de` before rerun. M32 remains OPEN; no product gates/historical verdicts
   changed.
+
+## Checkpoint 36 — Direct compact active extraction and in-place usage merge (2026-12-27)
+
+### Problem / hypothesis
+- Checkpoint 35 left the first active open building a full `RelationshipSnapshot`
+  and converting it. Hypothesis: direct compact extraction avoids the full
+  vertex graph and the retained token stream, lowering the ~122 MiB initial
+  relationship extraction peak.
+- Instrumenting the extraction path showed a second duplication: analyzer
+  `merge_site_usages` unconditionally allocated a fresh `Vec<RawUsage>` sized
+  `main + site` and copied every main usage even when there were no site usages
+  (314,082 raw usages on `large-5m`), doubling the raw usage buffer at peak.
+
+### Change
+- Added `extract::active_snapshot` direct extraction path used by
+  `RelationshipIndex::upsert_active_parsed` when no pre-edit source is supplied
+  (open/reopen): reuses the same declaration builder, lexical analyzer, shared
+  `extract_usages` resolution loop and binding-evidence rules as full snapshots,
+  but pushes compact usages/declarations/bindings directly and returns sorted
+  remote-eligible names. The token stream is dropped immediately after analysis;
+  raw usages are dropped before declaration conversion; compact usage capacity
+  is shrunk before storage.
+- Extracted the representation-neutral usage resolution loop into
+  `extract/usages.rs` (shared by full and compact snapshots) and split binding
+  scope index/containment helpers in `extract/finish.rs` so shadowing evidence
+  is not duplicated. `Analysis::merge_site_usages` now returns the main vector
+  unchanged when no site usages exist, otherwise inserts sorted site entries in
+  place instead of copying the main usage buffer.
+- Added internal parity unit test comparing direct compact extraction against
+  full `lexical_snapshot` across JS/Python sources with imports, exports,
+  classes, members, shadowed bindings and bounded/truncated limits (coverage,
+  declarations, usages, bindings, imports/exports and remote-name set all
+  match). Existing application/relationship, active-snapshot, helper and clippy
+  checks pass.
+
+### Comparative measurement (release, noisy host, single runs; not a formal gate)
+- Probe on frozen `large-5m` JS: relationship initial retained **7.35 MiB
+  unchanged**; initial extraction peak delta **122.12 → 95.92 MiB** (−26.2 MiB,
+  −21.5%). Remaining 95.9 MiB peak is the lexical analyzer/token stream/raw
+  usage graph itself (1,308,675 tokens, 314,082 raw usages). Runtime open peak
+  remains 96.00 MiB and later edit peak 11.80 MiB; helper initial sync
+  504.95 → 488.5 ms (host noise).
+- Integrated helper `--scale` 5 MiB rename stream: HWM **173,548 → 146,548
+  KiB** (−27,000 KiB, −15.6%); p50 29.48 → 29.97 ms, p95 34.40 → 32.94 ms, max
+  36.05 → 34.15 ms; final RSS 132,008 → 138,188 KiB (+6.2 MiB allocator/free
+  pattern retention, not retained live state).
+- Integrated helper numeric-literal stream: HWM **173,780 → 146,964 KiB**
+  (−26,816 KiB, −15.4%); p50 19.54 → 21.03 ms, p95 26.83 → 25.73 ms (numeric
+  fast path unchanged, host noise); final RSS 122,684 → 128,348 KiB (+5.7 MiB).
+- Observation: the next dominant transient is no longer snapshot construction;
+  it is the relationship analyzer's per-file token stream + raw usage graph
+  (and duplicate lexing versus the runtime diagnostic session). Streaming
+  resolution or sharing core lexical output is the next foundational lever.
+
+### Canonical verification
+- To rerun after commit.

@@ -729,9 +729,13 @@ The scale index retains the active document snapshot in a compact columnar form
 (declarations/usages/bindings with source-span-derived names rather than
 per-fact strings and wide vertex structs); declaration/usage/binding name text
 is derived from the current source span, and the shared representation-neutral
-token-edit patcher preserves full-snapshot delta semantics. Unsupported edits
-fall back to full lexical extraction, and the compact snapshot is dropped if
-source-span name derivation or fresh parsed-declaration validation is uncertain.
+token-edit patcher preserves full-snapshot delta semantics. Initial/open active
+updates extract the compact snapshot directly through the shared usage resolver
+without materializing a full `RelationshipSnapshot` transient graph, drop the
+token stream before usage finalization, and merge site usages into the main
+usage vector in place instead of copying it. Unsupported edits fall back to full
+lexical extraction, and the compact snapshot is dropped if source-span name
+derivation or fresh parsed-declaration validation is uncertain.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/

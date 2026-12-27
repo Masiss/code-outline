@@ -44,16 +44,15 @@ pub(super) fn finalize_bindings(
     (bindings, truncated)
 }
 
-pub(super) fn apply_binding_evidence(
+/// Index bindings by name with prefix-maximum scope end. The original
+/// predicate requires binding.range.start <= usage.start, scope_range.start <=
+/// usage.start and scope_range.end >= usage.end; both start constraints collapse
+/// to max(start) <= usage.start, and the prefix maximum of scope ends answers
+/// the containment query in O(log n) per usage instead of scanning every
+/// binding.
+pub(super) fn binding_scope_index(
     bindings: &[RelationshipBinding],
-    usages: &mut [RelationshipUsage],
-) {
-    // Index bindings by name with prefix-maximum scope end. The original
-    // predicate requires binding.range.start <= usage.start,
-    // scope_range.start <= usage.start and scope_range.end >= usage.end;
-    // both start constraints collapse to max(start) <= usage.start, and the
-    // prefix maximum of scope ends answers the containment query in O(log n)
-    // per usage instead of scanning every binding.
+) -> HashMap<&str, Vec<(u32, u32)>> {
     let mut by_name: HashMap<&str, Vec<(u32, u32)>> = HashMap::new();
     for binding in bindings {
         let start = binding.range.start.max(binding.scope_range.start);
@@ -70,6 +69,19 @@ pub(super) fn apply_binding_evidence(
             entry.1 = max_end;
         }
     }
+    by_name
+}
+
+pub(super) fn binding_scope_contains(entries: &[(u32, u32)], start: u32, end: u32) -> bool {
+    let count = entries.partition_point(|entry| entry.0 <= start);
+    count > 0 && entries[count - 1].1 >= end
+}
+
+pub(super) fn apply_binding_evidence(
+    bindings: &[RelationshipBinding],
+    usages: &mut [RelationshipUsage],
+) {
+    let by_name = binding_scope_index(bindings);
     for usage in usages.iter_mut() {
         if usage.form.is_qualified()
             || matches!(
@@ -82,8 +94,7 @@ pub(super) fn apply_binding_evidence(
         let Some(entries) = by_name.get(usage.name.as_str()) else {
             continue;
         };
-        let count = entries.partition_point(|entry| entry.0 <= usage.range.start);
-        if count > 0 && entries[count - 1].1 >= usage.range.end {
+        if binding_scope_contains(entries, usage.range.start, usage.range.end) {
             usage.evidence = RelationshipEvidence::LocalBinding;
             usage.target = None;
         }

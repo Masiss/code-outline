@@ -326,6 +326,57 @@ impl RelationshipIndex {
             return Ok(update);
         }
         let existing = self.files.contains_key(path);
+        if before.is_none() {
+            let (snapshot, remote_names) =
+                extract::active_snapshot(source, language, parsed, self.limits);
+            let delta = if existing {
+                RelationshipDelta {
+                    coverage_uncertain: true,
+                    ..RelationshipDelta::default()
+                }
+            } else {
+                RelationshipDelta::default()
+            };
+            let coverage_uncertain = snapshot.coverage.truncated();
+            let has_other_files = self.files.len() > usize::from(existing);
+            let mut added_names: Vec<(&str, bool)> = Vec::new();
+            if !existing && has_other_files {
+                for index in 0..snapshot.declarations_len() {
+                    if let Some(name) = snapshot.declaration_name(index, source) {
+                        added_names.push((name, true));
+                    }
+                }
+            }
+            storage::replace_file(
+                self,
+                path,
+                language,
+                revision,
+                source,
+                &remote_names,
+                StoredMetadata {
+                    usage_count: snapshot.usage_count(),
+                    coverage_uncertain,
+                },
+            )?;
+            let (cross_file_affected, cross_file_truncated) = if added_names.is_empty() {
+                (Vec::new(), false)
+            } else {
+                storage::cross_file(self, path, &delta, &added_names, None, source_provider)
+            };
+            self.active = Some((path.to_owned(), revision, snapshot));
+            let cached_other_files = self.files.len().saturating_sub(1);
+            return Ok(RelationshipUpdate {
+                path: path.to_owned(),
+                revision,
+                changed: true,
+                recomputed: true,
+                delta,
+                cross_file_affected,
+                cross_file_truncated,
+                cached_other_files,
+            });
+        }
         let declarations_unchanged = before.is_some_and(|(old_source, old_parsed)| {
             old_parsed.declarations == parsed.declarations
                 && old_parsed

@@ -3,7 +3,7 @@ mod imports;
 mod syntax;
 mod token;
 
-pub(super) use analyzer::{RawBinding, RawHint, analyze};
+pub(super) use analyzer::{Analysis, RawBinding, RawHint, RawUsage, analyze};
 pub(in crate::application::relationship) use syntax::{
     callable_type_info, parameter_bounds_in_signature, parameter_shape, parameter_shape_from_tokens,
 };

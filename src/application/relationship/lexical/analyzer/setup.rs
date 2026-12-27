@@ -156,17 +156,14 @@ pub(super) fn merge_site_usages<'s>(
         }
     }
     site_usages.sort_by_key(|usage| usage.start);
-    let mut main = main_usages.into_iter().peekable();
-    let mut site = site_usages.into_iter().peekable();
-    let mut usages = Vec::with_capacity(main.len() + site.len());
-    while let (Some(left), Some(right)) = (main.peek(), site.peek()) {
-        if left.start <= right.start {
-            usages.push(main.next().expect("peeked"));
-        } else {
-            usages.push(site.next().expect("peeked"));
-        }
+    let mut usages = main_usages;
+    if site_usages.is_empty() {
+        return usages;
     }
-    usages.extend(main);
-    usages.extend(site);
+    usages.reserve(site_usages.len());
+    for site in site_usages {
+        let index = usages.partition_point(|usage| usage.start <= site.start);
+        usages.insert(index, site);
+    }
     usages
 }

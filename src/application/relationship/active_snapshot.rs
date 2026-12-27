@@ -11,8 +11,8 @@ use crate::outline::ParseResult;
 
 use super::extract::{declaration_exported, declaration_member, declaration_visibility};
 use super::types::{
-    RelationshipCoverage, RelationshipDelta, RelationshipEvidence, RelationshipLimits,
-    RelationshipSnapshot, SymbolVisibility, UsageForm,
+    RelationshipBinding, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
+    RelationshipEvidence, RelationshipLimits, RelationshipSnapshot, SymbolVisibility, UsageForm,
 };
 use super::workspace::incremental::TokenEditSnapshot;
 
@@ -27,7 +27,7 @@ fn option_u32(value: u32) -> Option<u32> {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct ActiveDeclaration {
+pub(in crate::application::relationship) struct ActiveDeclaration {
     kind: AppSymbolKind,
     name_range: ByteRange,
     range: ByteRange,
@@ -39,7 +39,7 @@ struct ActiveDeclaration {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct ActiveUsage {
+pub(in crate::application::relationship) struct ActiveUsage {
     range: ByteRange,
     target: u32,
     enclosing: u32,
@@ -49,7 +49,7 @@ struct ActiveUsage {
 }
 
 #[derive(Clone, Debug)]
-struct ActiveBinding {
+pub(in crate::application::relationship) struct ActiveBinding {
     name: Box<str>,
     range: ByteRange,
 }
@@ -65,7 +65,109 @@ pub(super) struct ActiveSnapshot {
     exports: Vec<ByteRange>,
 }
 
+impl ActiveDeclaration {
+    pub(in crate::application::relationship) fn from_full(
+        source: &str,
+        declaration: &RelationshipDeclaration,
+    ) -> Option<Self> {
+        if source_text(source, declaration.name_range) != Some(declaration.name.as_str()) {
+            return None;
+        }
+        Some(Self {
+            kind: declaration.kind,
+            name_range: declaration.name_range,
+            range: declaration.range,
+            signature_range: declaration.signature_range,
+            parent: declaration.parent.unwrap_or(NONE),
+            member: declaration.member,
+            exported: declaration.exported,
+            visibility: declaration.visibility,
+        })
+    }
+}
+
+impl ActiveUsage {
+    pub(in crate::application::relationship) fn new(
+        range: ByteRange,
+        target: Option<u32>,
+        enclosing: Option<u32>,
+        form: UsageForm,
+        evidence: RelationshipEvidence,
+        has_qualifier: bool,
+    ) -> Self {
+        Self {
+            range,
+            target: target.unwrap_or(NONE),
+            enclosing: enclosing.unwrap_or(NONE),
+            form,
+            evidence,
+            has_qualifier,
+        }
+    }
+
+    pub(in crate::application::relationship) fn range(&self) -> ByteRange {
+        self.range
+    }
+
+    pub(in crate::application::relationship) fn form(&self) -> UsageForm {
+        self.form
+    }
+
+    pub(in crate::application::relationship) fn evidence(&self) -> RelationshipEvidence {
+        self.evidence
+    }
+
+    pub(in crate::application::relationship) fn mark_local_binding(&mut self) {
+        self.target = NONE;
+        self.evidence = RelationshipEvidence::LocalBinding;
+    }
+}
+
+impl ActiveBinding {
+    pub(in crate::application::relationship) fn from_full(binding: RelationshipBinding) -> Self {
+        Self {
+            name: binding.name.into_boxed_str(),
+            range: binding.range,
+        }
+    }
+}
+
 impl ActiveSnapshot {
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::application::relationship) fn from_columns(
+        source_bytes: u32,
+        source_fingerprint: u64,
+        coverage: RelationshipCoverage,
+        declarations: Vec<ActiveDeclaration>,
+        usages: Vec<ActiveUsage>,
+        bindings: Vec<ActiveBinding>,
+        imports: Vec<ByteRange>,
+        exports: Vec<ByteRange>,
+    ) -> Self {
+        Self {
+            source_bytes,
+            source_fingerprint,
+            coverage,
+            declarations,
+            usages,
+            bindings,
+            imports,
+            exports,
+        }
+    }
+
+    pub(super) fn usage_count(&self) -> usize {
+        self.usages.len()
+    }
+
+    pub(super) fn declarations_len(&self) -> usize {
+        self.declarations.len()
+    }
+
+    pub(super) fn declaration_name<'s>(&self, index: usize, source: &'s str) -> Option<&'s str> {
+        let declaration = self.declarations.get(index)?;
+        source_text(source, declaration.name_range)
+    }
     /// Convert a full snapshot into compact form, reusing the caller's ability
     /// to validate that every fact name is derivable from its source span.
     /// Destructures the full snapshot so completed columns can be freed before
@@ -243,6 +345,67 @@ impl ActiveSnapshot {
             after_source,
             limits,
         )
+    }
+}
+
+#[cfg(test)]
+impl ActiveSnapshot {
+    pub(in crate::application::relationship) fn matches_full_lexical(
+        &self,
+        source: &str,
+        full: &RelationshipSnapshot,
+    ) -> bool {
+        if self.source_bytes != full.source_bytes
+            || self.source_fingerprint != full.source_fingerprint
+            || self.coverage != full.coverage
+            || self.declarations.len() != full.declarations.len()
+            || self.usages.len() != full.usages.len()
+            || self.bindings.len() != full.bindings.len()
+            || self.imports.len() != full.imports.len()
+            || self.exports.len() != full.exports.len()
+        {
+            return false;
+        }
+        for (compact, full) in self.declarations.iter().zip(&full.declarations) {
+            if source_text(source, compact.name_range) != Some(full.name.as_str())
+                || compact.kind != full.kind
+                || compact.name_range != full.name_range
+                || compact.range != full.range
+                || compact.signature_range != full.signature_range
+                || option_u32(compact.parent) != full.parent
+                || compact.member != full.member
+                || compact.exported != full.exported
+                || compact.visibility != full.visibility
+            {
+                return false;
+            }
+        }
+        for (compact, full) in self.usages.iter().zip(&full.usages) {
+            if source_text(source, compact.range) != Some(full.name.as_str())
+                || compact.range != full.range
+                || option_u32(compact.target) != full.target
+                || option_u32(compact.enclosing) != full.enclosing
+                || compact.form != full.form
+                || compact.evidence != full.evidence
+                || compact.has_qualifier != !full.qualifier.is_empty()
+            {
+                return false;
+            }
+        }
+        for (compact, full) in self.bindings.iter().zip(&full.bindings) {
+            if compact.name.as_ref() != full.name.as_str() || compact.range != full.range {
+                return false;
+            }
+        }
+        self.imports
+            .iter()
+            .zip(&full.imports)
+            .all(|(range, full)| *range == full.range)
+            && self
+                .exports
+                .iter()
+                .zip(&full.exports)
+                .all(|(range, full)| *range == full.range)
     }
 }
 
