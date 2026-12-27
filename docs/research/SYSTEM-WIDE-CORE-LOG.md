@@ -3936,3 +3936,53 @@ frontends own language parsing while generic lookahead/containers live once in
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 97.70 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 78 — Negative comparative experiments: Core lexical reuse in relationship extraction and removing Core-tree declaration lowering (2026-12-27)
+
+### Experiment 1 — Engine-frontend tokenization for passive relationship extraction
+Hypothesis: since engine frontends now own JS/TS/Python lexical scanners, passive
+relationship extraction (`relationship_snapshot` / workspace sync / checks)
+could tokenize Core-language sources through `Frontend::tokenize` + borrowed
+lossless-token view instead of application's own lexical scanner.
+Prototype: for JS/TS/Python, call engine frontend tokenize, construct
+`BorrowedTokenView`, materialize the application token stream, with existing
+scanner fallback for embedded syntax constructs.
+Result over all 13,714 fixture + corpus files:
+- Relationship snapshot hash: **exact** (`ORACLE_EXACT`), proving lexical parity.
+- Runtime: **5.63 s → 8.72 s** (+55%), peak RSS **6.70 MB → 6.84 MB**.
+The added lossless token vector + view-to-token materialization dominates this
+latency-sensitive path; the prototype was reverted. Application's single-pass
+relationship scanner remains only for this cross-capability tier, while the
+active path keeps sharing borrowed runtime lossless tokens (checkpoint 64).
+A future unification requires a zero-copy borrowed frontend-token slice (no
+second owned token vector) rather than materialization.
+
+### Experiment 2 — Removing Core-tree declaration lowering in favor of streaming projections
+Hypothesis: now that JS/TS/Python streaming declaration projections are
+engine-owned and exact for every file, runtime/helper summary opening could stop
+collecting declaration facts during Core item parsing and instead call the
+streaming projection. Measured over 13,714 files:
+- Plain Core diagnostic summary: **3,558.1 ms**.
+- Summary collecting declaration facts during item parse: **3,619.4 ms**
+  (+61.3 ms, ~1.7% over plain summary).
+- Streaming `parse_outline` projection: **533.6 ms**.
+On large-5m JS (104,694 declarations): plain summary ~231–281 ms, collecting
+summary ~235–273 ms (within noise), streaming projection **36–40 ms**.
+Result: collecting facts during the Core parse already paid for diagnostics is
+an order of magnitude cheaper than a second streaming parse on corpus files and
+comparable on large declaration-heavy files; Core-tree lowering remains the
+fast primary runtime/helper path, while engine-owned streaming projection is
+the exact fallback for the 8 known shapes.
+
+### Outcome
+- No production change retained this checkpoint; both comparative experiments
+  are negative and preserve the frozen oracle and helper parity.
+- Frozen 13,714-file relationship snapshot oracle and 9,138 JS/TS + 4,576
+  Python `parse_outline` hashes remain exact.
+
+### Verification
+- Docs-only checkpoint; frozen relationship snapshot oracle and declaration
+  hashes unchanged (no production source modified). Canonical `tools/check.sh`
+  PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 106.85 s,
+  package-list hygiene). M32 remains OPEN.
