@@ -1572,3 +1572,57 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 614.39s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 37 — Streaming raw relationship usages into the compact resolver (2026-12-27)
+
+### Problem / finding
+- Checkpoint 36 reduced logical allocated peak from 122→73 MiB after prealloc/merge
+  work, but integrating the same changes did not lower process `VmHWM`: untouched
+  `Vec` capacity slack is reserved virtual memory, not resident pages. On
+  `large-5m`, the analyzer materializes 1,308,675 tokens and 314,082 raw usages
+  (~32.7 MiB actual touched data) even though the compact active snapshot stores
+  only 209,388 20-byte usages.
+- Streaming raw usages directly into the shared resolver removes the raw usage
+  buffer entirely for the active open path, while preserving exact ordering
+  (including import site usages) and the existing full-snapshot semantics path.
+
+### Change
+- `extract::usages::UsageResolver` now exposes stateful `resolve(raw, limits,
+  sink)`; `extract_usages` is a thin slice loop over the same resolver. Active
+  extraction creates a resolver + compact sink before analysis and passes a raw
+  usage consumer into `analyze`; the lexical analyzer emits each raw usage (and
+  import site usages in source order) directly to that consumer instead of
+  retaining a `Vec<RawUsage>`. Full snapshot/name-index extraction keeps using
+  the contiguous Vec path (with capacity reservation from non-keyword identifier
+  count and in-order site usage injection), preserving semantic passes and delta
+  behavior.
+- Tokenizer reserves a conservative `source.len()/8` token capacity to reduce
+  reallocation churn. Parity unit test compares streaming compact extraction
+  with full `lexical_snapshot` across JS/Python imports/exports/classes/bindings
+  and truncated limits; application/relationship/active/helper suites pass.
+
+### Comparative measurement (release, noisy host, single runs; not a formal gate)
+- Probe on frozen `large-5m` JS: `rel_initial` logical peak delta **95.92 →
+  51.45 MiB** (−44.47 MiB, −46.4%); process `VmHWM` **142,052 → 123,760 kB**
+  (−18,292 kB, −12.9%); retained active snapshot unchanged at **7.35 MiB**;
+  relationship extraction latency 123.9 → 113.9 ms. Probe `VmHWM` is the
+  authoritative resident peak (`Counting` logical bytes over-count untouched
+  capacity slack).
+- Integrated helper literal-edit stream: HWM **146,900 → 121,828 kB** (−25,072
+  kB, −17.1%); final RSS 128,184 → 121,576 kB (−6,608 kB, −5.2%); p50 19.00 →
+  17.99 ms; p95 22.68 → 26.75 ms (single noisy host run; p95 not treated as
+  signal).
+- Integrated helper rename stream: HWM 146,848 → 144,720 kB (−2,128 kB, −1.4%)
+  because initial-sync HWM is now **122,328 kB** (−24,608 kB) but repeated rename
+  scale-check/edit allocator growth later reaches ~144.7 MB; final RSS 138,276 →
+  144,720 kB (+6.4 MiB retention/fragmentation); p50 29.05 → 28.32 ms, p95
+  33.32 → 31.00 ms, max 36.71 → 32.82 ms; initial sync ~477 ms unchanged (host
+  noise). The edit-stream physical peak is now the exposed frontier (initial
+  extraction peak no longer masks it).
+- Remaining open frontiers: repeated-edit helper allocation peak/allocator
+  retention; runtime DiagnosticSession duplicate lexing versus relationship
+  analyzer (1.31M tokens per 5 MiB file); `ActiveSnapshot` retained_bytes
+  accounting; transient `Edit::apply` runtime source.
+
+### Canonical verification
+- To rerun after commit.

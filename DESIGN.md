@@ -265,9 +265,9 @@ compiler fallback.
   side tables, falling back to full lexical extraction when validation is
   uncertain. The scale index retains its active document snapshot in a compact
   columnar form whose declaration/usage/binding names are derived from source
-  spans instead of repeated strings; open/active updates extract it directly and
-  store it so the first local edit avoids a full snapshot extraction, while
-  unsupported shapes fall back to full extraction. Cached dependent check reports are keyed by a file-level
+  spans instead of repeated strings; open/active updates stream analyzer usages directly into
+  the compact snapshot and store it so the first local edit avoids a full
+  snapshot extraction, while unsupported shapes fall back to full extraction. Cached dependent check reports are keyed by a file-level
   observable-interface fingerprint: body/usage-only dependency edits reuse the
   report, while changed declarations, signatures, imports/exports, semantic
   facts, coverage, language or target ranges invalidate it. **Current behavior (owner decision M30):** L5a

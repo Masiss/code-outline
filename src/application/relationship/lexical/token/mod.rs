@@ -327,7 +327,7 @@ pub(in crate::application::relationship) fn tokenize(
             let mut scanner = Scanner {
                 source,
                 language: profile,
-                tokens: Vec::new(),
+                tokens: Vec::with_capacity((end - start) / 8),
             };
             scanner.scan_range(start, end, true);
             tokens.extend(scanner.tokens);
@@ -336,7 +336,7 @@ pub(in crate::application::relationship) fn tokenize(
         let mut scanner = Scanner {
             source,
             language,
-            tokens: Vec::new(),
+            tokens: Vec::with_capacity(source.len() / 8),
         };
         scanner.scan_range(0, source.len(), true);
         tokens = scanner.tokens;

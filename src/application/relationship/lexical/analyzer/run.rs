@@ -2,7 +2,7 @@ use super::super::super::types::{RelationshipError, RelationshipImportKind};
 use super::*;
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::application::relationship) fn analyze<'a>(
+pub(in crate::application::relationship) fn analyze<'a, 'c>(
     source: &'a str,
     language: Language,
     stream: &TokenStream,
@@ -11,6 +11,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
     annotate_semantics: bool,
     names_only: bool,
     cancel: Option<&CancelToken>,
+    usage_consumer: Option<&'c mut dyn FnMut(RawUsage<'a>)>,
 ) -> Result<Analysis<'a>, RelationshipError> {
     let tokens = &stream.tokens;
     let import_scan = scan_imports(source, language, stream);
@@ -75,6 +76,21 @@ pub(in crate::application::relationship) fn analyze<'a>(
             *slot = true;
         }
     }
+    let site_usages = setup::site_usages(source, &imports, limits);
+    let usage_capacity = if usage_consumer.is_some() {
+        0
+    } else {
+        tokens
+            .iter()
+            .zip(&skipped)
+            .filter(|(token, skipped)| {
+                !**skipped
+                    && token.kind == super::super::token::TokenKind::Ident
+                    && !is_keyword(language, token.text(source))
+            })
+            .count()
+            + site_usages.len()
+    };
     let mut analyzer = Analyzer::new(
         source,
         language,
@@ -84,12 +100,16 @@ pub(in crate::application::relationship) fn analyze<'a>(
         import_bindings,
         limits,
         !names_only,
+        usage_capacity,
         cancel.cloned(),
+        usage_consumer,
     );
+    analyzer.prepare_site_usages(site_usages);
     if cancel.is_some_and(CancelToken::is_cancelled) {
         return Err(RelationshipError::Cancelled);
     }
     analyzer.run();
+    analyzer.drain_site_usages();
     if cancel.is_some_and(CancelToken::is_cancelled) {
         return Err(RelationshipError::Cancelled);
     }
@@ -100,15 +120,7 @@ pub(in crate::application::relationship) fn analyze<'a>(
     } else {
         (Vec::new(), Vec::new(), false)
     };
-    let mut usages = setup::merge_site_usages(
-        source,
-        language,
-        tokens,
-        declarations,
-        &imports,
-        limits,
-        analyzer.usages,
-    );
+    let mut usages = analyzer.usages;
     let mut bindings = analyzer.bindings;
     bindings.sort_by_key(|binding| (binding.range.start, binding.range.end));
     // Compact remote name/index and remote snapshot extraction discard binding

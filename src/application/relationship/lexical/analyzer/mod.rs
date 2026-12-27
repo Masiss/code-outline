@@ -1,6 +1,6 @@
 //! Scope-aware lexical usage analysis with import/export extraction.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use crate::application::types::ByteRange;
 use crate::engine::cancel::CancelToken;
@@ -15,7 +15,7 @@ use super::syntax::{
 };
 use super::token::{Token, TokenKind, TokenStream};
 
-struct Analyzer<'s, 't> {
+struct Analyzer<'s, 't, 'c> {
     source: &'s str,
     language: Language,
     tokens: &'t [Token],
@@ -36,6 +36,8 @@ struct Analyzer<'s, 't> {
     decl_stack: Vec<usize>,
     decl_cursor: usize,
     usages: Vec<RawUsage<'s>>,
+    site_usages: VecDeque<RawUsage<'s>>,
+    usage_consumer: Option<&'c mut dyn FnMut(RawUsage<'s>)>,
     round_depth: usize,
     square_depth: usize,
     nested_ranges: Vec<ByteRange>,
@@ -58,7 +60,7 @@ mod values;
 use args::call_argument_shape;
 pub(in crate::application::relationship) use facts::{Analysis, RawBinding, RawHint, RawUsage};
 
-impl<'s, 't> Analyzer<'s, 't> {
+impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     fn run(&mut self) {
         let language = self.language;
         let source = self.source;
@@ -398,7 +400,7 @@ impl<'s, 't> Analyzer<'s, 't> {
                         Vec::new(),
                     )
                 };
-            self.usages.push(RawUsage {
+            self.push_usage(RawUsage {
                 name: word,
                 start: token.start,
                 end: token.end,

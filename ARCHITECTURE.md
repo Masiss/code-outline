@@ -730,10 +730,11 @@ The scale index retains the active document snapshot in a compact columnar form
 per-fact strings and wide vertex structs); declaration/usage/binding name text
 is derived from the current source span, and the shared representation-neutral
 token-edit patcher preserves full-snapshot delta semantics. Initial/open active
-updates extract the compact snapshot directly through the shared usage resolver
-without materializing a full `RelationshipSnapshot` transient graph, drop the
-token stream before usage finalization, and merge site usages into the main
-usage vector in place instead of copying it. Unsupported edits fall back to full
+updates stream raw analyzer usages directly through the shared resolver into the
+compact snapshot without materializing either a full `RelationshipSnapshot` or a
+raw usage vector; site usages are injected in source order, the token stream is
+dropped before finalization, and full-snapshot extraction preallocates expected
+usage/token capacity to avoid reallocation/copy churn. Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
 derivation or fresh parsed-declaration validation is uncertain.
 

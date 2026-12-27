@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl<'s, 't> Analyzer<'s, 't> {
+impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     pub(super) fn advance_declarations(&mut self, offset: u32) {
         while let Some(&index) = self.decl_stack.last() {
             if self.decl_ranges[index].1 <= offset {

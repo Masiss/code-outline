@@ -13,7 +13,7 @@ use super::super::lexical::{Analysis, RawUsage, analyze, tokenize};
 use super::super::types::{
     RelationshipCoverage, RelationshipEvidence, RelationshipLimits, UsageForm, fnv1a,
 };
-use super::usages::{UsageSink, extract_usages};
+use super::usages::{UsageResolver, UsageSink};
 use super::{declarations, finish, lexical_supported};
 use crate::application::types::ByteRange;
 
@@ -115,22 +115,32 @@ pub(in crate::application::relationship) fn active_snapshot(
     let mut semantics_truncated = false;
 
     if lexical_usages {
-        let analysis = analyze(
-            source,
-            language,
-            stream
-                .as_ref()
-                .expect("lexical_usages implies token stream"),
-            &declarations,
-            limits,
-            false,
-            false,
-            None,
-        )
-        .expect("non-cancellable active extraction cannot be cancelled");
+        let mut sink = CompactUsageSink {
+            usages: Vec::new(),
+            remote_names: BTreeSet::new(),
+        };
+        let mut resolver = UsageResolver::new(&declarations, false, false);
+        let analysis = {
+            let mut consumer = |raw: RawUsage<'_>| {
+                resolver.resolve(&raw, limits, &mut sink);
+            };
+            analyze(
+                source,
+                language,
+                stream
+                    .as_ref()
+                    .expect("lexical_usages implies token stream"),
+                &declarations,
+                limits,
+                false,
+                false,
+                None,
+                Some(&mut consumer),
+            )
+            .expect("non-cancellable active extraction cannot be cancelled")
+        };
         drop(stream);
         let Analysis {
-            usages: raw_usages,
             imports,
             exports,
             bindings: raw_bindings,
@@ -140,14 +150,7 @@ pub(in crate::application::relationship) fn active_snapshot(
             semantics_truncated: semantics_truncated_flag,
             ..
         } = analysis;
-        let mut sink = CompactUsageSink {
-            usages: Vec::new(),
-            remote_names: BTreeSet::new(),
-        };
-        let (truncated, _total) =
-            extract_usages(&declarations, &raw_usages, limits, false, false, &mut sink);
-        drop(raw_usages);
-        usages_truncated = truncated;
+        usages_truncated = resolver.usages_truncated();
         compact_usages = sink.usages;
         compact_usages.shrink_to_fit();
         remote_names = sink.remote_names.into_iter().collect();

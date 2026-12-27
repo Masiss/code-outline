@@ -81,6 +81,7 @@ pub(super) fn snapshot_impl(
             annotate_semantics,
             names_only,
             cancel,
+            None,
         )?;
         let imports_truncated = analysis.imports_truncated;
         let exports_truncated = analysis.exports_truncated;

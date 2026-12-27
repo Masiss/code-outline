@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl<'s, 't> Analyzer<'s, 't> {
+impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
@@ -14,7 +14,9 @@ impl<'s, 't> Analyzer<'s, 't> {
         import_bindings: HashMap<String, ()>,
         limits: RelationshipLimits,
         compute_argument_shape: bool,
+        usage_capacity: usize,
         cancel: Option<CancelToken>,
+        usage_consumer: Option<&'c mut dyn FnMut(RawUsage<'s>)>,
     ) -> Self {
         let max_bindings = limits.max_bindings_per_file;
         let max_name_bytes = limits.max_name_bytes;
@@ -113,7 +115,9 @@ impl<'s, 't> Analyzer<'s, 't> {
             decl_order,
             decl_stack: Vec::new(),
             decl_cursor: 0,
-            usages: Vec::new(),
+            usages: Vec::with_capacity(usage_capacity),
+            site_usages: VecDeque::new(),
+            usage_consumer,
             round_depth: 0,
             square_depth: 0,
             nested_ranges,
@@ -123,16 +127,11 @@ impl<'s, 't> Analyzer<'s, 't> {
     }
 }
 
-pub(super) fn merge_site_usages<'s>(
+pub(super) fn site_usages<'s>(
     source: &'s str,
-    language: Language,
-    tokens: &[super::super::token::Token],
-    declarations: &[RelationshipDeclaration],
     imports: &[crate::application::relationship::types::RelationshipImport],
     limits: RelationshipLimits,
-    main_usages: Vec<RawUsage<'s>>,
 ) -> Vec<RawUsage<'s>> {
-    let _ = (language, tokens, declarations);
     let mut site_usages = Vec::new();
     for import in imports {
         if let Some(range) = import.name_range
@@ -156,14 +155,40 @@ pub(super) fn merge_site_usages<'s>(
         }
     }
     site_usages.sort_by_key(|usage| usage.start);
-    let mut usages = main_usages;
-    if site_usages.is_empty() {
-        return usages;
+    site_usages
+}
+
+impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
+    pub(super) fn prepare_site_usages(&mut self, site_usages: Vec<RawUsage<'s>>) {
+        self.site_usages = site_usages.into();
     }
-    usages.reserve(site_usages.len());
-    for site in site_usages {
-        let index = usages.partition_point(|usage| usage.start <= site.start);
-        usages.insert(index, site);
+
+    fn emit_usage(&mut self, usage: RawUsage<'s>) {
+        if let Some(consumer) = self.usage_consumer.as_mut() {
+            consumer(usage);
+        } else {
+            self.usages.push(usage);
+        }
     }
-    usages
+
+    pub(super) fn drain_site_usages(&mut self) {
+        while let Some(site) = self.site_usages.pop_front() {
+            self.emit_usage(site);
+        }
+    }
+
+    pub(super) fn push_usage(&mut self, usage: RawUsage<'s>) {
+        while self
+            .site_usages
+            .front()
+            .is_some_and(|site| site.start < usage.start)
+        {
+            let site = self
+                .site_usages
+                .pop_front()
+                .expect("site usage checked above");
+            self.emit_usage(site);
+        }
+        self.emit_usage(usage);
+    }
 }
