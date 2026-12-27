@@ -240,7 +240,7 @@ impl RelationshipStore {
     ) -> Result<(), code_outline::application::RelationshipError> {
         match self {
             Self::Bounded(workspace) => workspace
-                .index_snapshot(path, language, revision, source.as_str())
+                .index_snapshot_verified(path, language, revision, source)
                 .map(|_| ()),
             Self::Scale(index) => index.index_snapshot_verified(path, language, revision, source),
         }
@@ -256,7 +256,7 @@ impl RelationshipStore {
     ) -> Result<(), code_outline::application::RelationshipError> {
         match self {
             Self::Bounded(workspace) => workspace
-                .index_snapshot_parsed(path, language, revision, source.as_str(), parsed)
+                .index_snapshot_parsed_verified(path, language, revision, source, parsed)
                 .map(|_| ()),
             Self::Scale(index) => {
                 index.index_snapshot_parsed_verified(path, language, revision, source, parsed)
@@ -283,7 +283,7 @@ impl RelationshipStore {
 
     pub(super) fn matches_source_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
         match self {
-            Self::Bounded(workspace) => workspace.matches_source(path, source.as_str()),
+            Self::Bounded(workspace) => workspace.matches_source_verified(path, source),
             Self::Scale(index) => index.matches_source_verified(path, source),
         }
     }
@@ -307,11 +307,12 @@ impl RelationshipStore {
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
         match self {
-            Self::Bounded(workspace) => workspace.upsert_active_parsed(
+            Self::Bounded(workspace) => workspace.upsert_active_parsed_verified(
                 path,
                 language,
                 revision,
-                source.as_str(),
+                source,
+                before_identity,
                 parsed,
                 context,
             ),

@@ -696,7 +696,7 @@ name/ranges/evidence. Source content identity is owned once by
 `SourceIdentity` (length + 64-bit mixing hash, not cryptographic) and
 `VerifiedSource` (`application::source_identity`) computes it exactly once for
 callers passing the same revision through workspace indexes, workspace
-`context_verified`, scale compact relationship caches and helper provenance
+`context_verified`, bounded/scale relationship caches and helper provenance
 (`verified` APIs reuse the identity instead of rehashing); the legacy packed
 `u128` identity form and public
 `RelationshipSnapshot` FNV-1a fingerprint remain compatibility values, not

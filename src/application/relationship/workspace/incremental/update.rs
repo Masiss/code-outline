@@ -21,6 +21,7 @@ pub(in crate::application::relationship) fn try_upsert(
     after_source: &str,
     after_parsed: &ParseResult,
     source_fingerprint: u64,
+    source_identity: crate::application::source_identity::SourceIdentity,
 ) -> Option<RelationshipUpdate> {
     let cached = workspace.snapshots.get(path)?;
     if cached.language != language {
@@ -33,6 +34,7 @@ pub(in crate::application::relationship) fn try_upsert(
     }
     let edit = minimal_edit(before_source, after_source)?;
     let previous_revision = cached.revision;
+    let previous_identity = cached.source_identity;
     let previous_bytes = cached.snapshot.retained_bytes();
     let cached = workspace
         .snapshots
@@ -46,6 +48,7 @@ pub(in crate::application::relationship) fn try_upsert(
             Cached {
                 language,
                 revision: previous_revision,
+                source_identity: previous_identity,
                 snapshot: restored,
             },
         );
@@ -104,6 +107,7 @@ pub(in crate::application::relationship) fn try_upsert(
         Cached {
             language,
             revision,
+            source_identity,
             snapshot,
         },
     );
@@ -173,6 +177,7 @@ mod tests {
             after,
             &after_parsed,
             fnv1a(after),
+            crate::application::source_identity::SourceIdentity::from_source(after),
         )
         .expect("multi-file workspace must use certified incremental patch");
         assert_eq!(update.cached_other_files, 1);

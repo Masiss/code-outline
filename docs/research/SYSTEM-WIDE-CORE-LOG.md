@@ -2328,3 +2328,49 @@ single runs; not a formal gate)
   `git diff --check` PASS.
 - Canonical `tools/check.sh` last PASS on `c47f2a8` (checkpoint 47); not rerun per
   AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 49 — Canonical source identity in bounded RelationshipWorkspace (2026-12-27)
+
+### Problem / finding
+- Checkpoint 46 unified `SourceIdentity` across workspace indexes, scale
+  relationship caches and helper provenance, but bounded `RelationshipWorkspace`
+  still matched cached files through public `RelationshipSnapshot.matches_source`
+  (FNV-1a over source) and had no verified-source API. Helper bounded profile
+  therefore rehashed old and new sources in cache checks despite already holding
+  `VerifiedSource` and previous `SourceEvidence.identity`.
+
+### Change
+- Added internal `source_identity: SourceIdentity` to bounded workspace
+  `Cached` entries (preserved on incremental rollback/restore) and verified APIs:
+  `matches_source_verified`, `index_snapshot[_parsed]_verified`,
+  `upsert_verified`, `upsert_parsed_verified`, `upsert_bound_parsed_verified`, and
+  `upsert_active_parsed_verified` with optional `before_identity` cache hint.
+- Cache-hit checks now compare canonical `SourceIdentity`; public
+  `RelationshipSnapshot.source_fingerprint` remains FNV-1a compatibility output
+  and `matches_source(&str)` wraps `VerifiedSource`.
+- Incremental bounded patch reuses the caller-provided old identity hint to
+  validate old cache identity without rehashing old source, computes the new
+  public FNV fingerprint once, and stores the new `SourceIdentity` in the
+  restored/replaced cache entry. Helper `RelationshipStore::Bounded` branches
+  now pass `VerifiedSource`/`before_identity` instead of raw source strings.
+- Canonical docs updated (ARCHITECTURE/DESIGN bounded identity ownership).
+
+### Integrated measurement (release helper bounded default profile; 299,946 B
+JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
+- baseline c47: initial sync 46.2 ms, edit p50 **19.79 ms**, p95 **22.70 ms**,
+  max **25.17 ms**, HWM/RSS 13,924 / 12,784 KiB.
+- c49: initial sync 45.6 ms, edit p50 **17.66 ms** (−10.8%), p95 **20.88 ms**
+  (−8.0%), max **22.48 ms** (−10.7%), HWM/RSS 14,152 / 13,352 KiB (single-run
+  noise; cache stays small).
+- Scale profile remains covered by checkpoints 46–47 measurements; full
+  application relationship/research-regression and helper protocol suites pass.
+
+### Verification (pending canonical gate)
+- `tools/check.sh --quick --features application` PASS (189 tests via nextest,
+  clippy default/application, architecture rules).
+- Application relationship/active/research regression suites and helper
+  protocol PASS (47/47).
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 111.25s, package-list hygiene). M32 remains
+  OPEN.

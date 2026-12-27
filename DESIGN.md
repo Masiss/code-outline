@@ -196,8 +196,10 @@ compiler fallback.
   public relationship snapshot keeps its FNV-1a compatibility fingerprint).
   `SourceIdentity`/`VerifiedSource` is the single content-identity owner:
   helper sync computes one identity per source revision and passes it through
-  verified workspace-index, relationship-cache and provenance APIs instead of
-  rehashing the source in each subsystem. In helper
+  verified workspace-index, bounded/scale relationship-cache and provenance APIs
+  instead of rehashing the source in each subsystem; bounded workspace cache
+  matching uses canonical `SourceIdentity` internally while public snapshots
+  keep their FNV-1a compatibility fingerprint. In helper
   `--scale` mode the workspace index is source-backed: cold files retain compact
   declaration names/qualified-chain hashes and materialize declaration details
   from validated disk reads on candidate lookup, with a bounded source+parsed

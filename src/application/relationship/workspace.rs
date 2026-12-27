@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::application::source_identity::{SourceIdentity, VerifiedSource};
 use crate::language::Language;
 use crate::parse_outline;
 
@@ -27,6 +28,7 @@ pub const MAX_RELATIONSHIP_SOURCE_BYTES: usize = 1024 * 1024;
 struct Cached {
     language: Language,
     revision: u64,
+    source_identity: SourceIdentity,
     snapshot: RelationshipSnapshot,
 }
 
@@ -87,9 +89,14 @@ impl RelationshipWorkspace {
 
     #[must_use]
     pub fn matches_source(&self, path: &str, source: &str) -> bool {
+        self.matches_source_verified(path, VerifiedSource::new(source))
+    }
+
+    #[must_use]
+    pub fn matches_source_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
         self.snapshots
             .get(path)
-            .is_some_and(|cached| cached.snapshot.matches_source(source))
+            .is_some_and(|cached| cached.source_identity == source.identity())
     }
 
     pub fn remove(&mut self, path: &str) -> bool {
@@ -119,12 +126,23 @@ impl RelationshipWorkspace {
         revision: u64,
         source: &str,
     ) -> Result<(), RelationshipError> {
+        self.index_snapshot_verified(path, language, revision, VerifiedSource::new(source))
+    }
+
+    pub fn index_snapshot_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+    ) -> Result<(), RelationshipError> {
+        let text = source.as_str();
         validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
+        if text.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
-            if cached.language == language && cached.snapshot.matches_source(source) {
+            if cached.language == language && cached.source_identity == source.identity() {
                 if let Some(cached) = self.snapshots.get_mut(path) {
                     cached.revision = revision;
                 }
@@ -133,7 +151,7 @@ impl RelationshipWorkspace {
         } else if self.snapshots.len() >= self.limits.max_workspace_files {
             return Err(RelationshipError::FileLimit);
         }
-        let after = Self::build_snapshot(language, source, self.limits)?;
+        let after = Self::build_snapshot(language, text, self.limits)?;
         let after_bytes = after.retained_bytes();
         let previous_bytes = self
             .snapshots
@@ -154,6 +172,7 @@ impl RelationshipWorkspace {
             Cached {
                 language,
                 revision,
+                source_identity: source.identity(),
                 snapshot: after,
             },
         );
@@ -169,12 +188,30 @@ impl RelationshipWorkspace {
         source: &str,
         parsed: &crate::outline::ParseResult,
     ) -> Result<(), RelationshipError> {
+        self.index_snapshot_parsed_verified(
+            path,
+            language,
+            revision,
+            VerifiedSource::new(source),
+            parsed,
+        )
+    }
+
+    pub fn index_snapshot_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<(), RelationshipError> {
+        let text = source.as_str();
         validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
+        if text.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
-            if cached.language == language && cached.snapshot.matches_source(source) {
+            if cached.language == language && cached.source_identity == source.identity() {
                 if let Some(cached) = self.snapshots.get_mut(path) {
                     cached.revision = revision;
                 }
@@ -183,7 +220,7 @@ impl RelationshipWorkspace {
         } else if self.snapshots.len() >= self.limits.max_workspace_files {
             return Err(RelationshipError::FileLimit);
         }
-        let after = extract::snapshot(source, language, parsed, self.limits);
+        let after = extract::snapshot(text, language, parsed, self.limits);
         let after_bytes = after.retained_bytes();
         let previous_bytes = self
             .snapshots
@@ -204,6 +241,7 @@ impl RelationshipWorkspace {
             Cached {
                 language,
                 revision,
+                source_identity: source.identity(),
                 snapshot: after,
             },
         );
@@ -232,12 +270,23 @@ impl RelationshipWorkspace {
         revision: u64,
         source: &str,
     ) -> Result<RelationshipUpdate, RelationshipError> {
+        self.upsert_verified(path, language, revision, VerifiedSource::new(source))
+    }
+
+    pub fn upsert_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        let text = source.as_str();
         validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
+        if text.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
-            if cached.language == language && cached.snapshot.matches_source(source) {
+            if cached.language == language && cached.source_identity == source.identity() {
                 let cached_other_files = self.snapshots.len().saturating_sub(1);
                 if let Some(cached) = self.snapshots.get_mut(path) {
                     cached.revision = revision;
@@ -256,8 +305,7 @@ impl RelationshipWorkspace {
         } else if self.snapshots.len() >= self.limits.max_workspace_files {
             return Err(RelationshipError::FileLimit);
         }
-        let parsed =
-            parse_outline(source, language).map_err(|_| RelationshipError::ParseFailure)?;
+        let parsed = parse_outline(text, language).map_err(|_| RelationshipError::ParseFailure)?;
         self.upsert_parsed_checked(path, language, revision, source, &parsed)
     }
 
@@ -270,10 +318,27 @@ impl RelationshipWorkspace {
         source: &str,
         bound: crate::application::types::SourceBoundOutline<'_>,
     ) -> Result<RelationshipUpdate, RelationshipError> {
-        if !bound.matches(language, source) {
+        self.upsert_bound_parsed_verified(
+            path,
+            language,
+            revision,
+            VerifiedSource::new(source),
+            bound,
+        )
+    }
+
+    pub fn upsert_bound_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+        bound: crate::application::types::SourceBoundOutline<'_>,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        if !bound.matches_verified(language, source) {
             return Err(RelationshipError::ParseFailure);
         }
-        self.upsert_parsed(path, language, revision, source, bound.parsed())
+        self.upsert_parsed_verified(path, language, revision, source, bound.parsed())
     }
 
     /// Recompute using an already parsed outline to avoid redundant parsing.
@@ -285,12 +350,30 @@ impl RelationshipWorkspace {
         source: &str,
         parsed: &crate::outline::ParseResult,
     ) -> Result<RelationshipUpdate, RelationshipError> {
+        self.upsert_parsed_verified(
+            path,
+            language,
+            revision,
+            VerifiedSource::new(source),
+            parsed,
+        )
+    }
+
+    pub fn upsert_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+        parsed: &crate::outline::ParseResult,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        let text = source.as_str();
         validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
+        if text.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
-            if cached.language == language && cached.snapshot.matches_source(source) {
+            if cached.language == language && cached.source_identity == source.identity() {
                 let cached_other_files = self.snapshots.len().saturating_sub(1);
                 if let Some(cached) = self.snapshots.get_mut(path) {
                     cached.revision = revision;
@@ -317,10 +400,11 @@ impl RelationshipWorkspace {
         path: &str,
         language: Language,
         revision: u64,
-        source: &str,
+        source: VerifiedSource<'_>,
         parsed: &crate::outline::ParseResult,
     ) -> Result<RelationshipUpdate, RelationshipError> {
-        let after = extract::snapshot(source, language, parsed, self.limits);
+        let text = source.as_str();
+        let after = extract::snapshot(text, language, parsed, self.limits);
         let after_bytes = after.retained_bytes();
         let previous_bytes = self
             .snapshots
@@ -368,6 +452,7 @@ impl RelationshipWorkspace {
             Cached {
                 language,
                 revision,
+                source_identity: source.identity(),
                 snapshot: after,
             },
         );
