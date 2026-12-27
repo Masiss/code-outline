@@ -10,6 +10,56 @@ use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
 
+fn try_lower_simple_function_declaration(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    start: u32,
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<Option<()>> {
+    let mut offset = base;
+    let mut name: Option<Span> = None;
+    let mut body_start: Option<u32> = None;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node {
+                field,
+                node: child_node,
+            } => {
+                let field_name = spec.field_name(*field).unwrap_or("");
+                let child_name = spec.node_name(child_node.kind).unwrap_or("");
+                let span = Span::new(offset, offset.saturating_add(child_node.width));
+                if child_name == "type_parameters" {
+                    return None;
+                }
+                if field_name == "name" && child_name == "identifier" {
+                    name = Some(span);
+                } else if field_name == "body" && child_name == "statement_block" {
+                    body_start = Some(span.start);
+                }
+                offset = span.end;
+            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
+        }
+    }
+    let body_start = body_start?;
+    if let Some(name) = name {
+        let range_end = base.saturating_add(node.width);
+        let signature_end = trim_end(source, body_start).max(name.end);
+        let mut fact = super::declarations::declaration_fact(
+            DeclarationFactKind::Function,
+            name,
+            Span::new(start, range_end),
+            Span::new(start, signature_end),
+        );
+        fact.parent = parent;
+        out.push(fact);
+    }
+    Some(Some(()))
+}
+
 pub(super) fn lower_function_declaration(
     spec: &LanguageSpec,
     source: &str,
@@ -19,6 +69,11 @@ pub(super) fn lower_function_declaration(
     parent: Option<u32>,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
+    if let Some(result) =
+        try_lower_simple_function_declaration(spec, source, node, base, start, parent, out)
+    {
+        return result;
+    }
     let mut stream = node_stream(spec, source, node, base)?;
     let mut token = stream.bump()?;
     if stream.text(token) == "async" {

@@ -551,3 +551,21 @@ impl DiagnosticSession {
         matches!(self.state, State::Full(_))
     }
 }
+
+impl IncrementalSession {
+    /// Lower declaration facts from the already-retained Core tree without a
+    /// second legacy outline parse. Returns `None` unless the session is a
+    /// clean full-syntax tree whose frontend lowering covers every item.
+    #[must_use]
+    pub fn declaration_facts(&self) -> Option<Vec<DeclarationFact>> {
+        if self.plan != ParsePlan::FullSyntax
+            || self.status != ParseStatus::Complete
+            || !self.diagnostics.is_empty()
+            || !self.ambiguity_forests.is_empty()
+            || !self.opaque_regions.is_empty()
+        {
+            return None;
+        }
+        crate::engine::facts::declaration_facts_from_tree(self.frontend, &self.source, &self.tree)
+    }
+}

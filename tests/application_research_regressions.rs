@@ -996,6 +996,102 @@ fn core_runtime_reuses_bound_outline_artifact_for_declarations_and_edits() {
 }
 
 #[test]
+fn core_runtime_lowers_declarations_from_retained_tree_and_falls_back_when_needed() {
+    let cases = [
+        (
+            Language::JavaScript,
+            "/** box docs */\nexport class Box {\n  /** run docs */\n  run(x) { return x; }\n}\nconst value = 1;\n",
+        ),
+        (
+            Language::TypeScript,
+            "/** interface docs */\nexport interface Box {\n  value: string;\n}\nexport enum State { Idle, Ready = 2 }\nexport const value: number = 1;\n",
+        ),
+        (
+            Language::Python,
+            "import os\n# docs\nclass Box:\n    \"\"\"doc\"\"\"\n    def run(self, x):\n        return x\nvalue = 1\n",
+        ),
+    ];
+    for (language, source) in cases {
+        let legacy = parse_outline(source, language).unwrap();
+        let mut runtime = ApplicationRuntime::with_defaults();
+        let opened = runtime.open(language, source).unwrap();
+        let declarations = runtime
+            .declarations(opened.document_id, opened.revision)
+            .unwrap();
+        assert_eq!(declarations.len(), legacy.declarations.len());
+        let artifact = runtime
+            .cached_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .expect("tree-lowered outline artifact");
+        assert_eq!(artifact.declarations.len(), legacy.declarations.len());
+        for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+            assert_eq!(lowered.kind, expected.kind);
+            assert_eq!(lowered.name, expected.name);
+            assert_eq!(lowered.range, expected.range);
+            assert_eq!(lowered.signature, expected.signature);
+            assert_eq!(lowered.parent_scope, expected.parent_scope);
+            assert_eq!(lowered.own_scope, expected.own_scope);
+            assert_eq!(lowered.documentation, expected.documentation);
+        }
+    }
+
+    let source = "export class Box {\n  run(x) { return x; }\n}\n";
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let opened = runtime.open(Language::JavaScript, source).unwrap();
+    let start = source.find("Box").unwrap() as u32;
+    let updated = runtime
+        .apply_edit(
+            opened.document_id,
+            opened.revision,
+            Edit::new(start, start + 3, "Crate"),
+        )
+        .unwrap();
+    let declarations = runtime
+        .declarations(updated.document_id, updated.revision)
+        .unwrap();
+    assert_eq!(declarations.len(), 2);
+    assert_eq!(declarations[0].name, "Crate");
+    let edited = source.replace("Box", "Crate");
+    let legacy = parse_outline(&edited, Language::JavaScript).unwrap();
+    let artifact = runtime
+        .cached_outline_artifact(updated.document_id, updated.revision)
+        .unwrap()
+        .expect("edited tree-lowered artifact");
+    assert_eq!(artifact.declarations.len(), legacy.declarations.len());
+    for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(lowered.kind, expected.kind);
+        assert_eq!(lowered.name, expected.name);
+        assert_eq!(lowered.range, expected.range);
+        assert_eq!(lowered.signature, expected.signature);
+        assert_eq!(lowered.parent_scope, expected.parent_scope);
+        assert_eq!(lowered.own_scope, expected.own_scope);
+    }
+
+    let fallback = "module.exports = async () => { const x = 1; return x; };\n";
+    let legacy = parse_outline(fallback, Language::JavaScript).unwrap();
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let opened = runtime.open(Language::JavaScript, fallback).unwrap();
+    let declarations = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert_eq!(declarations.len(), legacy.declarations.len());
+    assert_eq!(declarations[0].name, "exports = async");
+    let artifact = runtime
+        .cached_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("fallback legacy artifact");
+    assert_eq!(artifact.declarations.len(), legacy.declarations.len());
+    for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(lowered.kind, expected.kind);
+        assert_eq!(lowered.name, expected.name);
+        assert_eq!(lowered.range, expected.range);
+        assert_eq!(lowered.signature, expected.signature);
+        assert_eq!(lowered.parent_scope, expected.parent_scope);
+        assert_eq!(lowered.own_scope, expected.own_scope);
+    }
+}
+
+#[test]
 fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_quirk() {
     use std::sync::Arc;
     let source = "import os\n@dec\nasync def foo(a: int, b=1) -> str:\n    \"\"\"doc\"\"\"\n    x = 1\n    return str(a+b)\n\n# Bar docs\n# second line\nclass Bar(Base):\n    def m(self):\n        pass\n\nif x:\n    def nested():\n        pass\n";

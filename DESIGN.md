@@ -167,7 +167,10 @@ compiler fallback.
   artifacts are likewise passed as shared immutable `Arc<ParseResult>` values
   instead of deep-cloning per document/edit; Core backends retain the shared
   artifact for declarations (`cached_outline_artifact`) and parsed edits update
-  the same cache, so `declarations` never reparses a bound document. Stale/
+  the same cache, so `declarations` never reparses a bound document. Retained
+  Core sessions without a bound artifact lower declarations directly from the
+  existing Core tree into that cache, falling back to legacy `parse_outline`
+  only for dirty/opaque/unlowered items. Stale/
   unknown revision returns a clear error; rejected edit/
   replacement leaves source and revision unchanged; accepted mutation advances
   once. Close releases session/accounting. Defaults: 8 documents, 4 MiB total

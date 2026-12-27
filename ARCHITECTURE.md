@@ -650,7 +650,14 @@ artifacts) in their declaration cache and expose it through
 `cached_outline_artifact`, so `ApplicationRuntime::declarations` and helper
 declaration/relationship consumers reuse one artifact without reparsing or
 deep-cloning, and helper document state no longer owns a duplicate parsed
-pointer.
+pointer. When a retained Core session has no bound artifact, declarations lower
+frontend-owned facts directly from its already-materialized `CoreTree`
+(`declaration_facts_from_tree`/`IncrementalSession::declaration_facts`) into the
+same shared artifact cache; only dirty/opaque trees or items without lowering
+fall back to legacy `parse_outline`. Declaration-only workspace/relationship
+indexing still uses the lightweight legacy outline scanner for sources not
+already open in Core, because full or selective Core summary parsing costs
+several times more for declaration extraction alone.
 Source-integrity verification/tracking is independent of parser-cache eviction:
 evicting a cached analysis session must not be reported or used as evidence that
 the source changed. Observed-source identity can be revalidated from source

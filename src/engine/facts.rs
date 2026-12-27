@@ -1,8 +1,9 @@
 //! Bounded syntactic declaration facts derived from a validated green tree.
 //! These are syntax-level facts, not a semantic binding/type/CFG engine.
 
-use crate::engine::schema::LanguageSpec;
-use crate::engine::tree::{CoreTree, WalkItem};
+use crate::engine::frontend::Frontend;
+use crate::engine::schema::{LanguageSpec, NodeFlags};
+use crate::engine::tree::{CoreTree, GreenChild, WalkItem};
 use crate::span::Span;
 
 /// Language-neutral declaration fact emitted by a frontend-owned lowering.
@@ -45,6 +46,76 @@ pub trait DeclarationLowering: Send + Sync {
         base: u32,
         leading_documentation: Option<Span>,
     ) -> Option<Vec<DeclarationFact>>;
+}
+
+/// Lower declaration facts from an already-materialized validated Core tree
+/// without re-lexing or invoking the legacy outline parser. Returns `None` for
+/// dirty/opaque trees or any top-level item whose frontend lowering requires
+/// fallback.
+pub fn declaration_facts_from_tree(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+) -> Option<Vec<DeclarationFact>> {
+    const DIRTY: NodeFlags = NodeFlags::ERROR
+        .union(NodeFlags::RECOVERED)
+        .union(NodeFlags::OPAQUE)
+        .union(NodeFlags::PARTIAL)
+        .union(NodeFlags::CONTEXT_SENSITIVE);
+    let spec = frontend.spec();
+    let lowering = frontend.declaration_lowering()?;
+    if tree.root.flags.intersects(DIRTY) {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut offset = 0u32;
+    let mut pending_doc: Option<Span> = None;
+    for child in tree.root.children.as_slice() {
+        match child {
+            GreenChild::Token(token) => {
+                let span = Span::new(offset, offset.checked_add(token.width)?);
+                offset = span.end;
+                if token.flags.intersects(
+                    crate::engine::schema::TokenFlags::ERROR
+                        | crate::engine::schema::TokenFlags::OPAQUE
+                        | crate::engine::schema::TokenFlags::MISSING,
+                ) {
+                    return None;
+                }
+                if !token.is_trivia() && token.width > 0 {
+                    return None;
+                }
+                match spec.token_name(token.kind) {
+                    Some("doc_comment") => {
+                        let start = pending_doc.map_or(span.start, |current| current.start);
+                        pending_doc = Some(Span::new(start, span.end));
+                    }
+                    Some("comment") => pending_doc = None,
+                    _ => {}
+                }
+            }
+            GreenChild::Node { node, .. } => {
+                if node.flags.intersects(DIRTY) {
+                    return None;
+                }
+                let facts =
+                    lowering.item_declaration_facts(spec, source, node, offset, pending_doc)?;
+                let emitted = !facts.is_empty();
+                let base = u32::try_from(out.len()).ok()?;
+                for mut fact in facts {
+                    if let Some(parent) = fact.parent {
+                        fact.parent = Some(base.checked_add(parent)?);
+                    }
+                    out.push(fact);
+                }
+                if emitted {
+                    pending_doc = None;
+                }
+                offset = offset.checked_add(node.width)?;
+            }
+        }
+    }
+    Some(out)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

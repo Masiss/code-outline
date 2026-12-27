@@ -306,7 +306,20 @@ impl super::ApplicationRuntime {
     }
 }
 
-fn outline_from_facts(facts: Vec<DeclarationFact>) -> ParseResult {
+pub(super) fn declaration_artifact(
+    backend: &Backend,
+    source: &str,
+    language: Language,
+) -> Result<Arc<ParseResult>, ApplicationError> {
+    if let Backend::Core(session) = backend
+        && let Some(facts) = session.declaration_facts()
+    {
+        return Ok(Arc::new(outline_from_facts(facts)));
+    }
+    Ok(Arc::new(crate::parse_outline(source, language)?))
+}
+
+pub(super) fn outline_from_facts(facts: Vec<DeclarationFact>) -> ParseResult {
     use crate::outline::{
         Declaration, ParseResult as OutlineResult, ScopeId, SymbolKind, TextRange,
     };

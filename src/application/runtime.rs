@@ -400,7 +400,8 @@ impl ApplicationRuntime {
                 let parsed = if let Some(parsed) = entry.outline_cache.borrow().clone() {
                     parsed
                 } else {
-                    let parsed = Arc::new(crate::parse_outline(&source, entry.language)?);
+                    let parsed =
+                        backend::declaration_artifact(&entry.backend, &source, entry.language)?;
                     *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
                     parsed
                 };

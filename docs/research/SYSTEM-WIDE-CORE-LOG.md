@@ -3611,3 +3611,68 @@ T8 rather than silently marked complete.
   architecture rules, full clippy matrix, default/analysis/application
   suites, release grammar qualification 7 tests in 95.90 s, package-list
   hygiene). M32 remains OPEN.
+
+## Checkpoint 72 — Comparative artifact-source experiment and Core-tree declaration lowering (2026-12-27)
+
+### Hypothesis / comparative experiment
+First-principles question: should declaration-only workspace/relationship and
+runtime paths eliminate legacy `parse_outline` and use Core-derived artifacts
+everywhere? Two measurements over all 13,714 Core-language files in
+`tests/fixtures` + `corpus-50k`:
+- Legacy lightweight outline parse total: **~442–496 ms** (probe-order variance).
+- Full-syntax Core diagnostic summary + declaration facts: **3,659.4 ms**
+  (13,706/13,714 eligible), ~7.4× slower.
+- Selective Core `ParsePlan::Outline` / `Surface` top-item parsing:
+  **2,494.3 / 2,489.5 ms**, ~5.6× slower than legacy.
+Conclusion: Core summary/selective parsing cannot replace the legacy outline
+scanner for declaration-only workspace/relationship indexing without a large
+latency regression. However, when a retained Core tree is *already* materialized
+by `ApplicationRuntime::new`, parsing the same source again with the legacy
+outline parser is pure duplicated computation.
+
+### Change
+- Added neutral `engine::facts::declaration_facts_from_tree` and
+  `IncrementalSession::declaration_facts`: walk top-level Core tree children
+  with root trivia/doc accumulation, invoke frontend-owned lowering per item,
+  shift parent scopes, and return `None` for dirty/opaque/unlowered trees so
+  callers preserve legacy fallback.
+- `ApplicationRuntime::declarations` for retained Core sessions now lowers facts
+  from the existing Core tree and caches the adapted `ParseResult`; legacy
+  `parse_outline` runs only when tree lowering declines (same 6 JS + 2 Python
+  known fallback files). `CoreDiagnostics`/outline-only paths unchanged.
+- Added a structured fast path for simple body-bearing function declarations in
+  JS/TS lowering to avoid flattening the whole function body token stream per
+  item on large generated files; complex/generic forms still use the shared
+  header scanner.
+- Added runtime regression test covering JS/TS/Python tree-lowered declaration
+  parity (including documentation through cached artifact), edit recomputation,
+  and legacy fallback for module-arrow quirks.
+
+### Result / evidence
+- Tree-facts parity probe over all Core-language fixtures + corpus-50k
+  (13,714 files, including documentation): **13,706 lowered exact, 0
+  mismatches**; remaining 8 are the known 6 JS + 2 Python fallbacks.
+- Direct JS/TS probe unchanged **9,132/9,138 exact**; Python probe unchanged
+  **4,574/4,576 exact**.
+- Integrated `ApplicationRuntime::declarations` measurements (release,
+  alternating baseline/new, 3 runs, exact declaration hashes):
+  - 500 corpus JS/TS files open + declarations: aggregate declaration time
+    **22.4 / 28.7 / 26.4 ms → 8.0 / 7.9 / 7.0 ms** (~3.2× faster; hash
+    `aec5c2e04601afc3` exact both); open timing noise unchanged.
+  - large-5m JS (104,694 declarations): **50.3 / 57.2 / 54.8 ms → 53.6 / 57.8 /
+    51.0 ms** (~equal within noise; hash `36c364b86903ade5` exact both);
+    process HWM ~154,104–154,184 kB both (retained tree dominates).
+  - Helper c80b→c81: **9,000 corpus context 0 diffs**; 48 fixture 0 diffs;
+    large-5m `context` + 4 edits **4/4 JSON SHA-256 exact** (helper uses
+    diagnostics-only path so unchanged; 9,000 run timing noisy, no claim).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; runtime regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  helper 9,000 corpus/fixture/large-5m response parity exact; direct JS/TS and
+  Python lowering probes unchanged exact; tree-facts parity 13,706 exact;
+  runtime regression test PASS; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application suites,
+  release grammar qualification 7 tests in 90.31 s, package-list hygiene).
+  M32 remains OPEN.
