@@ -1831,3 +1831,75 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   temporary probe removed from repository. Docs-only change; `git diff --check`
   checked. Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per
   AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 42 — Source-backed lazy workspace prototype with stamp cache, qualified-chain index and merge updates (2026-12-27)
+
+### Prototype (temporary probe removed; frozen corpus-50k, large-5m, synthetic fixture)
+- Extended the lazy workspace prototype with the blockers identified in
+  checkpoint 41:
+  - Per-file source-content identity plus bounded source+parsed cache validated
+    by filesystem `(len, modified)` stamps on warm hits; metadata changes or
+    cache misses still read the file and verify full content identity before
+    parsing. Cache budget is configurable (8 MiB in tests).
+  - Compact qualified-chain index (`QualRef { hash(u64), file_id<<16|name_id }`)
+    for every enclosing-chain suffix of nested declarations, avoiding reparsing
+    all files sharing a common last segment; qualified lookup resolves chain
+    suffix entries directly, verifies chains from only candidate files, and
+    falls back to exact last-segment lookup (bare fallback) when no qualified
+    match exists.
+  - Incremental ref updates for already-finalized indexes: remove the changed
+    file's narrow/wide/qualified refs and merge sorted new refs instead of
+    rebuilding hashes for every file.
+- Fixture parity: qualified/unqualified/path-filter queries matched
+  `WorkspaceIndex` (0 mismatches), stale disk content was rejected
+  (`stale source`), and lazy upsert update restored parity with a fresh index.
+
+### Comparative measurement (release, noisy host)
+- Corpus-50k (50,000 files, 3,827,252 declarations):
+  - current `WorkspaceIndex` live heap **110,886,998 B (105.75 MiB)**; insert
+    ~3.0–5.8 s.
+  - lazy prototype with qualified-chain index live heap **65,249,223 B
+    (62.23 MiB)** (names 17,907,439 B; rest 47,341,728 B), saving
+    **45,637,775 B (~41% of current live; 43.52 MiB)**; insert ~0.44–1.44 s +
+    finalize/shrink ~0.07–0.12 s.
+  - with 8 MiB cache populated: reported total **73,636,896 B (70.22 MiB)**,
+    cache bytes 8,387,729 B (hits 230,406 / misses 2,356 / evictions 1,838).
+  - parity: 43,042 sampled unqualified queries **0 mismatches** (6,120
+    truncated), 100 path-filtered queries **0 mismatches**; corpus qualified
+    query `C2017.fn_0` parity true, now **0.04–0.05 ms** (down from 224 ms with
+    temporary candidate reparse) thanks to the qualified-chain index.
+  - latency: current 1.9–3.3 s vs lazy cold 12.2–18.8 s vs lazy warm (8 MiB
+    cache) 7.0–12.1 s for 43,042 queries; warm cache reduces parse work and
+    skips read+content-hash on stamp hits, but duplicate/truncated queries still
+    load many files and per-query metadata checks remain slower than in-memory
+    lookup.
+  - one-file same-length rename update: current incremental
+    `upsert_parsed_incremental` 0.01–0.04 ms (`Some`) vs lazy sorted ref-merge
+    update 20–30 ms (prototype has no compact mutable name-index table).
+- large-5m (single 5,242,607 B JS document, 104,694 declarations; adaptive u32
+  name offsets + wide refs needed above 65,535 names/file):
+  - current live **5,814,037 B (5.54 MiB)** vs lazy **1,926,138 B (1.84 MiB)**,
+    saving 3,887,899 B (66.9%); insert 78.3 ms vs 28.3 ms; 53 sampled exact
+    lookups 0 mismatches.
+  - lazy lookup cold 3,633 ms / warm 3,543 ms for 53 queries because the single
+    file's source+parsed entry exceeds the 8 MiB cache budget, so every query
+    reparses the 5 MiB file; update current full `upsert_parsed` 119.9 ms vs
+    lazy ref merge 20.1 ms.
+
+### Decision / open blockers
+- Qualified-chain indexing removed the last-segment reparse cliff
+  (224 ms → ~0.05 ms corpus query), stamp cache validation avoids content-hash
+  work on warm hits, and adaptive wide refs/u32 offsets cover 5 MiB files.
+- Still not production-integrated: lazy warm lookup remains several times slower
+  than in-memory lookup for duplicate-heavy queries; single huge files need a
+  cache budget larger than the savings or an eager fallback; lazy update is
+  ~20–30 ms versus 0.01 ms current incremental patch; and source-backed API
+  needs provider/root/freshness contract. Helper/scale integration should be a
+  deliberate source-backed mode (or hybrid: eager for hot/large files, lazy for
+  cold many-file bulk index) rather than replacing self-contained WorkspaceIndex.
+
+### Verification
+- Prototype parity/measurements on corpus-50k, large-5m and synthetic fixture;
+  temporary probe removed from repository. Docs-only change; `git diff --check`
+  checked. Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per
+  AGENTS docs-only rule. M32 remains OPEN.
