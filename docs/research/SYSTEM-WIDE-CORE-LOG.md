@@ -2440,3 +2440,68 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   `git diff --check` PASS after revert.
 - Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
   per AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 51 — Borrowed runtime-lexical-document relationship token view prototype (2026-12-27)
+
+### Prototype (temporary adapter; removed after measurement)
+- Added a temporary relationship token adapter taking a borrowed canonical
+  lossless token slice (`frontend.tokenize(source).tokens`; same token kind/span
+  stream retained by runtime `DiagnosticSession`: verified 2,198,574 tokens on
+  frozen large-5m) and mapping it directly to relationship tokens with kind-table
+  projection, trivia skipping, line-break accumulation, punct-pair normalization
+  and JS private-id splitting, behind a measurement-only env toggle.
+- Evaluated the prototype as a stand-in for a borrowed relationship token view
+  over the runtime `DiagnosticSession` lexical document (no separate scanner
+  lex pass; still materializes the relationship `Vec<Token>` during the probe so
+  analyzer compatibility can be assessed separately).
+
+### Frozen snapshot parity oracle (13,714 JS/TS/Python files)
+- **17 snapshots differed** (`+2` usage files, `−13` usage files, 2 same-count
+  hash differences) — matching checkpoint-44 Core-token projection deltas:
+  regex escaped-slash corrections, nested-template edge behavior, JSX opaque
+  region losing tag/attribute usages, and Python f-string/continuation quirks.
+- This confirms borrowing runtime lossless tokens alone is not semantically
+  equivalent to the checkpoint-50 finalized projection contract; canonical JSX
+  tag/attribute expansion (and the 28 accepted embedded-expression/regex deltas)
+  must be layered before qualification.
+
+### Comparative cost (release, noisy host, single runs)
+- large-5m JS (5,242,607 B):
+  - existing relationship scanner snapshot: **84.15–94.04 ms**;
+  - runtime-lossless-token adapter snapshot: **126.95–157.14 ms** (+51–67%).
+  - `frontend.tokenize` itself measured **42.0–47.2 ms** for 2,198,574 tokens;
+    the runtime stream includes trivia (vs ~1,308,675 non-trivia coarse tokens),
+    and mapping into the owned relationship token Vec plus analyzer dominates.
+- Python `typing.py` fixture: scanner **3.51–4.31 ms** vs runtime adapter
+  **4.13–5.52 ms** (+18–28%).
+- Memory accounting from checkpoint-50 probe: runtime `DiagnosticSession`
+  retains `26,382,888 B` token capacity + `26,382,900 B` checkpoints (est.
+  59,058,348 B total) vs a separate ~`15,704,100 B` relationship token Vec.
+  A true borrowed analyzer view could avoid that ~15.7 MB transient allocation
+  and projection build (~23.6 ms), but mapping into another owned `Vec<Token>`
+  retains the allocation and is slower than the lightweight scanner.
+- Helper `--scale` baseline large-5m fresh `context`/`outline` (helper c49):
+  context **538.4 ms**, HWM/RSS **121,136 KiB**, 920-byte response sha
+  `94dc4f9420c66526`; outline **540.2 ms**, HWM/RSS **121,292 KiB**, 7,210-byte
+  response sha `14b31088f452c9ef`. These serve as the frozen baseline for a future
+  borrowed-view integration measurement; no integrated borrowed-view helper
+  variant was measured because the analyzer currently accepts `&[Token]` slices
+  across ~40 lexical/analyzer modules.
+
+### Decision / next direction
+- Not integrated; adapter reverted. Runtime/relationship lexical sharing still
+  needs a zero-copy `TokenView`/trait refactor (random access + borrowed slices
+  for segment helpers) so the analyzer can read the runtime token document
+  without allocating/owning a second `Vec<Token>`. The lexical projection also
+  still needs canonical JSX tag/attribute lexemes layered onto the shared view
+  and explicit qualification of the 28 frozen-oracle semantic deltas.
+- Borrowed-view helper HWM/latency target: eliminate ~15.7 MB transient token
+  allocation; latency win requires avoiding per-token `specs.iter().find`/string
+  dispatch and not materializing a second token vector.
+
+### Verification
+- Temporary prototype reverted; working tree contains only this log.
+- `cargo fmt --all -- --check`, `cargo check --features application`,
+  `git diff --check` PASS after revert.
+- Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
+  per AGENTS docs-only rule. M32 remains OPEN.
