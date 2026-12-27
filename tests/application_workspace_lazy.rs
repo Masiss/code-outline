@@ -1,8 +1,8 @@
 #![cfg(feature = "application")]
 
 use code_outline::application::{
-    IndexLimits, SourceBackedWorkspaceIndex, VerifiedSource, WorkspaceError, WorkspaceIndex,
-    WorkspaceRoot,
+    FileRevision, IndexLimits, IndexOutcome, SourceBackedWorkspaceIndex, SourceBoundOutline,
+    VerifiedSource, WorkspaceError, WorkspaceIndex, WorkspaceRoot,
 };
 use code_outline::{Language, parse_outline};
 use std::path::Path;
@@ -265,5 +265,123 @@ fn lazy_index_seeded_parsed_is_reused_by_identity_and_cache_is_bounded() {
         assert!(lazy.cache_bytes() <= cache_limit);
     }
     assert!(lazy.cache_bytes() <= 1024);
+    let _ = std::fs::remove_dir_all(root_path);
+}
+
+#[test]
+fn lazy_index_incrementally_updates_unchanged_name_sets_and_falls_back_on_renames() {
+    let root_path = std::env::temp_dir().join(format!(
+        "code-outline-workspace-lazy-incremental-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root_path);
+    std::fs::create_dir_all(root_path.join("src")).unwrap();
+    let before = "export function f(x) { return x + 1; }\n";
+    std::fs::write(root_path.join("src/app.js"), before).unwrap();
+    let root = WorkspaceRoot::new(root_path.to_str().unwrap().to_owned()).unwrap();
+    let limits = IndexLimits {
+        max_files: 16,
+        max_source_bytes_per_file: 1024 * 1024,
+        max_declarations: 10_000,
+        max_retained_logical_bytes: 16 * 1024 * 1024,
+        ..IndexLimits::default()
+    };
+    let mut lazy = SourceBackedWorkspaceIndex::new_filesystem(&root, limits, 1024 * 1024);
+    let before_parsed = parse_outline(before, Language::JavaScript).unwrap();
+    lazy.upsert_parsed("src/app.js", Language::JavaScript, before, &before_parsed)
+        .unwrap();
+    lazy.finalize();
+
+    let after = "export function f(x) { return x + 2; }\n";
+    std::fs::write(root_path.join("src/app.js"), after).unwrap();
+    let after_parsed = parse_outline(after, Language::JavaScript).unwrap();
+    let outcome = lazy
+        .upsert_bound_parsed_incremental_verified(
+            "src/app.js",
+            Language::JavaScript,
+            VerifiedSource::new(after),
+            SourceBoundOutline::from_verified(
+                Language::JavaScript,
+                VerifiedSource::new(after),
+                &after_parsed,
+            ),
+            before,
+            &before_parsed,
+        )
+        .unwrap()
+        .expect("same-name body edit should update incrementally");
+    assert_eq!(
+        outcome,
+        IndexOutcome::Indexed {
+            revision: FileRevision(2),
+            declarations: 1,
+        }
+    );
+    let lookup = lazy.lookup_query_in_path("f", None).unwrap();
+    assert_eq!(lookup.candidates.len(), 1);
+    assert_eq!(
+        lookup.candidates[0].candidate.file_revision,
+        FileRevision(2)
+    );
+    let candidate = lookup.candidates[0].candidate.clone();
+    assert_eq!(
+        lazy.context(&candidate, after).unwrap().signature_excerpt,
+        "export function f(x)"
+    );
+    assert_eq!(
+        lazy.context(&candidate, before),
+        Err(WorkspaceError::SourceMismatch)
+    );
+    let renamed = "export function g(x) { return x + 2; }\n";
+    std::fs::write(root_path.join("src/app.js"), renamed).unwrap();
+    let renamed_parsed = parse_outline(renamed, Language::JavaScript).unwrap();
+    assert_eq!(
+        lazy.upsert_bound_parsed_incremental_verified(
+            "src/app.js",
+            Language::JavaScript,
+            VerifiedSource::new(renamed),
+            SourceBoundOutline::from_verified(
+                Language::JavaScript,
+                VerifiedSource::new(renamed),
+                &renamed_parsed
+            ),
+            after,
+            &after_parsed,
+        )
+        .unwrap(),
+        None
+    );
+    let outcome = lazy
+        .upsert_bound_parsed_verified(
+            "src/app.js",
+            Language::JavaScript,
+            VerifiedSource::new(renamed),
+            SourceBoundOutline::from_verified(
+                Language::JavaScript,
+                VerifiedSource::new(renamed),
+                &renamed_parsed,
+            ),
+        )
+        .unwrap();
+    assert_eq!(
+        outcome,
+        IndexOutcome::Indexed {
+            revision: FileRevision(3),
+            declarations: 1,
+        }
+    );
+    assert!(
+        lazy.lookup_query_in_path("f", None)
+            .unwrap()
+            .candidates
+            .is_empty()
+    );
+    assert_eq!(
+        lazy.lookup_query_in_path("g", None)
+            .unwrap()
+            .candidates
+            .len(),
+        1
+    );
     let _ = std::fs::remove_dir_all(root_path);
 }

@@ -424,27 +424,24 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             vec![old_name.to_owned(), new_name.to_owned()],
         ));
     }
-    // Pure numeric literal change: literal type and every range are unchanged.
+    // Pure numeric literal change: literal type and every range are unchanged,
+    // even when a minimal edit covers only part of a multi-digit literal.
     let old_digits = old_part.bytes().all(|byte| byte.is_ascii_digit()) && !old_part.is_empty();
     let new_digits = new_part.bytes().all(|byte| byte.is_ascii_digit());
-    if !old_digits || !new_digits {
+    if !old_digits || !new_digits || !isolated_digits(before_source, edit.start, edit.end) {
         return None;
     }
     let (token_start, token_end) = full_token(before_source, start, end)?;
-    if token_start == start && token_end == end {
-        // A standalone number token (not embedded in an identifier).
-        let old_token = before_source.get(token_start..token_end)?;
-        let new_token = after_source.get(token_start..token_end)?;
-        if !old_token
+    let old_token = before_source.get(token_start..token_end)?;
+    let new_token = after_source.get(token_start..token_end)?;
+    if !old_token
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        || !new_token
             .bytes()
             .all(|byte| byte.is_ascii_digit() || byte == b'.')
-            || !new_token
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || byte == b'.')
-        {
-            return None;
-        }
-        return Some((base_delta_coverage(snapshot.coverage()), true, Vec::new()));
+    {
+        return None;
     }
-    None
+    Some((base_delta_coverage(snapshot.coverage()), true, Vec::new()))
 }

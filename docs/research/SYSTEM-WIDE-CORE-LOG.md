@@ -4078,3 +4078,71 @@ the edit or parent/source mapping is uncertain.
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 95.18 s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 81 — Certified incremental updates for local numeric edits and lazy-index name stability (2026-12-27)
+
+### Problem / architecture question
+Helper scale edit refresh on the 5 MB / 104,694-declaration corpus file took
+~270 ms for a one-character edit inside a function body numeric literal. Two
+capabilities independently fell off their incremental paths and recomputed
+whole-file state:
+
+1. Relationship `RelationshipIndex` numeric fast path required `minimal_edit`
+   to cover an entire identifier-boundary token (`isolated_digits`).
+   Changing one digit of `26000` yields a one-character minimal edit, so the
+   certificate failed and the update rebuilt a full lexical snapshot /
+   `remote_name_index` (~250 ms and ~160 MB transient peak).
+2. `SourceBackedWorkspaceIndex` had no incremental lazy update; every edit
+   rebuilt all front-coded declaration names, hash refs and qualified refs
+   (~12 ms for 104k declarations) even when declaration names and scopes were
+   unchanged.
+
+### Change
+- Relationship incremental certificate (`isolated_digits`) now accepts edits
+  inside a numeric token when the maximal identifier-byte run around the edit
+  consists only of digits/dots and is not adjacent to quote/backtick
+  boundaries; quoted digits and identifier-embedded digits still fall back.
+  The shared `patch_snapshot` numeric-literal path uses the same certificate.
+- Lazy workspace index implements `upsert_bound_parsed_incremental_verified`:
+  when ordered declaration names and parent-scope indices match pairwise, the
+  compact front-coded name table, hash refs and qualified refs stay identical;
+  only source identity/revision advance and the stale parsed cache entry is
+  dropped for reseeding. Any name/parent change returns `Ok(None)` to full
+  replacement.
+- Tests: lazy index body-edit incremental update + rename fallback parity, and
+  relationship partial numeric literal patch matching a fresh snapshot with
+  quoted/identifier boundary negatives.
+
+### Rejected exploratory prototype
+Retaining DiagnosticSession declaration facts across helper edits (so helper
+`sync` lowers facts after runtime edit instead of `incremental_outline_parse`)
+was measured and reverted: sequentializing runtime apply before
+structural/relationship work plus fact lowering/artifact rebuild slowed 5 MB
+body/rename sync ~31–32 ms → ~34–35 ms and open ~380 → ~412 ms; the dominant
+cost was relationship/index recomputation, addressed above. Library-only
+retained-fact edit workflows keep the earlier checkpoint 80 result.
+
+### Result / evidence
+- Helper c91→c94 on 5 MB corpus file, body numeric literal edit
+  (`return x + shared_2 + 26000` ↔ `26001`, 10 sequential edits):
+  - c91 baseline median **265.9 / 269.7 ms** (min ~146 ms), HWM
+    **250–260 MB**.
+  - c94 median **15.7 / 14.2 ms** (min **10.6–10.8 ms**), HWM
+    **88.2 MB** (~18× lower edit latency, ~65% lower peak RSS).
+  - Large-file responses differ only in
+    `relationship_delta.coverage_uncertain` false→true for the existing
+    truncated-active-snapshot fast path (more conservative; all other fields
+    exact). On a 200-function fixture, all context/edit responses are exact.
+- Rename edit parity (`compare_context_edit` 4/4 JSON SHA-256 exact):
+  `73171f6e052b`, `1b7273640029`, `503448429524`, `85fc8a5c1984`.
+- Helper c91→c94: **9,000 corpus `context` 0 diffs**; **48 JS/TS fixture
+  0 diffs**; Python 500 corpus same hash `5ee47fbf0acf94ac`.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Helper protocol **47/47 PASS**; new lazy-index/relationship tests PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper parity suites exact;
+  protocol 47/47; new lazy-index/relationship tests PASS; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 94.82 s, package-list hygiene). M32 remains OPEN.

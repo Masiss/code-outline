@@ -154,7 +154,22 @@ pub(in crate::application::relationship) fn isolated_digits(
     let Some((token_start, token_end)) = full_token(source, start as usize, end as usize) else {
         return false;
     };
-    token_start == start as usize && token_end == end as usize
+    if token_start >= token_end {
+        return false;
+    }
+    let bytes = source.as_bytes();
+    let quoted = |byte: Option<&u8>| matches!(byte, Some(b'"' | b'\'' | b'`'));
+    if quoted(
+        token_start
+            .checked_sub(1)
+            .and_then(|index| bytes.get(index)),
+    ) || quoted(bytes.get(token_end))
+    {
+        return false;
+    }
+    bytes[token_start..token_end]
+        .iter()
+        .all(|byte| byte.is_ascii_digit() || *byte == b'.')
 }
 
 #[cfg(test)]
@@ -222,6 +237,43 @@ mod tests {
             workspace.snapshot("src/consumer.js"),
             fresh.snapshot("src/consumer.js")
         );
+    }
+
+    #[test]
+    fn partial_numeric_literal_edit_patches_without_full_rebuild() {
+        let before = "function f() { return 26000; }\n";
+        let after = "function f() { return 26001; }\n";
+        let before_parsed = parsed(before);
+        let after_parsed = parsed(after);
+        let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+        workspace
+            .upsert("src/lib.js", Language::JavaScript, 1, before)
+            .unwrap();
+        let update = try_upsert(
+            &mut workspace,
+            "src/lib.js",
+            Language::JavaScript,
+            2,
+            before,
+            &before_parsed,
+            after,
+            &after_parsed,
+            fnv1a(after),
+            crate::application::source_identity::SourceIdentity::from_source(after),
+        )
+        .expect("partial numeric literal edit must use certified incremental patch");
+        assert!(update.recomputed);
+        let mut fresh = RelationshipWorkspace::new(RelationshipLimits::default());
+        fresh
+            .upsert("src/lib.js", Language::JavaScript, 2, after)
+            .unwrap();
+        assert_eq!(
+            workspace.snapshot("src/lib.js"),
+            fresh.snapshot("src/lib.js")
+        );
+        assert!(!isolated_digits("\"26000\"", 5, 6));
+        assert!(!isolated_digits("name_26000", 8, 9));
+        assert!(isolated_digits("return 26000;", 10, 11));
     }
 
     #[test]

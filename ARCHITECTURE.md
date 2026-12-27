@@ -751,7 +751,11 @@ file stamps `(len, modified)` and content identity; reads/misses verify full
 content identity before parsing, and stale/mutated sources fail with
 `SourceMismatch`. A bounded caller-configured source+parsed cache is keyed by
 file; pending ref/qualified-ref deltas avoid whole-index rewrites for single-file
-updates and compact when bounded thresholds are reached. Helper `--scale` uses
+updates and compact when bounded thresholds are reached. Incremental lazy-index
+updates accept an unchanged ordered declaration-name/parent-scope list and only
+advance source identity/revision (and invalidate the cached parse) instead of
+rebuilding front-coded names, hash refs and qualified refs; any name-set change
+falls back to full replacement. Helper `--scale` uses
 this index behind a validated filesystem provider (symlink/excluded-path/root
 checks) with a 16 MiB cache; default helper mode keeps eager `WorkspaceIndex`.
 Helper scale live-check target snapshots reuse that verified source+parsed cache
@@ -793,7 +797,11 @@ inherent name lookup. Scale active updates use a lexical snapshot tier (no
 semantic side tables) for change deltas and accept conservative declaration-name
 edit patches only after fresh `declarations_match_parsed` and clean diagnostic
 parity validation; patched active snapshots refresh their source fingerprint.
-Borrowed runtime-token views precompute per-language token class/embedded-syntax
+Same-length digit-only edits inside an unquoted numeric literal token (including
+partial multi-digit literal edits whose minimal diff covers one digit) are
+certified directly even when the edit does not span the whole literal; quoted
+and identifier-embedded digits stay on the conservative fallback. Borrowed
+runtime-token views precompute per-language token class/embedded-syntax
 tables once and validate/map in one pass instead of rescanning token specs per
 token, keeping active relationship extraction cheap while passive extraction
 keeps its single-pass application scanner.

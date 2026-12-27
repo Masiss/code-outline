@@ -80,17 +80,24 @@ impl SourceBackedWorkspaceIndex {
     #[allow(clippy::too_many_arguments)]
     pub fn upsert_bound_parsed_incremental_verified(
         &mut self,
-        _path: &str,
+        path: &str,
         language: Language,
         source: VerifiedSource<'_>,
         bound: crate::application::types::SourceBoundOutline<'_>,
-        _before_source: &str,
-        _before_parsed: &crate::outline::ParseResult,
+        before_source: &str,
+        before_parsed: &crate::outline::ParseResult,
     ) -> Result<Option<IndexOutcome>, WorkspaceError> {
         if !bound.matches_verified(language, source) {
             return Err(WorkspaceError::SourceMismatch);
         }
-        Ok(None)
+        self.upsert_parsed_incremental_verified(
+            path,
+            language,
+            source,
+            bound.parsed(),
+            before_source,
+            before_parsed,
+        )
     }
 
     pub fn clear(&mut self) -> Result<(), WorkspaceError> {

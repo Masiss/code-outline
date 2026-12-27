@@ -139,6 +139,63 @@ impl SourceBackedWorkspaceIndex {
         self.upsert_parsed_verified(path, language, VerifiedSource::new(source), parsed)
     }
 
+    /// Incrementally advance a file when the ordered declaration names and
+    /// parent-scope indices are unchanged: the compact name table, hash refs
+    /// and qualified refs stay identical, so only provenance/revision change.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn upsert_parsed_incremental_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        parsed: &ParseResult,
+        before_source: &str,
+        before_parsed: &ParseResult,
+    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
+        let source_text = source.as_str();
+        if source_text.len() > self.limits.max_source_bytes_per_file
+            || parsed.declarations.len() > self.limits.max_declarations
+            || parsed.declarations.len() != before_parsed.declarations.len()
+        {
+            return Ok(None);
+        }
+        let workspace_path = WorkspacePath::new(path)?;
+        let Some(id) = self.find_path(workspace_path.as_str()) else {
+            return Ok(None);
+        };
+        let Some(Some(file)) = self.files.get(id as usize) else {
+            return Ok(None);
+        };
+        let before_identity = VerifiedSource::new(before_source).identity().as_u128();
+        if file.language != language
+            || file.identity != before_identity
+            || file.declaration_count != before_parsed.declarations.len()
+        {
+            return Ok(None);
+        }
+        if !same_indexed_names(before_source, before_parsed, source_text, parsed) {
+            return Ok(None);
+        }
+        let new_revision = file
+            .revision
+            .checked_add(1)
+            .ok_or(WorkspaceError::RevisionExhausted)?;
+        let identity = source.identity().as_u128();
+        self.cache_order.retain(|item| *item != id);
+        if let Some(entry) = self.cache.remove(&id) {
+            self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
+        }
+        if let Some(Some(file)) = self.files.get_mut(id as usize) {
+            file.identity = identity;
+            file.revision = new_revision;
+        }
+        self.revision = self.revision.saturating_add(1);
+        Ok(Some(IndexOutcome::Indexed {
+            revision: FileRevision(new_revision),
+            declarations: parsed.declarations.len(),
+        }))
+    }
+
     pub fn upsert_parsed_verified(
         &mut self,
         path: &str,
@@ -337,4 +394,25 @@ impl SourceBackedWorkspaceIndex {
         self.revision = self.revision.saturating_add(1);
         true
     }
+}
+
+fn same_indexed_names(
+    before_source: &str,
+    before_parsed: &ParseResult,
+    source: &str,
+    parsed: &ParseResult,
+) -> bool {
+    if before_parsed.declarations.len() != parsed.declarations.len() {
+        return false;
+    }
+    for (old, new) in before_parsed.declarations.iter().zip(&parsed.declarations) {
+        if old.parent_scope != new.parent_scope {
+            return false;
+        }
+        match (old.name.text(before_source), new.name.text(source)) {
+            (Some(left), Some(right)) if left == right => {}
+            _ => return false,
+        }
+    }
+    true
 }
