@@ -21,6 +21,7 @@ pub enum SourceError {
     InvalidRangeOrder,
     OverlappingRanges,
     InvalidReplacement,
+    SourceMismatch,
 }
 
 impl fmt::Display for SourceError {
@@ -33,6 +34,7 @@ impl fmt::Display for SourceError {
             Self::InvalidRangeOrder => f.write_str("included ranges are not sorted"),
             Self::OverlappingRanges => f.write_str("included ranges overlap"),
             Self::InvalidReplacement => f.write_str("replacement is not valid UTF-8"),
+            Self::SourceMismatch => f.write_str("provided source does not match the edit result"),
         }
     }
 }
@@ -224,6 +226,35 @@ impl Edit {
         out.push_str(&self.replacement);
         out.push_str(&source[self.end as usize..]);
         Ok(out)
+    }
+
+    /// True when `after` is exactly this edit applied to `before`, without
+    /// allocating the replacement string. Callers use this to adopt an
+    /// already-owned replacement source Arc while preserving edit provenance.
+    pub(crate) fn matches_result(&self, before: &str, after: &str) -> bool {
+        let start = self.start as usize;
+        let end = self.end as usize;
+        if start > end
+            || end > before.len()
+            || start > after.len()
+            || !before.is_char_boundary(start)
+            || !before.is_char_boundary(end)
+        {
+            return false;
+        }
+        let replacement_len = self.replacement.len();
+        let Some(replacement_end) = start.checked_add(replacement_len) else {
+            return false;
+        };
+        let Some(suffix_after_start) = replacement_end.checked_add(before.len() - end) else {
+            return false;
+        };
+        if after.len() != suffix_after_start {
+            return false;
+        }
+        after.get(..start) == Some(&before[..start])
+            && after.get(start..replacement_end) == Some(self.replacement.as_str())
+            && after.get(replacement_end..) == Some(&before[end..])
     }
 
     /// Map an old byte offset to the new source, or `None` if it lies inside

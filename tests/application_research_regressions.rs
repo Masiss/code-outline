@@ -882,3 +882,71 @@ fn outline_runtime_shares_parsed_artifacts_without_deep_clone() {
         .expect("outline backend artifact after edit");
     assert!(Arc::ptr_eq(&next_parsed, &artifact));
 }
+
+#[test]
+fn runtime_edit_adopts_shared_replacement_source_for_core_and_outline() {
+    use std::sync::Arc;
+    let mut runtime = ApplicationRuntime::with_defaults();
+
+    let outline_source: Arc<str> = Arc::from("fn alpha() -> u32 { 1 }\n");
+    let outline_opened = runtime
+        .open_shared(Language::Rust, Arc::clone(&outline_source))
+        .unwrap();
+    let outline_next: Arc<str> = Arc::from("fn omega() -> u32 { 1 }\n");
+    let start = outline_source.find("alpha").unwrap() as u32;
+    let outline_edit = Edit::new(start, start + 5, "omega");
+    let outline_updated = runtime
+        .apply_edit_with_source_shared(
+            outline_opened.document_id,
+            outline_opened.revision,
+            outline_edit.clone(),
+            Arc::clone(&outline_next),
+            None,
+        )
+        .unwrap();
+    let outline_kept = runtime
+        .source(outline_updated.document_id, outline_updated.revision)
+        .unwrap();
+    assert!(Arc::ptr_eq(&outline_kept, &outline_next));
+    let outline_bad: Arc<str> = Arc::from("fn other() -> u32 { 1 }\n");
+    assert!(
+        runtime
+            .apply_edit_with_source_shared(
+                outline_updated.document_id,
+                outline_updated.revision,
+                outline_edit,
+                outline_bad,
+                None,
+            )
+            .is_err()
+    );
+    assert_eq!(
+        runtime
+            .source(outline_updated.document_id, outline_updated.revision)
+            .unwrap()
+            .as_ref(),
+        outline_next.as_ref()
+    );
+
+    let core_source: Arc<str> = Arc::from("export function alpha(x) { return x + 1; }\n");
+    let core_opened = runtime
+        .open_shared(Language::JavaScript, Arc::clone(&core_source))
+        .unwrap();
+    let core_next: Arc<str> = Arc::from("export function omega(x) { return x + 1; }\n");
+    let core_start = core_source.find("alpha").unwrap() as u32;
+    let core_edit = Edit::new(core_start, core_start + 5, "omega");
+    let core_updated = runtime
+        .apply_edit_with_source_shared(
+            core_opened.document_id,
+            core_opened.revision,
+            core_edit,
+            Arc::clone(&core_next),
+            None,
+        )
+        .unwrap();
+    let core_kept = runtime
+        .source(core_updated.document_id, core_updated.revision)
+        .unwrap();
+    assert!(Arc::ptr_eq(&core_kept, &core_next));
+    assert_eq!(core_updated.revision.0, core_opened.revision.0 + 1);
+}

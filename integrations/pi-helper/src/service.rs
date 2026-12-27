@@ -1114,15 +1114,13 @@ impl Service {
                     update
                 })
             });
-            let applied = match new_parse.as_ref() {
-                Some(parsed) => runtime.apply_edit_with_parsed_shared(
-                    id,
-                    revision,
-                    edit.clone(),
-                    Arc::clone(parsed),
-                ),
-                None => runtime.apply_edit(id, revision, edit.clone()),
-            };
+            let applied = runtime.apply_edit_with_source_shared(
+                id,
+                revision,
+                edit.clone(),
+                Arc::clone(&source),
+                new_parse.clone(),
+            );
             let structural = structural_thread.join().unwrap_or_else(|_| {
                 code_outline::application::StructuralDelta {
                     changes: Vec::new(),

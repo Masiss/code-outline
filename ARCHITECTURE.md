@@ -627,11 +627,16 @@ Core/application/helper source ownership can share one immutable `Arc<str>`:
 the caller's allocation, `ApplicationRuntime::open_shared`/
 `open_with_bound_outline_shared` and `ApplicationRuntime::source` expose the
 same allocation, and helper document state uses the runtime-owned source Arc
-after edits instead of duplicating persistent source bytes. Outline-only
-parsed artifacts are shared as immutable `Arc<ParseResult>` between runtime and
-helper (`open_with_bound_parsed_shared`/`apply_edit_with_parsed_shared`); core
-summary mode does not retain a runtime copy of the helper's legacy outline
-artifact.
+after edits instead of duplicating persistent source bytes. Edit paths can also
+adopt a caller-owned replacement source (`IncrementalSession`/
+`DiagnosticSession::apply_edit_with_source*`, `ApplicationRuntime::
+apply_edit_with_source_shared`), accepting it only after allocation-free proof
+that it equals the edit applied to the committed source (`Edit::matches_result`;
+mismatch is `SourceError::SourceMismatch`); otherwise edits materialize their
+own source. Outline-only parsed artifacts are shared as immutable
+`Arc<ParseResult>` between runtime and helper
+(`open_with_bound_parsed_shared`/`apply_edit_with_parsed_shared`); core summary
+mode does not retain a runtime copy of the helper's legacy outline artifact.
 Source-integrity verification/tracking is independent of parser-cache eviction:
 evicting a cached analysis session must not be reported or used as evidence that
 the source changed. Observed-source identity can be revalidated from source

@@ -255,13 +255,30 @@ impl DiagnosticSession {
         &mut self,
         edit: Edit,
         cancel: Option<&CancelToken>,
+        source_override: Option<Arc<str>>,
     ) -> Result<DiagnosticSnapshot, EngineError> {
         let State::Summary(summary) = &mut self.state else {
             return Err(EngineError::UnsupportedPlan("summary_expected"));
         };
         let old_source = Arc::clone(&summary.source);
         let old_token_count = summary.lex.lexed.tokens.len();
-        let new_source = edit.apply(&old_source).map_err(EngineError::InvalidEdit)?;
+        let new_source: Arc<str> = match source_override {
+            Some(source) => {
+                edit.validate(&old_source)
+                    .map_err(EngineError::InvalidEdit)?;
+                if !edit.matches_result(&old_source, &source) {
+                    return Err(EngineError::InvalidEdit(
+                        crate::engine::source::SourceError::SourceMismatch,
+                    ));
+                }
+                source
+            }
+            None => Arc::from(
+                edit.apply(&old_source)
+                    .map_err(EngineError::InvalidEdit)?
+                    .into_boxed_str(),
+            ),
+        };
         if new_source.len() > u32::MAX as usize
             || new_source.len() as u64 > self.limits.max_source_bytes
         {
@@ -367,7 +384,7 @@ impl DiagnosticSession {
         work.reused_tokens = reused_prefix_tokens.saturating_add(reused_suffix_tokens);
         work.input_bytes = new_source.len() as u64;
         work.inspected_bytes = new_source.len() as u64;
-        summary.source = Arc::from(new_source);
+        summary.source = new_source;
         new_items.extend(middle_items);
         new_items.extend(suffix);
         summary.items = new_items;
@@ -378,10 +395,11 @@ impl DiagnosticSession {
 
     fn fallback_full_edit(
         &mut self,
-        new_source: String,
+        new_source: Arc<str>,
         cancel: Option<&CancelToken>,
     ) -> Result<DiagnosticSnapshot, EngineError> {
-        let session = IncrementalSession::open(self.frontend, self.plan, new_source, self.limits)?;
+        let session =
+            IncrementalSession::open_shared(self.frontend, self.plan, new_source, self.limits)?;
         let status = session.status();
         if status == ParseStatus::Cancelled
             || matches!(status, ParseStatus::ResourceExceeded(_))
@@ -409,7 +427,7 @@ impl DiagnosticSession {
     /// the committed source/revision/diagnostics unchanged and return that
     /// snapshot with the requested failure status.
     pub fn apply_edit(&mut self, edit: Edit) -> Result<DiagnosticSnapshot, EngineError> {
-        self.apply_edit_inner(edit, None)
+        self.apply_edit_inner(edit, None, None)
     }
 
     pub fn apply_edit_cancellable(
@@ -417,23 +435,47 @@ impl DiagnosticSession {
         edit: Edit,
         cancel: &CancelToken,
     ) -> Result<DiagnosticSnapshot, EngineError> {
-        self.apply_edit_inner(edit, Some(cancel))
+        self.apply_edit_inner(edit, Some(cancel), None)
+    }
+
+    /// Apply an edit while adopting a caller-owned replacement source Arc.
+    /// The source must equal `edit` applied to the current committed source.
+    pub fn apply_edit_with_source(
+        &mut self,
+        edit: Edit,
+        source: Arc<str>,
+    ) -> Result<DiagnosticSnapshot, EngineError> {
+        self.apply_edit_inner(edit, None, Some(source))
+    }
+
+    pub fn apply_edit_with_source_cancellable(
+        &mut self,
+        edit: Edit,
+        source: Arc<str>,
+        cancel: &CancelToken,
+    ) -> Result<DiagnosticSnapshot, EngineError> {
+        self.apply_edit_inner(edit, Some(cancel), Some(source))
     }
 
     fn apply_edit_inner(
         &mut self,
         edit: Edit,
         cancel: Option<&CancelToken>,
+        source_override: Option<Arc<str>>,
     ) -> Result<DiagnosticSnapshot, EngineError> {
         if matches!(self.state, State::Summary(_)) {
-            return self.apply_summary_edit(edit, cancel);
+            return self.apply_summary_edit(edit, cancel, source_override);
         }
         let State::Full(session) = &mut self.state else {
             unreachable!("summary state handled above");
         };
-        let result = match cancel {
-            Some(cancel) => session.apply_edit_cancellable(edit, cancel)?,
-            None => session.apply_edit(edit)?,
+        let result = match (cancel, source_override) {
+            (Some(cancel), Some(source)) => {
+                session.apply_edit_with_source_cancellable(edit, source, cancel)?
+            }
+            (Some(cancel), None) => session.apply_edit_cancellable(edit, cancel)?,
+            (None, Some(source)) => session.apply_edit_with_source(edit, source)?,
+            (None, None) => session.apply_edit(edit)?,
         };
         let status = result.status;
         if status == ParseStatus::Cancelled || matches!(status, ParseStatus::ResourceExceeded(_)) {

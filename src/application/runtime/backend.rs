@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::engine::api::Engine;
+use crate::engine::cancel::CancelToken;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::session::{DiagnosticSession, IncrementalSession};
 use crate::engine::source::Edit;
@@ -100,6 +101,62 @@ pub(super) fn open_backend(
 }
 
 impl super::ApplicationRuntime {
+    /// Apply an edit against an exact current revision. Failed validation or
+    /// parsing does not advance the application revision.
+    pub fn apply_edit(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, None, None, None)
+    }
+
+    /// Apply an edit with cooperative cancellation. Cancellation leaves the
+    /// committed revision/source/tree unchanged and returns a snapshot with
+    /// `AppParseStatus::Cancelled`.
+    pub fn apply_edit_cancellable(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        cancel: &CancelToken,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, None, Some(cancel), None)
+    }
+
+    /// Apply an edit using an already parsed replacement outline for
+    /// outline-only backends; core backends still apply incrementally.
+    pub fn apply_edit_with_parsed(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        parsed: &ParseResult,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(
+            id,
+            expected,
+            edit,
+            Some(Arc::new(parsed.clone())),
+            None,
+            None,
+        )
+    }
+
+    /// Apply an edit while adopting a caller-owned replacement source Arc.
+    /// The source must equal `edit` applied to the current committed source.
+    pub fn apply_edit_with_source_shared(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        source: Arc<str>,
+        parsed: Option<Arc<ParseResult>>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, parsed, None, Some(source))
+    }
+
     /// Open while sharing the caller's immutable source allocation.
     pub fn open_shared(
         &mut self,
@@ -129,7 +186,7 @@ impl super::ApplicationRuntime {
         edit: Edit,
         parsed: Arc<ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, Some(parsed), None)
+        self.apply_edit_internal(id, expected, edit, Some(parsed), None, None)
     }
 
     /// Return the shared legacy outline artifact for an Outline backend:

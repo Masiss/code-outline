@@ -153,7 +153,10 @@ compiler fallback.
   (`open_shared`/`open_with_bound_outline_shared`); `runtime.source(id,
   expected_revision)` returns the current shared allocation, and the Pi helper
   reuses it across document/index/relationship consumers instead of retaining a
-  second source copy. Outline-only parsed outline artifacts are likewise passed
+  second source copy. Edits can adopt the caller's replacement source Arc via
+  `apply_edit_with_source_shared` after allocation-free edit-result matching,
+  avoiding a second source allocation/copy; mismatched sources are rejected
+  without advancing revision. Outline-only parsed outline artifacts are likewise passed
   as shared immutable `Arc<ParseResult>` values instead of deep-cloning per
   document/edit. Stale/unknown revision returns a clear error; rejected edit/
   replacement leaves source and revision unchanged; accepted mutation advances

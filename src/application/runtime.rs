@@ -150,49 +150,14 @@ impl ApplicationRuntime {
         self.snapshot(id)
     }
 
-    /// Apply an edit against an exact current revision. Failed validation or
-    /// parsing does not advance the application revision.
-    pub fn apply_edit(
-        &mut self,
-        id: DocumentId,
-        expected: DocumentRevision,
-        edit: Edit,
-    ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, None, None)
-    }
-
-    /// Apply an edit with cooperative cancellation. Cancellation leaves the
-    /// committed revision/source/tree unchanged and returns a snapshot with
-    /// `AppParseStatus::Cancelled`.
-    pub fn apply_edit_cancellable(
-        &mut self,
-        id: DocumentId,
-        expected: DocumentRevision,
-        edit: Edit,
-        cancel: &CancelToken,
-    ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, None, Some(cancel))
-    }
-
-    /// Apply an edit using an already parsed replacement outline for
-    /// outline-only backends; core backends still apply incrementally.
-    pub fn apply_edit_with_parsed(
-        &mut self,
-        id: DocumentId,
-        expected: DocumentRevision,
-        edit: Edit,
-        parsed: &crate::outline::ParseResult,
-    ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, Some(Arc::new(parsed.clone())), None)
-    }
-
-    fn apply_edit_internal(
+    pub(super) fn apply_edit_internal(
         &mut self,
         id: DocumentId,
         expected: DocumentRevision,
         edit: Edit,
         parsed_override: Option<Arc<crate::outline::ParseResult>>,
         cancel: Option<&CancelToken>,
+        source_override: Option<Arc<str>>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
@@ -205,6 +170,14 @@ impl ApplicationRuntime {
         let old_source = entry.source();
         edit.validate(&old_source)
             .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
+        if let Some(provided) = source_override.as_ref()
+            && !edit.matches_result(&old_source, provided)
+        {
+            return Err(crate::engine::frontend::EngineError::InvalidEdit(
+                crate::engine::source::SourceError::SourceMismatch,
+            )
+            .into());
+        }
         let new_len = old_source
             .len()
             .saturating_sub((edit.end - edit.start) as usize)
@@ -222,9 +195,13 @@ impl ApplicationRuntime {
         let mut rollback_status: Option<AppParseStatus> = None;
         match &mut entry.backend {
             Backend::Core(session) => {
-                let result = match cancel {
-                    Some(token) => session.apply_edit_cancellable(edit, token)?,
-                    None => session.apply_edit(edit)?,
+                let result = match (cancel, source_override) {
+                    (Some(token), Some(source)) => {
+                        session.apply_edit_with_source_cancellable(edit, source, token)?
+                    }
+                    (None, Some(source)) => session.apply_edit_with_source(edit, source)?,
+                    (Some(token), None) => session.apply_edit_cancellable(edit, token)?,
+                    (None, None) => session.apply_edit(edit)?,
                 };
                 if result.status == crate::engine::diagnostics::ParseStatus::Cancelled
                     || matches!(
@@ -236,9 +213,13 @@ impl ApplicationRuntime {
                 }
             }
             Backend::CoreDiagnostics(session) => {
-                let result = match cancel {
-                    Some(token) => session.apply_edit_cancellable(edit, token)?,
-                    None => session.apply_edit(edit)?,
+                let result = match (cancel, source_override) {
+                    (Some(token), Some(source)) => {
+                        session.apply_edit_with_source_cancellable(edit, source, token)?
+                    }
+                    (None, Some(source)) => session.apply_edit_with_source(edit, source)?,
+                    (Some(token), None) => session.apply_edit_cancellable(edit, token)?,
+                    (None, None) => session.apply_edit(edit)?,
                 };
                 if result.status == crate::engine::diagnostics::ParseStatus::Cancelled
                     || matches!(
@@ -250,9 +231,14 @@ impl ApplicationRuntime {
                 }
             }
             Backend::Outline { source, parsed } => {
-                let new_source = edit
-                    .apply(source)
-                    .map_err(crate::engine::frontend::EngineError::InvalidEdit)?;
+                let new_source = match source_override {
+                    Some(source) => source,
+                    None => Arc::from(
+                        edit.apply(source)
+                            .map_err(crate::engine::frontend::EngineError::InvalidEdit)?
+                            .into_boxed_str(),
+                    ),
+                };
                 if cancel.is_some_and(CancelToken::is_cancelled) {
                     rollback_status = Some(AppParseStatus::Cancelled);
                 } else {
@@ -263,7 +249,7 @@ impl ApplicationRuntime {
                     if cancel.is_some_and(CancelToken::is_cancelled) {
                         rollback_status = Some(AppParseStatus::Cancelled);
                     } else {
-                        *source = Arc::from(new_source);
+                        *source = new_source;
                         *parsed = new_parsed;
                     }
                 }

@@ -27,6 +27,7 @@ mod localized;
 mod memory;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
+mod source_edit;
 
 pub use diagnostic::{DiagnosticMemoryStats, DiagnosticSession, DiagnosticSnapshot};
 pub use memory::SessionMemoryStats;
@@ -277,23 +278,6 @@ impl IncrementalSession {
         self.tree.stats()
     }
 
-    /// Apply a validated edit and perform conservative incremental lexing and
-    /// reparsing. The old snapshots remain immutable and valid for their source.
-    pub fn apply_edit(&mut self, edit: Edit) -> Result<CoreParseResult, EngineError> {
-        self.apply_edit_inner(edit, None)
-    }
-
-    /// Apply an edit with cooperative cancellation. If cancellation is
-    /// observed, the committed source/tree/revision are left unchanged and
-    /// the returned result has `ParseStatus::Cancelled`.
-    pub fn apply_edit_cancellable(
-        &mut self,
-        edit: Edit,
-        cancel: &CancelToken,
-    ) -> Result<CoreParseResult, EngineError> {
-        self.apply_edit_inner(edit, Some(cancel))
-    }
-
     fn rolled_back_result(&self, status: ParseStatus, work: WorkCounters) -> CoreParseResult {
         CoreParseResult {
             language_id: self.frontend.spec().id,
@@ -328,13 +312,28 @@ impl IncrementalSession {
         &mut self,
         edit: Edit,
         cancel: Option<&CancelToken>,
+        source_override: Option<Arc<str>>,
     ) -> Result<CoreParseResult, EngineError> {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return Ok(self.cancelled_result(self.work.clone()));
         }
         edit.validate(&self.source)
             .map_err(EngineError::InvalidEdit)?;
-        let new_source = edit.apply(&self.source).map_err(EngineError::InvalidEdit)?;
+        let new_source: Arc<str> = match source_override {
+            Some(source) => {
+                if !edit.matches_result(&self.source, &source) {
+                    return Err(EngineError::InvalidEdit(
+                        crate::engine::source::SourceError::SourceMismatch,
+                    ));
+                }
+                source
+            }
+            None => Arc::from(
+                edit.apply(&self.source)
+                    .map_err(EngineError::InvalidEdit)?
+                    .into_boxed_str(),
+            ),
+        };
         if new_source.len() > u32::MAX as usize {
             return Err(EngineError::SourceTooLarge);
         }
@@ -558,7 +557,7 @@ impl IncrementalSession {
             self.restore_lex_after_rollback(lex_document_touched);
             return Ok(self.rolled_back_result(status, work));
         }
-        self.source = Arc::from(new_source.into_boxed_str());
+        self.source = new_source;
         self.revision = self.revision.saturating_add(1);
         self.tree = result.tree.clone();
         self.diagnostics = result.diagnostics.clone();

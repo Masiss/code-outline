@@ -1629,3 +1629,53 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 611.61s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 38 — Adopt caller-owned replacement source Arcs on edit (2026-12-27)
+
+### Problem / finding
+- Helper `sync` already reads the edited file into an `Arc<str>` for workspace/
+  relationship/runtime-open consumers, but every edit path still called
+  `Edit::apply`, allocating a `String` and then copying it into a new `Arc<str>`
+  inside the session (`IncrementalSession`/`DiagnosticSession`) or runtime
+  Outline backend. That added two source-sized allocations/copies per edit and
+  allocator churn across repeated edits; a repeated-edit core probe showed live
+  heap stable (85.13 MiB) and core VmHWM stable (123.7 MB), so the residual
+  helper edit-stream growth is allocator/helper-side churn rather than retained
+  live state.
+
+### Change
+- Added allocation-free `Edit::matches_result` and `SourceError::SourceMismatch`.
+  Sessions expose `apply_edit_with_source` / `apply_edit_with_source_cancellable`
+  (with incremental session methods split into `session/source_edit.rs` to keep
+  the architecture size budget), and `DiagnosticSession` summary/full fallback
+  paths preserve the provided Arc (`fallback_full_edit` opens shared).
+- `ApplicationRuntime` exposes `apply_edit_with_source_shared`; its internal
+  edit path validates the provided source against the old source+edit, reuses
+  the Arc for Core/CoreDiagnostics/Outline backends, and rejects mismatch
+  atomically. `runtime_apply`/`open` wrappers were moved to `runtime/backend.rs`
+  to keep `runtime.rs` within the 600-line budget.
+- Pi helper sync now passes its disk-read source Arc and parsed outline into
+  `apply_edit_with_source_shared`; the runtime-owned source returned after edit
+  is the same allocation as the helper's local source Arc (no second runtime
+  source allocation). Added engine/session and runtime pointer-equality/mismatch
+  tests for both summary/full Core and Outline paths.
+
+### Comparative measurement (release, noisy host, single runs; not a formal gate)
+- Core repeated-edit probe: live heap stable 85.13 MiB and core `VmHWM`
+  123,560 kB across 20 renames; runtime apply logical peak delta 11.80 → 10.00
+  MiB after source adoption.
+- Integrated helper `--scale` 5 MiB rename stream (A/B vs checkpoint 37):
+  initial HWM 122,296 → 122,084 kB; edit1 HWM 126,236 → 122,084 kB; edit19 HWM
+  **132,028 → 126,196 kB** (−5,832 kB, −4.4%); final RSS 132,028 → 126,196 kB
+  (−5,832 kB). Residual repeated-edit HWM growth above initial is now ~4 MB
+  (was ~10 MB).
+- Integrated helper literal stream: HWM **124,872 → 122,140 kB** (−2,732 kB,
+  −2.2%); RSS 124,872 → 116,032 kB (−8,840 kB, −7.1%); p50 19.92 → 18.28 ms,
+  p95 25.21 → 22.18 ms, max 27.03 → 22.44 ms (single noisy host run).
+- Remaining frontiers: helper edit-stream allocator retention (~4 MB above
+  initial), duplicate runtime DiagnosticSession vs relationship analyzer lexing,
+  `ActiveSnapshot` retained_bytes accounting, and workspace/relationship
+  metadata ownership.
+
+### Canonical verification
+- To rerun after commit.

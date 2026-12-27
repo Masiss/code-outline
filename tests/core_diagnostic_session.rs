@@ -453,3 +453,48 @@ fn shared_source_open_preserves_caller_allocation() {
     .unwrap();
     assert!(Arc::ptr_eq(&source, &incremental.source()));
 }
+
+#[test]
+fn edit_with_source_adopts_caller_arc_and_rejects_mismatched_source() {
+    use std::sync::Arc;
+
+    let source = "export function alpha(x) { return x + 1; }\n";
+    let after: Arc<str> = Arc::from("export function omega(x) { return x + 1; }\n");
+    let start = source.find("alpha").unwrap() as u32;
+    let edit = Edit::new(start, start + 5, "omega");
+
+    let mut summary = DiagnosticSession::open_shared(
+        js(),
+        ParsePlan::FullSyntax,
+        Arc::from(source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let snapshot = summary
+        .apply_edit_with_source(edit.clone(), Arc::clone(&after))
+        .unwrap();
+    assert_eq!(snapshot.revision, 2);
+    assert!(Arc::ptr_eq(&snapshot.source, &after));
+    assert_eq!(snapshot.source.as_ref(), after.as_ref());
+
+    let bad: Arc<str> = Arc::from("export function omega(x) { return x + 2; }\n");
+    assert!(summary.apply_edit_with_source(edit.clone(), bad).is_err());
+    let committed = summary.snapshot();
+    assert_eq!(committed.revision, 2);
+    assert!(Arc::ptr_eq(&committed.source, &after));
+
+    let mut full = IncrementalSession::open_shared(
+        js(),
+        ParsePlan::FullSyntax,
+        Arc::from(source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    full.apply_edit_with_source(edit.clone(), Arc::clone(&after))
+        .unwrap();
+    assert!(Arc::ptr_eq(&full.source(), &after));
+    let bad_full: Arc<str> = Arc::from("export function omega(x) { return x + 2; }\n");
+    assert!(full.apply_edit_with_source(edit, bad_full).is_err());
+    assert!(Arc::ptr_eq(&full.source(), &after));
+    assert_eq!(full.revision(), 2);
+}
