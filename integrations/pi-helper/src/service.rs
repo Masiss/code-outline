@@ -958,10 +958,20 @@ impl Service {
                 && matches!(language, Language::JavaScript | Language::TypeScript)
                 && source.len() >= 512 * 1024;
             let (opened, worker_parsed, parallel_relationship) = if parallel_open {
+                let precomputed_lex = code_outline::engine::registry::frontend_for_language(language)
+                    .map(|frontend| {
+                        Arc::new(
+                            code_outline::engine::frontend::Frontend::tokenize_document(
+                                frontend,
+                                &source,
+                            ),
+                        )
+                    });
                 let runtime = &mut self.runtime;
                 let relationship = &mut self.relationship;
                 let root = &self.root;
                 let worker_source = Arc::clone(&source);
+                let worker_lex = precomputed_lex.clone();
                 std::thread::scope(|scope| {
                     let worker = scope.spawn(move || {
                         let parsed_worker =
@@ -979,7 +989,7 @@ impl Service {
                                         verified,
                                         None,
                                         parsed_worker,
-                                        None,
+                                        worker_lex.as_deref().map(|lex| lex.lexed.tokens.as_slice()),
                                         RelationshipUpdateContext {
                                             before: None,
                                             source_provider: &provider,
@@ -991,10 +1001,18 @@ impl Service {
                         };
                         (parsed_worker, relationship_update)
                     });
-                    let opened = runtime.open_shared_with_declaration_lowering(
-                        language,
-                        Arc::clone(&source),
-                    );
+                    let opened = match precomputed_lex {
+                        Some(lex) => runtime
+                            .open_shared_with_declaration_lowering_with_lex(
+                                language,
+                                Arc::clone(&source),
+                                lex,
+                            ),
+                        None => runtime.open_shared_with_declaration_lowering(
+                            language,
+                            Arc::clone(&source),
+                        ),
+                    };
                     let (worker_parsed, relationship_update) =
                         worker.join().unwrap_or((None, None));
                     (opened, worker_parsed, Some(relationship_update))

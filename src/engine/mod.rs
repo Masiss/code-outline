@@ -214,6 +214,21 @@ pub mod api {
             )
         }
 
+        pub fn open_diagnostic_session_shared_collecting_declarations_with_lex(
+            &self,
+            language_id: &'static str,
+            plan: ParsePlan,
+            source: std::sync::Arc<str>,
+            limits: ParseLimits,
+            lex: std::sync::Arc<crate::engine::lex_incremental::LexDocument>,
+        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+            let frontend = find(language_id)
+                .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
+            crate::engine::session::DiagnosticSession::open_shared_collecting_declarations_with_lex(
+                frontend, plan, source, limits, lex,
+            )
+        }
+
         fn parse_physical_ranges(
             &self,
             frontend: &'static dyn Frontend,

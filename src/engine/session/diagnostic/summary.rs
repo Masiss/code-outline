@@ -22,7 +22,7 @@ pub(super) struct ItemRange {
 #[derive(Clone, Debug)]
 pub(super) struct SummaryState {
     pub(super) source: Arc<str>,
-    pub(super) lex: LexDocument,
+    pub(super) lex: Arc<LexDocument>,
     pub(super) items: Vec<ItemRange>,
     pub(super) declaration_facts: Option<Vec<DeclarationFact>>,
     pub(super) item_fact_counts: Option<Vec<u32>>,
@@ -247,12 +247,13 @@ pub(super) fn build_summary(
     limits: ParseLimits,
     cancel: Option<&CancelToken>,
     collect_facts: bool,
+    precomputed_lex: Option<Arc<LexDocument>>,
 ) -> Result<SummaryState, Reject> {
     let source_text = source.as_ref();
     if !frontend.document_regions(source_text).is_empty() {
         return Err(Reject::NotClean);
     }
-    let lex = frontend.tokenize_document(source_text);
+    let lex = precomputed_lex.unwrap_or_else(|| Arc::new(frontend.tokenize_document(source_text)));
     validate_lossless_tokens(source_text, &lex.lexed.tokens).map_err(|_| Reject::NotClean)?;
     if !lex.lexed.diagnostics.is_empty() {
         return Err(Reject::NotClean);

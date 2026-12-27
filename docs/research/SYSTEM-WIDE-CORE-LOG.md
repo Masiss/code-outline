@@ -4767,3 +4767,41 @@ projection overhead.
   architecture rules, full clippy matrix, default/analysis/application
   suites, release grammar qualification 7 tests in 101.30 s, package-list
   hygiene). M32 remains OPEN.
+
+## Checkpoint 95 — Share one lexed document between helper summary and relationship preparation (2026-12-27)
+
+### Change
+- `SummaryState.lex` is now `Arc<LexDocument>`; summary edits use
+  `Arc::make_mut` (in-place with no clone after the helper worker drops its
+  reference).
+- Added engine/runtime pre-tokenized summary open APIs
+  (`DiagnosticSession::open_shared_collecting_declarations_with_lex`,
+  `ApplicationRuntime::open_shared_with_declaration_lowering_with_lex`);
+  normal opens still tokenize internally.
+- Large JS/TS helper open now tokenizes once before the parallel scope and
+  shares `lex.lexed.tokens` with both Core summary open and the relationship
+  worker (`upsert_active_parsed_verified` borrowed-token path), eliminating the
+  worker's duplicate custom scanner tokenization/token vector. The worker's
+  borrowed runtime-token path uses the packed direct view from checkpoint 90.
+
+### Result / evidence
+- Large 5 MB helper `context` open (paired runs):
+  - Baseline c108: **215.8 / 217.3 / 217.7 ms**, HWM **~80.0–80.2 MB**,
+    RSS ~69.3 MB.
+  - Shared-lex c109: **223.6 / 214.7 / 222.9 ms** (latency within noise),
+    HWM **~73.9–74.2 MB** (~**7.6% lower**), RSS ~68.9–69.3 MB.
+  - Duplicate worker token vector (~custom scanner tokens) is removed; no
+    per-open duplicate lexer work remains on the large-open path.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper parity c108→c109: 9,000 corpus 0 diffs (`2938e90394f9b615`); 48
+  JS/TS fixture 0 diffs (`b250967a5aaa3e00`); Python 500 corpus 0 diffs
+  (`5ee47fbf0acf94ac`); default helper 163/163 responses exact
+  (`30afc852fcfc6f2e`); rename edit 4/4 SHA-256 exact; small numeric-edit
+  fixture exact; protocol 47/47 PASS; application/diagnostic tests PASS.
+
+### Verification
+- Shared-lex c109 oracle recheck: exact; default/scale helper parity exact;
+  protocol 47/47; canonical `tools/check.sh` PASS (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 81.59 s, package-list hygiene). M32 remains
+  OPEN.

@@ -42,6 +42,7 @@ impl ApplicationRuntime {
             source,
             Some(Arc::new(bound.parsed().clone())),
             false,
+            None,
         )
     }
 
@@ -53,6 +54,6 @@ impl ApplicationRuntime {
         source: Arc<str>,
         parsed: Arc<crate::outline::ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal_arc(language, source, Some(parsed), false)
+        self.open_internal_arc(language, source, Some(parsed), false, None)
     }
 }

@@ -15,10 +15,12 @@ use crate::engine::facts::DeclarationFact;
 use crate::engine::frontend::{EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment};
 use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::CheckpointEntry;
+use crate::engine::lex_incremental::LexDocument;
 use crate::engine::query::{Capture, SyntaxQuery};
 use crate::engine::session::IncrementalSession;
 use crate::engine::source::Edit;
 
+mod lex_open;
 mod summary;
 use summary::{ItemRange, SummaryState, build_summary, parse_clean_items};
 
@@ -83,7 +85,7 @@ impl DiagnosticSession {
         cancel: Option<&CancelToken>,
     ) -> Result<Self, EngineError> {
         let source = Arc::from(source.into().into_boxed_str());
-        Self::open_shared_with_cancel_options(frontend, plan, source, limits, cancel, false)
+        Self::open_shared_with_cancel_options(frontend, plan, source, limits, cancel, false, None)
     }
 
     pub fn open_shared(
@@ -92,19 +94,7 @@ impl DiagnosticSession {
         source: Arc<str>,
         limits: ParseLimits,
     ) -> Result<Self, EngineError> {
-        Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, false)
-    }
-
-    /// Open a shared-source diagnostic session that also captures
-    /// frontend-owned declaration facts during clean item parsing (consumable
-    /// once via `take_declaration_facts`).
-    pub fn open_shared_collecting_declarations(
-        frontend: &'static dyn Frontend,
-        plan: ParsePlan,
-        source: Arc<str>,
-        limits: ParseLimits,
-    ) -> Result<Self, EngineError> {
-        Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, true)
+        Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, false, None)
     }
 
     fn open_shared_with_cancel_options(
@@ -114,6 +104,7 @@ impl DiagnosticSession {
         limits: ParseLimits,
         cancel: Option<&CancelToken>,
         collect_declaration_facts: bool,
+        precomputed_lex: Option<Arc<LexDocument>>,
     ) -> Result<Self, EngineError> {
         if !frontend.supports_plan(plan) {
             return Err(EngineError::UnsupportedPlan(plan.name()));
@@ -130,6 +121,7 @@ impl DiagnosticSession {
                 limits,
                 cancel,
                 collect_declaration_facts,
+                precomputed_lex,
             )
         {
             return Ok(Self {
@@ -331,14 +323,14 @@ impl DiagnosticSession {
         }
         let lex_result = match self.frontend.lex_incremental_in_place(
             &old_source,
-            &mut summary.lex,
+            &mut *std::sync::Arc::make_mut(&mut summary.lex),
             &edit,
             &new_source,
         ) {
             Ok(Some(result)) => result,
             _ => {
                 // Fall through to full tree fallback below after restoring lex if needed.
-                summary.lex = self.frontend.tokenize_document(&old_source);
+                summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
                 return self.fallback_full_edit(new_source, cancel);
             }
         };
@@ -354,7 +346,7 @@ impl DiagnosticSession {
                 if (segment.old_end as i64 + token_delta) as usize != segment.new_end
                     || segment.new_end > new_token_count
                 {
-                    summary.lex = self.frontend.tokenize_document(&old_source);
+                    summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
                     return self.fallback_full_edit(new_source, cancel);
                 }
                 (segment.old_start, segment.new_start)
@@ -382,7 +374,7 @@ impl DiagnosticSession {
             let start = item.start_tok as i64 + token_delta;
             let end = item.end_tok as i64 + token_delta;
             if start < 0 || end < 0 || end as usize > new_token_count || start >= end {
-                summary.lex = self.frontend.tokenize_document(&old_source);
+                summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
                 return self.fallback_full_edit(new_source, cancel);
             }
             suffix.push(ItemRange {
@@ -398,7 +390,7 @@ impl DiagnosticSession {
             .first()
             .map_or(new_token_count, |item| item.start_tok as usize);
         if prefix_end_tok > suffix_start_tok {
-            summary.lex = self.frontend.tokenize_document(&old_source);
+            summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
             return self.fallback_full_edit(new_source, cancel);
         }
         let lowering = (summary.declaration_facts.is_some() && summary.item_fact_counts.is_some())
@@ -421,11 +413,11 @@ impl DiagnosticSession {
             }
             _ => {
                 if cancel.is_some_and(CancelToken::is_cancelled) {
-                    summary.lex = self.frontend.tokenize_document(&old_source);
+                    summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
                     let snapshot = self.snapshot_with_status(ParseStatus::Cancelled);
                     return Ok(snapshot);
                 }
-                summary.lex = self.frontend.tokenize_document(&old_source);
+                summary.lex = Arc::new(self.frontend.tokenize_document(&old_source));
                 return self.fallback_full_edit(new_source, cancel);
             }
         };

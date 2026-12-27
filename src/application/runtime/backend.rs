@@ -6,6 +6,7 @@ use crate::engine::api::Engine;
 use crate::engine::cancel::CancelToken;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind};
 use crate::engine::frontend::ParsePlan;
+use crate::engine::lex_incremental::LexDocument;
 use crate::engine::session::{DiagnosticSession, IncrementalSession};
 use crate::engine::source::Edit;
 use crate::outline::ParseResult;
@@ -68,6 +69,7 @@ pub(super) fn open_backend(
     parsed_override: Option<Arc<ParseResult>>,
     retain_trees: bool,
     collect_declaration_facts: bool,
+    precomputed_lex: Option<Arc<LexDocument>>,
 ) -> Result<Backend, ApplicationError> {
     if source.len() > limits.max_source_bytes {
         return Err(ApplicationError::SourceByteLimit {
@@ -86,12 +88,22 @@ pub(super) fn open_backend(
             Ok(Backend::Core(Box::new(session)))
         } else {
             let session = if collect_declaration_facts {
-                Engine::new().open_diagnostic_session_shared_collecting_declarations(
-                    language_id,
-                    ParsePlan::FullSyntax,
-                    source,
-                    limits.parse_limits,
-                )?
+                if let Some(lex) = precomputed_lex {
+                    Engine::new().open_diagnostic_session_shared_collecting_declarations_with_lex(
+                        language_id,
+                        ParsePlan::FullSyntax,
+                        source,
+                        limits.parse_limits,
+                        lex,
+                    )?
+                } else {
+                    Engine::new().open_diagnostic_session_shared_collecting_declarations(
+                        language_id,
+                        ParsePlan::FullSyntax,
+                        source,
+                        limits.parse_limits,
+                    )?
+                }
             } else {
                 Engine::new().open_diagnostic_session_shared(
                     language_id,
@@ -174,7 +186,7 @@ impl super::ApplicationRuntime {
         language: Language,
         source: Arc<str>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal_arc(language, source, None, false)
+        self.open_internal_arc(language, source, None, false, None)
     }
 
     /// Borrow a shared source allocation for the current document revision.
@@ -257,7 +269,18 @@ impl super::ApplicationRuntime {
         language: Language,
         source: Arc<str>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal_arc(language, source, None, true)
+        self.open_internal_arc(language, source, None, true, None)
+    }
+
+    /// Open a Core diagnostics document while reusing a caller-tokenized
+    /// lossless token document for summary parsing.
+    pub fn open_shared_with_declaration_lowering_with_lex(
+        &mut self,
+        language: Language,
+        source: Arc<str>,
+        lex: Arc<LexDocument>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.open_internal_arc(language, source, None, true, Some(lex))
     }
 
     /// Lower declaration facts captured by a Python diagnostic summary into a

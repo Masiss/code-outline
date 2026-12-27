@@ -1,3 +1,4 @@
+use crate::engine::lex_incremental::LexDocument;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ mod bound;
 mod stats;
 
 use backend::{Backend, DocumentEntry, backend_source_len, open_backend};
+mod replace;
 
 /// A bounded, request-driven owner of active documents. All mutations require
 /// the caller's expected revision; snapshots and query results are detached DTOs.
@@ -65,7 +67,7 @@ impl ApplicationRuntime {
         source: impl Into<String>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let source = Arc::from(source.into().into_boxed_str());
-        self.open_internal_arc(language, source, None, false)
+        self.open_internal_arc(language, source, None, false, None)
     }
 
     /// Open a document using an already parsed outline for outline-only
@@ -77,7 +79,13 @@ impl ApplicationRuntime {
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let source = Arc::from(source.into().into_boxed_str());
-        self.open_internal_arc(language, source, Some(Arc::new(parsed.clone())), false)
+        self.open_internal_arc(
+            language,
+            source,
+            Some(Arc::new(parsed.clone())),
+            false,
+            None,
+        )
     }
 
     fn open_internal_arc(
@@ -86,6 +94,7 @@ impl ApplicationRuntime {
         source: Arc<str>,
         parsed: Option<Arc<crate::outline::ParseResult>>,
         collect_declaration_facts: bool,
+        precomputed_lex: Option<Arc<LexDocument>>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         if self.documents.len() >= self.limits.max_open_documents {
             return Err(ApplicationError::DocumentLimit);
@@ -107,6 +116,7 @@ impl ApplicationRuntime {
             parsed,
             self.retain_trees,
             collect_declaration_facts,
+            precomputed_lex,
         )?;
         let source_bytes = backend_source_len(&backend);
         let entry = DocumentEntry {
@@ -121,51 +131,6 @@ impl ApplicationRuntime {
         self.live_source_bytes += source_bytes;
         self.documents.insert(id, entry);
         self.next_id = next_id;
-        self.snapshot(id)
-    }
-
-    /// Replace the current source with a fresh parser session/outline.
-    pub fn replace(
-        &mut self,
-        id: DocumentId,
-        expected: DocumentRevision,
-        source: impl Into<String>,
-    ) -> Result<ApplicationSnapshot, ApplicationError> {
-        let entry = self.entry(id)?;
-        self.check_revision(id, expected, entry.revision)?;
-        let revision = next_revision(id, entry.revision)?;
-        let observed_revision = next_observed_revision(id, entry.observed_revision)?;
-        let source = source.into();
-        let old_len = entry.source().len();
-        let requested_total = self
-            .live_source_bytes
-            .saturating_sub(old_len)
-            .saturating_add(source.len());
-        self.check_source_limits(source.len(), requested_total.saturating_sub(source.len()))?;
-        if requested_total > self.limits.max_total_source_bytes {
-            return Err(ApplicationError::TotalSourceByteLimit {
-                requested: requested_total,
-                limit: self.limits.max_total_source_bytes,
-            });
-        }
-        let source = Arc::from(source.into_boxed_str());
-        let backend = open_backend(
-            entry.language,
-            source,
-            self.limits,
-            None,
-            self.retain_trees,
-            false,
-        )?;
-        let new_len = backend_source_len(&backend);
-        let entry = self.documents.get_mut(&id).expect("entry checked above");
-        entry.backend = backend;
-        entry.revision = revision;
-        entry.observed_revision = observed_revision;
-        entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);
-        entry.observed_is_current = true;
-        *entry.outline_cache.borrow_mut() = None;
-        self.live_source_bytes = self.live_source_bytes - old_len + new_len;
         self.snapshot(id)
     }
 
