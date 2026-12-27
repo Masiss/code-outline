@@ -2796,3 +2796,59 @@ the same request. Measured stage breakdown with a counting allocator on
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 85.48 s, package-list hygiene); helper
   protocol 47/47 PASS. M32 remains OPEN.
+
+## Checkpoint 58 — Open-path transient-peak study: chunked lex build rejected, active extraction dominates (2026-12-27)
+
+### Question
+After checkpoint 57 helper `context`/`outline` HWM is ~105–106 MiB on frozen
+large-5m (live ~64 MiB; runtime session ~43 MiB, legacy parsed outline ~7 MiB,
+active relationship snapshot ~7.3 MiB, source 5 MiB). Both fresh lex build
+(`build_lex_document`) and borrowed active relationship extraction allocate
+large transient buffers. Which transient now determines integrated HWM?
+
+### Prototype A — chunked fresh lex build (not retained, reverted)
+Hypothesis: geometric growth of the lossless token/checkpoint `Vec`s in
+`build_lex_document` inflates peak (isolated counting-allocator measurement:
+89,131,668 B peak vs 49,217,012 B live after tokenization of large-5m, 2,198,574
+tokens/checkpoints). Implemented an append-only chunk buffer (`64K` item chunks,
+small first chunk sized from source length) flattened once into exact-capacity
+`Vec`s.
+- Isolated result: peak **89.13 MB → 76.20 MB** (−12.94 MB, −14.5%), but
+  `tokenize_document` p50-ish run **86.1 → 116.0 ms** (+35%) from chunk copies.
+- Integrated helper result (c57 vs prototype, release, large-5m):
+  - `context` HWM 105,612 → 106,188 KiB (no gain); `outline` 105,976 →
+    106,620 KiB; `context`+edit stream HWM 107,188 → 109,512 KiB.
+  - response payload hashes unchanged; edit latencies unchanged/noisy.
+- Finding: after checkpoint 57, tokenizer build peak is no longer the integrated
+  helper HWM limiter; adding build cost/flatten copies is unjustified. Prototype
+  reverted entirely.
+
+### Measurement B — borrowed active extraction transient breakdown
+Temporary RSS/HWM stage prints around `active_snapshot_with_identity_and_tokens`
+(probe run with runtime open + legacy parse already live; large-5m):
+- start after runtime/parse: RSS 71,848 KiB;
+- borrowed token view build (direct coarse index + line-break bits): +5,116 KiB
+  → 76,964 KiB;
+- declaration projection (`build_declarations`, owned `RelationshipDeclaration`
+  names/vectors): +9,000 KiB → 85,964 KiB;
+- `analyze` + streaming resolver (imports/exports/bindings + scope tables):
+  RSS +20,000 KiB, HWM to **110,512 KiB**;
+- finalize bindings/evidence: no further RSS growth;
+- converting declarations to compact `ActiveDeclaration` and dropping
+  intermediate columns: RSS falls to 91,648 KiB, HWM remains 110,512 KiB.
+- `upsert_active_parsed_verified` elapsed ~230 ms.
+
+### Next frontier
+The open/active path now owns relationship state and helper HWM is dominated by
+temporary structures inside active extraction: owned declaration/import/export
+name strings and analyzer scope/binding tables materialized before compact
+columnar conversion. Research candidate: analyzer/active-extraction-native
+span-derived declaration/binding views (no owned name strings, streaming
+exports/imports ranges) so the compact active snapshot is built directly while
+preserving full-snapshot parity. Checkpoint source is clean relative to `5f69780`
+(experiments reverted); no production contract changed by this checkpoint.
+
+### Verification
+- `core_incremental_lex` 15/15 and `core_incremental_inplace` 2/2 passed during
+  the temporary chunk-build prototype; source reverted.
+- Docs-only record; `git diff --check` clean. M32 remains OPEN.
