@@ -249,7 +249,10 @@ compiler fallback.
   (`CheckLimits`); scale mode bounds affected paths/targets and skips large files
   with explicit uncertainty. In bounded workspaces, certified local relationship
   edits patch multi-file snapshots incrementally (preserving cross-file affected
-  candidates), and cached dependent check reports are keyed by a file-level
+  candidates); scale-index active declaration-name edits use the same
+  patched-snapshot validation against fresh parsed declarations without semantic
+  side tables, falling back to full lexical extraction when validation is
+  uncertain. Cached dependent check reports are keyed by a file-level
   observable-interface fingerprint: body/usage-only dependency edits reuse the
   report, while changed declarations, signatures, imports/exports, semantic
   facts, coverage, language or target ranges invalidate it. **Current behavior (owner decision M30):** L5a

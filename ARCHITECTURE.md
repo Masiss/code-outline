@@ -706,7 +706,10 @@ declaration parameter scope names use compact per-declaration vectors instead of
 per-declaration hash maps. Compact index retained-byte projection compares
 sorted integer name ids instead of scanning a hash map and binary-searching
 string names per removed name, keeping update accounting linear apart from
-inherent name lookup.
+inherent name lookup. Scale active updates use a lexical snapshot tier (no
+semantic side tables) for change deltas and accept conservative declaration-name
+edit patches only after fresh `declarations_match_parsed` and clean diagnostic
+parity validation; patched active snapshots refresh their source fingerprint.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/
