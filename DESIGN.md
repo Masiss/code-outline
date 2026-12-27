@@ -87,9 +87,9 @@ block.
   no fallback parser; rejects source > `u32::MAX`. It does not expose a lossless
   tree. All 11 languages have legacy outline entry; default engine full-syntax
   frontends are JS/TS/Python only, with generated bounded subsets opt-in under
-  `grammar-dev`. JavaScript/TypeScript declaration extraction is owned by the
-  engine frontend's streaming declaration projection over the shared scanner;
-  the legacy outline module is a result-type adapter.
+  `grammar-dev`. JavaScript/TypeScript and Python declaration extraction is
+  owned by the engine frontends' streaming declaration projections over shared
+  token/cursor ABI; the legacy outline modules are result-type adapters.
 - Engine one-shot/document APIs consume a validated request/plan (language,
   outputs, included regions, plan `FullSyntax`/`Surface`/`Outline`, budgets,
   optional previous snapshot+edits) and return a status (`Complete`, `Recovered`,

@@ -10,11 +10,7 @@ mod members;
 pub(super) mod stream;
 pub(super) mod types;
 
-/// Neutral declaration projection produced by the shared streaming scanner.
-pub(crate) struct DeclarationProjection {
-    pub(crate) facts: Vec<DeclarationFact>,
-    pub(crate) diagnostics: Vec<Span>,
-}
+pub(crate) use crate::engine::frontends::shared::outline_stream::DeclarationProjection;
 
 struct Parser<'a> {
     source: &'a str,

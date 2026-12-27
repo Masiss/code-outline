@@ -1,4 +1,4 @@
-use super::{Token, TokenKind, TokenSource};
+use crate::engine::frontends::shared::outline_stream::{Token, TokenKind, TokenSource};
 use unicode_ident::{is_xid_continue, is_xid_start};
 
 pub(crate) struct Lexer<'a> {
@@ -202,7 +202,7 @@ impl TokenSource for Lexer<'_> {
 #[cfg(test)]
 mod tests {
     use super::Lexer;
-    use crate::lexer::{TokenKind, TokenSource};
+    use crate::engine::frontends::shared::outline_stream::{TokenKind, TokenSource};
 
     #[test]
     fn python_strings_comments_and_prefixes() {
@@ -214,7 +214,7 @@ mod tests {
             if token.kind == TokenKind::Eof {
                 break;
             }
-            tokens.push((token.kind, token.text(source).unwrap().to_owned()));
+            tokens.push((token.kind, source[token.start..token.end].to_owned()));
         }
         assert!(
             tokens

@@ -3892,3 +3892,47 @@ without changing speed, outputs or artifact consumers.
   architecture rules, full clippy matrix, default/analysis/application suites,
   release grammar qualification 7 tests in 92.93 s, package-list hygiene).
   M32 remains OPEN.
+
+## Checkpoint 77 — Python streaming declaration projection and shared frontend outline ABI (2026-12-27)
+
+### Hypothesis / architecture question
+Extend frontend-owned declaration extraction to Python and remove the remaining
+duplicated legacy Python lexer/parser implementation. Also unify the streaming
+token/cursor ABI shared by JS/TS and Python declaration-only projections so
+frontends own language parsing while generic lookahead/containers live once in
+`engine::frontends::shared::outline_stream`.
+
+### Change
+- Added generic `engine::frontends::shared::outline_stream` (TokenKind/Token/
+  TokenSource/Cursor + neutral `DeclarationProjection` container); JS/TS
+  projection now reuses it instead of owning duplicate cursor types.
+- Added `engine::frontends::python::outline_projection`:
+  - `lexer` moved from legacy `src/lexer/python.rs` over shared token ABI;
+  - `mod` streaming Python declaration walker emitting neutral
+    `DeclarationFact`/spans directly (docstrings, leading comments, decorators,
+    async def/class/indent rules preserved).
+- Replaced `src/python/mod.rs` with a 59-line adapter mapping neutral facts to
+  legacy `ParseResult`; deleted `src/lexer/python.rs` and removed its legacy
+  lexer module registration.
+
+### Result / evidence
+- `parse_outline` output hash **exact** over all **4,576** Python fixtures +
+  corpus-50k files; JS/TS 9,138-file hash rechecked exact after shared token ABI
+  extraction.
+- Helper c88→c89:
+  - **9,000 corpus `context` 0 diffs**; 48 JS/TS fixture 0 diffs;
+    large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**;
+  - Python 500-file corpus `context` **0 diffs** (same hash
+    `5ee47fbf0acf94ac`), 31 Python fixtures `context`+`outline` **0 diffs**;
+  - Python 500-file timing/HWM within noise (~0.83 ms/request; no claim).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; architecture rules and featureless/default/
+  analysis/application checks clean.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  JS/TS 9,000 corpus/fixture/large-5m and Python 500 corpus/31 fixture response
+  parity exact; 9,138 JS/TS + 4,576 Python `parse_outline` hashes exact;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 97.70 s, package-list hygiene). M32 remains OPEN.

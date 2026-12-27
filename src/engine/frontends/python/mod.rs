@@ -1,6 +1,8 @@
 //! Python frontend: lossless tokenizer with indentation tokens and a
 //! sectioned recursive-descent CST/expression parser.
 
+pub(crate) mod outline_projection;
+
 use crate::engine::budget::ParseBudget;
 use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
 use crate::engine::events::{EventBuffer, event_buffer_to_green};
