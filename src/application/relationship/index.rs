@@ -216,7 +216,6 @@ impl RelationshipIndex {
     }
 
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
     pub fn upsert_active_parsed_verified(
         &mut self,
         path: &str,

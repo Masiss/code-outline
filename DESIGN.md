@@ -272,7 +272,12 @@ compiler fallback.
 - Helper `context`/`outline` reuse the already parsed outline cached in live
   document state instead of calling the runtime declaration path again, and
   materialize declaration views only for the focus/returned items rather than
-  allocating a full view vector for every declaration.
+  allocating a full view vector for every declaration. They open/update the
+  live runtime revision before workspace indexing so the scale relationship
+  active path (borrowed runtime tokens, compact active snapshot) owns
+  relationship state and the first subsequent edit patches incrementally;
+  passive relationship indexing remains only as a fallback when the active
+  path did not match the source identity.
 - `check_file` and helper live checks emit conservative bounded findings with
   evidence and optional `CheckFix` (imports/exports, duplicates, usages/typos,
   call/arity/type/nullability/heritage/return/flow/initializer). Limits apply

@@ -2743,3 +2743,56 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 101.66s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 57 — One relationship owner on helper context/outline open path (2026-12-27)
+
+### Problem / first-principles framing
+Helper `context` and `outline` indexed the workspace and relationship snapshot
+*before* opening/updating the live runtime. On the scale profile this meant:
+1. legacy `parse_outline` produced declarations;
+2. `SourceBackedWorkspaceIndex` indexed them;
+3. `RelationshipIndex::index_snapshot_parsed_verified` ran the passive
+   relationship extraction with its own scanner tokens and discarded the
+   temporary snapshot after compacting remote names;
+4. the runtime opened its `DiagnosticSession`, and the later active relationship
+   update saw a source-identical cached file and returned `changed=false`
+   without building the borrowed-token active snapshot.
+
+Surplus: a full passive extraction (peak ~70.8 MiB transient on large-5m), no
+active snapshot for the first edit, and two relationship ownership paths on
+the same request. Measured stage breakdown with a counting allocator on
+`.cache/m22-scale/large-5m/src/large.js` (5,242,607 B):
+- `legacy_parse`: +7.00 MiB live, 46.7 ms
+- `workspace_index`: +1.84 MiB live (6.16 MiB temp peak), 14.6–21.0 ms
+- passive `rel_passive`: 0 live retained, **70.82 MiB temp peak**, 147.6 ms
+- `runtime_open` (`DiagnosticSession`): +42.94 MiB live (80.0 MiB temp peak), 310–365 ms
+- borrowed `rel_active` (reordered): +7.35 MiB live (41.69 MiB temp peak), 222.2 ms
+
+### Change
+- Helper `context`/`outline` now call `update_document` first, then
+  `index_source_parsed_with_before_verified`; passive relationship refresh is
+  requested only when `relationship.matches_source_verified` is false (fallback
+  if active upsert failed), with an `Arc` clone to keep the parsed outline for
+  workspace indexing. No public relationship/runtime contract changed.
+- Removed a duplicate `#[allow(clippy::too_many_arguments)]` left by the
+  checkpoint-56 mechanical edit.
+
+### Integrated measurements (release helper, frozen large-5m corpus)
+- Fresh `context`: HWM **140,372 → 105,832 KiB** (−34,540 KiB, −24.6%), RSS
+  75,540 → 87,392 KiB (+active snapshot retained, within retained-byte limit),
+  latency noisy (~514 → ~645 ms single run).
+- Fresh `outline`: HWM **139,964 → 105,864 KiB** (−24.4%), response payload
+  hash unchanged.
+- `context` then 5 alternating mid-file identifier edits (`sync`): HWM
+  **198,716 → 109,408 KiB** (−89,308 KiB, −44.9%); first edit latency
+  **220.0 → 36.4 ms** (~6.0×), steady edits ~30–40 ms; active snapshot enables
+  incremental relationship patching from the first edit.
+- Exact response JSON equality between c56 and c57 for `context` and 3
+  alternating edits (identical SHA-256 per response).
+- Helper protocol tests PASS **47/47**.
+
+### Verification
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 85.48 s, package-list hygiene); helper
+  protocol 47/47 PASS. M32 remains OPEN.

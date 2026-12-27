@@ -531,15 +531,22 @@ impl Service {
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let _ = self.update_document(
+            relative,
+            language,
+            Arc::clone(&source),
+            parsed.clone(),
+            verified,
+        )?;
+        let refresh_relationship = !self.relationship.matches_source_verified(relative, verified);
         let _ = self.index_source_parsed_with_before_verified(
             relative,
             language,
             verified,
             parsed.as_deref(),
-            true,
+            refresh_relationship,
             None,
         )?;
-        let _ = self.update_document(relative, language, Arc::clone(&source), parsed, verified)?;
         let checks_json = self.live_checks_json(relative, &[], None);
         let source = self
             .documents
@@ -670,15 +677,22 @@ impl Service {
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let _ = self.update_document(
+            relative,
+            language,
+            Arc::clone(&source),
+            parsed.clone(),
+            verified,
+        )?;
+        let refresh_relationship = !self.relationship.matches_source_verified(relative, verified);
         let _ = self.index_source_parsed_with_before_verified(
             relative,
             language,
             verified,
             parsed.as_deref(),
-            true,
+            refresh_relationship,
             None,
         )?;
-        let _ = self.update_document(relative, language, Arc::clone(&source), parsed, verified)?;
         let checks_json = self.live_checks_json(relative, &[], None);
         let state = self
             .documents
