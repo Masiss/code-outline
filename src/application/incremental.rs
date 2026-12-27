@@ -64,10 +64,14 @@ pub fn incremental_outline_parse(
     if old_part.contains('\n') || new_part.contains('\n') {
         return None;
     }
-    // Identifier edits are deliberately not certified here: reuse validity
-    // depends on language-owned keyword/syntax/recovery rules (ARCH-02).
-    // Application code must not copy language knowledge; unsupported shapes
-    // fall back to fresh parsing until a frontend-owned certificate exists.
+    if let Some(updated) =
+        local_declaration_slice_parse(language, before_source, before, edit, after_source)
+    {
+        return Some(updated);
+    }
+    // Fall back to the narrow numeric-literal certificate for edits outside
+    // parseable top-level declaration slices. Language-specific keyword and
+    // identifier validity stays owned by `parse_outline` on the local slice.
     let old_digits = old_part.bytes().all(|byte| byte.is_ascii_digit());
     let new_digits = new_part.bytes().all(|byte| byte.is_ascii_digit());
     if old_digits && new_digits && !old_part.is_empty() {
@@ -90,6 +94,130 @@ pub fn incremental_outline_parse(
         }
     }
     None
+}
+
+fn relative_scope_in_block(
+    scope: Option<ScopeId>,
+    first: usize,
+    count: usize,
+) -> Option<Option<u32>> {
+    match scope {
+        None => Some(None),
+        Some(id) => {
+            let index = id.index() as usize;
+            if index >= first && index < first + count {
+                Some(Some((index - first) as u32))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+fn slice_scope(scope: Option<ScopeId>, count: usize) -> Option<Option<u32>> {
+    match scope {
+        None => Some(None),
+        Some(id) => ((id.index() as usize) < count).then_some(Some(id.index())),
+    }
+}
+
+fn local_declaration_slice_parse(
+    language: Language,
+    before_source: &str,
+    before: &ParseResult,
+    edit: &Edit,
+    after_source: &str,
+) -> Option<ParseResult> {
+    if !before.diagnostics.is_empty() {
+        return None;
+    }
+    let outer_index = before.declarations.iter().position(|declaration| {
+        declaration.parent_scope.is_none()
+            && declaration.range.start() <= edit.start
+            && declaration.range.end() >= edit.end
+    })?;
+    let outer = before.declarations[outer_index];
+    let block: Vec<usize> = before
+        .declarations
+        .iter()
+        .enumerate()
+        .filter(|(_, declaration)| {
+            declaration.range.start() >= outer.range.start()
+                && declaration.range.end() <= outer.range.end()
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if block.first() != Some(&outer_index)
+        || block
+            .iter()
+            .enumerate()
+            .any(|(offset, index)| *index != outer_index + offset)
+    {
+        return None;
+    }
+    let slice_start = outer.range.start() as usize;
+    let slice_end = outer.range.end() as usize;
+    let old_slice = before_source.get(slice_start..slice_end)?;
+    let new_slice = after_source.get(slice_start..slice_end)?;
+    let old_part = before_source.get(edit.start as usize..edit.end as usize)?;
+    let new_part =
+        after_source.get(edit.start as usize..edit.start as usize + edit.replacement.len())?;
+    if old_slice.len() != new_slice.len()
+        || old_slice == new_slice
+        || old_part.is_empty()
+        || old_part.contains('\n')
+        || !old_part.bytes().all(is_identifier_byte)
+        || !new_part.bytes().all(is_identifier_byte)
+    {
+        return None;
+    }
+    let parsed = crate::parse_outline(new_slice, language).ok()?;
+    if !parsed.diagnostics.is_empty()
+        || !parsed.documentation_fragments.is_empty()
+        || parsed.declarations.len() != block.len()
+    {
+        return None;
+    }
+    let shift = i64::from(outer.range.start());
+    let mut replacement = Vec::with_capacity(block.len());
+    for (offset, new) in parsed.declarations.iter().enumerate() {
+        let old = before.declarations[outer_index + offset];
+        if new.documentation.is_some() {
+            return None;
+        }
+        let old_parent = relative_scope_in_block(old.parent_scope, outer_index, block.len())?;
+        let old_own = relative_scope_in_block(old.own_scope, outer_index, block.len())?;
+        let new_parent = slice_scope(new.parent_scope, block.len())?;
+        let new_own = slice_scope(new.own_scope, block.len())?;
+        if new.kind != old.kind
+            || new_parent != old_parent
+            || new_own != old_own
+            || shifted_range(new.range, shift)? != old.range
+            || shifted_range(new.signature, shift)? != old.signature
+            || shifted_range(new.name, shift)? != old.name
+        {
+            return None;
+        }
+        let map_scope =
+            |scope: Option<ScopeId>| scope.map(|id| ScopeId(outer_index as u32 + id.index()));
+        replacement.push(Declaration {
+            kind: new.kind,
+            name: shifted_range(new.name, shift)?,
+            range: shifted_range(new.range, shift)?,
+            signature: shifted_range(new.signature, shift)?,
+            parent_scope: map_scope(new.parent_scope),
+            own_scope: map_scope(new.own_scope),
+            documentation: old.documentation,
+        });
+    }
+    let mut declarations = before.declarations[..outer_index].to_vec();
+    declarations.extend(replacement);
+    declarations.extend_from_slice(&before.declarations[outer_index + block.len()..]);
+    Some(ParseResult {
+        declarations,
+        documentation_fragments: before.documentation_fragments.clone(),
+        diagnostics: before.diagnostics.clone(),
+    })
 }
 
 fn standalone_declarations(

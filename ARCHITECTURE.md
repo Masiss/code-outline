@@ -635,7 +635,12 @@ Application outline fast paths may reuse spans only with frontend/language-owned
 certification; application code must not maintain copied keyword/syntax lists.
 Line insertion/deletion reuse requires lexical certification that the edit
 boundary is not inside a comment/string/expression; uncertified insertion falls
-back to fresh parsing.
+back to fresh parsing. Same-length identifier-byte edits inside one complete
+top-level declaration may be certified by reparsing only that declaration's
+source slice with the language's legacy `parse_outline` and accepting only when
+the reparsed block matches the previous declaration/kind/range/signature/scope
+structure; parser diagnostics, docs, nested/context mismatch or structural
+change fall back to fresh full parsing.
 Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.

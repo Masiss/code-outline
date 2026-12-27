@@ -1260,3 +1260,46 @@ same conservative pattern already used by bounded `RelationshipWorkspace`.
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 648.93s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 31 — Language-parser-certified local declaration slice reuse (2026-12-27)
+
+### Problem / hypothesis
+After checkpoint 30, helper 5 MiB rename latency was ~80ms: ~37-40ms was a
+full legacy `parse_outline` call after identifier reuse had been removed as
+unsound. Naive Core-tree fact lowering was measured as worse: generic
+`extract_syntax_facts` over `large-5m` added ~106ms (full parse+facts 325ms vs
+core item parse 219ms; 157,041 facts / 104,694 declaration-like facts) versus
+legacy parse ~42ms. Hypothesis: instead of copying keyword rules into
+application code, reparse only the edited top-level declaration slice with the
+language-owned legacy parser and certify that the resulting declaration block
+has identical kind/range/signature/scope structure.
+
+### Change
+- `application::incremental_outline_parse` now handles same-length
+  identifier-byte edits contained in one top-level declaration by calling
+  `parse_outline` on the edited declaration's new source slice, rejecting
+  diagnostics/documentation fragments, requiring the same block declaration
+  count/contiguity and matching kind/range/signature/name-range and relative
+  scope structure; it preserves outer documentation fragments and remaps slice
+  scopes to global declaration indices. Unsupported shapes (non-identifier bytes,
+  newline, nested/context mismatch, diagnostics, keyword changing structure)
+  fall back to fresh full parsing. Numeric-literal and line-deletion paths remain.
+- Added regressions for JS/Python/Rust/C declaration renames matching fresh
+  parse equality, stale keyword-change assertions across JS/Rust/Python, and
+  preserved existing malformed/keyword tests.
+
+### Comparative measurement (release, noisy host; not a formal gate)
+- Direct `large-5m` declaration rename: `incremental_outline_parse` 1.45–2.26ms
+  (fresh equality true, 104,694 declarations) vs full `parse_outline` 37–40ms.
+- Integrated helper `--scale` 5 MiB 20-rename stream: p50 80.8ms → 33.9ms,
+  p95 87.3ms → 35.7ms, max 256.9ms → 185.8ms; HWM 217,300 → 221,364 KiB
+  (active snapshot retained; still -60% vs checkpoint 29 baseline 555,340 KiB).
+- Numeric-literal helper stream remains p50 19.3ms, p95 24.1ms, HWM 178,640 KiB.
+- Correctness cost: 1.4–2.3ms slice reparse/clone per certified edit; full parse
+  fallback unchanged for unsupported shapes.
+
+### Verification (targeted)
+- `application_research_regressions` 17 pass (including 4-language slice parity
+  and keyword fallback), full `cargo test --features application --
+  --test-threads=1`, application clippy `-D warnings`, architecture rules,
+  helper protocol 47 + process tests pass. Canonical gate to rerun after commit.

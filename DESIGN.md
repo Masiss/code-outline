@@ -185,6 +185,11 @@ compiler fallback.
 - Registering/updating stores declaration candidates (not source/trees/sessions)
   and a fast FNV-1a-64+length fingerprint (not cryptographic). Rejected/oversized
   updates invalidate prior facts for that path and mark coverage incomplete.
+  Helper declaration refresh may reuse a cached legacy outline only when a
+  same-length identifier-byte edit inside one top-level declaration is
+  revalidated by parsing that declaration slice with the language-owned outline
+  parser and matches the previous structural declaration block; otherwise it
+  performs a full outline parse.
   Caller-supplied `ParseResult` variants (`open_with_parsed`/
   `apply_edit_with_parsed`/`upsert_parsed`) carry a trusted-caller precondition:
   the parse must correspond to the exact supplied source/language/revision;

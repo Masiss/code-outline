@@ -743,3 +743,76 @@ fn scale_relationship_index_declaration_rename_reuses_active_snapshot() {
         );
     }
 }
+
+#[test]
+fn local_declaration_slice_reuse_matches_fresh_outline() {
+    let cases = [
+        (
+            Language::JavaScript,
+            "export function alpha(a) { return a + 1; }\nconst beta = alpha(1);\n",
+            "alpha",
+            "gamma",
+        ),
+        (
+            Language::Python,
+            "def alpha(a):\n    return a + 1\n\nbeta = alpha(1)\n",
+            "alpha",
+            "gamma",
+        ),
+        (
+            Language::Rust,
+            "pub fn alpha(a: i32) -> i32 { a + 1 }\nfn beta() { let x = 1; }\n",
+            "alpha",
+            "gamma",
+        ),
+        (
+            Language::C,
+            "int alpha(int a) { return a + 1; }\nint beta(void) { return 2; }\n",
+            "alpha",
+            "gamma",
+        ),
+    ];
+    for (language, source, old_name, new_name) in cases {
+        assert_eq!(old_name.len(), new_name.len());
+        let before = parse_outline(source, language).unwrap();
+        let start = source.find(old_name).unwrap() as u32;
+        let edit = Edit::new(start, start + old_name.len() as u32, new_name);
+        let after = edit.apply(source).unwrap();
+        let fresh = parse_outline(&after, language).unwrap();
+        let reused = incremental_outline_parse(language, source, &before, &edit, &after)
+            .expect("local declaration slice should be certified");
+        assert_eq!(reused, fresh, "slice reuse mismatch for {language:?}");
+    }
+}
+
+#[test]
+fn local_declaration_slice_never_publishes_stale_keyword_changes() {
+    let cases = [
+        (
+            Language::JavaScript,
+            "function foo() { return 1; }\nconst value = foo();\n",
+            "foo",
+            "for",
+        ),
+        (Language::Rust, "union X { x: u32 }\n", "union", "uniox"),
+        (
+            Language::Python,
+            "def foo():\n    return 1\n\nvalue = foo()\n",
+            "foo",
+            "for",
+        ),
+    ];
+    for (language, source, old_name, new_name) in cases {
+        let before = parse_outline(source, language).unwrap();
+        let start = source.find(old_name).unwrap() as u32;
+        let edit = Edit::new(start, start + old_name.len() as u32, new_name);
+        let after = edit.apply(source).unwrap();
+        let fresh = parse_outline(&after, language).unwrap();
+        if let Some(reused) = incremental_outline_parse(language, source, &before, &edit, &after) {
+            assert_eq!(
+                reused, fresh,
+                "stale reuse for {language:?} {old_name}->{new_name}"
+            );
+        }
+    }
+}
