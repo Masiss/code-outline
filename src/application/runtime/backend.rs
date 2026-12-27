@@ -21,7 +21,7 @@ pub(super) struct DocumentEntry {
     pub(super) observed_source_bytes: u32,
     pub(super) observed_is_current: bool,
     pub(super) backend: Backend,
-    pub(super) outline_cache: std::cell::RefCell<Option<crate::outline::ParseResult>>,
+    pub(super) outline_cache: std::cell::RefCell<Option<Arc<ParseResult>>>,
 }
 
 pub(super) enum Backend {
@@ -217,6 +217,23 @@ impl super::ApplicationRuntime {
         Ok(match &entry.backend {
             Backend::Outline { parsed, .. } => Some(Arc::clone(parsed)),
             Backend::Core(_) | Backend::CoreDiagnostics(_) => None,
+        })
+    }
+
+    /// Return the shared legacy outline artifact for either backend: the
+    /// backend-owned artifact for outline-only languages or the caller-bound
+    /// cached artifact for Core backends (without reparsing). Returns `None`
+    /// when no artifact has been supplied and none has been materialized yet.
+    pub fn cached_outline_artifact(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        Ok(match &entry.backend {
+            Backend::Outline { parsed, .. } => Some(Arc::clone(parsed)),
+            Backend::Core(_) | Backend::CoreDiagnostics(_) => entry.outline_cache.borrow().clone(),
         })
     }
 }

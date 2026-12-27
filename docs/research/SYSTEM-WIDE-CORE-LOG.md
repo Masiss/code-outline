@@ -3091,3 +3091,56 @@ declaration parameter-name `Vec` allocations during setup.
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 107.40 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 63 — Single runtime-owned parsed outline artifact across Core backends and helper (2026-12-27)
+
+### Problem / provenance split
+For Core languages the helper already computed a legacy outline parse (one
+parse per source revision) for declarations/workspace/relationship inputs, then
+passed its `Arc<ParseResult>` into `ApplicationRuntime::open_with_bound_parsed_shared`
+/`apply_edit_with_source_shared`. Core backends ignored that artifact: their
+declaration cache stayed empty, so `ApplicationRuntime::declarations` reparsed
+the full source with `parse_outline` on first use, and helper document state
+kept a second parsed pointer/owner beside the runtime. This duplicated parse
+ownership/provenance and recomputed ~45 ms / a full declaration allocation on
+the runtime declarations path.
+
+### Change
+- `DocumentEntry.outline_cache` now stores `Option<Arc<ParseResult>>` instead
+  of a deep-owned `ParseResult`. Bound opens (`open_with_bound_parsed_shared` /
+  `apply_edit_with_source_shared` with parsed) store the caller's shared Arc in
+  Core backend declaration cache; successful parsed edits replace it, failed/
+  rollback revisions preserve the old cache, and unparsed edits clear it.
+- `ApplicationRuntime::declarations` consumes the cached Arc and only parses
+  when no artifact exists, caching the Arc on first materialization.
+- Added `ApplicationRuntime::cached_outline_artifact` exposing the shared
+  artifact for either backend without reparsing; existing `outline_artifact`
+  outline-only contract unchanged.
+- Helper `DocumentState` no longer owns `parsed`: context/outline/sync/incremental
+  refresh and scale live checks read the runtime artifact (`cached_outline_artifact`),
+  keeping one parsed-artifact owner across document, workspace/relationship and
+  check consumers. Added regression test asserting Arc pointer reuse for open,
+  declarations, edit artifact replacement and post-edit declarations.
+
+### Measurements and parity (release, frozen large-5m)
+- Micro runtime probe:
+  - one legacy `parse_outline` on large-5m: **45.00 ms**, 104,694 declarations;
+  - `runtime.declarations` via shared cached artifact: **9.43 ms**
+    (pointer identity after open true), avoiding an additional **44.49 ms**
+    legacy reparse;
+  - post-edit cached declarations **7.07 ms** with pointer identity to the
+    supplied replacement Arc (avoiding another ~44 ms reparse).
+- Helper `context` c66→c67: HWM **69,560 → 69,528 KiB**, RSS
+  **61,252 → 61,112 KiB** (unchanged/noise; parse count already one),
+  latency 462.8 → 449.5 ms (single run/noisy); `outline` HWM 69,512 KiB.
+  Integrated response JSON exact for context + 4 alternating edits (4/4
+  SHA-256; work counters unchanged).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; new application regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  context/edit response hashes exact; new runtime artifact regression test
+  PASS; canonical `tools/check.sh` PASS (rustfmt, architecture rules, full
+  clippy matrix, default/analysis/application suites, release grammar
+  qualification 7 tests in 100.68 s, package-list hygiene). M32 remains OPEN.

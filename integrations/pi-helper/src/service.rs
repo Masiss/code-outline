@@ -558,14 +558,16 @@ impl Service {
             .documents
             .get(relative)
             .ok_or_else(|| ServiceError::new("document_unavailable", "document was not opened"))?;
+        let (state_id, state_revision) = (state.id, state.revision);
         let snapshot = self
             .runtime
-            .snapshot(state.id)
+            .snapshot(state_id)
             .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
         let cached_parsed = self
-            .documents
-            .get(relative)
-            .and_then(|state| state.parsed.clone());
+            .runtime
+            .cached_outline_artifact(state_id, state_revision)
+            .ok()
+            .flatten();
         let offset = request
             .get("offset")
             .and_then(Value::as_u64)
@@ -699,11 +701,16 @@ impl Service {
             .get(relative)
             .ok_or_else(|| ServiceError::new("document_unavailable", "document was not opened"))?;
         let source = state.source.clone();
+        let (state_id, state_revision) = (state.id, state.revision);
         let snapshot = self
             .runtime
-            .snapshot(state.id)
+            .snapshot(state_id)
             .map_err(|_| ServiceError::new("runtime_error", "snapshot failed"))?;
-        let cached_parsed = state.parsed.clone();
+        let cached_parsed = self
+            .runtime
+            .cached_outline_artifact(state_id, state_revision)
+            .ok()
+            .flatten();
         let (declaration_count, items) = if let Some(parsed) = cached_parsed.as_deref() {
             let items: Vec<_> = parsed
                 .declarations
@@ -854,10 +861,11 @@ impl Service {
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
         let previous = self.documents.get(relative).and_then(|state| {
-            state
-                .parsed
-                .as_ref()
-                .map(|parsed| (Arc::clone(&state.source), Arc::clone(parsed)))
+            self.runtime
+                .cached_outline_artifact(state.id, state.revision)
+                .ok()
+                .flatten()
+                .map(|parsed| (Arc::clone(&state.source), parsed))
         });
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
         let feedback = self.update_document(
@@ -910,9 +918,14 @@ impl Service {
             None
         } else if let Some(state) = self.documents.get(relative)
             && state.language == language
-            && let Some(parsed) = state.parsed.as_ref()
         {
-            if let Ok(edit) = crate::protocol::minimal_edit(&state.source, source)
+            let previous_parsed = self
+                .runtime
+                .cached_outline_artifact(state.id, state.revision)
+                .ok()
+                .flatten();
+            if let Some(parsed) = previous_parsed.as_deref()
+                && let Ok(edit) = crate::protocol::minimal_edit(&state.source, source)
                 && let Some(updated) = code_outline::application::incremental_outline_parse(
                     language,
                     &state.source,
@@ -980,6 +993,7 @@ impl Service {
                 let reports = crate::checks::scale_checks(
                     &self.root,
                     &self.documents,
+                    &self.runtime,
                     index,
                     path,
                     affected_paths,
@@ -1061,7 +1075,6 @@ impl Service {
                     Err(_) => None,
                 },
             };
-            let parsed_cache = parsed.clone();
             let identity = verified.identity();
             let evidence_revision = snapshot.revision.0;
             self.documents.insert(
@@ -1071,7 +1084,6 @@ impl Service {
                     revision: snapshot.revision,
                     language,
                     source,
-                    parsed: parsed_cache,
                 },
             );
             self.source_evidence.insert(
@@ -1099,9 +1111,10 @@ impl Service {
         let language = state.language;
         let old_source = Arc::clone(&state.source);
         let cached_old_parse = self
-            .documents
-            .get_mut(relative)
-            .and_then(|state| state.parsed.take());
+            .runtime
+            .cached_outline_artifact(id, revision)
+            .ok()
+            .flatten();
         let before = self
             .runtime
             .snapshot(id)
@@ -1230,9 +1243,6 @@ impl Service {
             } else {
                 self.relationship.remove(relative);
             }
-            if let Some(state) = self.documents.get_mut(relative) {
-                state.parsed = old_parse;
-            }
             return Err(ServiceError::new(
                 "resource_limit",
                 "analysis update was rolled back after resource exhaustion/cancellation",
@@ -1322,7 +1332,6 @@ impl Service {
             .expect("document checked above");
         state.revision = after.revision;
         state.source = runtime_source;
-        state.parsed = new_parse;
         self.source_evidence.insert(
             relative.to_owned(),
             SourceEvidence {

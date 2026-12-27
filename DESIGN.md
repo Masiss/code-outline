@@ -163,9 +163,12 @@ compiler fallback.
   second source copy. Edits can adopt the caller's replacement source Arc via
   `apply_edit_with_source_shared` after allocation-free edit-result matching,
   avoiding a second source allocation/copy; mismatched sources are rejected
-  without advancing revision. Outline-only parsed outline artifacts are likewise passed
-  as shared immutable `Arc<ParseResult>` values instead of deep-cloning per
-  document/edit. Stale/unknown revision returns a clear error; rejected edit/
+  without advancing revision. Outline-only and bound Core parsed outline
+  artifacts are likewise passed as shared immutable `Arc<ParseResult>` values
+  instead of deep-cloning per document/edit; Core backends retain the shared
+  artifact for declarations (`cached_outline_artifact`) and parsed edits update
+  the same cache, so `declarations` never reparses a bound document. Stale/
+  unknown revision returns a clear error; rejected edit/
   replacement leaves source and revision unchanged; accepted mutation advances
   once. Close releases session/accounting. Defaults: 8 documents, 4 MiB total
   live source, 1 MiB per source plus core parse limits (`RuntimeLimits`).

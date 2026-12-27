@@ -8,8 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use code_outline::application::{
-    CheckLimits, CheckReport, CheckTarget, RelationshipIndex, RelationshipLimits,
-    RelationshipSnapshot, check_file, detect_language, relationship_snapshot,
+    ApplicationRuntime, CheckLimits, CheckReport, CheckTarget, RelationshipIndex,
+    RelationshipLimits, RelationshipSnapshot, check_file, detect_language, relationship_snapshot,
 };
 use code_outline::{Language, ParseResult, parse_outline};
 
@@ -24,6 +24,7 @@ const MAX_CACHED_SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
 struct ScaleSnapshots<'a> {
     root: &'a Path,
     documents: &'a BTreeMap<String, DocumentState>,
+    runtime: &'a ApplicationRuntime,
     cache: BTreeMap<String, Arc<RelationshipSnapshot>>,
     cached_bytes: usize,
 }
@@ -57,7 +58,12 @@ impl ScaleSnapshots<'_> {
             return Some(Arc::clone(snapshot));
         }
         let (source, parsed) = if let Some(document) = self.documents.get(path) {
-            (document.source.clone(), document.parsed.clone())
+            let parsed = self
+                .runtime
+                .cached_outline_artifact(document.id, document.revision)
+                .ok()
+                .flatten();
+            (document.source.clone(), parsed)
         } else {
             let source = fs::read_to_string(self.root.join(path)).ok()?;
             (Arc::<str>::from(source), None)
@@ -120,6 +126,7 @@ fn enqueue_specifiers(
 pub(super) fn scale_checks(
     root: &Path,
     documents: &BTreeMap<String, DocumentState>,
+    runtime: &ApplicationRuntime,
     index: &RelationshipIndex,
     primary: &str,
     affected_paths: &[String],
@@ -138,6 +145,7 @@ pub(super) fn scale_checks(
     let mut snapshots = ScaleSnapshots {
         root,
         documents,
+        runtime,
         cache: BTreeMap::new(),
         cached_bytes: 0,
     };

@@ -950,3 +950,47 @@ fn runtime_edit_adopts_shared_replacement_source_for_core_and_outline() {
     assert!(Arc::ptr_eq(&core_kept, &core_next));
     assert_eq!(core_updated.revision.0, core_opened.revision.0 + 1);
 }
+
+#[test]
+fn core_runtime_reuses_bound_outline_artifact_for_declarations_and_edits() {
+    use std::sync::Arc;
+    let source = "export function alpha(x) { return x + 1; }\n";
+    let parsed = Arc::new(parse_outline(source, Language::JavaScript).unwrap());
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let opened = runtime
+        .open_with_bound_parsed_shared(Language::JavaScript, Arc::from(source), Arc::clone(&parsed))
+        .unwrap();
+    let artifact = runtime
+        .cached_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("core bound artifact");
+    assert!(Arc::ptr_eq(&parsed, &artifact));
+    let declarations = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert_eq!(declarations.len(), 1);
+    assert_eq!(declarations[0].name, "alpha");
+
+    let edited = "export function omega(x) { return x + 1; }\n";
+    let next_parsed = Arc::new(parse_outline(edited, Language::JavaScript).unwrap());
+    let start = source.find("alpha").unwrap() as u32;
+    let updated = runtime
+        .apply_edit_with_source_shared(
+            opened.document_id,
+            opened.revision,
+            Edit::new(start, start + 5, "omega"),
+            Arc::from(edited),
+            Some(Arc::clone(&next_parsed)),
+        )
+        .unwrap();
+    let artifact = runtime
+        .cached_outline_artifact(updated.document_id, updated.revision)
+        .unwrap()
+        .expect("core edited artifact");
+    assert!(Arc::ptr_eq(&next_parsed, &artifact));
+    let declarations = runtime
+        .declarations(updated.document_id, updated.revision)
+        .unwrap();
+    assert_eq!(declarations.len(), 1);
+    assert_eq!(declarations[0].name, "omega");
+}

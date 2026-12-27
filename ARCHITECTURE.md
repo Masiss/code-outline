@@ -642,10 +642,15 @@ adopt a caller-owned replacement source (`IncrementalSession`/
 apply_edit_with_source_shared`), accepting it only after allocation-free proof
 that it equals the edit applied to the committed source (`Edit::matches_result`;
 mismatch is `SourceError::SourceMismatch`); otherwise edits materialize their
-own source. Outline-only parsed artifacts are shared as immutable
+own source. Outline-only and bound Core parsed artifacts are shared as immutable
 `Arc<ParseResult>` between runtime and helper
-(`open_with_bound_parsed_shared`/`apply_edit_with_parsed_shared`); core summary
-mode does not retain a runtime copy of the helper's legacy outline artifact.
+(`open_with_bound_parsed_shared`/`apply_edit_with_parsed_shared`); Core
+backends cache the caller-bound/shared artifact (including replacement edit
+artifacts) in their declaration cache and expose it through
+`cached_outline_artifact`, so `ApplicationRuntime::declarations` and helper
+declaration/relationship consumers reuse one artifact without reparsing or
+deep-cloning, and helper document state no longer owns a duplicate parsed
+pointer.
 Source-integrity verification/tracking is independent of parser-cache eviction:
 evicting a cached analysis session must not be reported or used as evidence that
 the source changed. Observed-source identity can be revalidated from source

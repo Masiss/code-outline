@@ -10,7 +10,7 @@ use crate::language::Language;
 use super::types::{
     AppDiagnostic, AppParseStatus, ApplicationError, ApplicationSnapshot, DeclarationView,
     DocumentId, DocumentRevision, ObservedRevision, QueryCapture, RuntimeLimits, RuntimeWork,
-    SessionBackend, language_id,
+    SessionBackend, core_language_id, language_id,
 };
 
 mod backend;
@@ -95,6 +95,10 @@ impl ApplicationRuntime {
             .next_id
             .checked_add(1)
             .ok_or(ApplicationError::RevisionExhausted(id))?;
+        let cache_parsed = core_language_id(language)
+            .is_some()
+            .then(|| parsed.clone())
+            .flatten();
         let backend = open_backend(language, source, self.limits, parsed, self.retain_trees)?;
         let source_bytes = backend_source_len(&backend);
         let entry = DocumentEntry {
@@ -104,7 +108,7 @@ impl ApplicationRuntime {
             observed_source_bytes: u32::try_from(source_bytes).unwrap_or(u32::MAX),
             observed_is_current: true,
             backend,
-            outline_cache: RefCell::new(None),
+            outline_cache: RefCell::new(cache_parsed),
         };
         self.live_source_bytes += source_bytes;
         self.documents.insert(id, entry);
@@ -191,6 +195,7 @@ impl ApplicationRuntime {
             });
         }
         let observed_revision = next_observed_revision(id, self.entry(id)?.observed_revision)?;
+        let cache_override = parsed_override.clone();
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         let mut rollback_status: Option<AppParseStatus> = None;
         match &mut entry.backend {
@@ -267,7 +272,10 @@ impl ApplicationRuntime {
         entry.observed_revision = observed_revision;
         entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);
         entry.observed_is_current = true;
-        *entry.outline_cache.borrow_mut() = None;
+        *entry.outline_cache.borrow_mut() = match &entry.backend {
+            Backend::Core(_) | Backend::CoreDiagnostics(_) => cache_override,
+            Backend::Outline { .. } => None,
+        };
         self.live_source_bytes = requested_total;
         self.snapshot(id)
     }
@@ -374,24 +382,14 @@ impl ApplicationRuntime {
                 })
                 .collect()),
             Backend::Core(_) | Backend::CoreDiagnostics(_) => {
-                if let Some(parsed) = entry.outline_cache.borrow().as_ref() {
-                    return Ok(parsed
-                        .declarations
-                        .iter()
-                        .filter_map(|declaration| {
-                            DeclarationView::from_outline(
-                                id,
-                                entry.revision,
-                                entry.language,
-                                &source,
-                                *declaration,
-                                256,
-                            )
-                        })
-                        .collect());
-                }
-                let parsed = crate::parse_outline(&source, entry.language)?;
-                let declarations = parsed
+                let parsed = if let Some(parsed) = entry.outline_cache.borrow().clone() {
+                    parsed
+                } else {
+                    let parsed = Arc::new(crate::parse_outline(&source, entry.language)?);
+                    *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
+                    parsed
+                };
+                Ok(parsed
                     .declarations
                     .iter()
                     .filter_map(|declaration| {
@@ -404,9 +402,7 @@ impl ApplicationRuntime {
                             256,
                         )
                     })
-                    .collect();
-                *entry.outline_cache.borrow_mut() = Some(parsed);
-                Ok(declarations)
+                    .collect())
             }
         }
     }
