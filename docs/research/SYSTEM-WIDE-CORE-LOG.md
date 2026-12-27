@@ -907,3 +907,41 @@ separate representation.
 ### Verification
 - Helper protocol 46 (44 existing + 2 new), process 3 pass; architecture rules
   and fmt to recheck before commit.
+
+## Checkpoint 24 — Core-native Python declaration lowering experiment (not retained) (2026-12-27)
+
+Hypothesis: eliminate duplicate legacy outline parsing for Core-backed Python
+documents by deriving language-owned declaration facts directly from the
+existing immutable `CoreTree`, with the Python frontend owning declaration
+roles/spans/signatures/documentation/parent scopes and application adapting
+facts to compatibility views.
+
+### Experiment
+Implemented a temporary neutral `DeclarationFact` contract in `engine::facts`
+and Python `declaration_facts(source, tree)` walker, plus runtime
+`declarations` adaptation/cache for Complete Python Core documents. Compared
+against legacy `parse_outline`:
+- Parity across 31 Python fixture files (m5/m6/real_world): 31/31 exact after
+  matching legacy trailing-comment range behavior and falling back to legacy
+  parsing for the rare same-line header-comment legacy quirk (e.g. `class
+  Task(Base):  # comment` followed by body). Failed/half-implemented parity
+  earlier exposed legacy quirks that should not be copied into a new canonical
+  model without a compatibility decision.
+- Release probe on 4.9MB synthetic Python (89,495 declarations): first runtime
+  `declarations` 37–40 ms baseline vs 39–41 ms Core-facts path (no speed win);
+  cached path ~7–10 ms both. Temporary code/worktree removed.
+
+### Decision / deletion criteria
+Not retained: the walker adds a third declaration implementation
+(legacy outline, Core tree, fact adapter) and compatibility-quirk adaptation
+before any consumer migration removes the legacy parse from helper/workspace/
+relationship paths. With no measured integrated cost win and added maintenance
+surface, retaining it would violate minimal machinery until a consumer-wide
+lowering plan (including helper/workspace relationship inputs and JS/TS) has
+evidence. Future revisit criterion: Core declaration facts must either match
+legacy outputs without quirk emulation or serve at least the main helper/
+workspace/relationship consumers, with lower end-to-end parse cost.
+
+### Verification
+- All temporary experiment files removed; tree clean relative to checkpoint 23
+  (`28be991`) before this log record.
