@@ -1,3 +1,5 @@
+#![cfg(feature = "application")]
+
 use code_outline::application::{
     RelationshipChangeKind, RelationshipIndex, RelationshipLimits, RelationshipUpdateContext,
     RelationshipWorkspace,
