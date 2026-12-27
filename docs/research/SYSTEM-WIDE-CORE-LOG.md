@@ -1031,3 +1031,68 @@ Verification: `application_research_regressions` 13, helper protocol 47 pass;
 canonical `tools/check.sh` PASS on `0594362` (rustfmt, architecture rules, full
 clippy matrix, default/analysis tests, application runtime/workspace/adapter/
 mixed/serde suites, grammar-dev qualification 7 tests ~782s, package hygiene).
+
+## Checkpoint 27 — Foundation probes and compact interned lexical checkpoints (2026-12-27)
+
+### First-principles probes (temporary examples removed)
+- **Pipeline cost (release, 2k functions JS/Python):** legacy outline parse
+  1.60ms/0.72ms, Core full parse 8.49ms/9.17ms, relationship snapshot
+  5.20ms/5.11ms, check_file 1.55ms/1.38ms, workspace index 1.89ms/1.17ms,
+  runtime open+declarations 10.90ms/8.62ms. Duplicate legacy parse is a small
+  CPU fraction, but relationship extraction is a larger consumer than parsing
+  and knowledge duplication remains (runtime Core tree is unused by helper
+  declaration/relationship consumers while legacy outline is separately parsed).
+- **All-node structural interning (rejected):** a post-parse bottom-up
+  canonicalization pass tested on 3k-function synthetic and 10 real Python
+  fixtures. It reduced tree retained bytes 98–99% on highly repetitive
+  synthetic code but only 16–30% on real Python files, while costing 0.7–0.9×
+  the parse time (e.g. 3.15ms parse → +2.82ms pass on typing.py; 1.81ms →
+  +1.41ms on dataclasses.py). Existing leaf interning already captures repeated
+  single-token leaves; general interning adds CPU and cache complexity without
+  enough real-code memory payoff. Not retained.
+- **Workspace/relationship ownership (open direction):** synthetic 1k/10k-file
+  indexing measured workspace retained bytes 0.20KB/file and relationship index
+  0.28KB/file (~40/60 split), with duplicated file metadata, paths, name tables
+  and synchronization responsibility. This is a candidate for a future shared
+  workspace metadata/name layout experiment, not implemented here.
+- **Lexical checkpoint representation (accepted):** normalized state arenas were
+  found to be 99%+ duplicate bytes: synthetic JS 94k checkpoints had 414KB of
+  state bytes but only 25 distinct states (122 unique bytes); real Python files
+  had ~60–86 distinct states in 65–150KB state arenas. Dense checkpoints also
+  stored 4×u32 (16B) per token boundary.
+
+### Change
+- `LexCheckpoint` is now 12 bytes (`horizon: u32`, interned `state_id: u32`,
+  `diagnostic_marker: u32`). `LexDocument` keeps one refcounted `StateStore`
+  with unique state payloads, a compact open-addressed hash table and a small
+  hot cache; `state_bytes(index)` resolves checkpoint state bytes. `states` as
+  a dense byte arena is removed.
+- Fresh lexing, out-of-place incremental lex, in-place splice and prefix append
+  all intern states and release replaced/truncated checkpoint references;
+  state ids remain stable across edits and no state-arena offsets are shifted
+  or copied. Algorithm state-copy/remap code is removed (~90 net fewer lines in
+  lex_incremental/prefix/splice).
+- `IncrementalSession::memory_stats`/`RuntimeStats` account compact checkpoint
+  capacity plus the interned state table; ARCHITECTURE C2/C8 and DESIGN updated.
+
+### Comparative measurement (release probe, baseline `c668a8d` vs current,
+same probe; 41 fresh tokenizations, 61 alternating edits, host noisy)
+- `typing.py` (136KB): estimated retained 1,623,035B → 1,404,279B (-13.5%);
+  checkpoint+state 498,591B → 279,835B (-43.9%); fresh tokenization 1.10–1.23ms
+  → 1.09–1.14ms; append/ident/insert edits ~0.036–0.049 / 0.024–0.028 /
+  0.085–0.095ms both.
+- synthetic JS 3k functions (200KB): estimated retained 6,406,979B → 5,625,339B
+  (-12.2%); checkpoint+state 1,899,019B → 1,117,379B (-41.2%); fresh
+  tokenization 2.88–4.16ms → 3.36–3.51ms (overlapping host noise); edits
+  ~0.076–0.122ms append, 0.156–0.249ms ident, 0.165–0.269ms insert (no
+  systematic edit latency regression observed).
+- synthetic Python 3k functions (155KB): estimated retained 5,198,092B →
+  4,523,836B (-13.0%); checkpoint+state 1,611,000B → 936,744B (-41.9%); fresh
+  tokenization 2.97–3.59ms → 2.96–3.12ms.
+
+### Verification (targeted)
+- `core_incremental_lex` 15, `core_incremental_inplace` 2,
+  `core_research_regressions` 10, `architecture_rules` 5, full
+  `cargo test --features application -- --test-threads=1` pass; helper protocol
+  47 pass; application clippy `-D warnings` pass; fmt applied. Canonical gate
+  to run after commit.

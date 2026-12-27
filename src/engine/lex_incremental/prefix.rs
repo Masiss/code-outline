@@ -1,6 +1,7 @@
 //! Prefix-preserving in-place lexical updates for EOF append and
 //! same-length suffix-equal edits.
 
+use super::state_store::StateStore;
 use super::{IncrementalLexer, LexCheckpoint, LexDocument, ReusedTokenSegment, append_checkpoint};
 use crate::engine::diagnostics::CoreDiagnostic;
 use crate::engine::lex::LosslessToken;
@@ -83,31 +84,13 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
     }
-    let state_start = old.checkpoints[c].state_start as usize;
-    let state_end = state_start
-        .checked_add(old.checkpoints[c].state_len as usize)
-        .ok_or("state_range_overflow")?;
-    let state_slice = old
-        .states
-        .get(state_start..state_end)
-        .ok_or("state_out_of_bounds")?;
+    let state_slice = old.state_bytes(c).ok_or("state_out_of_bounds")?;
     let Some(mut lexer) = L::resume(new_source, resume_offset, state_slice) else {
         return Ok(None);
     };
-    let prefix_state_end = if c == 0 {
-        0
-    } else {
-        let last = old.checkpoints[c - 1];
-        (last.state_start as usize)
-            .checked_add(last.state_len as usize)
-            .ok_or("state_range_overflow")?
-    };
-    if old.states.get(..prefix_state_end).is_none() {
-        return Err("state_out_of_bounds");
-    }
     let mut suffix_tokens: Vec<LosslessToken> = Vec::new();
     let mut suffix_checkpoints: Vec<LexCheckpoint> = Vec::new();
-    let mut suffix_states: Vec<u8> = Vec::new();
+    let mut suffix_states = StateStore::default();
     let mut fresh_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut state_buf: Vec<u8> = Vec::with_capacity(64);
     let mut last_end = resume_offset;
@@ -134,11 +117,6 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                     if let Some(expected) = expected
                         && old.lexed.tokens.get(expected) != Some(&step.token)
                     {
-                        // The edit changed token boundaries/tokens: this
-                        // in-place path only accepts an unchanged document
-                        // token sequence, so waiting for a later checkpoint
-                        // would relex the whole suffix without possibility of
-                        // convergence.
                         return Ok(None);
                     }
                 }
@@ -147,13 +125,6 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                         .lexed
                         .tokens
                         .partition_point(|token| token.span.start < step.boundary);
-                    // Prefix preservation only handles same-length edits here,
-                    // so once the new token starts at/after edit_end, all bytes
-                    // from boundary onward are identical at the same offsets as
-                    // the old source. Comparing those suffixes inside the token
-                    // loop is O(remaining_bytes) per token (quadratic for merged
-                    // tokens that never reconverge); the offset invariant makes
-                    // the comparison O(1).
                     let old_state_matches = old_index >= c
                         && old.checkpoint_byte_offset(old_index) == Some(step.boundary)
                         && old.checkpoint_is_restartable(old_index) == Some(true)
@@ -197,15 +168,18 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                                     tokens_match = false;
                                     break;
                                 };
+                                let Some(new_state) = suffix_states.state_bytes(new_cp.state_id)
+                                else {
+                                    tokens_match = false;
+                                    break;
+                                };
                                 let Some(old_state) = old.state_bytes(c + offset) else {
                                     tokens_match = false;
                                     break;
                                 };
-                                let ns = new_cp.state_start as usize;
-                                let ne = ns + new_cp.state_len as usize;
                                 if old_cp.horizon != new_cp.horizon
                                     || old_cp.diagnostic_marker != new_cp.diagnostic_marker
-                                    || suffix_states.get(ns..ne) != Some(old_state)
+                                    || new_state != old_state
                                 {
                                     tokens_match = false;
                                     break;
@@ -301,8 +275,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
     } else {
         relexed_old_count + 1
     };
-    let checkpoint_offsets = 0..checkpoint_end;
-    for offset in checkpoint_offsets {
+    for offset in 0..checkpoint_end {
         let Some(new_checkpoint) = suffix_checkpoints.get(offset) else {
             return Ok(None);
         };
@@ -314,11 +287,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
         {
             return Ok(None);
         }
-        let new_state_start = new_checkpoint.state_start as usize;
-        let new_state_end = new_state_start
-            .checked_add(new_checkpoint.state_len as usize)
-            .ok_or("state_range_overflow")?;
-        let Some(new_state) = suffix_states.get(new_state_start..new_state_end) else {
+        let Some(new_state) = suffix_states.state_bytes(new_checkpoint.state_id) else {
             return Ok(None);
         };
         let Some(old_state) = old.state_bytes(c + offset) else {
@@ -350,11 +319,14 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
             parse_tree_invariant: edit_touches_only_trivia(&old.lexed.tokens, edit),
         }));
     }
+    for checkpoint in &old.checkpoints[c..=old_token_count] {
+        old.states.release(checkpoint.state_id)?;
+    }
     for checkpoint in &mut suffix_checkpoints {
-        checkpoint.state_start = u32::try_from(prefix_state_end)
-            .ok()
-            .and_then(|base| base.checked_add(checkpoint.state_start))
-            .ok_or("state_arena_overflow")?;
+        let bytes = suffix_states
+            .state_bytes(checkpoint.state_id)
+            .ok_or("state_out_of_bounds")?;
+        checkpoint.state_id = old.states.intern_acquire(bytes)?;
     }
     old.lexed.tokens.truncate(c);
     old.lexed.tokens.extend_from_slice(&suffix_tokens);
@@ -362,8 +334,6 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
     old.lexed.diagnostics.extend_from_slice(&fresh_diagnostics);
     old.checkpoints.truncate(c);
     old.checkpoints.extend_from_slice(&suffix_checkpoints);
-    old.states.truncate(prefix_state_end);
-    old.states.extend_from_slice(&suffix_states);
     if old.checkpoints.len() != old.lexed.tokens.len() + 1 {
         return Err("checkpoint_count_mismatch");
     }

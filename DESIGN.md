@@ -97,7 +97,10 @@ block.
 - Incremental `IncrementalSession` validates `Edit` values against the current
   revision, returns a new snapshot/session state and must be structurally
   equivalent to a fresh parse; uncertainty widens/falls back rather than reusing
-  unsafely. Syntax reuse does not imply semantic reuse.
+  unsafely. Syntax reuse does not imply semantic reuse. Lexical checkpoints keep
+  one compact record per token boundary with normalized states interned by id
+  and reclaimed when checkpoints are replaced; public `state_bytes`/offset
+  accessors preserve token-boundary semantics.
 - Structural queries: typed `query::Pattern` and bounded textual
   `query_text::CompiledQuery`/`QueryLimits`; matches are read-only, deterministic,
   source-ordered, bounded and include missing/error/opaque nodes; unsupported

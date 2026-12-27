@@ -19,8 +19,27 @@ fn assert_documents_equal(left: &LexDocument, right: &LexDocument, label: &str) 
         left.lexed.diagnostics, right.lexed.diagnostics,
         "{label}: diagnostics"
     );
-    assert_eq!(left.checkpoints, right.checkpoints, "{label}: checkpoints");
-    assert_eq!(left.states, right.states, "{label}: states");
+    assert_eq!(
+        left.checkpoints.len(),
+        right.checkpoints.len(),
+        "{label}: checkpoint count"
+    );
+    for (index, (left_cp, right_cp)) in left.checkpoints.iter().zip(&right.checkpoints).enumerate()
+    {
+        assert_eq!(
+            left_cp.horizon, right_cp.horizon,
+            "{label}: checkpoint {index} horizon"
+        );
+        assert_eq!(
+            left_cp.diagnostic_marker, right_cp.diagnostic_marker,
+            "{label}: checkpoint {index} marker"
+        );
+        assert_eq!(
+            left.state_bytes(index),
+            right.state_bytes(index),
+            "{label}: checkpoint {index} state"
+        );
+    }
 }
 
 #[test]

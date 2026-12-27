@@ -112,7 +112,7 @@ fn assert_checkpoint_offsets(document: &LexDocument, source: &str, label: &str) 
 fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() {
     assert_eq!(
         std::mem::size_of::<LexCheckpoint>(),
-        4 * std::mem::size_of::<u32>()
+        3 * std::mem::size_of::<u32>()
     );
     for frontend in [js_frontend(), py_frontend()] {
         for source in ["", "é中  ", "x = 1\n\n", "/* tail */\n"] {
@@ -140,23 +140,39 @@ fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() 
             assert_eq!(eof_offset as usize, source.len());
             assert_eq!(
                 document.checkpoint_storage_bytes(),
-                document.checkpoints.len() * std::mem::size_of::<LexCheckpoint>()
-                    + document.states.len()
+                document.checkpoints.capacity() * std::mem::size_of::<LexCheckpoint>()
+                    + document.state_table_bytes()
             );
         }
     }
-    let invalid = LexDocument {
-        lexed: LexedSource::default(),
-        checkpoints: vec![LexCheckpoint {
-            horizon: 0,
-            state_start: 0,
-            state_len: 0,
-            diagnostic_marker: 0,
-        }],
-        states: Vec::new(),
-    };
+    let mut invalid = js_frontend().tokenize_document("");
     assert_eq!(invalid.checkpoint_byte_offset(0), Some(0));
+    assert_eq!(invalid.checkpoints.len(), invalid.lexed.tokens.len() + 1);
+    invalid.checkpoints.push(invalid.checkpoints[0]);
+    assert_eq!(invalid.checkpoint_byte_offset(0), None);
     assert_eq!(invalid.checkpoint_byte_offset(1), None);
+}
+
+#[test]
+fn checkpoint_states_are_interned_across_token_boundaries() {
+    let document = js_frontend().tokenize_document(&js_source(20));
+    let unique: std::collections::HashSet<u32> = document
+        .checkpoints
+        .iter()
+        .map(|checkpoint| checkpoint.state_id)
+        .collect();
+    assert!(unique.len() * 4 < document.checkpoints.len());
+    assert_eq!(
+        std::mem::size_of::<LexCheckpoint>(),
+        3 * std::mem::size_of::<u32>()
+    );
+    assert!(
+        document.checkpoint_storage_bytes()
+            < document.checkpoints.len() * 4 * std::mem::size_of::<u32>()
+    );
+    for index in 0..document.checkpoints.len() {
+        assert!(document.state_bytes(index).is_some());
+    }
 }
 
 #[test]
@@ -576,7 +592,10 @@ fn js_same_length_comment_edit_preserves_whole_lex_document_in_place() {
     let old_source = format!("{}// marker 0\n", js_source(20));
     let mut document = frontend.tokenize_document(&old_source);
     let old_tokens = document.lexed.tokens.clone();
-    let old_states = document.states.clone();
+    let old_checkpoints = document.checkpoints.clone();
+    let old_states: Vec<Vec<u8>> = (0..document.checkpoints.len())
+        .map(|index| document.state_bytes(index).unwrap().to_vec())
+        .collect();
     let edit_at = old_source.rfind('0').unwrap() as u32;
     let edit = Edit::new(edit_at, edit_at + 1, "1");
     let new_source = edit.apply(&old_source).unwrap();
@@ -588,7 +607,10 @@ fn js_same_length_comment_edit_preserves_whole_lex_document_in_place() {
     assert_eq!(reused.old_token_count, old_tokens.len());
     assert!(reused.bytes_scanned < new_source.len() as u64 / 8);
     assert_eq!(document.lexed.tokens, old_tokens);
-    assert_eq!(document.states, old_states);
+    assert_eq!(document.checkpoints, old_checkpoints);
+    for (index, state) in old_states.iter().enumerate() {
+        assert_eq!(document.state_bytes(index), Some(state.as_slice()));
+    }
     let fresh = frontend.tokenize_document(&new_source);
     let mismatch = token_mismatch(&document.lexed.tokens, &fresh.lexed.tokens);
     assert!(mismatch.is_empty(), "{mismatch}");

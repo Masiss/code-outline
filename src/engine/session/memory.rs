@@ -39,7 +39,7 @@ impl IncrementalSession {
                 .saturating_mul(std::mem::size_of::<
                     crate::engine::lex_incremental::LexCheckpoint,
                 >());
-        let lex_state_bytes = self.lex_document.states.capacity();
+        let lex_state_bytes = self.lex_document.state_table_bytes();
         let source_bytes = self.source.len();
         let estimated_retained_bytes = source_bytes
             .saturating_add(tree.retained_bytes)

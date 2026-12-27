@@ -1,6 +1,7 @@
 //! In-place length-changing lex splice: reuse prefix/tail storage and mutate
 //! the owned `LexDocument` only after the relex-to-convergence scan succeeds.
 
+use super::state_store::StateStore;
 use super::{
     IncrementalLexer, LexCheckpoint, LexDocument, ReusedTokenSegment, append_checkpoint,
     shifted_offset,
@@ -47,7 +48,6 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     let old_source_len = old_source.len();
     let old_token_count = old.lexed.tokens.len();
     let old_checkpoint_count = old.checkpoints.len();
-    let old_states_len = old.states.len();
     let delta = edit.delta();
     let new_edit_end = edit
         .start
@@ -93,33 +93,14 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
     }
-    let state_start = old.checkpoints[c].state_start as usize;
-    let state_end = state_start
-        .checked_add(old.checkpoints[c].state_len as usize)
-        .ok_or("state_range_overflow")?;
-    let state_slice = old
-        .states
-        .get(state_start..state_end)
-        .ok_or("state_out_of_bounds")?;
+    let state_slice = old.state_bytes(c).ok_or("state_out_of_bounds")?;
     let Some(mut lexer) = L::resume(new_source, resume_offset, state_slice) else {
         return Err("state_resume_failed");
     };
-    // `L::resume` owns its state copy; the immutable state slice ends here.
-    let prefix_state_end = if c == 0 {
-        0
-    } else {
-        let last = old.checkpoints[c - 1];
-        (last.state_start as usize)
-            .checked_add(last.state_len as usize)
-            .ok_or("state_range_overflow")?
-    };
-    if old.states.get(..prefix_state_end).is_none() {
-        return Err("state_out_of_bounds");
-    }
 
     let mut fresh_tokens: Vec<LosslessToken> = Vec::new();
     let mut fresh_checkpoints: Vec<LexCheckpoint> = Vec::new();
-    let mut fresh_states: Vec<u8> = Vec::new();
+    let mut fresh_states = StateStore::default();
     let mut fresh_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut tail_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut state_buf: Vec<u8> = Vec::with_capacity(state_slice.len().max(64).saturating_add(16));
@@ -216,11 +197,6 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                                 }
                                 let first_tail_cp = old_index + 1;
                                 if first_tail_cp <= old_token_count {
-                                    let tail_state_start =
-                                        old.checkpoints[first_tail_cp].state_start as usize;
-                                    if tail_state_start > old_states_len {
-                                        return Err("state_out_of_bounds");
-                                    }
                                     for cp in &old.checkpoints[first_tail_cp..=old_token_count] {
                                         let _ = shifted_offset(cp.horizon, delta)
                                             .ok_or("checkpoint_shift_overflow")?;
@@ -353,43 +329,24 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
             .map_err(|_| "invalid_incremental_tokens")?;
     }
 
-    // ---- states (prefix stays; fresh inserted; old tail moved) ----
-    let fresh_state_len = fresh_states.len();
-    let new_tail_state_base = prefix_state_end
-        .checked_add(fresh_state_len)
-        .ok_or("state_arena_overflow")?;
-    let (tail_state_start, tail_state_len) = match tail.as_ref() {
-        Some(info) if info.first_tail_cp <= old_token_count => {
-            let start = old.checkpoints[info.first_tail_cp].state_start as usize;
-            if start > old_states_len {
-                return Err("state_out_of_bounds");
-            }
-            (start, old_states_len - start)
+    // ---- states/checkpoints: release replaced old refs, merge fresh state ids ----
+    let dropped_old_end = tail.as_ref().map_or(old_token_count, |info| {
+        if info.first_tail_cp <= old_token_count {
+            info.old_index
+        } else {
+            old_token_count
         }
-        _ => (old_states_len, 0),
-    };
-    let final_states_len = new_tail_state_base
-        .checked_add(tail_state_len)
-        .ok_or("state_arena_overflow")?;
-    if final_states_len > old_states_len {
-        old.states.resize(final_states_len, 0);
+    });
+    for checkpoint in &old.checkpoints[c..=dropped_old_end] {
+        old.states.release(checkpoint.state_id)?;
     }
-    if tail_state_len > 0 {
-        old.states
-            .copy_within(tail_state_start..old_states_len, new_tail_state_base);
+    for checkpoint in &mut fresh_checkpoints {
+        let bytes = fresh_states
+            .state_bytes(checkpoint.state_id)
+            .ok_or("state_out_of_bounds")?;
+        checkpoint.state_id = old.states.intern_acquire(bytes)?;
     }
-    if fresh_state_len > 0 {
-        old.states[prefix_state_end..new_tail_state_base].copy_from_slice(&fresh_states);
-    }
-    if final_states_len < old_states_len {
-        old.states.truncate(final_states_len);
-    }
-    let prefix_state_end_u32 =
-        u32::try_from(prefix_state_end).map_err(|_| "state_arena_overflow")?;
-    let new_tail_state_base_u32 =
-        u32::try_from(new_tail_state_base).map_err(|_| "state_arena_overflow")?;
 
-    // ---- checkpoints (prefix stays; fresh inserted; old tail moved/shifted) ----
     let fresh_cp_len = fresh_checkpoints.len();
     let tail_cp_count = tail.as_ref().map_or(0usize, |info| {
         if info.first_tail_cp <= old_token_count {
@@ -407,8 +364,7 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     } else {
         LexCheckpoint {
             horizon: 0,
-            state_start: 0,
-            state_len: 0,
+            state_id: 0,
             diagnostic_marker: 0,
         }
     };
@@ -422,28 +378,21 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         let dest_tail_cp = c + fresh_cp_len;
         let old_tail_marker_u32 =
             u32::try_from(info.old_tail_marker).map_err(|_| "diagnostic_overflow")?;
-        let state_start_u32 =
-            u32::try_from(tail_state_start).map_err(|_| "state_range_overflow")?;
         let marker_shift = info.new_tail_marker.wrapping_sub(old_tail_marker_u32);
-        let state_shift = new_tail_state_base_u32.wrapping_sub(state_start_u32);
         let horizon_shift = delta;
         let first = old.checkpoints[source_tail_cp];
         let last = old.checkpoints[old_checkpoint_count - 1];
-        if (first.state_start as usize) < tail_state_start
-            || (last.state_start as usize) > old_states_len
-            || first.diagnostic_marker < old_tail_marker_u32
+        if first.diagnostic_marker < old_tail_marker_u32
             || last.diagnostic_marker as usize > old.lexed.diagnostics.len()
         {
             return Err("state_range_overflow");
         }
-        if horizon_shift == 0 && marker_shift == 0 && state_shift == 0 {
+        if horizon_shift == 0 && marker_shift == 0 {
             if dest_tail_cp != source_tail_cp {
                 old.checkpoints
                     .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
             }
         } else {
-            // Horizons and state/marker offsets are monotone; the endpoint
-            // range checks above cover the whole shifted range.
             if dest_tail_cp != source_tail_cp {
                 old.checkpoints
                     .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
@@ -452,14 +401,10 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                 checkpoint.horizon = (i64::from(checkpoint.horizon) + horizon_shift) as u32;
                 checkpoint.diagnostic_marker =
                     checkpoint.diagnostic_marker.wrapping_add(marker_shift);
-                checkpoint.state_start = checkpoint.state_start.wrapping_add(state_shift);
             }
         }
     }
-    for (offset, mut checkpoint) in fresh_checkpoints.into_iter().enumerate() {
-        checkpoint.state_start = prefix_state_end_u32
-            .checked_add(checkpoint.state_start)
-            .ok_or("state_arena_overflow")?;
+    for (offset, checkpoint) in fresh_checkpoints.into_iter().enumerate() {
         old.checkpoints[c + offset] = checkpoint;
     }
     if final_cp_len < old_checkpoint_count {
@@ -499,7 +444,7 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         bytes_scanned,
         reused_prefix_tokens: c as u64,
         reused_tail_tokens,
-        reused_segments,
         converged,
+        reused_segments,
     })
 }

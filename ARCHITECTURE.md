@@ -335,7 +335,10 @@ contracts below and in tests are their current enforcement points.
 - Lexical checkpoints derive byte offsets from lossless token starts (EOF
   checkpoint = source/token end); `LexDocument::checkpoint_byte_offset(index)`
   is checked (`None` for invalid index or mismatched count); no parallel offset
-  vector. Restart states use bounded variable-length encoding; decoders reject
+  vector. Checkpoint records are 12 bytes (`horizon`, interned `state_id`,
+  `diagnostic_marker`); normalized state bytes live once in a refcounted
+  interned state table and `LexDocument::state_bytes(index)` resolves them.
+  Restart states use bounded variable-length encoding; decoders reject
   truncated/overflowing/invalid states and never trust persisted bytes.
 - Lexical lookahead that fails and backtracks to a shorter token (for example
   JavaScript regex-start `/` falling back to division, or `<` falling back from
@@ -466,8 +469,8 @@ contracts below and in tests are their current enforcement points.
   snapshots/caches are bounded by revision/reuse/retention contracts.
 - `IncrementalSession::memory_stats` reports a deterministic logical breakdown
   (source, unique tree nodes/tokens/retained tree bytes, lex token capacity,
-  checkpoint records, state arena and estimated total); `RuntimeStats` and Pi
-  helper `stats` aggregate the open-document tree/lex estimates. These estimates
+  compact checkpoint records, interned state table and estimated total);
+  `RuntimeStats` and Pi helper `stats` aggregate the open-document tree/lex estimates. These estimates
   guide bounded comparisons and diagnostics but remain distinct from measured
   RSS/physical reclamation. Full lexical-document construction trims geometric
   Vec spare capacity once (`tokens`, `diagnostics`, `checkpoints`, `states`) so

@@ -120,10 +120,10 @@ fn checkpoint_states(workload_dir: &Path) {
         let mut equal_runs = 0usize;
         let mut potential_saved = 0usize;
         let mut previous: Option<&[u8]> = None;
-        for checkpoint in &lex.checkpoints {
-            let start = checkpoint.state_start as usize;
-            let end = start + checkpoint.state_len as usize;
-            let state = &lex.states[start..end];
+        for index in 0..lex.checkpoints.len() {
+            let Some(state) = lex.state_bytes(index) else {
+                continue;
+            };
             if let Some(old) = previous
                 && old == state
             {
@@ -140,7 +140,7 @@ fn checkpoint_states(workload_dir: &Path) {
             lex.lexed.tokens.len(),
             lex.checkpoints.len(),
             checkpoint_record_bytes,
-            lex.states.len(),
+            lex.state_table_bytes(),
             lex.checkpoint_storage_bytes(),
             equal_runs,
             potential_saved
