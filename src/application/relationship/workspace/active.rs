@@ -2,8 +2,8 @@
 
 use crate::language::Language;
 
+use super::super::RelationshipUpdateContext;
 use super::super::types::{RelationshipDelta, RelationshipError, RelationshipUpdate, fnv1a};
-use super::super::{RelationshipUpdateContext, trivia_only_tail_change};
 use super::{RelationshipWorkspace, validate_path};
 
 impl RelationshipWorkspace {
@@ -45,22 +45,12 @@ impl RelationshipWorkspace {
                 cached.language == language && cached.snapshot.matches_source(old_source)
             })
         });
-        let reuse = match (self.snapshots.get(path), before) {
-            (Some(_cached), Some((old_source, old_parsed))) if old_matches => {
-                old_parsed.declarations == parsed.declarations
-                    && old_parsed
-                        .declarations
-                        .iter()
-                        .zip(&parsed.declarations)
-                        .all(|(old, new)| {
-                            old.name.text(old_source) == new.name.text(source)
-                                && old.signature.text(old_source) == new.signature.text(source)
-                        })
-                    && (!old_parsed.diagnostics.is_empty()) == (!parsed.diagnostics.is_empty())
-                    && trivia_only_tail_change(old_source, source, language)
-            }
-            _ => false,
-        };
+        // Byte-only trailing-trivia reuse is intentionally not performed:
+        // identical declaration facts do not certify lexical context (Python
+        // line continuations, JavaScript template expressions, etc.). Recompute
+        // through a certified local patch or the full extractor instead.
+        let reuse = false;
+        let _ = old_matches;
         if reuse {
             let coverage_uncertain = !parsed.diagnostics.is_empty()
                 || self

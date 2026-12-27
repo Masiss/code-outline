@@ -8,9 +8,9 @@ pub(super) fn build_symbols(
     limits: IndexLimits,
 ) -> Result<(Symbols, Box<str>), IndexRejection> {
     let mut name_arena = String::with_capacity(source.len() / 4);
-    let mut wide = Vec::with_capacity(parsed.declarations.len());
     let mut tiny_fits = true;
     let mut compact_fits = true;
+    let mut wide_fits = true;
     for declaration in &parsed.declarations {
         let name = declaration
             .name
@@ -26,10 +26,9 @@ pub(super) fn build_symbols(
         if compact_fits && !CompactDeclaration::fits(*declaration, name_offset, name.len()) {
             compact_fits = false;
         }
-        wide.push(
-            WideDeclaration::new(*declaration, name_offset, name.len())
-                .ok_or(IndexRejection::DeclarationLimit)?,
-        );
+        if wide_fits && !WideDeclaration::fits(*declaration, name_offset, name.len()) {
+            wide_fits = false;
+        }
         name_arena.push_str(name);
     }
     if tiny_fits {
@@ -74,8 +73,26 @@ pub(super) fn build_symbols(
             name_arena.into_boxed_str(),
         ));
     }
+    if !wide_fits {
+        return Err(IndexRejection::DeclarationLimit);
+    }
+    let mut items = Vec::with_capacity(parsed.declarations.len());
+    let mut name_offset = 0u32;
+    for declaration in &parsed.declarations {
+        let name = declaration
+            .name
+            .text(source)
+            .ok_or(IndexRejection::ParseFailure)?;
+        items.push(
+            WideDeclaration::new(*declaration, name_offset, name.len())
+                .ok_or(IndexRejection::DeclarationLimit)?,
+        );
+        name_offset = name_offset
+            .checked_add(u32::try_from(name.len()).map_err(|_| IndexRejection::NameLimit)?)
+            .ok_or(IndexRejection::NameLimit)?;
+    }
     Ok((
-        Symbols::Wide(wide.into_boxed_slice()),
+        Symbols::Wide(items.into_boxed_slice()),
         name_arena.into_boxed_str(),
     ))
 }

@@ -153,6 +153,32 @@ impl Service {
         before: Option<(&str, &code_outline::ParseResult)>,
     ) -> Result<Value, ServiceError> {
         if self.index.source_matches(relative, source) {
+            if refresh_relationship && !self.relationship.matches_source(relative, source) {
+                let stored = match parsed {
+                    Some(parsed) => self.relationship.index_snapshot_parsed(
+                        relative,
+                        language,
+                        self.index
+                            .file_revision(relative)
+                            .map(|revision| revision.0)
+                            .unwrap_or(0),
+                        source,
+                        parsed,
+                    ),
+                    None => self.relationship.index_snapshot(
+                        relative,
+                        language,
+                        self.index
+                            .file_revision(relative)
+                            .map(|revision| revision.0)
+                            .unwrap_or(0),
+                        source,
+                    ),
+                };
+                if stored.is_err() {
+                    self.relationship.remove(relative);
+                }
+            }
             return Ok(json!({ "unchanged": true }));
         }
         let indexed = match (parsed, before) {
@@ -421,10 +447,17 @@ impl Service {
             .into_iter()
             .map(|entry| json!({ "path": entry.path.as_str(), "reason": entry.reason }))
             .collect();
+        let relationship_files = self.relationship.file_count();
+        let indexed_files = stats.indexed_files;
         json!({
             "unindexed": unindexed,
             "unindexed_truncated": unindexed_truncated,
             "workspace": stats,
+            "relationships": {
+                "files": relationship_files,
+                "indexed_files": indexed_files,
+                "complete_for_indexed_inputs": relationship_files >= indexed_files,
+            },
             "documents": {
                 "open": self.documents.len(),
                 "live_source_bytes": runtime.live_source_bytes,

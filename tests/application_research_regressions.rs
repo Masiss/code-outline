@@ -3,9 +3,9 @@
 use code_outline::Language;
 use code_outline::application::{
     AppParseStatus, ApplicationRuntime, CheckLimits, IndexLimits, RelationshipChangeKind,
-    RelationshipLimits, RelationshipUpdateContext, RelationshipWorkspace, RuntimeLimits,
-    SymbolVisibility, TypeKind, WorkspaceIndex, WorkspaceRoot, incremental_outline_parse,
-    relationship_snapshot,
+    RelationshipIndex, RelationshipLimits, RelationshipUpdateContext, RelationshipWorkspace,
+    RuntimeLimits, SymbolVisibility, TypeKind, WorkspaceIndex, WorkspaceRoot,
+    incremental_outline_parse, relationship_snapshot,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
@@ -498,4 +498,64 @@ fn qualified_lookup_keeps_bounded_path_sorted_exact_and_fallback_results() {
     assert_eq!(filtered.candidates.len(), 1);
     assert_eq!(filtered.candidates[0].candidate.path.as_str(), "src/f23.js");
     assert!(!filtered.truncated);
+}
+
+#[test]
+fn python_line_continuation_trivia_like_change_never_reuses_stale_relationship_facts() {
+    let old = "x = 1 \\\n//old_name\n";
+    let new = "x = 1 \\\n//new_name\n";
+    let old_parsed = parse_outline(old, Language::Python).unwrap();
+    let new_parsed = parse_outline(new, Language::Python).unwrap();
+    let fresh = relationship_snapshot(
+        new,
+        Language::Python,
+        &new_parsed,
+        RelationshipLimits::default(),
+    );
+    let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
+    workspace
+        .upsert_parsed("src/a.py", Language::Python, 1, old, &old_parsed)
+        .unwrap();
+    let update = workspace
+        .upsert_active_parsed(
+            "src/a.py",
+            Language::Python,
+            2,
+            new,
+            &new_parsed,
+            RelationshipUpdateContext {
+                before: Some((old, &old_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert!(update.changed);
+    assert!(update.recomputed);
+    assert_eq!(workspace.snapshot("src/a.py"), Some(&fresh));
+    assert!(fresh.usages.iter().any(|usage| usage.name == "new_name"
+        && usage.evidence != code_outline::application::RelationshipEvidence::LocalBinding));
+    assert!(!fresh.usages.iter().any(|usage| usage.name == "old_name"));
+
+    let mut compact = RelationshipIndex::new(RelationshipLimits::default());
+    compact
+        .index_snapshot_parsed("src/a.py", Language::Python, 1, old, &old_parsed)
+        .unwrap();
+    compact
+        .upsert_active_parsed(
+            "src/a.py",
+            Language::Python,
+            2,
+            new,
+            &new_parsed,
+            RelationshipUpdateContext {
+                before: Some((old, &old_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert!(compact.files_using_name("old_name", 8).is_empty());
+    assert_eq!(
+        compact.files_using_name("new_name", 8),
+        vec!["src/a.py".to_owned()]
+    );
 }

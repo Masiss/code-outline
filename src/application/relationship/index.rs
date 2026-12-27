@@ -336,40 +336,6 @@ impl RelationshipIndex {
                             && old.signature.text(old_source) == new.signature.text(source)
                     })
         });
-        let trivia_suffix = declarations_unchanged
-            && before.is_some_and(|(old_source, old_parsed)| {
-                self.files.get(path).is_some_and(|cached| {
-                    cached.language == language
-                        && cached.source_bytes as usize == old_source.len()
-                        && cached.source_fingerprint == content_fingerprint(old_source)
-                }) && super::trivia_only_tail_change(old_source, source, language)
-                    && !old_parsed.diagnostics.is_empty() == !parsed.diagnostics.is_empty()
-            });
-        if trivia_suffix {
-            let coverage_uncertain = self
-                .files
-                .get(path)
-                .is_some_and(|cached| cached.coverage_uncertain)
-                || before.is_some_and(|(_, old_parsed)| !old_parsed.diagnostics.is_empty());
-            if let Some(cached) = self.files.get_mut(path) {
-                cached.revision = revision;
-                cached.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
-                cached.source_fingerprint = content_fingerprint(source);
-            }
-            return Ok(RelationshipUpdate {
-                path: path.to_owned(),
-                revision,
-                changed: true,
-                recomputed: false,
-                delta: RelationshipDelta {
-                    coverage_uncertain,
-                    ..RelationshipDelta::default()
-                },
-                cross_file_affected: Vec::new(),
-                cross_file_truncated: false,
-                cached_other_files: self.files.len().saturating_sub(1),
-            });
-        }
         let (after_remote, delta, stored_usage_count) = if declarations_unchanged {
             let (after, indexed_usage_count) =
                 extract::remote_name_index(source, language, parsed, self.limits);

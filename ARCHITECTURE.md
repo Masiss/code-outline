@@ -380,6 +380,8 @@ contracts below and in tests are their current enforcement points.
   GLR branches, diagnostics, speculative work, recovery attempts and related
   work. Exhaustion returns explicit status/diagnostic, never silent truncation;
   zero-width insertions are guarded against repeating at the same state/position.
+  Physical/virtual multi-range dispatch shares remaining additive request limits
+  across subparses instead of resetting per-range budgets and overshooting.
 - Cooperative cancellation uses normalized `engine::cancel::CancelToken` polled
   by parser budgets and incremental/application edits/analysis/checks. A
   cancelled parse/edit returns `ParseStatus::Cancelled`/`AppParseStatus::Cancelled`
@@ -617,7 +619,12 @@ back to fresh parsing.
 Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.
-Input freshness, index coverage and discovery completeness remain distinct:
+Caller-supplied parsed outlines are trusted-caller artifacts bound to the exact
+supplied source/revision; APIs validate bounds/shape but not semantic binding.
+Rejected index entries do not publish candidate `index_file_revision` through
+helper responses; helper `sync_paths` may partially apply earlier paths before a
+later error, and helper stats expose relationship-store file coverage separately
+from workspace-index coverage. Input freshness, index coverage and discovery completeness remain distinct:
 `WorkspaceIndex::registered_paths` exposes sorted bounded registered-path
 provenance; helper `search` verifies metadata freshness for the bounded profile
 by default (scale requires explicit `verify_freshness`) and reports

@@ -281,6 +281,20 @@ impl RelationshipStore {
         }
     }
 
+    pub(super) fn matches_source(&self, path: &str, source: &str) -> bool {
+        match self {
+            Self::Bounded(workspace) => workspace.matches_source(path, source),
+            Self::Scale(index) => index.matches_source(path, source),
+        }
+    }
+
+    pub(super) fn file_count(&self) -> usize {
+        match self {
+            Self::Bounded(workspace) => workspace.file_count(),
+            Self::Scale(index) => index.file_count(),
+        }
+    }
+
     pub(super) fn upsert_active_parsed(
         &mut self,
         path: &str,
@@ -619,7 +633,7 @@ impl Service {
             "focus": focus,
             "source": source_result,
             "checks": checks_json,
-            "index_file_revision": self.index.file_revision(relative).map(|revision| revision.0),
+            "index_file_revision": self.accepted_index_revision(relative),
         }))
     }
 
@@ -690,6 +704,15 @@ impl Service {
             "declarations_truncated": declaration_count > MAX_ITEMS,
             "checks": checks_json,
         }))
+    }
+
+    fn accepted_index_revision(&self, relative: &str) -> Option<u64> {
+        if self.index.rejection_reason(relative).is_some() {
+            return None;
+        }
+        self.index
+            .file_revision(relative)
+            .map(|revision| revision.0)
     }
 
     fn verify(&self, request: &Value) -> Result<Value, ServiceError> {
@@ -823,7 +846,7 @@ impl Service {
             "snapshot": compact_snapshot(snapshot),
             "edit_feedback": feedback,
             "index_outcome": index_outcome,
-            "index_file_revision": self.index.file_revision(relative).map(|revision| revision.0),
+            "index_file_revision": self.accepted_index_revision(relative),
         }))
     }
 
@@ -853,9 +876,6 @@ impl Service {
                 )
             {
                 return Some(Arc::new(updated));
-            }
-            if code_outline::application::trivia_only_tail_change(&state.source, source, language) {
-                return Some(Arc::clone(parsed));
             }
             parse_outline(source, language).ok().map(Arc::new)
         } else {

@@ -951,3 +951,61 @@ workspace/relationship consumers, with lower end-to-end parse cost.
   suites, grammar-dev qualification (7 tests, ~719s), package hygiene. Helper
   protocol 46 + process 3 pass separately. No source changes after that gate
   except this log record.
+
+## Checkpoint 25 — Luna audit intake, current-source re-verification and root-cause fixes (2026-12-27)
+
+Saved the owner-provided consolidated Luna evidence handoff verbatim as
+[LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md](LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md)
+(SHA-256 `ce63800368f2b709fed31a87f2717318b64859682d79fbe701a4b690c5b87e44`),
+preserving non-normative status, provenance and verification limits. Added
+[LUNA-FINDINGS-REVERIFICATION-20261227.md](LUNA-FINDINGS-REVERIFICATION-20261227.md)
+with per-finding current status (fixed / remaining / contract ambiguity /
+hypothesis) and reconstructed minimal probe evidence. No Luna finding was
+turned into a new gate or mandatory checklist.
+
+### Re-verified fixes
+- **L5-F01 byte-only trivia reuse (defect):** reconstructed Python line
+  continuation `x = 1 \` / `//old_name` → `//new_name`; pre-fix cached
+  `RelationshipWorkspace` retained `old_name` while fresh extraction saw
+  `new_name`. Removed `trivia_only_tail_change` and all call-site reuse
+  (workspace active, compact index active, helper outline refresh). Recompute
+  now goes through certified local patch/full extraction; regressions cover
+  workspace snapshot equality and compact-index name replacement.
+- **L5-F03 physical-range budget overshoot (defect):** two 8-token ranges with
+  `max_tokens=8` consumed 16 tokens and returned ResourceExceeded after
+  overshoot. Physical/virtual dispatch now passes remaining additive request
+  limits across ranges; regression asserts `ResourceExceeded("max_tokens")`,
+  aggregate `work.tokens <= max_tokens` and lossless coverage.
+- **L4-F01 rejected index candidate revision (defect):** helper
+  `context`/`sync` now emit `index_file_revision` only for accepted indexed
+  state (null when rejected); protocol regression covers accepted→rejected
+  sync. Extension treats absent revision as untracked; TS extension tests not
+  run (node_modules absent).
+- **L3-F01 retry short-circuit / coverage visibility (reported concern):**
+  unchanged workspace source now rehydrates a missing relationship entry before
+  returning `unchanged`; helper `stats.relationships` exposes relationship file
+  count and `complete_for_indexed_inputs` separately from workspace coverage.
+  Original 100-file × 25k-name capacity probe not rerun.
+- **L1-O3 redundant symbol allocation (source observation):** `build_symbols`
+  now selects Tiny/Compact/Wide fit before allocating the chosen tier vector
+  instead of always building/discarding a full `WideDeclaration` vector.
+- **Contract clarifications:** DESIGN/ARCHITECTURE now state caller-supplied
+  parsed outlines are trusted-caller source/revision-bound artifacts without
+  semantic validation, and helper `sync_paths` is a sequential bounded batch
+  that may partially apply earlier paths before a later error/rejection.
+
+### Re-verification outcomes not fixed here
+- L2-F01 three supplied incremental/fresh diagnostic fixtures now match fresh
+  status/diagnostics/tree; whole class not claimed eliminated (historical fuzz
+  harness absent).
+- L2-F02/L5-F02 pre-parsed source binding, L3-F02/L5-F04 batch partial
+  publication, L2-O1 source-map boundary convention remain contract ambiguity
+  documented rather than atomic/validated redesign.
+- L4-O1 symlink check/use race remains source-confirmed risk (not reproduced).
+- L1-O1/O2/O4/O5/O6/O7 architecture observations remain research inputs.
+
+### Verification (targeted)
+- `application_relationships` 13, `application_research_regressions` 12,
+  `application_workspace` 13, `application_workspace_intelligence` 5,
+  `core_research_regressions` 10, helper protocol 47 pass; fmt/clippy/
+  architecture rules and canonical gate to recheck before/after commit.

@@ -1266,7 +1266,7 @@ fn scale_profile_reports_rejected_changed_source_as_incomplete_refresh() {
 
 
 #[test]
-fn scale_profile_sync_reuses_parsed_outline_for_trivia_tail_comment_change() {
+fn scale_profile_sync_handles_trivia_tail_comment_change() {
     let root = workspace();
     let relative = "src/trivia.js";
     let original = "export function helper(x) { return x; }\n";
@@ -1987,5 +1987,37 @@ fn search_freshness_scale_profile_requires_explicit_metadata_verification() {
     );
     assert_eq!(invalid["ok"], false);
     assert_eq!(invalid["error"]["code"], "invalid_request");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn rejected_index_sync_does_not_publish_candidate_revision() {
+    let root = workspace();
+    let relative = "src/reject.js";
+    fs::write(root.join(relative), "export function alpha() {}\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let context = call(&mut service, 1, "context", json!({"path": relative}));
+    assert_eq!(context["ok"], true);
+    assert!(context["result"]["index_file_revision"].is_u64());
+
+    fs::write(
+        root.join(relative),
+        format!("export function {}() {{}}\n", "n".repeat(513)),
+    )
+    .unwrap();
+    let synced = call(&mut service, 2, "sync", json!({"path": relative}));
+    assert_eq!(synced["ok"], true, "{synced}");
+    assert_eq!(synced["result"]["index_outcome"]["state"], "rejected");
+    assert!(
+        synced["result"]["index_file_revision"].is_null(),
+        "rejected index state must not expose a candidate revision: {}",
+        synced["result"]
+    );
+    assert_eq!(
+        synced["result"]["edit_feedback"]["relationship_delta"]["coverage_uncertain"],
+        true
+    );
+    let stats = call(&mut service, 3, "stats", json!({}));
+    assert_eq!(stats["result"]["relationships"]["complete_for_indexed_inputs"], true);
     fs::remove_dir_all(root).unwrap();
 }

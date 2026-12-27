@@ -21,6 +21,11 @@ claims.
 
 - [research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md](research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md)
   — saved independent architecture review; research input, non-normative.
+- [research/LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md](research/LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md)
+  — owner-supplied consolidated Luna audit evidence handoff; non-normative,
+  provenance/limits preserved.
+- [research/LUNA-FINDINGS-REVERIFICATION-20261227.md](research/LUNA-FINDINGS-REVERIFICATION-20261227.md)
+  — current-source re-verification of Luna findings, non-normative.
 - [research/SYSTEM-WIDE-CORE-LOG.md](research/SYSTEM-WIDE-CORE-LOG.md) — live
   research log/checkpoints for branch `research/system-wide-core`.
 

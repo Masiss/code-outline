@@ -168,6 +168,10 @@ compiler fallback.
 - Registering/updating stores declaration candidates (not source/trees/sessions)
   and a fast FNV-1a-64+length fingerprint (not cryptographic). Rejected/oversized
   updates invalidate prior facts for that path and mark coverage incomplete.
+  Caller-supplied `ParseResult` variants (`open_with_parsed`/
+  `apply_edit_with_parsed`/`upsert_parsed`) carry a trusted-caller precondition:
+  the parse must correspond to the exact supplied source/language/revision;
+  these APIs verify bounds/shape but do not prove semantic source binding.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
   32 scope frames; truncation/rejections are explicit.
@@ -182,6 +186,13 @@ compiler fallback.
   bounded) and helper `stats`/`search` payloads carry `unindexed` +
   `unindexed_truncated` alongside coverage counts; callers must not treat the
   registered set as complete for unknown files.
+- Rejected registered paths expose no candidate revision through helper
+  `context`/`sync` (`index_file_revision` is null when rejected) so clients
+  cannot mistake an unavailable candidate for a valid current index revision.
+  Helper `sync_paths` is a sequential bounded batch: earlier valid paths may be
+  applied before a later path error/rejection aborts the request; callers must
+  refresh/verify and inspect `stats`/search coverage rather than assuming an
+  atomic batch transaction.
 - Lookup/context returns path-sorted bounded candidates with file revision and
   evidence; never a winner/resolved symbol. Exact path filters inspect only the
   named file's symbols, and common-name/qualified lookups retain bounded top-k

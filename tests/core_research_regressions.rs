@@ -258,3 +258,57 @@ fn session_memory_stats_report_retained_logical_structures() {
                 + stats.lex_state_bytes
     );
 }
+
+#[test]
+fn physical_range_dispatch_respects_request_wide_additive_budget() {
+    use code_outline::engine::api::{Engine, ParseRequest};
+    use code_outline::engine::diagnostics::ParseStatus;
+    use code_outline::engine::source::{IncludedRange, YieldContract};
+
+    let engine = Engine::new();
+    let segment = "let a = 1;";
+    let single = engine
+        .parse(&ParseRequest {
+            language_id: "javascript",
+            source: segment,
+            plan: ParsePlan::FullSyntax,
+            limits: ParseLimits::default(),
+            ..ParseRequest::default()
+        })
+        .unwrap();
+    let max_tokens = single.work.tokens;
+    let limits = ParseLimits {
+        max_tokens,
+        ..ParseLimits::default()
+    };
+    let source = "let a = 1;\nlet b = 2;";
+    let ranges = [
+        IncludedRange::from_usize(source, 0, 10).unwrap(),
+        IncludedRange::from_usize(source, 11, 21).unwrap(),
+    ];
+    let request = ParseRequest {
+        language_id: "javascript",
+        source,
+        plan: ParsePlan::FullSyntax,
+        limits,
+        included_ranges: &ranges,
+        yield_contract: YieldContract::PhysicalSource,
+    };
+    let result = engine.parse(&request).unwrap();
+    assert!(
+        matches!(result.status, ParseStatus::ResourceExceeded("max_tokens")),
+        "two-range dispatch must share the request token budget: {:?}",
+        result.status
+    );
+    assert!(
+        result.work.tokens <= max_tokens,
+        "aggregate work must not overshoot the request bound: {} > {}",
+        result.work.tokens,
+        max_tokens
+    );
+    result.tree.validate_lossless(source).unwrap();
+    assert_eq!(
+        lossless_yield(&result.tree, source).as_deref(),
+        Some(source)
+    );
+}

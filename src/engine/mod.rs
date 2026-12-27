@@ -174,6 +174,7 @@ pub mod api {
             let mut work = crate::engine::budget::WorkCounters::default();
             let mut children: Vec<GreenChild> = Vec::new();
             let mut cursor = 0u32;
+            let mut remaining = request.limits;
             for range in request.included_ranges {
                 let gap = range.span.start.saturating_sub(cursor);
                 if gap > 0 {
@@ -189,7 +190,7 @@ pub mod api {
                     });
                 }
                 let slice = &request.source[range.span.start as usize..range.span.end as usize];
-                let parsed = parse(frontend, slice, request.plan, request.limits)?;
+                let parsed = parse(frontend, slice, request.plan, remaining)?;
                 for mut diagnostic in parsed.diagnostics {
                     diagnostic.span = crate::span::Span::new(
                         diagnostic.span.start.saturating_add(range.span.start),
@@ -208,6 +209,11 @@ pub mod api {
                 }
                 status = status.combine(parsed.status);
                 work.merge(&parsed.work);
+                remaining = remaining_limits(
+                    &request.limits,
+                    &work,
+                    u32::try_from(diagnostics.len()).unwrap_or(u32::MAX),
+                );
                 if work.steps > request.limits.max_steps {
                     status = status.combine(ParseStatus::ResourceExceeded("max_steps"));
                 } else if work.tokens > request.limits.max_tokens {
@@ -291,5 +297,24 @@ pub mod api {
                     extract_syntax_facts(frontend.spec(), source, &result.tree)
                 })
         }
+    }
+
+    fn remaining_limits(
+        limits: &ParseLimits,
+        work: &crate::engine::budget::WorkCounters,
+        diagnostics: u32,
+    ) -> ParseLimits {
+        let mut remaining = *limits;
+        remaining.max_steps = limits.max_steps.saturating_sub(work.steps);
+        remaining.max_tokens = limits.max_tokens.saturating_sub(work.tokens);
+        remaining.max_nodes = limits.max_nodes.saturating_sub(work.nodes);
+        remaining.max_inspected_bytes = limits
+            .max_inspected_bytes
+            .saturating_sub(work.inspected_bytes);
+        remaining.max_recovery_attempts = limits
+            .max_recovery_attempts
+            .saturating_sub(u32::try_from(work.recovery_attempts).unwrap_or(u32::MAX));
+        remaining.max_diagnostics = limits.max_diagnostics.saturating_sub(diagnostics);
+        remaining
     }
 }

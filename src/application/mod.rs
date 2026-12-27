@@ -33,7 +33,7 @@ pub use relationship::{
     RelationshipWorkspace, ResolvedCallTarget, ResolvedSymbol, ReturnExprFact, ReturnExprKind,
     ReturnFact, ReturnValue, SymbolSource, SymbolVisibility, TypeKind, UsageForm,
     import_resolves_to, relationship_delta, relationship_snapshot,
-    relationship_snapshot_cancellable, resolve_call_target, trivia_only_tail_change,
+    relationship_snapshot_cancellable, resolve_call_target,
 };
 pub use runtime::ApplicationRuntime;
 pub use types::{

@@ -265,6 +265,20 @@ pub(super) struct WideDeclaration {
 }
 
 impl WideDeclaration {
+    pub(super) fn fits(declaration: Declaration, name_offset: u32, name_len: usize) -> bool {
+        [
+            declaration.range.start(),
+            declaration.range.end(),
+            declaration.signature.start(),
+            declaration.signature.end(),
+            name_offset,
+        ]
+        .into_iter()
+        .all(|value| value < RANGE_LIMIT)
+            && u32::try_from(name_len).is_ok_and(|len| len <= u32::from(u16::MAX))
+            && scope_indices(declaration).is_some()
+    }
+
     pub(super) fn new(declaration: Declaration, name_offset: u32, name_len: usize) -> Option<Self> {
         let decl_start = declaration.range.start();
         let decl_end = declaration.range.end();

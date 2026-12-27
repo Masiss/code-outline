@@ -403,7 +403,7 @@ fn incremental_index_finds_new_cross_file_alias_candidates_without_full_scan() {
 }
 
 #[test]
-fn active_workspace_reuses_facts_for_tail_trivia_and_recomputes_code_edits() {
+fn active_workspace_recomputes_tail_trivia_and_code_edits_to_match_fresh() {
     let mut workspace = RelationshipWorkspace::new(RelationshipLimits::default());
     workspace
         .upsert(
@@ -430,8 +430,17 @@ fn active_workspace_reuses_facts_for_tail_trivia_and_recomputes_code_edits() {
             },
         )
         .unwrap();
-    assert!(update.changed && !update.recomputed);
+    assert!(update.changed);
     assert!(workspace.matches_source("src/a.ts", new));
+    let mut fresh = RelationshipWorkspace::new(RelationshipLimits::default());
+    fresh
+        .upsert_parsed("src/a.ts", Language::TypeScript, 2, new, &new_parsed)
+        .unwrap();
+    assert_eq!(
+        workspace.snapshot("src/a.ts"),
+        fresh.snapshot("src/a.ts"),
+        "trivia tail refresh must equal fresh extraction"
+    );
     assert!(
         workspace
             .checks("src/a.ts", CheckLimits::default())
