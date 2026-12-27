@@ -4733,3 +4733,37 @@ projection overhead.
   architecture rules, full clippy matrix, default/analysis/application
   suites, release grammar qualification 7 tests in 97.99 s, package-list
   hygiene). M32 remains OPEN.
+
+## Checkpoint 94 — Extend summary body collapse to TypeScript and remove helper store wrappers (2026-12-27)
+
+### Change
+- Summary event-tree body `statement_block` collapse now applies to both
+  JavaScript and TypeScript in `parse_top_item_summary`; direct-node child
+  trimming remains JavaScript-only (TypeScript type-annotation lowering needs
+  those children). TypeScript keeps its full declaration-lowering facts.
+- Removed the now single-variant helper wrappers `WorkspaceIndexStore` and
+  `RelationshipStore` after checkpoint 92: `Service` fields are directly
+  `SourceBackedWorkspaceIndex` and `Box<RelationshipIndex>`, checks take the
+  concrete source-backed index, and ~230 lines of forwarding/dead wrapper code
+  were deleted.
+
+### Result / evidence
+- TypeScript full-syntax summary on 5 MB corpus source (5 paired runs):
+  - Plain summary median **232.5 → 224.4 ms** (~3.5% lower).
+  - Collecting summary median **243.1 → 232.6 ms** (~4.3% lower); facts still
+    **104,694**.
+- `js_core_decl_probe` (fixtures + 500 corpus JS/TS): lowered 542/548, exact
+  542/542, 0 mismatches.
+- Helper protocol 47/47 PASS; default helper parity 163/163 responses exact
+  (`30afc852fcfc6f2e`); scale helper c107→c108 parity: 9,000 corpus 0 diffs
+  (`2938e90394f9b615`), 48 JS/TS fixture 0 diffs (`b250967a5aaa3e00`), Python
+  500 corpus 0 diffs (`5ee47fbf0acf94ac`), rename edit 4/4 SHA-256 exact;
+  small numeric-edit fixture exact.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper protocol 47/47;
+  default/scale helper parity exact; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application
+  suites, release grammar qualification 7 tests in 101.30 s, package-list
+  hygiene). M32 remains OPEN.

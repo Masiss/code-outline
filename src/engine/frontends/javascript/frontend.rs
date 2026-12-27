@@ -158,7 +158,7 @@ impl Frontend for JsFrontend {
             budget,
             self._typescript,
             None,
-            !self._typescript,
+            true,
         )
     }
 

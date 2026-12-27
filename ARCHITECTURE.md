@@ -544,8 +544,9 @@ Core-tree declaration lowering remain exact with less transient tree memory.
 The summary event-tree builder additionally collapses function/method body
 `statement_block` subtrees: the body node keeps its kind/width/token-count/
 flags for declaration spans, while descendant event nodes/tokens are dropped
-and nested collapsed frames allocate no GreenNodes. TypeScript keeps
-full-node storage.
+and nested collapsed frames allocate no GreenNodes. JS/TS both use summary body
+subtree collapse; TypeScript keeps full direct-node child storage because
+type-annotation lowering reads those children.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
 session from committed source and releases it after the query. When declaration

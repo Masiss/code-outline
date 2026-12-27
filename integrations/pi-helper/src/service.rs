@@ -36,7 +36,7 @@ use crate::protocol::{
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
     required_path, source_window, string_array, success, valid_id, validate_relative,
 };
-use crate::workspace::{DocumentState, SourceEvidence, SourceStamp, WorkspaceIndexStore};
+use crate::workspace::{DocumentState, SourceEvidence, SourceStamp, new_workspace_index};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
@@ -226,94 +226,12 @@ impl HelperLimits {
     }
 }
 
-pub(super) struct RelationshipStore(Box<RelationshipIndex>);
-
-impl RelationshipStore {
-    fn new(limits: RelationshipLimits) -> Self {
-        Self(Box::new(RelationshipIndex::new(limits)))
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.0.clear();
-    }
-
-    pub(super) fn remove(&mut self, path: &str) -> bool {
-        self.0.remove(path)
-    }
-
-    pub(super) fn index_snapshot_verified(
-        &mut self,
-        path: &str,
-        language: code_outline::Language,
-        revision: u64,
-        source: VerifiedSource<'_>,
-    ) -> Result<(), code_outline::application::RelationshipError> {
-        self.0.index_snapshot_verified(path, language, revision, source)
-    }
-
-    pub(super) fn index_snapshot_parsed_verified(
-        &mut self,
-        path: &str,
-        language: code_outline::Language,
-        revision: u64,
-        source: VerifiedSource<'_>,
-        parsed: &ParseResult,
-    ) -> Result<(), code_outline::application::RelationshipError> {
-        self.0
-            .index_snapshot_parsed_verified(path, language, revision, source, parsed)
-    }
-
-    pub(super) fn restore_parsed(
-        &mut self,
-        path: &str,
-        language: code_outline::Language,
-        revision: u64,
-        source: &str,
-        parsed: &ParseResult,
-    ) -> Result<(), code_outline::application::RelationshipError> {
-        self.0
-            .index_snapshot_parsed(path, language, revision, source, parsed)
-    }
-
-    pub(super) fn matches_source_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
-        self.0.matches_source_verified(path, source)
-    }
-
-    pub(super) fn file_count(&self) -> usize {
-        self.0.file_count()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn upsert_active_parsed_verified(
-        &mut self,
-        path: &str,
-        language: code_outline::Language,
-        revision: u64,
-        source: VerifiedSource<'_>,
-        before_identity: Option<SourceIdentity>,
-        parsed: &ParseResult,
-        runtime_tokens: Option<&[code_outline::engine::lex::LosslessToken]>,
-        context: RelationshipUpdateContext<'_>,
-    ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
-        self.0.upsert_active_parsed_verified(
-            path,
-            language,
-            revision,
-            source,
-            before_identity,
-            parsed,
-            runtime_tokens,
-            context,
-        )
-    }
-}
-
 /// Owns one bounded runtime, workspace index, and at most eight live documents.
 pub struct Service {
     pub(super) root: PathBuf,
     pub(super) runtime: ApplicationRuntime,
-    pub(super) index: WorkspaceIndexStore,
-    pub(super) relationship: RelationshipStore,
+    pub(super) index: code_outline::application::SourceBackedWorkspaceIndex,
+    pub(super) relationship: Box<RelationshipIndex>,
     pub(super) documents: BTreeMap<String, DocumentState>,
     pub(super) source_evidence: BTreeMap<String, SourceEvidence>,
     pub(super) source_stamps: BTreeMap<String, SourceStamp>,
@@ -388,8 +306,8 @@ impl Service {
             } else {
                 RuntimeLimits::default()
             }),
-            index: WorkspaceIndexStore::new(&root, index_limits, 16 * 1024 * 1024),
-            relationship: RelationshipStore::new(relationship_limits),
+            index: new_workspace_index(&root, index_limits, 16 * 1024 * 1024),
+            relationship: Box::new(RelationshipIndex::new(relationship_limits)),
             documents: BTreeMap::new(),
             source_evidence: BTreeMap::new(),
             source_stamps: BTreeMap::new(),
@@ -1011,7 +929,7 @@ impl Service {
             &self.documents,
             &self.runtime,
             &mut self.index,
-            &self.relationship.0,
+            &self.relationship,
             path,
             affected_paths,
             CheckLimits::default(),
@@ -1303,7 +1221,7 @@ impl Service {
         });
         if applied.is_err() {
             if let Some(old) = old_parse.as_deref() {
-                let _ = self.relationship.restore_parsed(
+                let _ = self.relationship.index_snapshot_parsed(
                     relative,
                     language,
                     revision.0,
@@ -1326,7 +1244,7 @@ impl Service {
                 | code_outline::application::AppParseStatus::Cancelled
         ) {
             if let Some(old) = old_parse.as_deref() {
-                let _ = self.relationship.restore_parsed(
+                let _ = self.relationship.index_snapshot_parsed(
                     relative,
                     language,
                     revision.0,
@@ -1367,7 +1285,7 @@ impl Service {
             })
             .unwrap_or_default();
         if let Some(update) = relationship.as_ref() {
-            let index = &self.relationship.0;
+            let index = &self.relationship;
             let mut seen: std::collections::BTreeSet<String> =
                 affected_paths.iter().cloned().collect();
             for change in &update.delta.changes {

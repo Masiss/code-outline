@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use code_outline::application::{
     ApplicationRuntime, CheckLimits, CheckReport, CheckTarget, RelationshipIndex,
-    RelationshipLimits, RelationshipSnapshot, VerifiedSource, check_file, detect_language,
-    relationship_snapshot,
+    RelationshipLimits, RelationshipSnapshot, SourceBackedWorkspaceIndex, VerifiedSource,
+    check_file, detect_language, relationship_snapshot,
 };
 use code_outline::{Language, ParseResult, parse_outline};
 
-use crate::workspace::{DocumentState, WorkspaceIndexStore};
+use crate::workspace::DocumentState;
 
 const MAX_SCALE_CHECK_FILES: usize = 9;
 const MAX_SCALE_TARGETS: usize = 8;
@@ -26,7 +26,7 @@ struct ScaleSnapshots<'a> {
     root: &'a Path,
     documents: &'a BTreeMap<String, DocumentState>,
     runtime: &'a ApplicationRuntime,
-    workspace: &'a mut WorkspaceIndexStore,
+    workspace: &'a mut SourceBackedWorkspaceIndex,
     cache: BTreeMap<String, Arc<RelationshipSnapshot>>,
     cached_bytes: usize,
 }
@@ -147,7 +147,7 @@ pub(super) fn scale_checks(
     root: &Path,
     documents: &BTreeMap<String, DocumentState>,
     runtime: &ApplicationRuntime,
-    workspace: &mut WorkspaceIndexStore,
+    workspace: &mut SourceBackedWorkspaceIndex,
     index: &RelationshipIndex,
     primary: &str,
     affected_paths: &[String],

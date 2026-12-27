@@ -159,6 +159,7 @@ impl<'a> JsParser<'a> {
     ) -> BuiltNode {
         let _ = budget.node();
         let trim = self.summary
+            && !self.typescript
             && !self.summary_trim_suppressed
             && !matches!(
                 kind,

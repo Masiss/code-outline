@@ -6,9 +6,8 @@ use std::time::SystemTime;
 
 use code_outline::Language;
 use code_outline::application::{
-    DocumentId, DocumentRevision, FileRevision, IndexLimits, IndexOutcome, IndexRejection,
-    IndexStats, QualifiedLookupResult, SourceBackedWorkspaceIndex, SourceBoundOutline,
-    SourceIdentity, UnindexedFile, VerifiedSource, WorkspaceContext, WorkspaceError, WorkspacePath,
+    DocumentId, DocumentRevision, IndexLimits, IndexOutcome, IndexStats,
+    SourceBackedWorkspaceIndex, SourceBoundOutline, SourceIdentity, VerifiedSource,
     WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
 };
 use serde_json::{Value, json};
@@ -88,136 +87,16 @@ impl WorkspaceSourceProvider for HelperSourceProvider {
     }
 }
 
-pub(super) struct WorkspaceIndexStore(Box<SourceBackedWorkspaceIndex>);
-
-impl WorkspaceIndexStore {
-    pub(super) fn new(
-        root_path: &std::path::Path,
-        limits: IndexLimits,
-        cache_limit: usize,
-    ) -> Self {
-        let provider = HelperSourceProvider {
-            root: root_path.to_path_buf(),
-            max_read_bytes: limits.max_source_bytes_per_file,
-        };
-        Self(Box::new(SourceBackedWorkspaceIndex::new(
-            Box::new(provider),
-            limits,
-            cache_limit,
-        )))
-    }
-
-    pub(super) fn source_matches_verified(
-        &self,
-        path: &str,
-        source: VerifiedSource<'_>,
-    ) -> bool {
-        self.0.source_matches_verified(path, source)
-    }
-
-    pub(super) fn file_revision(&self, path: &str) -> Option<FileRevision> {
-        self.0.file_revision(path)
-    }
-
-    pub(super) fn rejection_reason(&self, path: &str) -> Option<IndexRejection> {
-        self.0.rejection_reason(path)
-    }
-
-    pub(super) fn remove(&mut self, path: &str) -> Result<bool, WorkspaceError> {
-        Ok(self.0.remove(path))
-    }
-
-    pub(super) fn clear(&mut self) -> Result<(), WorkspaceError> {
-        self.0.clear()
-    }
-
-    pub(super) fn seed_parsed_verified(
-        &mut self,
-        path: &str,
-        language: Language,
-        source: VerifiedSource<'_>,
-        source_text: Arc<str>,
-        parsed: Arc<code_outline::ParseResult>,
-    ) -> Result<(), WorkspaceError> {
-        self.0
-            .seed_parsed_verified(path, language, source, source_text, parsed)
-    }
-
-    pub(super) fn cached_parsed_verified(
-        &self,
-        path: &str,
-        source: VerifiedSource<'_>,
-    ) -> Option<std::sync::Arc<code_outline::ParseResult>> {
-        self.0.cached_parsed_verified(path, source)
-    }
-
-    pub(super) fn upsert_verified(
-        &mut self,
-        path: &str,
-        language: Language,
-        source: VerifiedSource<'_>,
-    ) -> Result<IndexOutcome, WorkspaceError> {
-        self.0.upsert_verified(path, language, source)
-    }
-
-    pub(super) fn upsert_bound_parsed_verified(
-        &mut self,
-        path: &str,
-        language: Language,
-        source: VerifiedSource<'_>,
-        bound: SourceBoundOutline<'_>,
-    ) -> Result<IndexOutcome, WorkspaceError> {
-        self.0
-            .upsert_bound_parsed_verified(path, language, source, bound)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn upsert_bound_parsed_incremental_verified(
-        &mut self,
-        path: &str,
-        language: Language,
-        source: VerifiedSource<'_>,
-        bound: SourceBoundOutline<'_>,
-        before_source: &str,
-        before_parsed: &code_outline::ParseResult,
-    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
-        self.0.upsert_bound_parsed_incremental_verified(
-            path,
-            language,
-            source,
-            bound,
-            before_source,
-            before_parsed,
-        )
-    }
-
-    pub(super) fn lookup_query_in_path(
-        &mut self,
-        name: &str,
-        path_filter: Option<&str>,
-    ) -> Result<QualifiedLookupResult, WorkspaceError> {
-        self.0.lookup_query_in_path(name, path_filter)
-    }
-
-    pub(super) fn context_verified(
-        &self,
-        candidate: &code_outline::application::SymbolCandidate,
-        source: VerifiedSource<'_>,
-    ) -> Result<WorkspaceContext, WorkspaceError> {
-        self.0.context_verified(candidate, source)
-    }
-
-    pub(super) fn registered_paths(&self, limit: usize) -> (Vec<WorkspacePath>, bool) {
-        self.0.registered_paths(limit)
-    }
-
-    pub(super) fn unindexed_files(&self, limit: usize) -> (Vec<UnindexedFile>, bool) {
-        self.0.unindexed_files(limit)
-    }
-
-    pub(super) fn stats(&self) -> IndexStats {
-        self.0.stats()
-    }
+pub(super) fn new_workspace_index(
+    root_path: &std::path::Path,
+    limits: IndexLimits,
+    cache_limit: usize,
+) -> SourceBackedWorkspaceIndex {
+    let provider = HelperSourceProvider {
+        root: root_path.to_path_buf(),
+        max_read_bytes: limits.max_source_bytes_per_file,
+    };
+    SourceBackedWorkspaceIndex::new(Box::new(provider), limits, cache_limit)
 }
 
 pub(super) struct DocumentState {
@@ -298,7 +177,7 @@ impl Service {
 
     pub(super) fn remove_path(&mut self, relative: &str) -> Result<bool, ServiceError> {
         let relative = validate_relative(relative)?;
-        let removed_index = self.index.remove(relative).unwrap_or(false);
+        let removed_index = self.index.remove(relative);
         if let Some(state) = self.documents.remove(relative) {
             let _ = self.runtime.close(state.id, state.revision);
         }
