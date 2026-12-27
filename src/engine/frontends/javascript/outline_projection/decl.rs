@@ -1,4 +1,5 @@
 use super::*;
+use crate::span::Span;
 
 impl<'a> Parser<'a> {
     pub(super) fn class_decl(&mut self, start: usize) {
@@ -48,17 +49,24 @@ impl<'a> Parser<'a> {
         if delimiter.kind == TokenKind::Punct(b'{') {
             self.bump();
             let index = self.result.declarations.len();
-            self.add(SymbolKind::Class, name, start, sig_end, self.last_end, true);
-            self.scopes.push(ScopeId(index as u32));
+            self.add(
+                DeclarationFactKind::Class,
+                name,
+                start,
+                sig_end,
+                self.last_end,
+                true,
+            );
+            self.scopes.push(index as u32);
             let end = self.members(false);
             self.scopes.pop();
-            self.result.declarations[index].range = TextRange::from_usize(start, end);
+            self.result.declarations[index].range = Span::new(start as u32, end as u32);
         } else if delimiter.kind == TokenKind::Punct(b';') {
             let end = self.bump().end;
-            self.add(SymbolKind::Class, name, start, sig_end, end, false);
+            self.add(DeclarationFactKind::Class, name, start, sig_end, end, false);
         } else {
             self.add(
-                SymbolKind::Class,
+                DeclarationFactKind::Class,
                 name,
                 start,
                 sig_end,
@@ -114,24 +122,31 @@ impl<'a> Parser<'a> {
             self.bump();
             let index = self.result.declarations.len();
             self.add(
-                SymbolKind::Interface,
+                DeclarationFactKind::Interface,
                 name,
                 start,
                 sig_end,
                 self.last_end,
                 true,
             );
-            self.scopes.push(ScopeId(index as u32));
+            self.scopes.push(index as u32);
             let end = self.members(true);
             self.scopes.pop();
-            self.result.declarations[index].range = TextRange::from_usize(start, end);
+            self.result.declarations[index].range = Span::new(start as u32, end as u32);
         } else {
             let end = if delimiter.kind == TokenKind::Punct(b';') {
                 self.bump().end
             } else {
                 delimiter.end
             };
-            self.add(SymbolKind::Interface, name, start, sig_end, end, false);
+            self.add(
+                DeclarationFactKind::Interface,
+                name,
+                start,
+                sig_end,
+                end,
+                false,
+            );
         }
     }
 
@@ -161,18 +176,25 @@ impl<'a> Parser<'a> {
         if delimiter.kind == TokenKind::Punct(b'{') {
             self.bump();
             let index = self.result.declarations.len();
-            self.add(SymbolKind::Enum, name, start, sig_end, self.last_end, true);
-            self.scopes.push(ScopeId(index as u32));
+            self.add(
+                DeclarationFactKind::Enum,
+                name,
+                start,
+                sig_end,
+                self.last_end,
+                true,
+            );
+            self.scopes.push(index as u32);
             let end = self.enum_members();
             self.scopes.pop();
-            self.result.declarations[index].range = TextRange::from_usize(start, end);
+            self.result.declarations[index].range = Span::new(start as u32, end as u32);
         } else {
             let end = if delimiter.kind == TokenKind::Punct(b';') {
                 self.bump().end
             } else {
                 delimiter.end
             };
-            self.add(SymbolKind::Enum, name, start, sig_end, end, false);
+            self.add(DeclarationFactKind::Enum, name, start, sig_end, end, false);
         }
     }
 
@@ -220,7 +242,14 @@ impl<'a> Parser<'a> {
                 }
                 end = self.bump().end;
             }
-            self.add(SymbolKind::Value, name, name.start, end, end, false);
+            self.add(
+                DeclarationFactKind::Value,
+                name,
+                name.start,
+                end,
+                end,
+                false,
+            );
             if self.is_punct(b',') {
                 self.bump();
             }
@@ -275,7 +304,7 @@ impl<'a> Parser<'a> {
             end = previous.end;
         }
         if let Some(name) = name {
-            self.add(SymbolKind::Alias, name, start, end, end, false);
+            self.add(DeclarationFactKind::Alias, name, start, end, end, false);
         }
     }
 
@@ -311,23 +340,30 @@ impl<'a> Parser<'a> {
             let open = self.bump();
             let index = self.result.declarations.len();
             self.add(
-                SymbolKind::Module,
+                DeclarationFactKind::Module,
                 name,
                 start,
                 header_end.max(open.start),
                 open.end,
                 true,
             );
-            self.scopes.push(ScopeId(index as u32));
+            self.scopes.push(index as u32);
             let end = self.items(true);
             self.scopes.pop();
-            self.result.declarations[index].range = TextRange::from_usize(start, end);
+            self.result.declarations[index].range = Span::new(start as u32, end as u32);
         } else if self.is_punct(b';') {
             let end = self.bump().end;
-            self.add(SymbolKind::Module, name, start, header_end, end, false);
+            self.add(
+                DeclarationFactKind::Module,
+                name,
+                start,
+                header_end,
+                end,
+                false,
+            );
         } else {
             self.add(
-                SymbolKind::Module,
+                DeclarationFactKind::Module,
                 name,
                 start,
                 header_end,

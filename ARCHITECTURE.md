@@ -146,6 +146,7 @@ custom frontends validate their `LanguageSpec` on registration.
 | `src/engine/grammar/` | Grammar parsing/validation, LR(1)/LALR(1) construction, codegen, static tables, runtime/GLR and qualification helpers. |
 | `src/engine/grammar/semantics/` | Canonical CoreTree semantic path plus the non-production `SemanticTree`/`parse_semantic*` qualification spike. |
 | `src/engine/js_lex/` | Shared dependency-free JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export. |
+| `src/engine/frontends/javascript/outline_projection/` | Frontend-owned streaming JS/TS declaration projection over the shared scanner emitting neutral `DeclarationFact`s and spans; legacy `frontends/js_ts/outline/` is a thin compatibility adapter to the legacy outline result types. |
 | `src/engine/frontends/` | Procedural JS/TS/Python frontends; generated JS/Python/Go/Rust/C#/C/C++/Java subsets; Vue/Svelte/component frontends; shared generated/declaration helpers. |
 | `src/engine/regions.rs`, `mixed.rs` | Document-region descriptors, embedded-language parse routing, source maps and mapped queries. |
 | `src/engine/e1_tooling.rs`, `grammar/runtime/compact*`, `kernel.rs`, `closure.rs`, `e1_*` | Qualification/research support; non-canonical variants only through `grammar::research`. |

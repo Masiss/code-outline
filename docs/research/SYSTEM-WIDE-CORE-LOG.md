@@ -3841,3 +3841,54 @@ while still verifying current source freshness.
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 93.75 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 76 — Frontend-owned JS/TS streaming declaration projection (2026-12-27)
+
+### Hypothesis / architecture question
+The JS/TS declaration-only artifact used by `parse_outline`, workspace index,
+relationship extraction, helper sync and incremental edit reuse was implemented
+by a ~1,500-line streaming parser under `frontends/js_ts/outline/`, separate
+from the engine frontend that already owns the Core tree parser and shared
+canonical `engine::js_lex::Scanner`. Move that streaming parser implementation
+into the engine JS/TS frontend over the same shared scanner, emitting neutral
+`DeclarationFact`/`Span`s, leaving the legacy outline module as a thin result
+adapter. Goal: one language-knowledge owner for JS/TS declaration extraction
+without changing speed, outputs or artifact consumers.
+
+### Change
+- Added `engine::frontends::javascript::outline_projection`:
+  - `stream` adapter over canonical `engine::js_lex::Scanner` (streaming,
+    token-vector-free, preserves grouped-operator splitting and lexical
+    semantics);
+  - `members`/`decl` streaming walker emitting neutral `DeclarationFact`s and
+    unclosed-delimiter spans directly (no intermediate mirror declarations);
+  - `types` with JS/TS modifier/statement-starter vocabulary moved from legacy
+    `grammar.rs`; module size allowlist entry moved with the reviewed member
+    scanner file.
+- Replaced `src/frontends/js_ts/outline/mod.rs` with a 63-line adapter mapping
+  `DeclarationFact`/spans to legacy `ParseResult`; deleted legacy
+  `outline/decl.rs` and `outline/members.rs` (~1,100 duplicated lines).
+- Kept old streaming token adapter only under `cfg(all(test, feature =
+  "analysis"))` for its legacy lexer-equivalence test; gated now-analysis-only
+  grammar helper accordingly.
+
+### Result / evidence
+- `parse_outline` output hash exact over all **9,138** JS/TS files in
+  `tests/fixtures` + `corpus-50k` (declaration kind/name/range/signature/parent/
+  own-scope/documentation, diagnostics, documentation fragments all identical).
+- Helper c87→c88: **9,000 corpus `context` 0 diffs**; 48 fixture 0 diffs;
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**.
+- 800-file `sync_paths` responses exact (hash `3f0deb42ed915533`); timing/HWM
+  unchanged within noise: c87 122.6/134.2/129.0 ms HWM ~6.4–6.5 MB; c88
+  124.3/128.7/120.9 ms HWM ~6.2–6.3 MB.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; architecture rules and featureless/default/
+  analysis/application checks clean.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  9,000 corpus/fixture/large-5m/sync_paths response parity exact; 9,138-file
+  `parse_outline` hash exact; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application suites,
+  release grammar qualification 7 tests in 92.93 s, package-list hygiene).
+  M32 remains OPEN.

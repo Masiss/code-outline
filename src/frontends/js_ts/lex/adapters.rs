@@ -9,7 +9,7 @@
 use super::diagnostic::{DiagnosticFact, DiagnosticKind};
 #[cfg(feature = "analysis")]
 use super::engine::LexDiagnosticKind;
-#[cfg(any(feature = "outline", feature = "analysis"))]
+#[cfg(feature = "analysis")]
 use super::engine::{LexemeKind, Scanner};
 #[cfg(feature = "analysis")]
 use super::token::{LexOutput, Token, TokenKind};
@@ -109,13 +109,14 @@ pub fn tokenize_deep(source: &str) -> LexOutput {
     }
 }
 
-#[cfg(feature = "outline")]
+#[cfg(all(test, feature = "analysis"))]
 use crate::lexer::{Token as OutlineToken, TokenKind as OutlineTokenKind, TokenSource};
 
 /// Streaming outline token adapter. It walks the canonical scanner lazily and
 /// splits grouped operators into the single-character token ABI consumed by
 /// the outline streaming walker. No token vector is materialized.
-#[cfg(feature = "outline")]
+#[cfg(all(test, feature = "analysis"))]
+#[cfg(all(test, feature = "analysis"))]
 pub(crate) struct OutlineTokenSource<'a> {
     source: &'a str,
     scanner: Scanner<'a>,
@@ -125,7 +126,8 @@ pub(crate) struct OutlineTokenSource<'a> {
     eof: bool,
 }
 
-#[cfg(feature = "outline")]
+#[cfg(all(test, feature = "analysis"))]
+#[cfg(all(test, feature = "analysis"))]
 impl<'a> OutlineTokenSource<'a> {
     pub(crate) fn new(source: &'a str) -> Self {
         Self {
@@ -147,7 +149,8 @@ impl<'a> OutlineTokenSource<'a> {
     }
 }
 
-#[cfg(feature = "outline")]
+#[cfg(all(test, feature = "analysis"))]
+#[cfg(all(test, feature = "analysis"))]
 impl TokenSource for OutlineTokenSource<'_> {
     #[inline]
     fn next_token(&mut self) -> OutlineToken {
@@ -225,7 +228,8 @@ impl TokenSource for OutlineTokenSource<'_> {
     }
 }
 
-#[cfg(feature = "outline")]
+#[cfg(all(test, feature = "analysis"))]
+#[cfg(all(test, feature = "analysis"))]
 fn outline_punct_byte(byte: u8) -> bool {
     matches!(
         byte,

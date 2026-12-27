@@ -1,6 +1,6 @@
 use super::Parser;
-use crate::lexer::{Token, TokenKind};
-use crate::outline::SymbolKind;
+use super::stream::{Token, TokenKind};
+use crate::engine::facts::DeclarationFactKind;
 
 impl<'a> Parser<'a> {
     pub(super) fn members(&mut self, interface: bool) -> usize {
@@ -41,7 +41,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let word = self.word_at(0).to_owned();
-            let modifier = crate::grammar::is_member_modifier(word.as_str());
+            let modifier = super::types::is_member_modifier(word.as_str());
             if !modifier {
                 break;
             }
@@ -91,7 +91,14 @@ impl<'a> Parser<'a> {
                     start: name_start,
                     end,
                 };
-                self.add(SymbolKind::Function, name, start, sig_end, end_range, false);
+                self.add(
+                    DeclarationFactKind::Function,
+                    name,
+                    start,
+                    sig_end,
+                    end_range,
+                    false,
+                );
             } else if !interface {
                 let (kind, name, end_range, sig_end) = self.scan_value(start, true);
                 if let Some(name) = name {
@@ -119,7 +126,14 @@ impl<'a> Parser<'a> {
         if self.is_punct(b'(') {
             let (delimiter, sig_end) = self.scan_header();
             let (end_range, _) = self.finish_callable_tail(delimiter);
-            self.add(SymbolKind::Function, name, start, sig_end, end_range, false);
+            self.add(
+                DeclarationFactKind::Function,
+                name,
+                start,
+                sig_end,
+                end_range,
+                false,
+            );
             return;
         }
         if self.is_punct(b'=') || self.is_punct(b':') || self.is_punct(b';') {
@@ -129,7 +143,7 @@ impl<'a> Parser<'a> {
         }
         if self.is_punct(b'}') {
             let end = self.peek(0).start;
-            self.add(SymbolKind::Value, name, start, end, end, false);
+            self.add(DeclarationFactKind::Value, name, start, end, end, false);
             return;
         }
         self.skip_member_statement();
@@ -170,7 +184,7 @@ impl<'a> Parser<'a> {
         start: usize,
         name: Token,
         stop_comma: bool,
-    ) -> (SymbolKind, usize, usize) {
+    ) -> (DeclarationFactKind, usize, usize) {
         let mut parens = 0usize;
         let mut brackets = 0usize;
         let mut braces = 0usize;
@@ -312,9 +326,9 @@ impl<'a> Parser<'a> {
             }
         }
         let kind = if top_arrow || function_expr {
-            SymbolKind::Function
+            DeclarationFactKind::Function
         } else {
-            SymbolKind::Value
+            DeclarationFactKind::Value
         };
         let _ = start;
         (kind, end.max(name.end), sig_end.max(name.end))
@@ -324,7 +338,7 @@ impl<'a> Parser<'a> {
         &mut self,
         start: usize,
         stop_comma: bool,
-    ) -> (SymbolKind, Option<Token>, usize, usize) {
+    ) -> (DeclarationFactKind, Option<Token>, usize, usize) {
         let name = if self.peek(0).kind == TokenKind::Identifier {
             Some(self.bump())
         } else {
@@ -346,7 +360,7 @@ impl<'a> Parser<'a> {
                 }
                 end = self.bump().end;
             }
-            return (SymbolKind::Value, None, end, self.last_end);
+            return (DeclarationFactKind::Value, None, end, self.last_end);
         };
         while self.is_punct(b'?') || self.is_punct(b'!') {
             self.bump();
@@ -356,7 +370,7 @@ impl<'a> Parser<'a> {
         if self.is_punct(b'(') && !line_break {
             let (delimiter, sig_end) = self.scan_header();
             let (end, _) = self.finish_callable_tail(delimiter);
-            return (SymbolKind::Function, Some(name), end, sig_end);
+            return (DeclarationFactKind::Function, Some(name), end, sig_end);
         }
         if self.is_punct(b'=')
             || self.is_punct(b':')
@@ -367,7 +381,7 @@ impl<'a> Parser<'a> {
             return (kind, Some(name), end, sig_end);
         }
         (
-            SymbolKind::Value,
+            DeclarationFactKind::Value,
             Some(name),
             self.last_end.max(name.end),
             name.end,
@@ -421,7 +435,14 @@ impl<'a> Parser<'a> {
                 }
                 let (end, continue_next) = self.scan_binding_initializer();
                 for binding in bindings {
-                    self.add(SymbolKind::Value, binding, start, sig_end, end, false);
+                    self.add(
+                        DeclarationFactKind::Value,
+                        binding,
+                        start,
+                        sig_end,
+                        end,
+                        false,
+                    );
                 }
                 if continue_next {
                     continue;

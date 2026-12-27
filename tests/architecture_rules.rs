@@ -31,9 +31,9 @@ const REVIEWED_OVER_600: &[&str] = &[
     "src/analysis/js_deep/parser/mod.rs",
     "src/analysis/js_deep/parser/pattern.rs",
     "src/analysis/js_deep/parser/types.rs",
-    // Legacy outline JS/TS formatter/parser bodies reviewed as cohesive
-    // scanner+member logic; declaration grammar already split out.
-    "src/frontends/js_ts/outline/members.rs",
+    // Frontend-owned JS/TS streaming declaration projection (moved from legacy
+    // outline frontend) reviewed as cohesive scanner+member logic.
+    "src/engine/frontends/javascript/outline_projection/members.rs",
     // Core engine: cohesive driver/schema/tokenizer/grammar sections that
     // are reviewed below 800 and remain under active profiling.
     "src/engine/frontend.rs",

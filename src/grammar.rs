@@ -8,6 +8,7 @@
 /// member analysis.
 #[must_use]
 #[inline]
+#[cfg(feature = "analysis")]
 pub fn is_member_modifier(word: &str) -> bool {
     matches!(
         word,
@@ -34,34 +35,6 @@ pub fn is_parameter_property_modifier(word: &str) -> bool {
     matches!(
         word,
         "public" | "private" | "protected" | "readonly" | "override"
-    )
-}
-
-/// Keywords that begin a declaration item in the streaming outline path.
-#[must_use]
-#[inline]
-pub fn is_outline_statement_starter(word: &str) -> bool {
-    matches!(
-        word,
-        "function"
-            | "class"
-            | "const"
-            | "let"
-            | "var"
-            | "interface"
-            | "type"
-            | "enum"
-            | "namespace"
-            | "module"
-            | "export"
-            | "import"
-            | "declare"
-            | "abstract"
-            | "async"
-            | "public"
-            | "private"
-            | "protected"
-            | "static"
     )
 }
 

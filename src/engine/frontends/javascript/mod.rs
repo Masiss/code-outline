@@ -16,6 +16,7 @@ mod frontend;
 #[cfg(feature = "grammar-dev")]
 pub mod generated;
 mod lexer;
+pub(crate) mod outline_projection;
 mod parser;
 mod types;
 use crate::engine::lex::{LexedSource, LosslessToken};
