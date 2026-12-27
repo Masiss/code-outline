@@ -71,11 +71,18 @@ env-gated tests explicitly as not run.
 - `cargo test --features application` — application runtime/workspace/
   relationship/check suites; combine with `analysis`/`grammar-dev`/`serde` where
   touched.
+- `tools/check-quick.sh` / `tools/check.sh --quick` — fast research-iteration
+  gate: rustfmt, architecture rules, default Clippy plus Clippy for the selected
+  features (`--features`, default `application`), and focused tests via
+  `cargo nextest run` (`--lib` plus existing application-focused integration
+  targets, or explicit `--test <target>` selections). Not a substitute for the
+  full canonical gate.
 - `tools/check.sh` — canonical gate: rustfmt, architecture rules, Clippy
   `-D warnings` in default/analysis/grammar-dev/application/application+analysis/
   application+grammar-dev/application-serde, default/analysis tests, application
-  runtime/workspace/adapter/mixed/serde suites, grammar qualification and
-  package-list hygiene. Run before reporting completion for code changes.
+  runtime/workspace/adapter/mixed/serde suites, grammar qualification (release
+  profile) and package-list hygiene. Required before reporting completion for
+  production code changes.
 - Clippy matrix (all `-D warnings`): default, `--features analysis`,
   `--features grammar-dev`, `--features application`,
   `--features application,analysis`, `--features application,grammar-dev`,

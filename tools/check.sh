@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+if [[ "${1:-}" == "--quick" ]]; then
+    shift
+    exec "$script_dir/check-quick.sh" "$@"
+fi
+cd "$script_dir/.."
 
 echo "== rustfmt =="
 cargo fmt --check
@@ -48,7 +54,9 @@ echo "== tests (application-serde response bounds) =="
 cargo test --features application-serde --test application_workspace -- --test-threads=1
 
 echo "== tests (grammar-dev qualification) =="
-cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1
+# CPU-bound qualification suite: use release to cut runtime (compile-cost
+# tradeoff and net timing still need measurement).
+cargo test --release --features grammar-dev --test core_grammar_qualification -- --test-threads=1
 
 echo "== package list hygiene =="
 cargo package --list --allow-dirty > /tmp/code-outline-package-list.txt
