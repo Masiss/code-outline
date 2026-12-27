@@ -404,6 +404,18 @@ impl Service {
             }
             return Ok(json!({ "unchanged": true }));
         }
+        let parsed_owned;
+        let parsed = match parsed {
+            Some(parsed) => Some(parsed),
+            None if before.is_none() => match code_outline::parse_outline(source.as_str(), language) {
+                Ok(parsed) => {
+                    parsed_owned = parsed;
+                    Some(&parsed_owned)
+                }
+                Err(_) => None,
+            },
+            None => None,
+        };
         let bound = parsed.map(|parsed| SourceBoundOutline::from_verified(language, source, parsed));
         let indexed = match (bound, before) {
             (Some(bound), Some((before_source, before_parsed))) => {

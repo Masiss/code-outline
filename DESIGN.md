@@ -255,7 +255,9 @@ compiler fallback.
   these APIs verify bounds/shape but do not prove semantic source binding.
   `SourceBoundOutline` plus bound runtime/workspace/relationship update APIs
   bind the parsed outline to source/language identity and reject mismatched
-  artifacts before publishing; helper open and workspace-index paths use the
+  artifacts before publishing; helper sync/index refresh parses an unbound
+  source once and passes that bound outline to both workspace and relationship
+  indexes; helper open and workspace-index paths use the
   bound boundary.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,

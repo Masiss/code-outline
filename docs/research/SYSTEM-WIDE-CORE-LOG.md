@@ -3676,3 +3676,61 @@ outline parser is pure duplicated computation.
   architecture rules, full clippy matrix, default/analysis/application suites,
   release grammar qualification 7 tests in 90.31 s, package-list hygiene).
   M32 remains OPEN.
+
+## Checkpoint 73 — Selective Core declaration-cost breakdown and single-parse helper sync artifact reuse (2026-12-27)
+
+### Comparative experiments
+1. **Can selective declaration-only Core parsing over shared tokens close the
+   legacy-vs-Core workspace indexing gap?** Measured on 13,714 Core-language
+   files (fixtures + corpus-50k), release build:
+   - JavaScript (4,575 files): legacy `parse_outline` 172.0 ms; Core plain
+     `tokenize` 155.9 ms; `tokenize_document` 204.2 ms; Outline-plan item parse
+     526.2 ms.
+   - TypeScript (4,563 files): legacy 175.1 ms; tokenize 160.1 ms;
+     tokenize_document 282.1 ms; Outline items 547.5 ms.
+   - Python (4,576 files): legacy 93.8 ms; tokenize 197.1 ms;
+     tokenize_document 322.3 ms; Outline items 642.7 ms.
+   Earlier checkpoint-72 totals: full Core summary+facts 3,659.4 ms; selective
+   Outline/Surface 2,494.3/2,489.5 ms vs legacy 442–496 ms. Result: JS/TS Core
+   lexing alone is near the legacy whole-parse cost, but tree/selective parsing
+   adds ~3×; Python Core lexing alone is already ~2.1× legacy total. A token-only
+   Core projection could only compete for JS/TS and would effectively require
+   another parser (duplicating legacy outline knowledge) plus Python lexer work;
+   not retained. The lightweight legacy outline scanner remains justified for
+   declaration-only workspace/relationship indexing.
+2. **Artifact-provenance/computation duplication inside helper sync:** helper
+   `index_source_parsed_with_before_verified` with no supplied parsed artifact
+   parsed the same source twice — once inside the workspace index and again
+   inside the relationship index. Prototype parses once in helper workflow and
+   binds the resulting `ParseResult` to both workspace and relationship updates.
+
+### Change
+- Helper workspace refresh (`index_source_parsed_with_before_verified`, used by
+  `sync`, `sync_paths`, `register_paths`, stale-search refresh) now parses once
+  when no bound artifact is supplied and reuses that artifact for both the
+  workspace index and relationship snapshot. Existing bound-artifact callers
+  (runtime open/context/edit) are unchanged.
+
+### Result / evidence
+- Sync-path integrated benchmark (scale helper, fresh process, single
+  `sync_paths` request):
+  - 189 corpus JS files (~2 MB): first run **52.7 → 28.2 ms**; alternating runs
+    **34.6/34.9/39.7 ms → 30.5/31.2/35.7 ms** (~10–15% faster), response JSON
+    exactly equal (hash `edb249d8a3958a01`).
+  - 800 corpus JS files (~8.4 MB): **152.6/150.4/150.2 ms → 116.7/115.1/115.4
+    ms** (~1.3× faster, 0.188 → 0.144 ms/file); response JSON exactly equal
+    (hash `3f0deb42ed915533`) across all runs.
+  - HWM tradeoff observed: 189-file ~3.63–3.64 MB → ~5.36–5.44 MB; 800-file
+    ~4.78–4.79 MB → ~6.33–6.45 MB (~+1.6 MB peak, allocator/live-artifact
+    overlap); reported explicitly, not hidden by the speed gain.
+- Helper c81→c82: **9,000 corpus `context` 0 diffs**; 48 fixture 0 diffs;
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  helper 9,000 corpus/fixture/large-5m and sync_paths response parity exact;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 95.92 s, package-list hygiene). M32 remains OPEN.

@@ -699,7 +699,10 @@ direct per-file symbol scans for exact path filters and bounded top-k selection
 without fully sorting common-name postings, and coverage counters are maintained
 incrementally rather than rescanning all files per lookup. Syntax facts take declaration names only from schema-declared `name`
 field roles (not first-descendant identifier heuristics) and preserve multiple
-declarators where the language exposes them.
+declarators where the language exposes them. Helper workspace/relationship
+refresh paths that receive no pre-parsed artifact parse each changed source
+once and bind that shared outline to both the workspace index and relationship
+snapshot instead of reparsing independently.
 
 `WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
 watch/global completeness claim. Its name index is a keyless open-addressed
