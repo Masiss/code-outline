@@ -234,8 +234,9 @@ compiler fallback.
   spans, interface members, enum members, simple module.exports/module
   assignment statements and legacy declaration documentation spans (6 MiB
   bound); module-block/arrow-body or chained semicolon-less module statements,
-  JSX/opaque regions and non-clean/ambiguous forms fall back to legacy parse
-  with exact response parity. Default (bounded)
+  cross-item legacy function headers, JSX/opaque regions and
+  non-clean/ambiguous forms fall back to legacy parse with exact response
+  parity. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

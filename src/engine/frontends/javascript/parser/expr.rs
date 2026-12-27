@@ -158,6 +158,9 @@ impl<'a> JsParser<'a> {
         budget: &mut ParseBudget,
     ) -> Option<BuiltNode> {
         let mut node = self.build_primary(buffer, budget)?;
+        if node.kind() == ARROW_FUNCTION {
+            return Some(node);
+        }
         loop {
             if budget.is_halted() || self.cursor.at_eof() {
                 break;

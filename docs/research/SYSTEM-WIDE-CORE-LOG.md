@@ -3537,3 +3537,77 @@ Prototype B against the frozen oracle and the 9,138-file probe.
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 120.96 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 71 — Core parser/tree ownership experiment: JS/TS statement boundaries, ambient declarations and heritage types (2026-12-27)
+
+### Hypothesis / experiment
+Checkpoint 70's 8 remaining fallbacks exposed Core clean-tree ownership gaps
+rather than missing lowering shapes. Hypothesis: fixing procedural JS/TS
+parser/tree boundaries removes legacy fallback without adding lowering quirks
+or changing the artifact contract; JSX remains intentionally explicit under
+T8 rather than silently marked complete.
+
+### Change
+- **JS postfix/tree boundary:** arrow functions are not valid member/call
+  bases. The direct expression builder no longer applies postfix `[`/`.`/`(`
+  to an `ARROW_FUNCTION` node, fixing `const f = () => {}\n[...].forEach(...)`
+  where the next line was swallowed as a subscript on the arrow and broke all
+  subsequent statements (base-cmd.js false recovery).
+- **Async identifier arrows:** added `async ident => body` parsing alongside
+  existing `async (...)=>` and identifier arrows; update-notifier item
+  boundary now stays one owner item instead of splitting `module.exports =
+  async` / `npm => {...}`.
+- **TypeScript bodyless/ambient functions:** `JsParser` now carries explicit
+  frontend `typescript` identity; TypeScript function declarations may end
+  cleanly at line break/EOF/`}` when no body/semicolon is present (env-var
+  ambient `export function ...: void` no longer emits a spurious missing-token
+  recovery).
+- **TypeScript class heritage:** `extends` is a LeftHandSideExpression plus
+  optional type arguments, not a full binary expression; `extends
+  Literal<number>` / `Literal<Map<Expression, Expression>>` are parsed as
+  superclass + `TYPE_PARAMETERS` instead of relational `<` plus object literal
+  recovery (hf-jinja-ast.d.ts clean parse).
+- **JSX explicit gap preserved:** procedural JSX token remains OPAQUE so
+  snapshots continue to report `partial/opaque_unsupported_syntax` and
+  `opaque_regions` instead of silently claiming complete JSX support.
+- Added parser regressions in `tests/core_language_regressions.rs` for async
+  identifier arrows + statement boundary after arrow, generic `extends` +
+  bodyless TypeScript function, and explicit JSX opacity.
+
+### Result / evidence
+- Direct ParseResult probe over all JS/TS in tests/fixtures + corpus-50k
+  (9,138 files), including documentation: **9,132 lowered exact, 0 mismatches**
+  (was 9,130 at checkpoint 70); fallback reduced **8 → 6**. Newly lowered exact:
+  `base-cmd.js`, `hf-jinja-ast.d.ts`.
+- Helper c79→c80b: **9,000 corpus `context` 0 diffs**; large-5m `context` + 4
+  edits **4/4 exact**. 48 fixture responses differ only on 3 files (6
+  context/outline responses) and only in `status`/`diagnostics` keys:
+  - `base-cmd.js`: recovered/5 spurious diagnostics → complete/0;
+  - `env-var.d.ts`: recovered/1 spurious diagnostic → complete/0 (lowering
+    still falls back because legacy function header spans to EOF across
+    subsequent items);
+  - `hf-jinja-ast.d.ts`: recovered/16 spurious diagnostics → complete/0;
+  declarations/ranges/documentation and all other files unchanged.
+- Remaining 6 fallbacks are legacy-compatibility contract boundaries:
+  3 module arrow-body block quirks (`entry.js`, `update-notifier.js`,
+  `validate-engines.js`), 1 chained semicolon-less module exports
+  (`validate-lockfile.js`), 1 cross-item legacy function header span
+  (`env-var.d.ts`), and 1 intentionally explicit JSX opaque region
+  (`javascript_remaining_gap.js`).
+- Cold 150-file copied workload (base-cmd/hf-jinja/env-var ×50 unique paths,
+  3 fresh-helper runs): per-file context tokens **6.57/6.49/6.97 ms (c79) →
+  6.93/7.29/7.22 ms (c80b)**, HWM ~6.14–6.20 MB → ~6.66–6.71 MB — small
+  workload shows modest cold overhead for the cleaner parser/lowering path,
+  no broad performance claim; 9,000-file corpus hash unchanged.
+- Python probe unchanged: 4,574/4,576 exact (docdiff=0, diagdiff=0).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; parser regressions **7/7 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  9,000 corpus/large-5m response parity exact; documented 3-file fixture
+  diagnostics/status improvements only; Python lowering probe unchanged exact;
+  parser regressions 7/7 PASS; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application
+  suites, release grammar qualification 7 tests in 95.90 s, package-list
+  hygiene). M32 remains OPEN.

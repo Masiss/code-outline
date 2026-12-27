@@ -114,7 +114,7 @@ impl Frontend for JsFrontend {
         plan: ParsePlan,
         budget: &mut ParseBudget,
     ) -> Result<ItemParse, &'static str> {
-        parse_frontend_top_item(source, tokens, start, plan, budget, None)
+        parse_frontend_top_item(source, tokens, start, plan, budget, self._typescript, None)
     }
 
     fn parse_top_item_with_reuse<'a>(
@@ -126,7 +126,15 @@ impl Frontend for JsFrontend {
         budget: &mut ParseBudget,
         reuse: &'a mut crate::engine::frontend::ReuseCandidates,
     ) -> Result<ItemParse, &'static str> {
-        parse_frontend_top_item(source, tokens, start, plan, budget, Some(reuse))
+        parse_frontend_top_item(
+            source,
+            tokens,
+            start,
+            plan,
+            budget,
+            self._typescript,
+            Some(reuse),
+        )
     }
 
     fn item_trees_are_trivia_normalized(&self) -> bool {
@@ -144,6 +152,7 @@ fn parse_frontend_top_item<'a>(
     start: usize,
     plan: ParsePlan,
     budget: &mut ParseBudget,
+    typescript: bool,
     reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
 ) -> Result<ItemParse, &'static str> {
     let mut parser = JsParser {
@@ -152,6 +161,7 @@ fn parse_frontend_top_item<'a>(
         pending_diagnostics: Vec::new(),
         pending_recovered: false,
         full_syntax: matches!(plan, ParsePlan::FullSyntax),
+        typescript,
         reuse,
     };
     let mut buffer = EventBuffer::new();

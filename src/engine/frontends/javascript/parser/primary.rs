@@ -158,6 +158,15 @@ impl<'a> JsParser<'a> {
                         children.into_vec(),
                     );
                 }
+                if text == "async" && self.peek_ident_at(1) && self.at_n(2, "=>") {
+                    let (mut children, async_tok) = self.next_green_parts(budget)?;
+                    children.push(Self::token_child(async_tok));
+                    return self.build_identifier_arrow_with_prefix(
+                        buffer,
+                        budget,
+                        children.into_vec(),
+                    );
+                }
                 if self.peek_arrow_after_ident() {
                     let (mut children, ident) = self.next_green_parts(budget)?;
                     children.push(Self::token_child(ident));

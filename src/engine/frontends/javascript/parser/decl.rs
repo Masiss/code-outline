@@ -251,6 +251,10 @@ impl<'a> JsParser<'a> {
             self.parse_function_body(buffer, budget, FIELD_BODY);
         } else if self.at(";") {
             self.consume(buffer, budget);
+        } else if self.typescript
+            && (self.cursor.at_eof() || self.at("}") || self.line_break_before())
+        {
+            // Ambient/bodyless TypeScript function declaration.
         } else {
             self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
             if !budget.is_halted() && !self.cursor.at_eof() {
@@ -289,8 +293,11 @@ impl<'a> JsParser<'a> {
         }
         if self.at("extends") {
             self.consume(buffer, budget);
-            if let Some(node) = self.build_expression(budget, 0) {
+            if let Some(node) = self.build_postfix_and_primary(buffer, budget) {
                 crate::engine::frontends::common::reuse_built_node(buffer, node, FIELD_SUPERCLASS);
+            }
+            if self.at("<") {
+                self.consume_type_angle_group(buffer, budget);
             }
         }
         if self.at("implements") {

@@ -103,6 +103,34 @@ impl<'a> JsParser<'a> {
         }
         Some(self.make_node(budget, TYPE_ANNOTATION, NodeFlags::NONE, children))
     }
+    pub(super) fn build_identifier_arrow_with_prefix(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        mut children: Vec<GreenChild>,
+    ) -> Option<BuiltNode> {
+        let (mut param_children, ident) = self.next_green_parts(budget)?;
+        param_children.push(Self::token_child(ident));
+        let param_node = crate::engine::frontends::common::finish_direct_node_with_budget(
+            IDENTIFIER,
+            NodeFlags::NONE,
+            std::mem::take(&mut param_children),
+            budget,
+        );
+        param_node.push_to(&mut children, FIELD_PARAMETERS);
+        let (trivia, arrow) = self.next_green_trivia(budget)?;
+        trivia.append_to(&mut children);
+        children.push(Self::token_child(arrow));
+        if self.at("{") {
+            if let Some(body) = self.build_raw_block_node(budget, FIELD_BODY) {
+                body.push_to(&mut children, FIELD_BODY);
+            }
+        } else if let Some(body) = self.build_precedence(buffer, budget, 0) {
+            body.push_to(&mut children, FIELD_BODY);
+        }
+        Some(self.make_node(budget, ARROW_FUNCTION, NodeFlags::NONE, children))
+    }
+
     pub(super) fn build_parenthesized_arrow(
         &mut self,
         buffer: &mut EventBuffer,

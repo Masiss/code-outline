@@ -12,7 +12,14 @@ fn js() -> &'static dyn Frontend {
     find("javascript").expect("javascript frontend")
 }
 
-fn assert_clean_full(frontend: &dyn Frontend, source: &str) {
+fn ts() -> &'static dyn Frontend {
+    find("typescript").expect("typescript frontend")
+}
+
+fn assert_clean_full(
+    frontend: &dyn Frontend,
+    source: &str,
+) -> code_outline::engine::frontend::CoreParseResult {
     let result = parse(
         frontend,
         source,
@@ -43,6 +50,7 @@ fn assert_clean_full(frontend: &dyn Frontend, source: &str) {
         lossless_yield(&result.tree, source).as_deref(),
         Some(source)
     );
+    result
 }
 
 #[test]
@@ -129,4 +137,51 @@ fn js_tagged_template_is_supported_and_lossless_without_spurious_diagnostics() {
     result.tree.validate_lossless(source).unwrap();
     result.tree.validate_schema(js().spec()).unwrap();
     assert!(result.opaque_regions.is_empty());
+}
+
+#[test]
+fn js_async_identifier_arrow_and_statement_boundary_after_arrow_are_clean_full_syntax() {
+    let source = r#"module.exports = async npm => {
+  return npm
+}
+const genMsg = (failure, i = 0) => {
+  return [...new Set(['x'])].filter(Boolean).join('\n')
+}
+[...warnings, ...(force ? errors : [])].forEach((failure, i) => {
+  return genMsg(failure, i)
+})
+"#;
+    let result = assert_clean_full(js(), source);
+    assert!(result.opaque_regions.is_empty());
+}
+
+#[test]
+fn ts_generic_extends_and_bodyless_function_are_clean_full_syntax() {
+    let source = r#"export declare class IntegerLiteral extends Literal<number> {
+    type: string;
+}
+export declare class ObjectLiteral extends Literal<Map<Expression, Expression>> {
+    type: string;
+}
+export function logger (varname: string): void
+
+type IDefaultEnv = IEnv<IOptionalVariable, NodeJS.ProcessEnv>
+"#;
+    let result = assert_clean_full(ts(), source);
+    assert!(result.opaque_regions.is_empty());
+}
+
+#[test]
+fn js_jsx_remains_an_explicit_opaque_region() {
+    let source = "const element = <Widget label=\"x\" />;\ninterface Shape { name: string }\n";
+    let result = parse(js(), source, ParsePlan::FullSyntax, ParseLimits::default())
+        .expect("parse must succeed");
+    result.tree.validate_lossless(source).unwrap();
+    result.tree.validate_schema(js().spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&result.tree, source).as_deref(),
+        Some(source)
+    );
+    assert_eq!(result.opaque_regions.len(), 1);
+    assert!(!result.status.is_success());
 }

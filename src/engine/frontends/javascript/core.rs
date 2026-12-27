@@ -6,6 +6,7 @@ pub(super) struct JsParser<'a> {
     pub(super) pending_diagnostics: Vec<CoreDiagnostic>,
     pub(super) pending_recovered: bool,
     pub(super) full_syntax: bool,
+    pub(super) typescript: bool,
     pub(super) reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
 }
 

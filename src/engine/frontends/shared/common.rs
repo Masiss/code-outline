@@ -121,6 +121,10 @@ impl BuiltNode {
         Self { prefix, node }
     }
 
+    pub(crate) fn kind(&self) -> crate::engine::schema::NodeKindId {
+        self.node.kind
+    }
+
     pub(crate) fn push_to(
         self,
         out: &mut Vec<crate::engine::tree::GreenChild>,
