@@ -67,7 +67,23 @@ pub(in crate::application::relationship) fn try_upsert(
         restore_old(workspace);
         return None;
     };
-    if !extract::declarations_match_parsed(&snapshot, after_source, language, after_parsed) {
+    let validation = if edit.start < edit.end
+        && edit.end - edit.start == edit.replacement.len() as u32
+        && !edit.replacement.contains('\n')
+        && !before_source[edit.start as usize..edit.end as usize].contains('\n')
+    {
+        extract::declarations_match_parsed_after_token_edit(
+            &snapshot,
+            after_source,
+            language,
+            after_parsed,
+            edit.start,
+            edit.end,
+        )
+    } else {
+        extract::declarations_match_parsed(&snapshot, after_source, language, after_parsed)
+    };
+    if !validation {
         drop(snapshot);
         restore_old(workspace);
         return None;
@@ -206,5 +222,58 @@ mod tests {
             workspace.snapshot("src/consumer.js"),
             fresh.snapshot("src/consumer.js")
         );
+    }
+
+    #[test]
+    fn token_edit_fast_validation_matches_full_declaration_validation() {
+        let cases = [
+            (
+                Language::JavaScript,
+                "export function alpha(x) { return x + 1; }\n",
+                "export function gamma(x) { return x + 1; }\n",
+            ),
+            (
+                Language::JavaScript,
+                "const a = 1;\nfunction alpha(x) { return x + 1; }\n",
+                "const b = 1;\nfunction alpha(x) { return x + 1; }\n",
+            ),
+            (
+                Language::Python,
+                "class Box:\n    def __value(self):\n        return 1\n",
+                "class Box:\n    def _avalue(self):\n        return 1\n",
+            ),
+        ];
+        for (language, before, after) in cases {
+            let before_parsed = parse_outline(before, language).unwrap();
+            let after_parsed = parse_outline(after, language).unwrap();
+            let edit = minimal_edit_pub(before, after).expect("minimal edit");
+            let mut snapshot = extract::snapshot(
+                before,
+                language,
+                &before_parsed,
+                RelationshipLimits::default(),
+            );
+            let patched = patch_snapshot(
+                &mut snapshot,
+                language,
+                before,
+                &edit,
+                after,
+                RelationshipLimits::default(),
+                false,
+            );
+            assert!(patched.is_some(), "patch failed for {before:?}");
+            let full =
+                extract::declarations_match_parsed(&snapshot, after, language, &after_parsed);
+            let fast = extract::declarations_match_parsed_after_token_edit(
+                &snapshot,
+                after,
+                language,
+                &after_parsed,
+                edit.start,
+                edit.end,
+            );
+            assert_eq!(fast, full, "before={before:?} after={after:?}");
+        }
     }
 }

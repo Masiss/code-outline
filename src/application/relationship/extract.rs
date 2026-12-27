@@ -13,7 +13,9 @@ mod active;
 mod declarations;
 mod helpers;
 mod usages;
-pub(in crate::application::relationship) use declarations::declarations_match_parsed;
+pub(in crate::application::relationship) use declarations::{
+    declarations_match_parsed, declarations_match_parsed_after_token_edit,
+};
 pub(super) use helpers::lexical_supported;
 pub(in crate::application::relationship) use helpers::{
     declaration_exported, declaration_member, declaration_visibility,

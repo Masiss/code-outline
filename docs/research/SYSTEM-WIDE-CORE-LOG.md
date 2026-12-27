@@ -2554,3 +2554,58 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   `git diff --check` PASS after revert.
 - Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
   per AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 53 — Line-local bounded declaration validation for token edits (2026-12-27)
+
+### Problem / finding
+- Bounded `RelationshipWorkspace` edits validate the entire cached declaration
+  set against fresh parsed outlines after every patch. On a 299,946 B JS file
+  with 6,276 declarations, `declarations_match_parsed` recomputed
+  member/export/visibility facts for every declaration (~1.7 ms p50 locally; a
+  temporary validation-skip upper-bound probe moved p50 16.27 → 14.57 ms,
+  −10.4%). Most same-length token edits only affect declarations whose name
+  line intersects the edited line; other declarations' export/visibility facts
+  depend solely on their own line/name.
+
+### Change
+- Added
+  `declarations_match_parsed_after_token_edit(snapshot, source, language,
+  parsed, edit_start, edit_end)`:
+  - validates every declaration's structural fields (name/kind/ranges/parent/
+    member) and rejects mismatches;
+  - recomputes export/visibility only for declarations whose name line intersects
+    the edited line; other declarations retain prior validated facts because
+    their line/name is unchanged;
+  - bounded incremental `try_upsert` uses this fast path only for same-length,
+    single-line token edits (`edit.start < edit.end`, replacement length equals
+    removed length, no newline); insertions, deletions, line edits and other
+    shapes keep the full validator.
+- Added regression test comparing fast-path and full validation across JS
+  rename, other-line edit, and Python leading-underscore visibility rename.
+
+### Measurement (release bounded helper, same noisy host, 299,946 B JS /
+6,276 declarations, 20 alternating rename edits)
+- baseline c49: initial 106.0 ms, edit p50 **33.46 ms**, p95 **35.47 ms**, max
+  **35.51 ms**, HWM/RSS 12,664 / 12,124 KiB.
+- c53: initial 83.1 ms (host noise), edit p50 **29.26 ms** (−12.6%), p95
+  **32.10 ms** (−9.5%), max **33.21 ms** (−6.5%), HWM/RSS 14,100 / 13,224 KiB
+  (host/allocator noise; no retained-state increase).
+
+### Borrowed runtime-token view status
+- The relationship analyzer still owns an owned `Vec<Token>` and consumes
+  `&[Token]` slices across ~40 lexical/analyzer modules; the checkpoint-52
+  direct coarse->runtime index prototype (`5.24 MiB` vs `15.0 MiB` token Vec,
+  ~2.26× slower random access) remains the viable representation candidate, but
+  full `TokenSlice` trait migration was not attempted in this checkpoint. The
+  integrated optimization above targets the same duplicated-work class
+  (recomputing all declaration facts for local edits) without changing token
+  ownership.
+
+### Verification (pending canonical gate)
+- `tools/check.sh --quick --features application` PASS (190 nextest tests,
+  clippy default/application, architecture rules).
+- Helper protocol PASS 47/47.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 106.55s, package-list hygiene). M32 remains
+  OPEN.

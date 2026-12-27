@@ -250,3 +250,88 @@ pub(in crate::application::relationship) fn declarations_match_parsed(
     }
     true
 }
+
+/// Validate cached declaration facts after a same-length, single-line token edit.
+/// Declarations whose name line is untouched by the edit keep their prior
+/// export/visibility facts (which depend only on that line/name), while all
+/// structural fields and line-affected facts are still checked.
+pub(in crate::application::relationship) fn declarations_match_parsed_after_token_edit(
+    snapshot: &crate::application::relationship::RelationshipSnapshot,
+    source: &str,
+    language: Language,
+    parsed: &ParseResult,
+    edit_start: u32,
+    edit_end: u32,
+) -> bool {
+    if snapshot.coverage.declarations_truncated
+        || snapshot.declarations.len() != parsed.declarations.len()
+    {
+        return false;
+    }
+    let line_start = source[..edit_start as usize]
+        .rfind(['\n', '\r'])
+        .map_or(0, |index| index + 1) as u32;
+    let line_end = source[edit_end as usize..]
+        .find(['\n', '\r'])
+        .map_or(source.len() as u32, |offset| edit_end + offset as u32);
+    for (declaration, parsed_declaration) in snapshot.declarations.iter().zip(&parsed.declarations)
+    {
+        let Some(name) = parsed_declaration.name.text(source) else {
+            return false;
+        };
+        let name_range = ByteRange {
+            start: parsed_declaration.name.start(),
+            end: parsed_declaration.name.end(),
+        };
+        let range = ByteRange {
+            start: parsed_declaration.range.start(),
+            end: parsed_declaration.range.end(),
+        };
+        let signature_range = ByteRange {
+            start: parsed_declaration.signature.start(),
+            end: parsed_declaration.signature.end(),
+        };
+        let parent = parsed_declaration.parent_scope.map(|scope| scope.index());
+        let member = declaration_member(
+            source,
+            language,
+            parsed_declaration,
+            parsed,
+            name_range.start,
+        );
+        if declaration.name != name
+            || declaration.kind != AppSymbolKind::from(parsed_declaration.kind)
+            || declaration.name_range != name_range
+            || declaration.range != range
+            || declaration.signature_range != signature_range
+            || declaration.parent != parent
+            || declaration.member != member
+        {
+            return false;
+        }
+        if name_range.start < line_start || name_range.start > line_end {
+            continue;
+        }
+        let top_level = parent.is_none() && !member;
+        let exported = declaration_exported(
+            source,
+            language,
+            name,
+            range.start,
+            name_range.start,
+            top_level,
+        );
+        let visibility = declaration_visibility(
+            source,
+            language,
+            name,
+            top_level,
+            exported,
+            name_range.start,
+        );
+        if declaration.exported != exported || declaration.visibility != visibility {
+            return false;
+        }
+    }
+    true
+}
