@@ -20,6 +20,7 @@ use crate::engine::source::Edit;
 use crate::engine::tree::{AmbiguityForest, CoreTree, TreeStats};
 use std::sync::Arc;
 
+mod diagnostic;
 #[path = "session/localized.rs"]
 mod localized;
 #[path = "session/memory.rs"]
@@ -27,6 +28,7 @@ mod memory;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
 
+pub use diagnostic::{DiagnosticMemoryStats, DiagnosticSession, DiagnosticSnapshot};
 pub use memory::SessionMemoryStats;
 
 #[derive(Clone, Debug)]

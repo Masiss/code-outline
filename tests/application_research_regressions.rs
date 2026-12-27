@@ -614,3 +614,57 @@ fn source_bound_outline_rejects_stale_supplied_artifacts() {
         .unwrap();
     assert!(relationships.matches_source("src/a.rs", fresh_source));
 }
+
+#[test]
+fn diagnostics_only_runtime_preserves_declarations_diagnostics_and_queries() {
+    use code_outline::application::ApplicationRuntime;
+    use code_outline::engine::query::{Pattern, SyntaxQuery};
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let source = "export function add(a, b) { return a + b; }\n";
+    let snapshot = runtime.open(Language::JavaScript, source).unwrap();
+    assert_eq!(snapshot.status, AppParseStatus::Complete);
+    assert_eq!(runtime.stats().estimated_tree_bytes, 0);
+    assert!(runtime.stats().estimated_lex_bytes > 0);
+    let declarations = runtime
+        .declarations(snapshot.document_id, snapshot.revision)
+        .unwrap();
+    assert!(
+        declarations
+            .iter()
+            .any(|declaration| declaration.name == "add")
+    );
+    let query = SyntaxQuery::single(
+        Pattern::node(javascript::FUNCTION_DECLARATION).with_capture("function"),
+    );
+    let captures = runtime
+        .query(snapshot.document_id, snapshot.revision, &query)
+        .unwrap();
+    assert!(captures.iter().any(|capture| capture.name == "function"));
+    let edit = Edit::new(
+        source.find("add").unwrap() as u32,
+        source.find("add").unwrap() as u32 + 3,
+        "sum",
+    );
+    let updated = runtime
+        .apply_edit(snapshot.document_id, snapshot.revision, edit)
+        .unwrap();
+    assert_eq!(updated.revision.0, 2);
+    assert_eq!(updated.status, AppParseStatus::Complete);
+    let declarations = runtime
+        .declarations(updated.document_id, updated.revision)
+        .unwrap();
+    assert!(
+        declarations
+            .iter()
+            .any(|declaration| declaration.name == "sum")
+    );
+    let broken = runtime
+        .apply_edit(
+            updated.document_id,
+            updated.revision,
+            Edit::new(0, 0, "function broken( {\n"),
+        )
+        .unwrap();
+    assert_ne!(broken.status, AppParseStatus::Complete);
+    assert!(!broken.diagnostics.is_empty());
+}

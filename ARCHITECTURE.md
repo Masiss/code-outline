@@ -142,7 +142,7 @@ custom frontends validate their `LanguageSpec` on registration.
 | `src/engine/frontend.rs`, `registry.rs` | Frontend trait, one-shot entry points, built-in sorted registry and language mapping. |
 | `src/engine/document.rs`, `document/generated.rs` | Shared whole-document/projection orchestration, speculative fallback, recovery/prefix mapping and top-item flags. |
 | `src/engine/projection.rs`, `grammar/semantics/coretree_*` | Cut-driven keyed field projection; CoreTree semantic parsing/recovery/checkpoint dispatch. |
-| `src/engine/session.rs`, `session_state.rs`, `reuse.rs`, `session/` | Persistent `IncrementalSession`, snapshots, reuse candidates/descriptors and validated local replacement. |
+| `src/engine/session.rs`, `session_state.rs`, `reuse.rs`, `session/` | Persistent `IncrementalSession`, snapshots, reuse candidates/descriptors, validated local replacement and compact diagnostic-summary `DiagnosticSession`. |
 | `src/engine/grammar/` | Grammar parsing/validation, LR(1)/LALR(1) construction, codegen, static tables, runtime/GLR and qualification helpers. |
 | `src/engine/grammar/semantics/` | Canonical CoreTree semantic path plus the non-production `SemanticTree`/`parse_semantic*` qualification spike. |
 | `src/engine/js_lex/` | Shared dependency-free JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export. |
@@ -470,6 +470,8 @@ contracts below and in tests are their current enforcement points.
 - `IncrementalSession::memory_stats` reports a deterministic logical breakdown
   (source, unique tree nodes/tokens/retained tree bytes, lex token capacity,
   compact checkpoint records, interned state table and estimated total);
+  `DiagnosticSession::memory_stats` additionally reports item-range capacity and
+  zero tree bytes for summary mode while keeping the same lex/source fields.
   `RuntimeStats` and Pi helper `stats` aggregate the open-document tree/lex estimates. These estimates
   guide bounded comparisons and diagnostics but remain distinct from measured
   RSS/physical reclamation. Full lexical-document construction trims geometric
@@ -513,10 +515,20 @@ reductions alone.
 Implemented status: `ParsePlan` supports `FullSyntax`, `Surface`, `Outline`;
 included ranges are validated with explicit unsupported handling; `engine::mixed`
 provides regions/embedded parse/source maps/routed queries; template/style syntax
-is explicit opaque content. The full future request/facts taxonomy remains
-roadmap/research. Partial syntax never masquerades as full; capability manifests
-list unsupported/dialect constructs; structural oracles do not claim semantic/CFG
-correctness.
+is explicit opaque content. `DiagnosticSession` separates full-syntax
+diagnostic recognition from persistent tree materialization: for clean
+whole-document `FullSyntax` inputs it retains lossless lex checkpoints plus
+top-level item token ranges, incrementally reuses unaffected item ranges on
+edits, and returns status/diagnostics/work without retaining a `CoreTree`.
+Recovered/diagnostic/opaque/request-unsupported documents fall back to full
+`IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
+session from committed source and releases it after the query. Failed/cancelled/
+resource-exhausted summary edits preserve committed source/revision/diagnostics.
+`ApplicationRuntime::diagnostics_only` selects this storage mode; structural
+query/fallback behavior remains explicit. The full future request/facts taxonomy
+remains roadmap/research. Partial syntax never masquerades as full; capability
+manifests list unsupported/dialect constructs; structural oracles do not claim
+semantic/CFG correctness.
 
 ### C12. Automated verification contract
 
@@ -597,7 +609,12 @@ cancellation (T5/T6, ARCH-13). Returned `ApplicationSnapshot` is detached DTO (n
 ownership). Close releases accounting/session. Default caps: 8 open documents,
 4 MiB live source, 1 MiB per source plus core parse limits. Default incremental
 Core backend: JS/TS/Python; other languages legacy outline and must remain
-`OutlineOnly`, never synthetic `Complete`. Outline/workspace declarations are
+`OutlineOnly`, never synthetic `Complete`. `ApplicationRuntime::new` retains
+full Core trees for query/evidence; `ApplicationRuntime::diagnostics_only`
+uses `DiagnosticSession` summary state/fallback for clean documents while
+preserving same status/diagnostics/declarations and lazy query materialization;
+the Pi helper uses the diagnostics-only runtime mode so active clean documents
+do not retain full syntax trees solely for helper diagnostics. Outline/workspace declarations are
 `Candidate`; query captures are `ConfirmedSyntax` only for `Complete` parse,
 exact current revision and supported syntax; recovered/partial/resource-exceeded/
 unsupported/opaque coverage stays uncertain. No syntax fact claims type/module/

@@ -162,6 +162,18 @@ pub mod api {
             IncrementalSession::open(frontend, plan, source, limits)
         }
 
+        pub fn open_diagnostic_session(
+            &self,
+            language_id: &'static str,
+            plan: ParsePlan,
+            source: impl Into<String>,
+            limits: ParseLimits,
+        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+            let frontend = find(language_id)
+                .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
+            crate::engine::session::DiagnosticSession::open(frontend, plan, source, limits)
+        }
+
         fn parse_physical_ranges(
             &self,
             frontend: &'static dyn Frontend,

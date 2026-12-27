@@ -1,0 +1,177 @@
+//! Clean item-summary parsing helpers for DiagnosticSession.
+
+use std::sync::Arc;
+
+use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
+use crate::engine::cancel::CancelToken;
+use crate::engine::diagnostics::ParseStatus;
+use crate::engine::frontend::{Frontend, ParsePlan};
+use crate::engine::frontend_opaque::collect_opaque_regions;
+use crate::engine::lex::validate_lossless_tokens;
+use crate::engine::lex_incremental::LexDocument;
+use crate::engine::schema::NodeFlags;
+use crate::engine::tree::CoreTree;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ItemRange {
+    pub(super) start_tok: u32,
+    pub(super) end_tok: u32,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct SummaryState {
+    pub(super) source: Arc<str>,
+    pub(super) lex: LexDocument,
+    pub(super) items: Vec<ItemRange>,
+    pub(super) work: WorkCounters,
+}
+
+pub(super) enum Reject {
+    NotClean,
+}
+
+fn clean_item(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+    index: usize,
+    plan: ParsePlan,
+    budget: &mut ParseBudget,
+) -> Result<(ItemRange, usize), Reject> {
+    let previous_end = if index == 0 {
+        0
+    } else {
+        tokens[index - 1].span.end
+    };
+    let parsed = frontend
+        .parse_top_item(source, tokens, index, plan, budget)
+        .map_err(|_| Reject::NotClean)?;
+    let next = parsed.next_token;
+    if next <= index || next > tokens.len() {
+        return Err(Reject::NotClean);
+    }
+    let expected_width = tokens[next - 1].span.end.saturating_sub(previous_end);
+    if parsed.node.width != expected_width
+        || parsed.status != ParseStatus::Complete
+        || !parsed.diagnostics.is_empty()
+        || !parsed.ambiguity_forests.is_empty()
+        || parsed.node.flags.intersects(
+            NodeFlags::ERROR
+                | NodeFlags::RECOVERED
+                | NodeFlags::OPAQUE
+                | NodeFlags::PARTIAL
+                | NodeFlags::CONTEXT_SENSITIVE,
+        )
+    {
+        return Err(Reject::NotClean);
+    }
+    let tree = CoreTree::new(Arc::clone(&parsed.node));
+    if !collect_opaque_regions(&tree).is_empty() {
+        return Err(Reject::NotClean);
+    }
+    let item_tokens = (next - index) as u64;
+    let item_bytes = tokens[next - 1].span.end.saturating_sub(if index == 0 {
+        0
+    } else {
+        tokens[index - 1].span.end
+    });
+    budget.record_reparsed_tokens(item_tokens);
+    budget.record_reparsed_bytes(u64::from(item_bytes));
+    Ok((
+        ItemRange {
+            start_tok: index as u32,
+            end_tok: next as u32,
+        },
+        next,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn parse_clean_items(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+    start_index: usize,
+    end_index: usize,
+    plan: ParsePlan,
+    limits: ParseLimits,
+    cancel: Option<&CancelToken>,
+) -> Result<(Vec<ItemRange>, WorkCounters), Reject> {
+    if start_index > end_index || end_index > tokens.len() {
+        return Err(Reject::NotClean);
+    }
+    let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel.cloned());
+    budget.inspect(source.len() as u64);
+    budget.record_lex_bytes(source.len() as u64);
+    let mut items = Vec::new();
+    let mut index = start_index;
+    while index < end_index {
+        while index < end_index
+            && (tokens[index].is_trivia() || frontend.is_item_boundary_layout_token(tokens[index]))
+        {
+            if !budget.token(0) {
+                return Err(Reject::NotClean);
+            }
+            budget.record_reparsed_bytes(u64::from(tokens[index].width()));
+            index += 1;
+        }
+        if budget.is_halted() {
+            return Err(Reject::NotClean);
+        }
+        if index >= end_index {
+            break;
+        }
+        let (item, next) = clean_item(frontend, source, tokens, index, plan, &mut budget)?;
+        items.push(item);
+        index = next;
+        if budget.is_halted() {
+            return Err(Reject::NotClean);
+        }
+    }
+    while index < end_index
+        && (tokens[index].is_trivia() || frontend.is_item_boundary_layout_token(tokens[index]))
+    {
+        if !budget.token(0) {
+            return Err(Reject::NotClean);
+        }
+        budget.record_reparsed_bytes(u64::from(tokens[index].width()));
+        index += 1;
+    }
+    if index != end_index || budget.is_halted() || budget.status() != ParseStatus::Complete {
+        return Err(Reject::NotClean);
+    }
+    Ok((items, budget.counters()))
+}
+
+pub(super) fn build_summary(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    plan: ParsePlan,
+    limits: ParseLimits,
+    cancel: Option<&CancelToken>,
+) -> Result<SummaryState, Reject> {
+    if !frontend.document_regions(source).is_empty() {
+        return Err(Reject::NotClean);
+    }
+    let lex = frontend.tokenize_document(source);
+    validate_lossless_tokens(source, &lex.lexed.tokens).map_err(|_| Reject::NotClean)?;
+    if !lex.lexed.diagnostics.is_empty() {
+        return Err(Reject::NotClean);
+    }
+    let (items, work) = parse_clean_items(
+        frontend,
+        source,
+        &lex.lexed.tokens,
+        0,
+        lex.lexed.tokens.len(),
+        plan,
+        limits,
+        cancel,
+    )?;
+    Ok(SummaryState {
+        source: Arc::from(source),
+        lex,
+        items,
+        work,
+    })
+}

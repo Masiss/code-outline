@@ -7,14 +7,26 @@ impl ApplicationRuntime {
         let mut estimated_tree_bytes = 0usize;
         let mut estimated_lex_bytes = 0usize;
         for entry in self.documents.values() {
-            if let Backend::Core(session) = &entry.backend {
-                let stats = session.memory_stats();
-                estimated_tree_bytes =
-                    estimated_tree_bytes.saturating_add(stats.tree_retained_bytes);
-                estimated_lex_bytes = estimated_lex_bytes
-                    .saturating_add(stats.lex_token_capacity_bytes)
-                    .saturating_add(stats.lex_checkpoint_bytes)
-                    .saturating_add(stats.lex_state_bytes);
+            match &entry.backend {
+                Backend::Core(session) => {
+                    let stats = session.memory_stats();
+                    estimated_tree_bytes =
+                        estimated_tree_bytes.saturating_add(stats.tree_retained_bytes);
+                    estimated_lex_bytes = estimated_lex_bytes
+                        .saturating_add(stats.lex_token_capacity_bytes)
+                        .saturating_add(stats.lex_checkpoint_bytes)
+                        .saturating_add(stats.lex_state_bytes);
+                }
+                Backend::CoreDiagnostics(session) => {
+                    let stats = session.memory_stats();
+                    estimated_tree_bytes =
+                        estimated_tree_bytes.saturating_add(stats.tree_retained_bytes);
+                    estimated_lex_bytes = estimated_lex_bytes
+                        .saturating_add(stats.lex_token_capacity_bytes)
+                        .saturating_add(stats.lex_checkpoint_bytes)
+                        .saturating_add(stats.lex_state_bytes);
+                }
+                Backend::Outline { .. } => {}
             }
         }
         RuntimeStats {

@@ -2,63 +2,28 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::engine::api::Engine;
 use crate::engine::cancel::CancelToken;
-use crate::engine::frontend::ParsePlan;
 use crate::engine::query::SyntaxQuery;
-use crate::engine::session::IncrementalSession;
 use crate::engine::source::Edit;
 use crate::language::Language;
-use crate::outline::ParseResult;
 
 use super::types::{
     AppDiagnostic, AppParseStatus, ApplicationError, ApplicationSnapshot, DeclarationView,
     DocumentId, DocumentRevision, ObservedRevision, QueryCapture, RuntimeLimits, RuntimeWork,
-    SessionBackend, core_language_id, language_id,
+    SessionBackend, language_id,
 };
 
+mod backend;
 mod bound;
 mod stats;
 
-struct DocumentEntry {
-    language: Language,
-    revision: DocumentRevision,
-    observed_revision: ObservedRevision,
-    observed_source_bytes: u32,
-    observed_is_current: bool,
-    backend: Backend,
-    outline_cache: RefCell<Option<crate::outline::ParseResult>>,
-}
-
-enum Backend {
-    Core(Box<IncrementalSession>),
-    Outline {
-        source: Arc<str>,
-        parsed: ParseResult,
-    },
-}
-
-impl DocumentEntry {
-    #[cfg(feature = "analysis")]
-    fn status(&self) -> AppParseStatus {
-        match &self.backend {
-            Backend::Core(session) => session.status().into(),
-            Backend::Outline { .. } => AppParseStatus::OutlineOnly,
-        }
-    }
-
-    fn source(&self) -> Arc<str> {
-        match &self.backend {
-            Backend::Core(session) => session.source(),
-            Backend::Outline { source, .. } => Arc::clone(source),
-        }
-    }
-}
+use backend::{Backend, DocumentEntry, backend_source_len, open_backend};
 
 /// A bounded, request-driven owner of active documents. All mutations require
 /// the caller's expected revision; snapshots and query results are detached DTOs.
 pub struct ApplicationRuntime {
     limits: RuntimeLimits,
+    retain_trees: bool,
     next_id: u64,
     live_source_bytes: usize,
     documents: BTreeMap<DocumentId, DocumentEntry>,
@@ -67,8 +32,22 @@ pub struct ApplicationRuntime {
 impl ApplicationRuntime {
     #[must_use]
     pub fn new(limits: RuntimeLimits) -> Self {
+        Self::with_retention(limits, true)
+    }
+
+    /// Construct a runtime that keeps compact item summaries for clean
+    /// full-syntax documents and materializes a tree only for recovery/opaque
+    /// fallback or structural queries. Declarations/workspace/relationship
+    /// consumers that only need diagnostics can use substantially less memory.
+    #[must_use]
+    pub fn diagnostics_only(limits: RuntimeLimits) -> Self {
+        Self::with_retention(limits, false)
+    }
+
+    fn with_retention(limits: RuntimeLimits, retain_trees: bool) -> Self {
         Self {
             limits,
+            retain_trees,
             next_id: 1,
             live_source_bytes: 0,
             documents: BTreeMap::new(),
@@ -114,7 +93,7 @@ impl ApplicationRuntime {
             .next_id
             .checked_add(1)
             .ok_or(ApplicationError::RevisionExhausted(id))?;
-        let backend = Self::open_backend(language, source, self.limits, parsed)?;
+        let backend = open_backend(language, source, self.limits, parsed, self.retain_trees)?;
         let source_bytes = backend_source_len(&backend);
         let entry = DocumentEntry {
             language,
@@ -155,7 +134,7 @@ impl ApplicationRuntime {
                 limit: self.limits.max_total_source_bytes,
             });
         }
-        let backend = Self::open_backend(entry.language, source, self.limits, None)?;
+        let backend = open_backend(entry.language, source, self.limits, None, self.retain_trees)?;
         let new_len = backend_source_len(&backend);
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;
@@ -253,6 +232,20 @@ impl ApplicationRuntime {
                     rollback_status = Some(result.status.into());
                 }
             }
+            Backend::CoreDiagnostics(session) => {
+                let result = match cancel {
+                    Some(token) => session.apply_edit_cancellable(edit, token)?,
+                    None => session.apply_edit(edit)?,
+                };
+                if result.status == crate::engine::diagnostics::ParseStatus::Cancelled
+                    || matches!(
+                        result.status,
+                        crate::engine::diagnostics::ParseStatus::ResourceExceeded(_)
+                    )
+                {
+                    rollback_status = Some(result.status.into());
+                }
+            }
             Backend::Outline { source, parsed } => {
                 let new_source = edit
                     .apply(source)
@@ -296,6 +289,31 @@ impl ApplicationRuntime {
         let language = language_id(entry.language);
         match &entry.backend {
             Backend::Core(session) => {
+                let snapshot = session.snapshot();
+                Ok(ApplicationSnapshot {
+                    document_id: id,
+                    revision: entry.revision,
+                    observed_revision: entry.observed_revision,
+                    language_id: language,
+                    source_bytes: u32::try_from(snapshot.source.len()).unwrap_or(u32::MAX),
+                    observed_source_bytes: entry.observed_source_bytes,
+                    observed_is_current: entry.observed_is_current,
+                    backend: SessionBackend::IncrementalCore,
+                    status: snapshot.status.into(),
+                    diagnostics: snapshot
+                        .diagnostics
+                        .into_iter()
+                        .map(AppDiagnostic::from)
+                        .collect(),
+                    opaque_regions: snapshot
+                        .opaque_regions
+                        .into_iter()
+                        .map(Into::into)
+                        .collect(),
+                    work: Some(RuntimeWork::from(&snapshot.work)),
+                })
+            }
+            Backend::CoreDiagnostics(session) => {
                 let snapshot = session.snapshot();
                 Ok(ApplicationSnapshot {
                     document_id: id,
@@ -366,7 +384,7 @@ impl ApplicationRuntime {
                     )
                 })
                 .collect()),
-            Backend::Core(_) => {
+            Backend::Core(_) | Backend::CoreDiagnostics(_) => {
                 if let Some(parsed) = entry.outline_cache.borrow().as_ref() {
                     return Ok(parsed
                         .declarations
@@ -414,28 +432,48 @@ impl ApplicationRuntime {
     ) -> Result<Vec<QueryCapture>, ApplicationError> {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
-        let Backend::Core(session) = &entry.backend else {
-            return Err(ApplicationError::UnsupportedCapability {
+        match &entry.backend {
+            Backend::Core(session) => {
+                let snapshot = session.snapshot();
+                let opaque = !snapshot.opaque_regions.is_empty();
+                Ok(session
+                    .query(syntax)
+                    .into_iter()
+                    .map(|capture| {
+                        QueryCapture::from_core(
+                            id,
+                            entry.revision,
+                            language_id(entry.language),
+                            capture,
+                            snapshot.status,
+                            opaque,
+                        )
+                    })
+                    .collect())
+            }
+            Backend::CoreDiagnostics(session) => {
+                let snapshot = session.snapshot();
+                let opaque = !snapshot.opaque_regions.is_empty();
+                let captures = session.query(syntax).map_err(ApplicationError::Engine)?;
+                Ok(captures
+                    .into_iter()
+                    .map(|capture| {
+                        QueryCapture::from_core(
+                            id,
+                            entry.revision,
+                            language_id(entry.language),
+                            capture,
+                            snapshot.status,
+                            opaque,
+                        )
+                    })
+                    .collect())
+            }
+            Backend::Outline { .. } => Err(ApplicationError::UnsupportedCapability {
                 language_id: language_id(entry.language),
                 capability: "structural_query",
-            });
-        };
-        let snapshot = session.snapshot();
-        let opaque = !snapshot.opaque_regions.is_empty();
-        Ok(session
-            .query(syntax)
-            .into_iter()
-            .map(|capture| {
-                QueryCapture::from_core(
-                    id,
-                    entry.revision,
-                    language_id(entry.language),
-                    capture,
-                    snapshot.status,
-                    opaque,
-                )
-            })
-            .collect())
+            }),
+        }
     }
 
     /// Drop an active document only when the caller names its current revision.
@@ -475,38 +513,6 @@ impl ApplicationRuntime {
             parse_status: entry.status(),
             result: analysis,
         })
-    }
-
-    fn open_backend(
-        language: Language,
-        source: String,
-        limits: RuntimeLimits,
-        parsed_override: Option<&crate::outline::ParseResult>,
-    ) -> Result<Backend, ApplicationError> {
-        if source.len() > limits.max_source_bytes {
-            return Err(ApplicationError::SourceByteLimit {
-                requested: source.len(),
-                limit: limits.max_source_bytes,
-            });
-        }
-        if let Some(language_id) = core_language_id(language) {
-            let session = Engine::new().open_session(
-                language_id,
-                ParsePlan::FullSyntax,
-                source,
-                limits.parse_limits,
-            )?;
-            Ok(Backend::Core(Box::new(session)))
-        } else {
-            let parsed = match parsed_override {
-                Some(parsed) => parsed.clone(),
-                None => crate::parse_outline(&source, language)?,
-            };
-            Ok(Backend::Outline {
-                source: Arc::from(source),
-                parsed,
-            })
-        }
     }
 
     fn check_source_limits(
@@ -574,13 +580,6 @@ fn next_observed_revision(
         .checked_add(1)
         .map(ObservedRevision)
         .ok_or(ApplicationError::RevisionExhausted(id))
-}
-
-fn backend_source_len(backend: &Backend) -> usize {
-    match backend {
-        Backend::Core(session) => session.source().len(),
-        Backend::Outline { source, .. } => source.len(),
-    }
 }
 
 #[cfg(feature = "analysis")]

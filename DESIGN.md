@@ -101,6 +101,15 @@ block.
   one compact record per token boundary with normalized states interned by id
   and reclaimed when checkpoints are replaced; public `state_bytes`/offset
   accessors preserve token-boundary semantics.
+- Selective materialization: `DiagnosticSession` returns full-syntax status/
+  diagnostics/work for clean documents using retained lex tokens/checkpoints
+  and top-level item token ranges without retaining `CoreTree`; edits reparse
+  only changed item ranges and fall back to full `IncrementalSession` for
+  recovered/opaque/other-plan documents. `DiagnosticSession::query` lazily
+  materializes a temporary full session from committed source; snapshots expose
+  source/status/diagnostics/opaque/work, and rollback/cancellation/resource
+  failure leaves committed source/revision intact. Callers needing persistent
+  tree queries should use `IncrementalSession`.
 - Structural queries: typed `query::Pattern` and bounded textual
   `query_text::CompiledQuery`/`QueryLimits`; matches are read-only, deterministic,
   source-ordered, bounded and include missing/error/opaque nodes; unsupported
@@ -147,6 +156,11 @@ compiler fallback.
 - Backend selection: JavaScript/TypeScript/Python use incremental Core; other
   languages use legacy outline and report `OutlineOnly` (never synthetic
   `Complete`). Under `grammar-dev` only, Rust also routes to generated Core.
+  `ApplicationRuntime::new` retains full Core trees; `diagnostics_only` uses
+  compact diagnostic summaries with full-session fallback and lazy structural
+  query materialization. The Pi helper uses `diagnostics_only`; snapshots,
+  diagnostics, declarations and query results preserve the same observable
+  contract, while clean documents report zero retained tree bytes.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes

@@ -376,7 +376,7 @@ impl Service {
         };
         Ok(Self {
             root,
-            runtime: ApplicationRuntime::new(if limits.scale {
+            runtime: ApplicationRuntime::diagnostics_only(if limits.scale {
                 RuntimeLimits {
                     max_open_documents: MAX_LIVE_DOCUMENTS,
                     max_total_source_bytes: 40 * 1024 * 1024,

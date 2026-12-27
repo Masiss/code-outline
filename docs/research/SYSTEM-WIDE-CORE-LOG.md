@@ -1149,3 +1149,56 @@ documents (falling back to full `IncrementalSession` when recovery/opaque/
 query needs require tree materialization), with transactional rollback,
 cancellation/budget parity and lazy query materialization. Not productionized in
 this checkpoint; temporary example removed.
+
+## Checkpoint 29 — Production selective diagnostics session and helper integration (2026-12-27)
+
+### Change
+- Added public engine `DiagnosticSession` (`src/engine/session/diagnostic.rs` +
+  `diagnostic/summary.rs`): for clean whole-document `FullSyntax` inputs it
+  retains source, lossless lex tokens/compact checkpoints and top-level item
+  token ranges (8 bytes/item) only; each parsed item green tree is dropped
+  immediately. Edits run in-place incremental lexing, reuse unaffected prefix/
+  suffix item ranges, reparse only the fresh middle range, and preserve
+  transactional rollback/cancellation/resource-failure state. Recovered,
+  diagnostic, opaque, mixed-region or non-FullSyntax documents fall back to full
+  `IncrementalSession`. `DiagnosticSession::query` lazily materializes a
+  temporary full session from committed source and releases it; snapshots expose
+  diagnostics/opaque/source/work and memory stats report tree/lex/item-range
+  components.
+- Added `Engine::open_diagnostic_session` and
+  `ApplicationRuntime::diagnostics_only(limits)`; runtime backend selection is
+  explicit (`new` retains full trees, `diagnostics_only` uses summaries with
+  full fallback and lazy query materialization). The Pi helper uses
+  `diagnostics_only` for both profiles; snapshot/diagnostic/declaration/query
+  contracts are unchanged (helper protocol 47 + process tests pass).
+- Updated ARCHITECTURE (module map, C8, C11, C18) and DESIGN (engine interfaces,
+  §3.1 runtime) with selective-materialization behavior/limits.
+
+### Verification
+- New `tests/core_diagnostic_session.rs` (7): clean snapshot/diagnostics parity
+  with fresh `IncrementalSession` JS/Python, lazy query parity, edit parity
+  through unclean fallback, malformed/opaque/plan fallback, cancellation and
+  budget rollback, boundary edits, and 160/120-step randomized JS/Python edit
+  streams matching fresh status/diagnostics/opaque. Application regression covers
+  `diagnostics_only` declarations, queries, clean edit and recovery fallback.
+- Full `cargo test --features application -- --test-threads=1`, clippy
+  `-D warnings --all-targets`, fmt, architecture rules, helper protocol 47
+  + process tests pass.
+
+### Integrated measurement (release probes; host load ~3 with external `zg`,
+single-run, not a formal gate; M31/M32 verdicts unchanged)
+- Direct 5,242,607B `large-5m/src/large.js` (104,694 items), same mid-file
+  identifier edit: `DiagnosticSession` retains 59,058,348B vs full
+  `IncrementalSession` 133,808,708B (tree 75,798,936B eliminated); open
+  261.6ms vs 237.5ms; clean edit 4.54ms vs 10.87ms; HWM via helper:
+- Helper `--scale` literal-edit stream (20 same-length numeric literal edits):
+  current HWM 178,996 KiB vs baseline `c668a8d` 298,800 KiB (-40.1%); p50
+  18.51ms vs 21.50ms; p95 24.58ms vs 27.42ms; stats tree bytes 0 vs 75,798,936.
+- Helper rename stream (20 same-length identifier edits at mid-file): current
+  HWM 433,124 KiB vs baseline 555,340 KiB; both ~500ms p50 (532.5 vs 585.9ms).
+  The latency is not from summary runtime: after removing application-level
+  identifier reuse, `incremental_outline_parse` returns `None` for identifier
+  renames, so scale `RelationshipIndex` falls back to full 5MiB relationship
+  snapshot extraction. This is recorded as the next foundational track:
+  language/frontend-owned reuse certification for outline/relationship updates,
+  rather than reintroducing copied keyword rules in application code.
