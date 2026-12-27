@@ -37,6 +37,21 @@ impl ApplicationRuntime {
         if !bound.matches(language, &source) {
             return Err(ApplicationError::SourceBindingMismatch);
         }
-        self.open_internal_arc(language, source, Some(bound.parsed()))
+        self.open_internal_arc(language, source, Some(Arc::new(bound.parsed().clone())))
+    }
+
+    /// Open with a shared bound parsed outline artifact, avoiding a deep
+    /// ParseResult clone for outline-only backends.
+    pub fn open_with_bound_parsed_shared(
+        &mut self,
+        language: Language,
+        source: Arc<str>,
+        parsed: Arc<crate::outline::ParseResult>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        let bound = SourceBoundOutline::new(language, &source, &parsed);
+        if !bound.matches(language, &source) {
+            return Err(ApplicationError::SourceBindingMismatch);
+        }
+        self.open_internal_arc(language, source, Some(parsed))
     }
 }

@@ -77,14 +77,14 @@ impl ApplicationRuntime {
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let source = Arc::from(source.into().into_boxed_str());
-        self.open_internal_arc(language, source, Some(parsed))
+        self.open_internal_arc(language, source, Some(Arc::new(parsed.clone())))
     }
 
     fn open_internal_arc(
         &mut self,
         language: Language,
         source: Arc<str>,
-        parsed: Option<&crate::outline::ParseResult>,
+        parsed: Option<Arc<crate::outline::ParseResult>>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         if self.documents.len() >= self.limits.max_open_documents {
             return Err(ApplicationError::DocumentLimit);
@@ -183,7 +183,7 @@ impl ApplicationRuntime {
         edit: Edit,
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.apply_edit_internal(id, expected, edit, Some(parsed), None)
+        self.apply_edit_internal(id, expected, edit, Some(Arc::new(parsed.clone())), None)
     }
 
     fn apply_edit_internal(
@@ -191,7 +191,7 @@ impl ApplicationRuntime {
         id: DocumentId,
         expected: DocumentRevision,
         edit: Edit,
-        parsed_override: Option<&crate::outline::ParseResult>,
+        parsed_override: Option<Arc<crate::outline::ParseResult>>,
         cancel: Option<&CancelToken>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let entry = self.entry(id)?;
@@ -257,8 +257,8 @@ impl ApplicationRuntime {
                     rollback_status = Some(AppParseStatus::Cancelled);
                 } else {
                     let new_parsed = match parsed_override {
-                        Some(parsed) => parsed.clone(),
-                        None => crate::parse_outline(&new_source, entry.language)?,
+                        Some(parsed) => parsed,
+                        None => Arc::new(crate::parse_outline(&new_source, entry.language)?),
                     };
                     if cancel.is_some_and(CancelToken::is_cancelled) {
                         rollback_status = Some(AppParseStatus::Cancelled);

@@ -7,7 +7,7 @@ use code_outline::application::{
     ApplicationRuntime, AppSymbolKind, ByteRange, CheckLimits, CheckReport,
     CrossFileAffectedUsage, DeclarationView, EvidenceLevel, IndexLimits, RelationshipDelta,
     RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SessionBackend, SourceBoundOutline, WorkspaceIndex,
+    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex,
     WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
@@ -954,15 +954,12 @@ impl Service {
     ) -> Result<Value, ServiceError> {
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
-            let opened = match parsed.as_deref() {
-                Some(parsed) => {
-                    let bound = SourceBoundOutline::new(language, &source, parsed);
-                    self.runtime.open_with_bound_outline_shared(
-                        language,
-                        Arc::clone(&source),
-                        bound,
-                    )
-                }
+            let opened = match parsed.as_ref() {
+                Some(parsed) => self.runtime.open_with_bound_parsed_shared(
+                    language,
+                    Arc::clone(&source),
+                    Arc::clone(parsed),
+                ),
                 None => self.runtime.open_shared(language, Arc::clone(&source)),
             };
             let snapshot = opened.map_err(|_| {
@@ -1117,10 +1114,13 @@ impl Service {
                     update
                 })
             });
-            let applied = match new_parse.as_deref() {
-                Some(parsed) => {
-                    runtime.apply_edit_with_parsed(id, revision, edit.clone(), parsed)
-                }
+            let applied = match new_parse.as_ref() {
+                Some(parsed) => runtime.apply_edit_with_parsed_shared(
+                    id,
+                    revision,
+                    edit.clone(),
+                    Arc::clone(parsed),
+                ),
                 None => runtime.apply_edit(id, revision, edit.clone()),
             };
             let structural = structural_thread.join().unwrap_or_else(|_| {

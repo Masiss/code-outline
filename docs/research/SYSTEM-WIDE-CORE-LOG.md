@@ -1360,3 +1360,30 @@ has identical kind/range/signature/scope structure.
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 615.78s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 33 — Shared parsed outline artifact ownership for Outline backends (2026-12-27)
+
+### Change
+- `ApplicationRuntime` Outline backend now stores `Arc<ParseResult>` instead of
+  cloning caller-supplied parsed outlines/edits. Added
+  `open_with_bound_parsed_shared`, `apply_edit_with_parsed_shared`, and
+  `outline_artifact` accessor; existing borrowed APIs keep compatibility by
+  wrapping a clone. Pi helper open/edit paths now pass shared Arc parsed
+  artifacts, avoiding one full `ParseResult` deep clone per open/edit for
+  Outline-backed languages while preserving source-bound validation and
+  revision semantics.
+- Regression `outline_runtime_shares_parsed_artifacts_without_deep_clone`
+  verifies `Arc::ptr_eq` across open and edit; helper protocol 47 + process
+  tests, full application suite, clippy `-D warnings`, architecture rules pass.
+
+### Comparative measurement (release, synthetic 5,000,044B Rust file, 111,112
+items; helper `--scale` open + 10 rename syncs; noisy host, not formal gate)
+- Before (checkpoint 32 helper): HWM 280,752 KiB, RSS 258,176 KiB, open
+  226.22ms, edit p50 26.69ms.
+- After (shared parsed artifact): HWM 268,808 KiB (−11,944 KiB), RSS 244,380 KiB
+  (−13,796 KiB), open 220.74ms, edit p50 26.32ms. No behavioral output change
+  observed; remaining memory is legacy outline/relationship/workspace working
+  state rather than duplicated parsed artifact copies.
+
+### Canonical verification
+- To rerun after commit.

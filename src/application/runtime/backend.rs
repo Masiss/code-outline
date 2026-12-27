@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::engine::api::Engine;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::session::{DiagnosticSession, IncrementalSession};
+use crate::engine::source::Edit;
 use crate::outline::ParseResult;
 
 use super::super::types::{ApplicationError, RuntimeLimits, core_language_id};
@@ -27,7 +28,7 @@ pub(super) enum Backend {
     CoreDiagnostics(Box<DiagnosticSession>),
     Outline {
         source: Arc<str>,
-        parsed: ParseResult,
+        parsed: Arc<ParseResult>,
     },
 }
 
@@ -62,7 +63,7 @@ pub(super) fn open_backend(
     language: Language,
     source: Arc<str>,
     limits: RuntimeLimits,
-    parsed_override: Option<&crate::outline::ParseResult>,
+    parsed_override: Option<Arc<ParseResult>>,
     retain_trees: bool,
 ) -> Result<Backend, ApplicationError> {
     if source.len() > limits.max_source_bytes {
@@ -91,8 +92,8 @@ pub(super) fn open_backend(
         }
     } else {
         let parsed = match parsed_override {
-            Some(parsed) => parsed.clone(),
-            None => crate::parse_outline(&source, language)?,
+            Some(parsed) => parsed,
+            None => Arc::new(crate::parse_outline(&source, language)?),
         };
         Ok(Backend::Outline { source, parsed })
     }
@@ -117,5 +118,32 @@ impl super::ApplicationRuntime {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
         Ok(entry.source())
+    }
+
+    /// Apply an edit using a shared parsed outline artifact for outline-only
+    /// backends; core backends still apply incrementally from source.
+    pub fn apply_edit_with_parsed_shared(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        edit: Edit,
+        parsed: Arc<ParseResult>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.apply_edit_internal(id, expected, edit, Some(parsed), None)
+    }
+
+    /// Return the shared legacy outline artifact for an Outline backend:
+    /// `Some(None)` when not outline-backed, `Some(Some(artifact))` when shared.
+    pub fn outline_artifact(
+        &self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        Ok(match &entry.backend {
+            Backend::Outline { parsed, .. } => Some(Arc::clone(parsed)),
+            Backend::Core(_) | Backend::CoreDiagnostics(_) => None,
+        })
     }
 }

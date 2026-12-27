@@ -849,3 +849,36 @@ fn runtime_shared_source_open_reuses_allocation_and_tracks_revision() {
         ));
     }
 }
+
+#[test]
+fn outline_runtime_shares_parsed_artifacts_without_deep_clone() {
+    use std::sync::Arc;
+    let source = "fn shared_name(x: u32) -> u32 { x + 1 }\n";
+    let parsed = Arc::new(parse_outline(source, Language::Rust).unwrap());
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let opened = runtime
+        .open_with_bound_parsed_shared(Language::Rust, Arc::from(source), Arc::clone(&parsed))
+        .unwrap();
+    let artifact = runtime
+        .outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("outline backend artifact");
+    assert!(Arc::ptr_eq(&parsed, &artifact));
+    let edited = "fn changed_name(x: u32) -> u32 { x + 1 }\n";
+    let start = source.find("shared_name").unwrap() as u32;
+    let edit = Edit::new(start, start + "shared_name".len() as u32, "changed_name");
+    let next_parsed = Arc::new(parse_outline(edited, Language::Rust).unwrap());
+    let updated = runtime
+        .apply_edit_with_parsed_shared(
+            opened.document_id,
+            opened.revision,
+            edit,
+            Arc::clone(&next_parsed),
+        )
+        .unwrap();
+    let artifact = runtime
+        .outline_artifact(updated.document_id, updated.revision)
+        .unwrap()
+        .expect("outline backend artifact after edit");
+    assert!(Arc::ptr_eq(&next_parsed, &artifact));
+}
