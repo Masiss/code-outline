@@ -1,21 +1,22 @@
 //! Frontend-owned JavaScript/TypeScript declaration lowering for a strictly
-//! bounded clean item subset (top-level function/variable declarations and
-//! export wrappers around them). Unsupported forms return `None` so callers
-//! fall back to the legacy outline parser; no legacy imports are used.
+//! bounded clean item subset (functions, variables, classes/interfaces and
+//! members, enums, aliases, namespaces/declare wrappers and export wrappers).
+//! Unsupported forms return `None` so callers fall back to the legacy outline
+//! parser; no legacy imports are used.
 
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
 
-fn trim_end(source: &str, mut end: u32) -> u32 {
+pub(super) fn trim_end(source: &str, mut end: u32) -> u32 {
     while end > 0 && source.as_bytes()[(end - 1) as usize].is_ascii_whitespace() {
         end -= 1;
     }
     end
 }
 
-fn declaration_fact(
+pub(super) fn declaration_fact(
     kind: DeclarationFactKind,
     name: Span,
     range: Span,
@@ -32,64 +33,20 @@ fn declaration_fact(
     }
 }
 
-fn lower_function(
-    spec: &LanguageSpec,
-    source: &str,
-    node: &GreenNode,
-    base: u32,
-    start: u32,
-    out: &mut Vec<DeclarationFact>,
-) -> Option<()> {
-    let mut offset = base;
-    let mut name: Option<Span> = None;
-    let mut body_start: Option<u32> = None;
-    for child in node.children.as_slice() {
-        match child {
-            GreenChild::Node {
-                field,
-                node: child_node,
-            } => {
-                let field_name = spec.field_name(*field).unwrap_or("");
-                let child_name = spec.node_name(child_node.kind).unwrap_or("");
-                if field_name == "name" && child_name == "identifier" {
-                    name = Some(Span::new(offset, offset.saturating_add(child_node.width)));
-                }
-                if field_name == "body" && child_name == "statement_block" {
-                    body_start = Some(offset);
-                }
-                offset = offset.saturating_add(child_node.width);
-            }
-            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
-        }
-    }
-    let body_start = body_start?;
-    if let Some(name) = name {
-        let range_end = base.saturating_add(node.width);
-        let signature_end = trim_end(source, body_start).max(start);
-        out.push(declaration_fact(
-            DeclarationFactKind::Function,
-            name,
-            Span::new(start, range_end),
-            Span::new(start, signature_end),
-        ));
-    }
-    Some(())
-}
-
-struct PatternItem<'a> {
+pub(super) struct PatternItem<'a> {
     token: Option<crate::engine::tree::GreenToken>,
     node: Option<&'a GreenNode>,
-    span: Span,
+    pub(super) span: Span,
 }
 
 impl PatternItem<'_> {
-    fn text<'a>(&self, source: &'a str) -> Option<&'a str> {
+    pub(super) fn text<'a>(&self, source: &'a str) -> Option<&'a str> {
         let _token = self.token?;
         source.get(self.span.start as usize..self.span.end as usize)
     }
 }
 
-fn significant_children<'a>(node: &'a GreenNode, base: u32) -> Vec<PatternItem<'a>> {
+pub(super) fn significant_children<'a>(node: &'a GreenNode, base: u32) -> Vec<PatternItem<'a>> {
     let mut items = Vec::new();
     let mut offset = base;
     for child in node.children.as_slice() {
@@ -275,6 +232,7 @@ fn lower_declarator(
     declaration_end: u32,
     is_last: bool,
     start: u32,
+    parent: Option<u32>,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
     let mut offset = decl_base;
@@ -284,6 +242,7 @@ fn lower_declarator(
         Span,
     )> = None;
     let mut value_node: Option<(&GreenNode, u32)> = None;
+    let mut type_end: Option<u32> = None;
     for child in declarator.children.as_slice() {
         match child {
             GreenChild::Node {
@@ -296,7 +255,7 @@ fn lower_declarator(
                 if field_name == "name" {
                     name_item = Some((Some(child_node), None, span));
                 } else if field_name == "type" || child_name == "type_annotation" {
-                    return None;
+                    type_end = Some(span.end);
                 } else if field_name == "value" {
                     value_node = Some((child_node, span.start));
                 }
@@ -335,24 +294,30 @@ fn lower_declarator(
                             .map(|item| item.span.end)?;
                         (DeclarationFactKind::Function, arrow_end)
                     }
-                    "function_expression" | "class_expression" => {
-                        if value_kind == "class_expression" {
-                            (DeclarationFactKind::Value, name_span.end)
-                        } else {
-                            return None;
-                        }
-                    }
-                    _ => (DeclarationFactKind::Value, name_span.end),
+                    "function_expression" => return None,
+                    "class_expression" => (
+                        DeclarationFactKind::Value,
+                        type_end.unwrap_or(name_span.end),
+                    ),
+                    _ => (
+                        DeclarationFactKind::Value,
+                        type_end.unwrap_or(name_span.end),
+                    ),
                 }
             }
-            None => (DeclarationFactKind::Value, name_span.end),
+            None => (
+                DeclarationFactKind::Value,
+                type_end.unwrap_or(name_span.end),
+            ),
         };
-        out.push(declaration_fact(
+        let mut fact = declaration_fact(
             kind,
             name_span,
             Span::new(start, range_end),
             Span::new(start, sig_end.max(name_span.end)),
-        ));
+        );
+        fact.parent = parent;
+        out.push(fact);
         return Some(());
     }
     if name_kind == "object_pattern" || name_kind == "array_pattern" {
@@ -370,12 +335,14 @@ fn lower_declarator(
             return None;
         }
         for binding in bindings {
-            out.push(declaration_fact(
+            let mut fact = declaration_fact(
                 DeclarationFactKind::Value,
                 binding,
                 Span::new(start, range_end),
-                Span::new(start, name_span.end),
-            ));
+                Span::new(start, type_end.unwrap_or(name_span.end)),
+            );
+            fact.parent = parent;
+            out.push(fact);
         }
         return Some(());
     }
@@ -388,6 +355,7 @@ fn lower_variable(
     node: &GreenNode,
     base: u32,
     start: u32,
+    parent: Option<u32>,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
     let mut offset = base;
@@ -401,6 +369,8 @@ fn lower_variable(
                 if child_name == "variable_declarator" {
                     declarators.push((child_node, offset));
                 } else if child_name == "type_annotation" || child_name == "type_parameters" {
+                    // Type annotations live on each declarator in Core trees;
+                    // unexpected declaration-level annotations fall back.
                     return None;
                 }
                 offset = offset.saturating_add(child_node.width);
@@ -426,6 +396,7 @@ fn lower_variable(
             declaration_end,
             index == last,
             start,
+            parent,
             out,
         )?;
     }
@@ -437,46 +408,95 @@ fn lower_root(
     source: &str,
     node: &GreenNode,
     base: u32,
+    leading_documentation: Option<Span>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    lower_item_with_doc(
+        spec,
+        source,
+        node,
+        base,
+        base,
+        None,
+        leading_documentation,
+        out,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn lower_item_with_doc(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    start: u32,
+    parent: Option<u32>,
+    documentation: Option<Span>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let before = out.len();
+    lower_root_item(spec, source, node, base, start, parent, out)?;
+    if let Some(documentation) = documentation
+        && let Some(first) = out.get_mut(before)
+        && first.documentation.is_none()
+    {
+        first.documentation = Some(documentation);
+    }
+    Some(())
+}
+
+fn lower_root_item(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    start: u32,
+    parent: Option<u32>,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
     let kind_name = spec.node_name(node.kind)?;
     match kind_name {
-        "class_declaration"
-        | "interface_declaration"
-        | "type_alias_declaration"
-        | "enum_declaration"
-        | "namespace_declaration"
-        | "decorated_declaration" => None,
-        "function_declaration" => lower_function(spec, source, node, base, base, out),
-        "variable_declaration" => lower_variable(spec, source, node, base, base, out),
+        "function_declaration" => super::declarations_types::lower_function_declaration(
+            spec, source, node, base, start, parent, out,
+        ),
+        "class_declaration" => {
+            super::declarations_classes::lower_class(spec, source, node, base, start, parent, out)
+        }
+        "variable_declaration" => lower_variable(spec, source, node, base, start, parent, out),
+        "interface_declaration" => super::declarations_classes::lower_interface(
+            spec, source, node, base, start, parent, out,
+        ),
+        "type_alias_declaration" => {
+            super::declarations_types::lower_alias(spec, source, node, base, start, parent, out)
+        }
+        "enum_declaration" => {
+            super::declarations_types::lower_enum(spec, source, node, base, start, parent, out)
+        }
+        "namespace_declaration" => {
+            super::declarations_types::lower_namespace(spec, source, node, base, start, parent, out)
+        }
+        "decorated_declaration" => None,
         "export_statement" => {
             let mut offset = base;
-            let mut child_decl: Option<(&GreenNode, u32, &str)> = None;
+            let mut child_decl: Option<(&GreenNode, u32)> = None;
             for child in node.children.as_slice() {
                 match child {
                     GreenChild::Node {
                         node: child_node, ..
                     } => {
-                        let child_kind = spec.node_name(child_node.kind)?;
                         if child_decl.is_some() {
                             return None;
                         }
-                        child_decl = Some((child_node, offset, child_kind));
+                        child_decl = Some((child_node, offset));
                         offset = offset.saturating_add(child_node.width);
                     }
                     GreenChild::Token(token) => offset = offset.saturating_add(token.width),
                 }
             }
-            let (child, child_base, child_kind) = child_decl?;
-            match child_kind {
-                "function_declaration" => {
-                    lower_function(spec, source, child, child_base, base, out)
-                }
-                "variable_declaration" => {
-                    lower_variable(spec, source, child, child_base, base, out)
-                }
-                _ => None,
-            }
+            let Some((child, child_base)) = child_decl else {
+                return Some(());
+            };
+            lower_root_item(spec, source, child, child_base, start, parent, out)
         }
         _ => {
             // Legacy outline treats a top-level statement whose first word is
@@ -500,9 +520,10 @@ pub(super) fn item_declaration_facts(
     source: &str,
     node: &GreenNode,
     base: u32,
+    leading_documentation: Option<Span>,
 ) -> Option<Vec<DeclarationFact>> {
     let mut facts = Vec::new();
-    lower_root(spec, source, node, base, &mut facts)?;
+    lower_root(spec, source, node, base, leading_documentation, &mut facts)?;
     Some(facts)
 }
 
@@ -517,7 +538,8 @@ impl DeclarationLowering for JsDeclarationLowering {
         source: &str,
         node: &GreenNode,
         base: u32,
+        leading_documentation: Option<Span>,
     ) -> Option<Vec<DeclarationFact>> {
-        item_declaration_facts(spec, source, node, base)
+        item_declaration_facts(spec, source, node, base, leading_documentation)
     }
 }

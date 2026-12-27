@@ -34,6 +34,22 @@ pub(super) enum Reject {
 
 type CleanItems = (Vec<ItemRange>, WorkCounters, Option<Vec<DeclarationFact>>);
 
+fn note_documentation_trivia(
+    frontend: &'static dyn Frontend,
+    token: crate::engine::lex::LosslessToken,
+    pending: &mut Option<crate::span::Span>,
+) {
+    match frontend.spec().token_name(token.kind) {
+        Some("doc_comment") => {
+            let start = pending.map_or(token.span.start, |span| span.start);
+            *pending = Some(crate::span::Span::new(start, token.span.end));
+        }
+        Some("comment") => *pending = None,
+        _ => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn clean_item(
     frontend: &'static dyn Frontend,
     source: &str,
@@ -42,6 +58,7 @@ fn clean_item(
     plan: ParsePlan,
     budget: &mut ParseBudget,
     lowering: Option<&'static dyn DeclarationLowering>,
+    leading_documentation: Option<crate::span::Span>,
 ) -> Result<(ItemRange, usize, Option<Vec<DeclarationFact>>), Reject> {
     let previous_end = if index == 0 {
         0
@@ -75,7 +92,13 @@ fn clean_item(
         return Err(Reject::NotClean);
     }
     let facts = lowering.and_then(|lowering| {
-        lowering.item_declaration_facts(frontend.spec(), source, &parsed.node, previous_end)
+        lowering.item_declaration_facts(
+            frontend.spec(),
+            source,
+            &parsed.node,
+            previous_end,
+            leading_documentation,
+        )
     });
     let item_tokens = (next - index) as u64;
     let item_bytes = tokens[next - 1].span.end.saturating_sub(previous_end);
@@ -112,12 +135,18 @@ pub(super) fn parse_clean_items(
     let mut items = Vec::new();
     let mut declaration_facts: Option<Vec<DeclarationFact>> = lowering.map(|_| Vec::new());
     let mut index = start_index;
+    let mut pending_documentation: Option<crate::span::Span> = None;
     while index < end_index {
         while index < end_index
             && (tokens[index].is_trivia() || frontend.is_item_boundary_layout_token(tokens[index]))
         {
             if !budget.token(0) {
                 return Err(Reject::NotClean);
+            }
+            if tokens[index].is_trivia() {
+                note_documentation_trivia(frontend, tokens[index], &mut pending_documentation);
+            } else {
+                pending_documentation = None;
             }
             budget.record_reparsed_bytes(u64::from(tokens[index].width()));
             index += 1;
@@ -136,7 +165,11 @@ pub(super) fn parse_clean_items(
             plan,
             &mut budget,
             lowering.filter(|_| declaration_facts.is_some()),
+            pending_documentation,
         )?;
+        if facts.as_ref().is_some_and(|facts| !facts.is_empty()) {
+            pending_documentation = None;
+        }
         if let Some(collected) = declaration_facts.as_mut() {
             match facts {
                 Some(item_facts) => {

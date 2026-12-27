@@ -33,12 +33,17 @@ pub struct DeclarationFact {
 /// Language-owned lowering contract from clean Core item trees to neutral
 /// declaration facts.
 pub trait DeclarationLowering: Send + Sync {
+    /// Lower one clean item. `leading_documentation` is the neutral pending
+    /// documentation span accumulated from preceding trivia tokens (if the
+    /// frontend's item-driver lowering consumes it); frontend-owned scanners
+    /// may compute richer language-specific documentation instead.
     fn item_declaration_facts(
         &self,
         spec: &crate::engine::schema::LanguageSpec,
         source: &str,
         node: &crate::engine::tree::GreenNode,
         base: u32,
+        leading_documentation: Option<Span>,
     ) -> Option<Vec<DeclarationFact>>;
 }
 

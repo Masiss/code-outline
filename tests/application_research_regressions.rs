@@ -1042,7 +1042,7 @@ fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_qu
 #[test]
 fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupported() {
     use std::sync::Arc;
-    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\nconst { a, b: c, nested: { d } } = obj;\nlet p = 1, q = 2;\nexport const load = async (path) => path;\nconst [x, y] = arr;\n";
+    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\nconst { a, b: c, nested: { d } } = obj;\nlet p = 1, q = 2;\nexport const load = async (path) => path;\nconst [x, y] = arr;\n/** box docs */\nclass Box {\n  /** ctor docs */\n  constructor(x) { this.x = x; }\n  run(y) { return y; }\n}\n";
     let legacy = parse_outline(source, Language::JavaScript).unwrap();
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
@@ -1060,9 +1060,31 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
         assert_eq!(lowered_decl.signature, legacy_decl.signature);
         assert_eq!(lowered_decl.parent_scope, legacy_decl.parent_scope);
         assert_eq!(lowered_decl.own_scope, legacy_decl.own_scope);
+        assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
     }
 
-    let unsupported = "class Box { method(x) { return x; } }\n";
+    let typescript = "/** box docs */\nexport interface Box<T> extends Base {\n  /** value docs */\n  readonly value: T;\n  method(x: T): void;\n  [key: string]: unknown;\n}\nexport type Result<T> = { ok: true; value: T };\nexport enum State { Idle, Loading = 2 }\nexport class Repo {\n  /** ctor docs */\n  constructor(name) { this.name = name; }\n  run(x) { return x; }\n}\n/** ambient docs */\nexport declare class Ambient {\n  type: string;\n}\n";
+    let legacy = parse_outline(typescript, Language::TypeScript).unwrap();
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::TypeScript, Arc::from(typescript))
+        .unwrap();
+    let lowered = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("typescript lowering facts");
+    assert_eq!(lowered.declarations.len(), legacy.declarations.len());
+    for (lowered_decl, legacy_decl) in lowered.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(lowered_decl.kind, legacy_decl.kind);
+        assert_eq!(lowered_decl.name, legacy_decl.name);
+        assert_eq!(lowered_decl.range, legacy_decl.range);
+        assert_eq!(lowered_decl.signature, legacy_decl.signature);
+        assert_eq!(lowered_decl.parent_scope, legacy_decl.parent_scope);
+        assert_eq!(lowered_decl.own_scope, legacy_decl.own_scope);
+        assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
+    }
+
+    let unsupported = "const fn = function (x) { return x; };\n";
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
         .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(unsupported))

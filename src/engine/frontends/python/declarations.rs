@@ -345,6 +345,7 @@ impl DeclarationLowering for PythonDeclarationLowering {
         source: &str,
         node: &GreenNode,
         base: u32,
+        _leading_documentation: Option<crate::span::Span>,
     ) -> Option<Vec<DeclarationFact>> {
         item_declaration_facts(spec, source, node, base)
     }

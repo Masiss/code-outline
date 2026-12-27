@@ -9,6 +9,9 @@ use crate::engine::frontends::common::BuiltNode;
 
 mod core;
 pub(super) mod declarations;
+mod declarations_classes;
+mod declarations_stream;
+mod declarations_types;
 mod frontend;
 #[cfg(feature = "grammar-dev")]
 pub mod generated;

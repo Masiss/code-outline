@@ -813,19 +813,24 @@ by workspace lookup/search instead of parsing the same legacy outline again.
 For eligible clean Python Core documents (<=256 KiB), the engine summary item
 parse captures frontend-owned neutral declaration facts during the existing
 item parse; the runtime lowers them into its shared outline artifact cache
-(`lower_outline_artifact`) instead of running the legacy outline parser.
-Python lowering owns kind/name/range/signature/parent/own-scope/docstring and
-leading-comment documentation facts in the Python frontend (full legacy
-declaration-field parity, including docstring/leading-comment spans) and
-returns no artifact for same-line header-comment legacy quirks or non-clean
-summaries. JavaScript/TypeScript lowering
-owns the bounded clean top-level function/variable declaration subset
-(including export wrappers, multiple declarators, simple object/array
-destructuring bindings and arrow-function initializers) with legacy-compatible
-ranges/signatures, ignores non-declaration statements that legacy outline
-skips, and returns no artifact for classes/interfaces/enums/type
-aliases/namespaces, function expressions, module.exports/namespace head
-quirks or ambiguous forms; helper falls back to legacy `parse_outline` and
+(`lower_outline_artifact`) instead of running the legacy outline parser. The
+neutral lowering contract receives the pending leading-documentation span
+accumulated from preceding trivia tokens (doc-comment accumulation, ordinary
+comment reset) so declaration provenance is owned by the shared item driver
+without language knowledge in application code. Python lowering owns
+kind/name/range/signature/parent/own-scope/docstring and leading-comment
+documentation facts in the Python frontend (full legacy declaration-field
+parity, including docstring/leading-comment spans) and returns no artifact for
+same-line header-comment legacy quirks or non-clean summaries.
+JavaScript/TypeScript lowering owns the bounded clean top-level
+function/variable/class/interface/enum/type-alias/namespace declaration subset
+and export/declare wrappers, including multiple declarators, simple
+object/array destructuring bindings, arrow-function/TypeScript-annotated
+variables, class methods/fields, interface members, enum members and
+legacy-compatible function/header scanning; it ignores non-declaration
+statements that legacy outline skips, and returns no artifact for
+function-expression initializers, module.exports/namespace-head quirks or
+ambiguous/non-clean forms; helper falls back to legacy `parse_outline` and
 caches that shared artifact (`cache_outline_artifact_shared`) for those shapes. Edits/larger files
 keep the legacy parse path (bounds: Python 256 KiB, JS/TS 6 MiB to bound
 fact-to-declaration transient memory). Unsupported edits fall back to full

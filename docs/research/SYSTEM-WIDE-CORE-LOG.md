@@ -3401,3 +3401,62 @@ Extended bounded JS/TS Core declaration lowering (`javascript::declarations`):
   architecture rules, full clippy matrix, default/analysis/application
   suites, release grammar qualification 7 tests in 104.00 s, package-list
   hygiene). M32 remains OPEN.
+
+## Checkpoint 69 — JS/TS class/interface/enum/alias/namespace lowering and neutral leading documentation (2026-12-27)
+
+### Change
+Extended bounded JS/TS Core declaration lowering and split it by
+responsibility (`declarations.rs` root/variables/patterns, `declarations_classes.rs`
+class/interface, `declarations_stream.rs` shared flattened token-stream/header
+helpers, `declarations_types.rs` function/enum/alias/namespace):
+- Class declarations and methods/fields: legacy-compatible class range/signature,
+  class parent scope, constructor/method bodies, bodyless/abstract methods,
+  computed/string-literal/`get` direct-token method names, field initializers,
+  TypeScript field type annotations and Core's arrow-type field
+  misclassification handled as Value.
+- Interface declarations and members over the flat Core interface body token
+  stream: property/method signatures, optional markers, modifiers, doc
+  comments, computed/index-signature skip behavior and legacy range/signature
+  spans.
+- Enum declarations/members, type aliases, namespace bodies, recursive
+  `declare` wrapper lowering (including `declare class`/`const`), and
+  TypeScript-annotated variable declarations.
+- Function declarations now scan flattened green tokens with a
+  legacy-compatible header scanner, covering bodyless/ambient declarations
+  and legacy generic-constraint truncation behavior instead of rejecting.
+- Neutral `DeclarationLowering::item_declaration_facts` now receives the
+  pending leading-documentation span from the shared item driver (doc-comment
+  accumulation/reset over preceding trivia); JS lowering attaches it to the
+  first declared fact and tracks doc comments inside class/interface/enum/
+  namespace bodies. Python keeps its frontend-owned documentation derivation.
+- Regression test expanded with JSDoc class/interface members, interface index
+  signature, type alias, enum, class and `declare class` TypeScript parity plus
+  function-expression and module.exports fallback assertions.
+
+### Parity and measurements (release, frozen corpora)
+- Full ParseResult probe over all JS/TS files in tests/fixtures + corpus-50k
+  (9,138 files), now including documentation equality: **9,111 lowered exact,
+  0 mismatches** (was 9,098 exact at checkpoint 68; fallback reduced 40→27).
+  Remaining 27 fallbacks: 23 JS fixtures using module.exports/function-expression/
+  module-head quirks (or JSX document regions) and 2 TypeScript `.d.ts` files
+  (`env-var.d.ts`, `hf-jinja-ast.d.ts`) whose Core top-level item parse is
+  recovered/non-clean; all still serve exact legacy artifacts.
+- Python release probe unchanged: 4,574/4,576 lowered exact (docdiff=0,
+  diagdiff=0).
+- Helper end-to-end c77→c78:
+  - **9,000** JS/TS corpus `context` responses: **0 diffs**, identical hash;
+  - 48 fixture JS/TS `context`+`outline`: **0 diffs**;
+  - 18 TypeScript fixture files ×25 sequential `context` requests: response
+    hashes identical; tiny IPC-dominated workload (450 requests 175.9→165.5 ms,
+    HWM ~5.0→6.2 MB run-order noise), no performance claim for coverage.
+  - frozen large-5m `context` + 4 edits: **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; JS/TS lowering regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  JS/TS corpus/fixture/context-edit response parity exact; Python lowering
+  probe unchanged exact; JS/TS lowering regression test PASS; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 102.74 s, package-list hygiene). M32 remains OPEN.
