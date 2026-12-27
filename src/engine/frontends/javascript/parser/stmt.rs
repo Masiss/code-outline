@@ -166,6 +166,12 @@ impl<'a> JsParser<'a> {
         }
         if self.at("{") {
             self.parse_block(buffer, budget, field);
+        } else if self.discard_nodes {
+            let before = self.cursor.source_pos();
+            self.parse_statement(buffer, budget);
+            if self.cursor.source_pos() == before {
+                self.consume_error_node(buffer, budget);
+            }
         } else {
             // Wrap a single statement so the field attaches to its root.
             let before = self.cursor.source_pos();

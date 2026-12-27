@@ -26,6 +26,15 @@ pub enum SyntaxEvent {
         node: Arc<GreenNode>,
         field: FieldId,
     },
+    /// A summary-mode validating subtree that was parsed without emitting
+    /// child events or allocating child nodes. Carries its final metadata.
+    CollapsedNode {
+        kind: NodeKindId,
+        field: FieldId,
+        flags: NodeFlags,
+        width: u32,
+        token_count: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,6 +93,7 @@ pub struct EventBuffer {
     events: Vec<SyntaxEvent>,
     diagnostics: Vec<CoreDiagnostic>,
     status: Option<ParseStatus>,
+    suppress_events: u32,
     #[cfg(feature = "grammar-dev")]
     reused_from_pool: bool,
 }
@@ -109,6 +119,7 @@ impl EventBuffer {
             events: pooled.unwrap_or_default(),
             diagnostics: Vec::new(),
             status: None,
+            suppress_events: 0,
             #[cfg(feature = "grammar-dev")]
             reused_from_pool,
         }
@@ -156,20 +167,55 @@ impl EventBuffer {
     }
 
     pub fn start_node(&mut self, kind: NodeKindId, field: FieldId, flags: NodeFlags) {
-        self.events
-            .push(SyntaxEvent::StartNode { kind, field, flags });
+        if self.suppress_events == 0 {
+            self.events
+                .push(SyntaxEvent::StartNode { kind, field, flags });
+        }
     }
 
     pub fn finish_node(&mut self) {
-        self.events.push(SyntaxEvent::FinishNode);
+        if self.suppress_events == 0 {
+            self.events.push(SyntaxEvent::FinishNode);
+        }
     }
 
     pub fn token(&mut self, kind: TokenKindId, width: u32, flags: TokenFlags) {
-        self.events.push(SyntaxEvent::Token { kind, width, flags });
+        if self.suppress_events == 0 {
+            self.events.push(SyntaxEvent::Token { kind, width, flags });
+        }
     }
 
     pub fn reuse_node(&mut self, node: Arc<GreenNode>, field: FieldId) {
-        self.events.push(SyntaxEvent::ReuseNode { node, field });
+        if self.suppress_events == 0 {
+            self.events.push(SyntaxEvent::ReuseNode { node, field });
+        }
+    }
+
+    pub(crate) fn begin_summary_collapse(&mut self) {
+        self.suppress_events = self.suppress_events.saturating_add(1);
+    }
+
+    pub(crate) fn end_summary_collapse(&mut self) {
+        self.suppress_events = self.suppress_events.saturating_sub(1);
+    }
+
+    pub(crate) fn collapsed_node(
+        &mut self,
+        kind: NodeKindId,
+        field: FieldId,
+        flags: NodeFlags,
+        width: u32,
+        token_count: u32,
+    ) {
+        if self.suppress_events == 0 {
+            self.events.push(SyntaxEvent::CollapsedNode {
+                kind,
+                field,
+                flags,
+                width,
+                token_count,
+            });
+        }
     }
 
     pub fn diagnostic(&mut self, kind: DiagnosticKind, span: Span) {
@@ -300,6 +346,13 @@ impl EventBuffer {
                     capacities[current.node_id] = capacities[current.node_id].saturating_add(1);
                     current.has_content = true;
                 }
+                SyntaxEvent::CollapsedNode { .. } => {
+                    let Some(current) = open.last_mut() else {
+                        return Err(format!("collapsed outside node at event {index}"));
+                    };
+                    capacities[current.node_id] = capacities[current.node_id].saturating_add(1);
+                    current.has_content = true;
+                }
             }
         }
         if !open.is_empty() {
@@ -408,6 +461,33 @@ impl EventBuffer {
                         node: Arc::clone(node),
                     });
                 }
+                SyntaxEvent::CollapsedNode {
+                    kind,
+                    field,
+                    flags,
+                    width,
+                    token_count,
+                } => {
+                    let frame = stack
+                        .last_mut()
+                        .ok_or_else(|| format!("collapsed outside node at event {index}"))?;
+                    frame.width = frame
+                        .width
+                        .checked_add(*width)
+                        .ok_or_else(|| "node width overflow".to_owned())?;
+                    frame.token_count = frame.token_count.saturating_add(*token_count);
+                    frame.has_content = true;
+                    frame.children.push(GreenChild::Node {
+                        field: *field,
+                        node: Arc::new(GreenNode {
+                            kind: *kind,
+                            width: *width,
+                            token_count: *token_count,
+                            flags: *flags,
+                            children: crate::engine::tree::GreenChildren::Empty,
+                        }),
+                    });
+                }
             }
         }
         if !stack.is_empty() {
@@ -443,7 +523,9 @@ pub fn validate_events(events: &[SyntaxEvent]) -> Result<usize, String> {
                     roots += 1;
                 }
             }
-            SyntaxEvent::Token { .. } | SyntaxEvent::ReuseNode { .. } => {
+            SyntaxEvent::Token { .. }
+            | SyntaxEvent::ReuseNode { .. }
+            | SyntaxEvent::CollapsedNode { .. } => {
                 if depth == 0 {
                     return Err(format!("leaf outside node at event {index}"));
                 }

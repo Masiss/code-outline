@@ -733,6 +733,19 @@ impl<'a> JsParser<'a> {
             self.close(buffer);
             return;
         }
+        if self.summary && !self.discard_nodes {
+            let start = self.cursor.source_pos();
+            self.discard_nodes = true;
+            buffer.begin_summary_collapse();
+            self.parse_block(buffer, budget, field);
+            buffer.end_summary_collapse();
+            self.discard_nodes = false;
+            let end = self.cursor.source_pos();
+            let width = self.cursor.width_between(start, end);
+            let token_count = u32::try_from(end.saturating_sub(start)).unwrap_or(u32::MAX);
+            buffer.collapsed_node(STATEMENT_BLOCK, field, NodeFlags::NONE, width, token_count);
+            return;
+        }
         self.parse_block(buffer, budget, field);
     }
     pub(in crate::engine::frontends::javascript) fn parse_block(

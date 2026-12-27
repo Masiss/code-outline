@@ -211,6 +211,7 @@ fn parse_frontend_top_item<'a>(
         full_syntax: matches!(plan, ParsePlan::FullSyntax),
         summary,
         summary_trim_suppressed: false,
+        discard_nodes: false,
         typescript,
         reuse,
     };

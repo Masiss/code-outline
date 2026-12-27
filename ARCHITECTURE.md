@@ -546,7 +546,14 @@ The summary event-tree builder additionally collapses function/method body
 flags for declaration spans, while descendant event nodes/tokens are dropped
 and nested collapsed frames allocate no GreenNodes. JS/TS both use summary body
 subtree collapse; TypeScript keeps full direct-node child storage because
-type-annotation lowering reads those children.
+type-annotation lowering reads those children. JS/TS summary parsing also runs
+function/method bodies in a validation-only discard mode: the same statement/
+expression grammar and diagnostics execute with event emission suppressed and
+direct expression-node construction returning discard placeholders instead of
+GreenNode/Arc allocations, then emits one collapsed `SyntaxEvent::CollapsedNode`
+with the body's width/token count; malformed bodies still report the same
+diagnostics and fall back to full parsing while clean body facts keep the same
+spans.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
 session from committed source and releases it after the query. When declaration

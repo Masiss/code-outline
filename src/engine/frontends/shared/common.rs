@@ -108,9 +108,12 @@ pub(crate) fn finish_item(
 /// Direct builders construct nodes bottom-up without a parent event frame.
 /// Carrying the prefix separately lets a parent splice trivia before the node
 /// without rebuilding already-created child nodes.
-pub(crate) struct BuiltNode {
-    prefix: crate::engine::tree::Leading,
-    node: std::sync::Arc<crate::engine::tree::GreenNode>,
+pub(crate) enum BuiltNode {
+    Node {
+        prefix: crate::engine::tree::Leading,
+        node: std::sync::Arc<crate::engine::tree::GreenNode>,
+    },
+    Discard(crate::engine::schema::NodeKindId),
 }
 
 impl BuiltNode {
@@ -118,11 +121,18 @@ impl BuiltNode {
         prefix: crate::engine::tree::Leading,
         node: std::sync::Arc<crate::engine::tree::GreenNode>,
     ) -> Self {
-        Self { prefix, node }
+        Self::Node { prefix, node }
+    }
+
+    pub(crate) fn discard(kind: crate::engine::schema::NodeKindId) -> Self {
+        Self::Discard(kind)
     }
 
     pub(crate) fn kind(&self) -> crate::engine::schema::NodeKindId {
-        self.node.kind
+        match self {
+            Self::Node { node, .. } => node.kind,
+            Self::Discard(kind) => *kind,
+        }
     }
 
     pub(crate) fn push_to(
@@ -130,29 +140,40 @@ impl BuiltNode {
         out: &mut Vec<crate::engine::tree::GreenChild>,
         field: crate::engine::schema::FieldId,
     ) {
-        self.prefix.extend_into(out);
-        out.push(crate::engine::tree::GreenChild::Node {
-            field,
-            node: self.node,
-        });
+        match self {
+            Self::Node { prefix, node } => {
+                prefix.extend_into(out);
+                out.push(crate::engine::tree::GreenChild::Node { field, node });
+            }
+            Self::Discard(_) => {}
+        }
     }
 
     pub(crate) fn into_children(
         self,
         field: crate::engine::schema::FieldId,
     ) -> Vec<crate::engine::tree::GreenChild> {
-        let mut children = Vec::with_capacity(self.prefix.len() + 1);
-        self.push_to(&mut children, field);
-        children
+        match self {
+            Self::Node { prefix, node } => {
+                let mut children = Vec::with_capacity(prefix.len() + 1);
+                prefix.extend_into(&mut children);
+                children.push(crate::engine::tree::GreenChild::Node { field, node });
+                children
+            }
+            Self::Discard(_) => Vec::new(),
+        }
     }
 
     pub(crate) fn into_parts(
         self,
-    ) -> (
+    ) -> Option<(
         crate::engine::tree::Leading,
         std::sync::Arc<crate::engine::tree::GreenNode>,
-    ) {
-        (self.prefix, self.node)
+    )> {
+        match self {
+            Self::Node { prefix, node } => Some((prefix, node)),
+            Self::Discard(_) => None,
+        }
     }
 }
 
@@ -290,9 +311,10 @@ pub(crate) fn reuse_built_node(
     built: BuiltNode,
     field: crate::engine::schema::FieldId,
 ) {
-    let (prefix, node) = built.into_parts();
-    emit_leading_prefix(buffer, prefix);
-    buffer.reuse_node(node, field);
+    if let Some((prefix, node)) = built.into_parts() {
+        emit_leading_prefix(buffer, prefix);
+        buffer.reuse_node(node, field);
+    }
 }
 
 /// Reuse a sub-buffer tree whose nested nodes are already normalized, moving

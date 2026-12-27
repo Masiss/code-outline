@@ -83,6 +83,47 @@ fn clean_summary_session_matches_fresh_snapshots_and_query() {
 }
 
 #[test]
+fn summary_discarded_function_bodies_preserve_diagnostics_and_declarations() {
+    use std::sync::Arc;
+    let frontend = js();
+    for source in [
+        "export function add(a, b) { return a + b; }\nconst total = add(1, 2);\n",
+        "export class Box { method(x) { return x * 2; } }\n",
+        "export function bad() { return (1 + ; }\n",
+        "export function bad() { if ( ) { } }\n",
+        "export function bad() { const = ; }\n",
+        "export function bad() { let 123 = ; }\n",
+        "export function bad() { const g = () => ; }\n",
+    ] {
+        let session = DiagnosticSession::open_shared_collecting_declarations(
+            frontend,
+            ParsePlan::FullSyntax,
+            Arc::from(source),
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_snapshot_matches_fresh(&session, frontend, source);
+    }
+    let clean = "export function add(a, b) { return a + b; }\nconst total = add(1, 2);\nexport class Box { method(x) { return x * 2; } }\n";
+    let mut session = DiagnosticSession::open_shared_collecting_declarations(
+        frontend,
+        ParsePlan::FullSyntax,
+        Arc::from(clean),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(!session.retains_tree());
+    let facts = session.take_declaration_facts().unwrap();
+    let names: Vec<_> = facts
+        .iter()
+        .map(|fact| &clean[fact.name.start as usize..fact.name.end as usize])
+        .collect();
+    for expected in ["add", "total", "Box", "method"] {
+        assert!(names.contains(&expected), "missing {expected}: {names:?}");
+    }
+}
+
+#[test]
 fn summary_edits_match_fresh_and_fall_back_when_recovery_is_needed() {
     let frontend = js();
     let source = "export function fn_0(x) { return x + 1; }\nconst value = fn_0(1);\n";

@@ -279,6 +279,17 @@ impl<'a> TokenCursor<'a> {
         Some(token)
     }
 
+    /// Consume the next syntax token and any pending trivia without building
+    /// green child values. Used by summary parsing of discarded subtrees.
+    pub fn consume_discard(&mut self, budget: &mut ParseBudget) -> Option<LosslessToken> {
+        let syntax_index = self.next_syntax_index_from(self.pos)?;
+        if !budget.step() || !budget.tokens((syntax_index - self.pos + 1) as u64) {
+            return None;
+        }
+        self.pos = syntax_index + 1;
+        Some(self.tokens[syntax_index])
+    }
+
     /// Atomically consume the next syntax token and any pending trivia,
     /// returning trivia tokens plus the syntax token as green leaves. Used by
     /// direct expression-tree builders that do not use an EventBuffer.

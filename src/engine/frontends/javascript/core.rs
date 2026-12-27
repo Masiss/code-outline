@@ -8,6 +8,7 @@ pub(super) struct JsParser<'a> {
     pub(super) full_syntax: bool,
     pub(super) summary: bool,
     pub(super) summary_trim_suppressed: bool,
+    pub(super) discard_nodes: bool,
     pub(super) typescript: bool,
     pub(super) reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
 }
@@ -137,6 +138,10 @@ impl<'a> JsParser<'a> {
         &mut self,
         budget: &mut ParseBudget,
     ) -> Option<(PooledChildren, LosslessToken)> {
+        if self.discard_nodes {
+            let token = self.cursor.consume_discard(budget)?;
+            return Some((PooledChildren::new(), token));
+        }
         let mut children = PooledChildren::new();
         let token = self.cursor.consume_green_children(&mut children, budget)?;
         Some((children, token))
@@ -146,6 +151,10 @@ impl<'a> JsParser<'a> {
         &mut self,
         budget: &mut ParseBudget,
     ) -> Option<(GreenTrivia, LosslessToken)> {
+        if self.discard_nodes {
+            let token = self.cursor.consume_discard(budget)?;
+            return Some((GreenTrivia::new(), token));
+        }
         let mut trivia = GreenTrivia::new();
         let token = self.cursor.consume_green_children(&mut trivia, budget)?;
         Some((trivia, token))
@@ -158,6 +167,9 @@ impl<'a> JsParser<'a> {
         children: C,
     ) -> BuiltNode {
         let _ = budget.node();
+        if self.discard_nodes {
+            return BuiltNode::discard(kind);
+        }
         let trim = self.summary
             && !self.typescript
             && !self.summary_trim_suppressed
@@ -180,6 +192,35 @@ impl<'a> JsParser<'a> {
             )
         }
     }
+    pub(super) fn direct_node<C: Into<Vec<GreenChild>>>(
+        &self,
+        kind: NodeKindId,
+        flags: NodeFlags,
+        children: C,
+    ) -> BuiltNode {
+        if self.discard_nodes {
+            BuiltNode::discard(kind)
+        } else {
+            crate::engine::frontends::common::finish_direct_node(kind, flags, children)
+        }
+    }
+
+    pub(super) fn direct_node_with_budget<C: Into<Vec<GreenChild>>>(
+        &self,
+        kind: NodeKindId,
+        flags: NodeFlags,
+        children: C,
+        budget: &mut ParseBudget,
+    ) -> BuiltNode {
+        if self.discard_nodes {
+            BuiltNode::discard(kind)
+        } else {
+            crate::engine::frontends::common::finish_direct_node_with_budget(
+                kind, flags, children, budget,
+            )
+        }
+    }
+
     pub(super) fn token_child(token: LosslessToken) -> GreenChild {
         let mut flags = token.flags;
         if token.kind == TOK_TEMPLATE {
@@ -475,6 +516,28 @@ impl<'a> JsParser<'a> {
     ) -> Option<BuiltNode> {
         if !self.at(open) {
             return None;
+        }
+        if self.discard_nodes {
+            let mut depth = 0i32;
+            loop {
+                if budget.is_halted() || self.cursor.at_eof() {
+                    break;
+                }
+                let is_open = self.at(open);
+                let is_close = self.at(close);
+                if is_open {
+                    depth += 1;
+                } else if is_close {
+                    depth -= 1;
+                }
+                if self.next_green_parts(budget).is_none() {
+                    break;
+                }
+                if depth == 0 {
+                    break;
+                }
+            }
+            return Some(self.make_node(budget, kind, NodeFlags::NONE, Vec::new()));
         }
         let mut children = Vec::new();
         let mut depth = 0i32;

@@ -200,12 +200,8 @@ impl<'a> JsParser<'a> {
                             let mut spread_children = std::mem::take(&mut st);
                             spread_children.push(Self::token_child(spread));
                             expr.push_to(&mut spread_children, FIELD_VALUE);
-                            crate::engine::frontends::common::finish_direct_node(
-                                SPREAD_ELEMENT,
-                                NodeFlags::NONE,
-                                spread_children,
-                            )
-                            .push_to(&mut args_children, 0);
+                            self.direct_node(SPREAD_ELEMENT, NodeFlags::NONE, spread_children)
+                                .push_to(&mut args_children, 0);
                         } else if let Some(arg) = self.build_precedence(buffer, budget, 0) {
                             arg.push_to(&mut args_children, 0);
                         } else {
@@ -221,11 +217,7 @@ impl<'a> JsParser<'a> {
                     }
                     let args_node = {
                         let _ = budget.node();
-                        crate::engine::frontends::common::finish_direct_node(
-                            ARGUMENTS,
-                            NodeFlags::NONE,
-                            args_children,
-                        )
+                        self.direct_node(ARGUMENTS, NodeFlags::NONE, args_children)
                     };
                     args_node.push_to(&mut children, FIELD_ARGUMENTS);
                     if self.at(")") {
@@ -265,12 +257,8 @@ impl<'a> JsParser<'a> {
                                 let mut spread_children = std::mem::take(&mut st);
                                 spread_children.push(Self::token_child(spread));
                                 expr.push_to(&mut spread_children, FIELD_VALUE);
-                                crate::engine::frontends::common::finish_direct_node(
-                                    SPREAD_ELEMENT,
-                                    NodeFlags::NONE,
-                                    spread_children,
-                                )
-                                .push_to(&mut args_children, 0);
+                                self.direct_node(SPREAD_ELEMENT, NodeFlags::NONE, spread_children)
+                                    .push_to(&mut args_children, 0);
                             } else if let Some(arg) = self.build_precedence(buffer, budget, 0) {
                                 arg.push_to(&mut args_children, 0);
                             } else {
@@ -286,11 +274,7 @@ impl<'a> JsParser<'a> {
                         }
                         let args_node = {
                             let _ = budget.node();
-                            crate::engine::frontends::common::finish_direct_node(
-                                ARGUMENTS,
-                                NodeFlags::NONE,
-                                args_children,
-                            )
+                            self.direct_node(ARGUMENTS, NodeFlags::NONE, args_children)
                         };
                         args_node.push_to(&mut children, FIELD_ARGUMENTS);
                         if self.at(")") {
@@ -342,7 +326,7 @@ impl<'a> JsParser<'a> {
                             t.append_to(&mut prop_children);
                             prop_children.push(Self::token_child(ident));
                         }
-                        let prop = crate::engine::frontends::common::finish_direct_node_with_budget(
+                        let prop = self.direct_node_with_budget(
                             IDENTIFIER,
                             NodeFlags::NONE,
                             prop_children,
@@ -465,11 +449,7 @@ impl<'a> JsParser<'a> {
                             break;
                         }
                     }
-                    let ty = crate::engine::frontends::common::finish_direct_node(
-                        TYPE_ANNOTATION,
-                        NodeFlags::NONE,
-                        type_children,
-                    );
+                    let ty = self.direct_node(TYPE_ANNOTATION, NodeFlags::NONE, type_children);
                     ty.push_to(&mut children, FIELD_RIGHT);
                     node = self.make_node(budget, BINARY_EXPRESSION, NodeFlags::NONE, children);
                 }

@@ -4805,3 +4805,64 @@ projection overhead.
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 81.59 s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 96 — Validation-only discard parse for summary function/method bodies (2026-12-28)
+
+### Hypothesis / architecture question
+Checkpoint 86 showed the remaining Core summary cost was parser tree/event
+construction (~95 ms parse + ~25 ms green build on the 5 MB JS corpus) while
+the summary event-tree builder already collapses function/method body
+`statement_block` subtrees. Building expression/statement GreenNodes, Arcs and
+events inside those bodies only to discard them is duplicated representation
+work. Can the JS/TS summary parser validate those bodies with the same grammar
+and diagnostics while allocating no expression GreenNodes/Arc events?
+
+### Change
+- Added an engine summary `SyntaxEvent::CollapsedNode { kind, field, flags,
+  width, token_count }` and `EventBuffer` summary suppression/collapse helpers.
+- Added `TokenCursor::consume_discard` (advances trivia+syntax without building
+  green child values) and JS parser `discard_nodes` mode: `make_node`/direct
+  node builders return `BuiltNode::Discard` placeholders, direct raw-balanced
+  scans avoid child vectors, and `next_green_trivia`/`next_green_parts` avoid
+  child sink construction. `parse_function_body` in summary mode suppresses
+  events, runs the existing `parse_block` grammar/diagnostics, then emits one
+  collapsed `statement_block` placeholder with exact width/token count.
+- Single-statement body wrappers skip local sub-buffers while discarding.
+  Diagnostics/recovery control flow is unchanged; clean declaration facts and
+  item width validation stay exact. This removes GreenNode/Arc allocation for
+  expression nodes inside collapsed bodies, not yet for all top-level
+  expression nodes or the event-tree green build (frontier remains open).
+- Added regression test covering malformed body diagnostics parity and clean
+  function/class method declaration facts.
+
+### Result / evidence
+- Large 5 MB JS corpus summary (release, 7 runs):
+  - Plain summary median **180.3 → 157.2 ms** (~12.8% lower).
+  - Collecting summary median **191.2 → 175.2 ms** (~8.4% lower); facts still
+    **104,694**, diagnostics 0.
+  - Under later host variance, alternating paired runs kept the same direction
+    (~13% plain / ~7% collect JS; TS ~15% plain / ~11% collect), so only the
+    quieter medians are cited.
+- Diagnostics/facts parity probe over all **9,138** JS/TS fixtures +
+  corpus-50k files (diagnostics spans/kinds, item count, full declaration-fact
+  hash): **exact** (`SUMMARY_PARITY_EXACT`).
+- `js_core_decl_probe` (fixtures + 500 corpus JS/TS): lowered **542/548**,
+  exact **542/542**, 0 mismatches.
+- Helper c109→c110 large 5 MB `context` open (6 paired fresh-process runs):
+  - c109: 490.0 / 392.9 / 387.7 / 369.8 / 330.5 / 358.1 ms (median ~379 ms),
+    HWM ~72.6–74.3 MB.
+  - c110: 372.4 / 360.3 / 333.1 / 341.7 / 301.6 / 319.2 ms (median ~337 ms,
+    ~11% lower), HWM ~75.2–76.9 MB (+~2 MB; allocator/overlap variance,
+    reported explicitly).
+- Helper parity c109→c110: **9,000 corpus 0 diffs** (`2938e90394f9b615`);
+  **48 JS/TS fixtures 0 diffs** (`b250967a5aaa3e00`); Python 500 corpus
+  **0 diffs** (`5ee47fbf0acf94ac`); default helper **163/163 exact**
+  (`30afc852fcfc6f2e`); rename edit **4/4 SHA-256 exact**; small numeric-edit
+  fixture exact; protocol **47/47 PASS**.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Core diagnostic/language/application tests PASS including new regression.
+
+### Verification
+- Canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 115.16 s, package-list hygiene). M32 remains OPEN.

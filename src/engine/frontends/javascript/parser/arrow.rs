@@ -111,7 +111,7 @@ impl<'a> JsParser<'a> {
     ) -> Option<BuiltNode> {
         let (mut param_children, ident) = self.next_green_parts(budget)?;
         param_children.push(Self::token_child(ident));
-        let param_node = crate::engine::frontends::common::finish_direct_node_with_budget(
+        let param_node = self.direct_node_with_budget(
             IDENTIFIER,
             NodeFlags::NONE,
             std::mem::take(&mut param_children),

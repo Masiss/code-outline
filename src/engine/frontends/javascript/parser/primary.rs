@@ -26,11 +26,8 @@ impl<'a> JsParser<'a> {
                         let mut spread_children = std::mem::take(&mut t);
                         spread_children.push(Self::token_child(spread));
                         expr.push_to(&mut spread_children, FIELD_VALUE);
-                        let spread_node = crate::engine::frontends::common::finish_direct_node(
-                            SPREAD_ELEMENT,
-                            NodeFlags::NONE,
-                            spread_children,
-                        );
+                        let spread_node =
+                            self.direct_node(SPREAD_ELEMENT, NodeFlags::NONE, spread_children);
                         spread_node.push_to(&mut children, if first { FIELD_VALUE } else { 0 });
                         first = false;
                     } else if let Some(inner) = self.build_precedence(buffer, budget, 0) {
@@ -75,12 +72,8 @@ impl<'a> JsParser<'a> {
                         let mut spread_children = std::mem::take(&mut t);
                         spread_children.push(Self::token_child(spread));
                         expr.push_to(&mut spread_children, FIELD_VALUE);
-                        crate::engine::frontends::common::finish_direct_node(
-                            SPREAD_ELEMENT,
-                            NodeFlags::NONE,
-                            spread_children,
-                        )
-                        .push_to(&mut children, 0);
+                        self.direct_node(SPREAD_ELEMENT, NodeFlags::NONE, spread_children)
+                            .push_to(&mut children, 0);
                     } else if let Some(element) = self.build_precedence(buffer, budget, 0) {
                         element.push_to(&mut children, 0);
                     } else {
@@ -171,13 +164,12 @@ impl<'a> JsParser<'a> {
                     let (mut children, ident) = self.next_green_parts(budget)?;
                     children.push(Self::token_child(ident));
                     let mut param_tokens = std::mem::take(&mut children);
-                    let param_node =
-                        crate::engine::frontends::common::finish_direct_node_with_budget(
-                            IDENTIFIER,
-                            NodeFlags::NONE,
-                            std::mem::take(&mut param_tokens),
-                            budget,
-                        );
+                    let param_node = self.direct_node_with_budget(
+                        IDENTIFIER,
+                        NodeFlags::NONE,
+                        std::mem::take(&mut param_tokens),
+                        budget,
+                    );
                     let (trivia, arrow) = self.next_green_trivia(budget)?;
                     let mut children = param_node.into_children(FIELD_PARAMETERS);
                     trivia.append_to(&mut children);
@@ -264,12 +256,8 @@ impl<'a> JsParser<'a> {
                 let mut spread_children = std::mem::take(&mut t);
                 spread_children.push(Self::token_child(spread));
                 expr.push_to(&mut spread_children, FIELD_VALUE);
-                crate::engine::frontends::common::finish_direct_node(
-                    SPREAD_ELEMENT,
-                    NodeFlags::NONE,
-                    spread_children,
-                )
-                .push_to(&mut children, 0);
+                self.direct_node(SPREAD_ELEMENT, NodeFlags::NONE, spread_children)
+                    .push_to(&mut children, 0);
             } else {
                 let mut prop_children = Vec::new();
                 let Some(key_tok) = self.cursor.peek(0) else {
@@ -326,12 +314,8 @@ impl<'a> JsParser<'a> {
                         body.push_to(&mut prop_children, FIELD_BODY);
                     }
                     let _ = budget.node();
-                    crate::engine::frontends::common::finish_direct_node(
-                        METHOD_DEFINITION,
-                        NodeFlags::NONE,
-                        prop_children,
-                    )
-                    .push_to(&mut children, 0);
+                    self.direct_node(METHOD_DEFINITION, NodeFlags::NONE, prop_children)
+                        .push_to(&mut children, 0);
                     if self.at(",") {
                         if let Some((t, comma)) = self.next_green_trivia(budget) {
                             t.append_to(&mut children);
@@ -385,12 +369,8 @@ impl<'a> JsParser<'a> {
                     }
                 }
                 let _ = budget.node();
-                crate::engine::frontends::common::finish_direct_node(
-                    PROPERTY,
-                    NodeFlags::NONE,
-                    prop_children,
-                )
-                .push_to(&mut children, 0);
+                self.direct_node(PROPERTY, NodeFlags::NONE, prop_children)
+                    .push_to(&mut children, 0);
             }
             if self.at(",") {
                 if let Some((t, comma)) = self.next_green_trivia(budget) {
@@ -436,12 +416,7 @@ impl<'a> JsParser<'a> {
             let (mut t, name) = self.next_green_parts(budget)?;
             let mut nc = std::mem::take(&mut t);
             nc.push(Self::token_child(name));
-            let node = crate::engine::frontends::common::finish_direct_node_with_budget(
-                IDENTIFIER,
-                NodeFlags::NONE,
-                nc,
-                budget,
-            );
+            let node = self.direct_node_with_budget(IDENTIFIER, NodeFlags::NONE, nc, budget);
             node.push_to(&mut children, FIELD_NAME);
         }
         if self.at("<")
@@ -477,19 +452,10 @@ impl<'a> JsParser<'a> {
                 }
             }
             let mut all = ann;
-            crate::engine::frontends::common::finish_direct_node_with_budget(
-                IDENTIFIER,
-                NodeFlags::NONE,
-                type_children,
-                budget,
-            )
-            .push_to(&mut all, 0);
-            crate::engine::frontends::common::finish_direct_node(
-                TYPE_ANNOTATION,
-                NodeFlags::NONE,
-                all,
-            )
-            .push_to(&mut children, FIELD_TYPE);
+            self.direct_node_with_budget(IDENTIFIER, NodeFlags::NONE, type_children, budget)
+                .push_to(&mut all, 0);
+            self.direct_node(TYPE_ANNOTATION, NodeFlags::NONE, all)
+                .push_to(&mut children, FIELD_TYPE);
         }
         if self.at("{")
             && let Some(body) = self.build_raw_block_node(budget, FIELD_BODY)
@@ -512,12 +478,7 @@ impl<'a> JsParser<'a> {
             let (mut t, name) = self.next_green_parts(budget)?;
             let mut nc = std::mem::take(&mut t);
             nc.push(Self::token_child(name));
-            let node = crate::engine::frontends::common::finish_direct_node_with_budget(
-                IDENTIFIER,
-                NodeFlags::NONE,
-                nc,
-                budget,
-            );
+            let node = self.direct_node_with_budget(IDENTIFIER, NodeFlags::NONE, nc, budget);
             node.push_to(&mut children, FIELD_NAME);
         }
         // Consume `extends` clause raw until `{`.

@@ -165,6 +165,35 @@ pub fn event_buffer_to_green_summary(
                     });
                 }
             }
+            SyntaxEvent::CollapsedNode {
+                kind,
+                field,
+                flags,
+                width,
+                token_count,
+            } => {
+                let frame = stack
+                    .last_mut()
+                    .ok_or_else(|| format!("collapsed outside node at event {index}"))?;
+                frame.width = frame
+                    .width
+                    .checked_add(*width)
+                    .ok_or_else(|| "node width overflow".to_owned())?;
+                frame.token_count = frame.token_count.saturating_add(*token_count);
+                frame.has_content = true;
+                if !frame.collapsed {
+                    frame.children.push(GreenChild::Node {
+                        field: *field,
+                        node: Arc::new(GreenNode {
+                            kind: *kind,
+                            width: *width,
+                            token_count: *token_count,
+                            flags: *flags,
+                            children: crate::engine::tree::GreenChildren::Empty,
+                        }),
+                    });
+                }
+            }
         }
     }
     if !stack.is_empty() {
