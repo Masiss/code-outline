@@ -212,6 +212,13 @@ pub(in crate::application::relationship) fn parameter_bounds_in_signature(
     signature_end: u32,
     name_end: u32,
 ) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    if !bytes
+        .get(name_end as usize..signature_end as usize)
+        .is_some_and(|slice| slice.contains(&b'('))
+    {
+        return None;
+    }
     let start = tokens.partition_point(|token| token.end <= signature_start);
     let end = tokens.partition_point(|token| token.start < signature_end);
     let slice = tokens.slice(start..end);
@@ -243,10 +250,51 @@ pub(in crate::application::relationship) fn parameter_names_for_declaration_into
     names: &mut Vec<(u32, u32)>,
 ) {
     names.clear();
+    let bytes = source.as_bytes();
+    if !bytes
+        .get(declaration.name_range().end as usize..declaration.signature_range().end as usize)
+        .is_some_and(|slice| slice.contains(&b'('))
+    {
+        return;
+    }
     let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
         return;
     };
     parameter_names_from_tokens_into(source, language, tokens, open, close, names);
+}
+
+pub(in crate::application::relationship) fn parameter_names_for_declaration_in_range_into<
+    D: DeclarationRef + ?Sized,
+>(
+    source: &str,
+    language: Language,
+    tokens: TokenSlice<'_>,
+    declaration: &D,
+    range_start: usize,
+    range_end: usize,
+    names: &mut Vec<(u32, u32)>,
+) {
+    names.clear();
+    let bytes = source.as_bytes();
+    if !bytes
+        .get(declaration.name_range().end as usize..declaration.signature_range().end as usize)
+        .is_some_and(|slice| slice.contains(&b'('))
+    {
+        return;
+    }
+    let slice = tokens.slice(range_start..range_end);
+    let Some((open, close)) = find_parameter_bounds(source, slice, declaration.name_range().end)
+    else {
+        return;
+    };
+    parameter_names_from_tokens_into(
+        source,
+        language,
+        tokens,
+        range_start + open,
+        range_start + close,
+        names,
+    );
 }
 
 pub(in crate::application::relationship) fn parameter_shape_from_tokens(
@@ -503,3 +551,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens_into(
     names.sort_by_key(|(start, _)| *start);
     names.dedup_by_key(|(start, _)| *start);
 }
+
+#[cfg(test)]
+#[path = "params_tests.rs"]
+mod tests;

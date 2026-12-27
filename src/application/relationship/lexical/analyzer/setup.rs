@@ -41,14 +41,43 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
         let mut bindings = Vec::new();
         let mut bindings_truncated = false;
         let mut nested_ranges = Vec::new();
+        let monotonic_signatures = declarations
+            .iter()
+            .zip(declarations.iter().skip(1))
+            .all(|(left, right)| left.signature_range().start <= right.signature_range().start);
+        let mut signature_cursor = 0usize;
         for (index, declaration) in declarations.iter().enumerate() {
-            parameter_names_for_declaration_into(
-                source,
-                language,
-                tokens,
-                declaration,
-                &mut parameter_scratch,
-            );
+            if monotonic_signatures {
+                let signature_start = declaration.signature_range().start;
+                let signature_end = declaration.signature_range().end;
+                while signature_cursor < tokens.len()
+                    && tokens.at(signature_cursor).end <= signature_start
+                {
+                    signature_cursor += 1;
+                }
+                let range_start = signature_cursor;
+                let mut range_end = range_start;
+                while range_end < tokens.len() && tokens.at(range_end).start < signature_end {
+                    range_end += 1;
+                }
+                parameter_names_for_declaration_in_range_into(
+                    source,
+                    language,
+                    tokens,
+                    declaration,
+                    range_start,
+                    range_end,
+                    &mut parameter_scratch,
+                );
+            } else {
+                parameter_names_for_declaration_into(
+                    source,
+                    language,
+                    tokens,
+                    declaration,
+                    &mut parameter_scratch,
+                );
+            }
             for &(start, end) in &parameter_scratch {
                 let Some(name) = source.get(start as usize..end as usize) else {
                     bindings_truncated = true;

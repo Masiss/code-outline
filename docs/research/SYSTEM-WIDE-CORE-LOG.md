@@ -4201,3 +4201,48 @@ set.
   architecture rules, full clippy matrix, default/analysis/application suites,
   release grammar qualification 7 tests in 85.68 s, package-list hygiene).
   M32 remains OPEN.
+
+## Checkpoint 83 — Monotonic linear parameter setup in relationship analyzer (2026-12-27)
+
+### Problem / architecture question
+Profiling first helper `context` open on the 5 MB / 104,694-declaration file
+(~405–420 ms) showed the runtime summary parse dominated (~255–271 ms), with
+relationship active extraction next (~140–152 ms). Inside active extraction:
+stream/borrowed-token setup ~10.5 ms, declaration compaction ~7.4 ms, analyze
+~130 ms. Splitting `Analyzer::new` setup (~58 ms) showed parameter extraction
+~42 ms, nested-binding scan ~8.3 ms, parameter-token skip scan ~5.5 ms, sort
+~1.9 ms. Parameter extraction ran two full-stream `partition_point` binary
+searches and token slicing for **every** declaration—including value/class
+declarations whose signatures contain no `(`—costing repeated O(log tokens)
+lookups across 104k declarations already in source order.
+
+### Change
+- Added `parameter_names_for_declaration_in_range_into` and, in analyzer setup,
+  use one monotonic token cursor over declaration signature ranges when all
+  declaration signature starts are nondecreasing; non-monotonic declaration
+  orders fall back to the original binary-search helper.
+- Added byte-level `(` precheck in `parameter_bounds_in_signature` and both
+  declaration parameter-name helpers so signatures with no parameter-list
+  opening byte return before token slicing/searching.
+- Added unit test comparing monotonic range extraction against the original
+  binary-search helper on JavaScript/TypeScript/Python declarations (including
+  functions, typed functions, values and classes).
+
+### Result / evidence
+- Helper c96→c98 5 sequential fresh-process `context` opens on 5 MB corpus:
+  - c96 **394.7–412.4 ms** (median ~405.9 ms) vs c98 **371.3–389.0 ms**
+    (median ~375.2 ms), ~**7.5% faster** (~30 ms saved on first open).
+- Helper c96→c98: **9,000 corpus `context` 0 diffs**; **48 JS/TS fixture
+  0 diffs**; Python 500 corpus same hash `5ee47fbf0acf94ac`.
+- Rename response parity (`compare_context_edit`, 4/4 JSON SHA-256 exact):
+  `73171f6e052b`, `1b7273640029`, `503448429524`, `85fc8a5c1984`; small
+  numeric-edit fixture responses exact.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Helper protocol **47/47 PASS**; relationship unit tests **7/7 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper parity suites
+  exact; protocol 47/47; relationship unit tests 7/7; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 100.73 s, package-list hygiene). M32 remains OPEN.

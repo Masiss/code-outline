@@ -806,7 +806,12 @@ parity validation; patched active snapshots refresh their source fingerprint.
 Same-length digit-only edits inside an unquoted numeric literal token (including
 partial multi-digit literal edits whose minimal diff covers one digit) are
 certified directly even when the edit does not span the whole literal; quoted
-and identifier-embedded digits stay on the conservative fallback. Borrowed
+and identifier-embedded digits stay on the conservative fallback. Analyzer
+parameter setup walks declaration signature token ranges with one monotonic
+cursor when signature starts are source-ordered (binary-search fallback
+otherwise) and skips declarations whose signature has no `(` byte before
+forming token slices, instead of binary-searching the full token stream per
+declaration. Borrowed
 runtime-token views precompute per-language token class/embedded-syntax
 tables once and validate/map in one pass instead of rescanning token specs per
 token, keeping active relationship extraction cheap while passive extraction
