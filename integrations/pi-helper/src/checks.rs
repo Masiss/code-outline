@@ -9,11 +9,12 @@ use std::sync::Arc;
 
 use code_outline::application::{
     ApplicationRuntime, CheckLimits, CheckReport, CheckTarget, RelationshipIndex,
-    RelationshipLimits, RelationshipSnapshot, check_file, detect_language, relationship_snapshot,
+    RelationshipLimits, RelationshipSnapshot, VerifiedSource, check_file, detect_language,
+    relationship_snapshot,
 };
 use code_outline::{Language, ParseResult, parse_outline};
 
-use crate::workspace::DocumentState;
+use crate::workspace::{DocumentState, WorkspaceIndexStore};
 
 const MAX_SCALE_CHECK_FILES: usize = 9;
 const MAX_SCALE_TARGETS: usize = 8;
@@ -25,6 +26,7 @@ struct ScaleSnapshots<'a> {
     root: &'a Path,
     documents: &'a BTreeMap<String, DocumentState>,
     runtime: &'a ApplicationRuntime,
+    workspace: &'a mut WorkspaceIndexStore,
     cache: BTreeMap<String, Arc<RelationshipSnapshot>>,
     cached_bytes: usize,
 }
@@ -65,8 +67,25 @@ impl ScaleSnapshots<'_> {
                 .flatten();
             (document.source.clone(), parsed)
         } else {
-            let source = fs::read_to_string(self.root.join(path)).ok()?;
-            (Arc::<str>::from(source), None)
+            let source_text = fs::read_to_string(self.root.join(path)).ok()?;
+            if source_text.len() > MAX_SCALE_CHECK_BYTES {
+                return None;
+            }
+            let source: Arc<str> = Arc::from(source_text);
+            let verified = VerifiedSource::new(&source);
+            let mut parsed = self.workspace.cached_parsed_verified(path, verified);
+            if parsed.is_none() {
+                let generated = Arc::new(parse_outline(&source, language).ok()?);
+                let _ = self.workspace.seed_parsed_verified(
+                    path,
+                    language,
+                    verified,
+                    Arc::clone(&source),
+                    Arc::clone(&generated),
+                );
+                parsed = Some(generated);
+            }
+            (source, parsed)
         };
         let snapshot = Arc::new(Self::snapshot_from_source(
             &source,
@@ -123,10 +142,12 @@ fn enqueue_specifiers(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn scale_checks(
     root: &Path,
     documents: &BTreeMap<String, DocumentState>,
     runtime: &ApplicationRuntime,
+    workspace: &mut WorkspaceIndexStore,
     index: &RelationshipIndex,
     primary: &str,
     affected_paths: &[String],
@@ -146,6 +167,7 @@ pub(super) fn scale_checks(
         root,
         documents,
         runtime,
+        workspace,
         cache: BTreeMap::new(),
         cached_bytes: 0,
     };

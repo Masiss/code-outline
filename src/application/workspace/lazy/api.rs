@@ -198,7 +198,9 @@ impl SourceBackedWorkspaceIndex {
         source_text: Arc<str>,
         parsed: Arc<crate::outline::ParseResult>,
     ) -> Result<(), WorkspaceError> {
-        if source_text.as_ref() != source.as_str() {
+        if !std::ptr::eq(source_text.as_ptr(), source.as_str().as_ptr())
+            && source_text.as_ref() != source.as_str()
+        {
             return Err(WorkspaceError::SourceMismatch);
         }
         let path = WorkspacePath::new(path)?;

@@ -748,6 +748,10 @@ file; pending ref/qualified-ref deltas avoid whole-index rewrites for single-fil
 updates and compact when bounded thresholds are reached. Helper `--scale` uses
 this index behind a validated filesystem provider (symlink/excluded-path/root
 checks) with a 16 MiB cache; default helper mode keeps eager `WorkspaceIndex`.
+Helper scale live-check target snapshots reuse that verified source+parsed cache
+when present and seed it on the first parse, so repeated checks avoid repeated
+legacy parsing while still reading/validating source identity and retaining no
+full target snapshots.
 Both expose the same `IndexOutcome`/rejection coverage/freshness and query
 semantics; scale-mode search still defaults to unverified freshness and
 context validates the supplied source identity. Vue/Svelte source-map helpers only with `application,grammar-dev`;

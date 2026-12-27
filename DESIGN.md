@@ -320,8 +320,10 @@ compiler fallback.
 - `check_file` and helper live checks emit conservative bounded findings with
   evidence and optional `CheckFix` (imports/exports, duplicates, usages/typos,
   call/arity/type/nullability/heritage/return/flow/initializer). Limits apply
-  (`CheckLimits`); scale mode bounds affected paths/targets and skips large files
-  with explicit uncertainty. In bounded workspaces, certified local relationship
+  (`CheckLimits`); scale mode bounds affected paths/targets, skips large files
+  with explicit uncertainty, and reuses/seeds the bounded verified workspace
+  source+parsed cache for repeated on-demand target snapshots without retaining
+  full target snapshots. In bounded workspaces, certified local relationship
   edits patch multi-file snapshots incrementally (preserving cross-file affected
   candidates); scale-index active declaration-name edits use the same
   patched-snapshot validation against fresh parsed declarations without semantic

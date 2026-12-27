@@ -1080,6 +1080,7 @@ impl Service {
                     &self.root,
                     &self.documents,
                     &self.runtime,
+                    &mut self.index,
                     index,
                     path,
                     affected_paths,

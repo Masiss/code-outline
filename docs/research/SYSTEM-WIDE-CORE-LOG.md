@@ -3791,3 +3791,53 @@ identity, and validate/track cache state correctly.
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 98.96 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 75 — Scale-check target artifact reuse through verified lazy workspace cache (2026-12-27)
+
+### Hypothesis / experiment
+Helper `--scale` live checks build target snapshots on demand and deliberately do
+not retain full target snapshots (bounded memory contract). Each repeated
+`context` request on an importing file previously re-read every resolved target
+source and ran legacy `parse_outline` again for the same verified target. Test:
+share the bounded lazy workspace source+parsed cache (keyed by verified source
+identity) between checks target extraction and workspace lookup, seeding it on
+first target parse and reusing the shared parsed artifact on later requests
+while still verifying current source freshness.
+
+### Change
+- `ScaleSnapshots` receives the helper workspace index store; for target files
+  outside open documents it verifies source identity and consults
+  `cached_parsed_verified`, falling back to one legacy parse and seeding the
+  bounded lazy workspace cache via `seed_parsed_verified`. Primary/open
+  documents continue reusing their runtime shared outline artifact; full target
+  relationship snapshots remain request-local.
+- Kept `seed_parsed_verified` source equality fast path (`ptr::eq` when caller
+  shares the same source allocation, fallback string equality otherwise).
+
+### Result / evidence
+- Scale helper checks workload: 8 imported targets (~500 KiB each, ~4 MiB
+  total) + importing `main.js`, 4 repeated `context` requests after
+  `sync_paths`, 3 runs:
+  - `helper-c85` times ~159–179 ms first then ~160–166 ms subsequent; totals
+    **639.6 / 674.4 / 674.0 ms**.
+  - `helper-c87` ~171–179 ms first (initial parse+seed) then ~130–138 ms
+    subsequent; totals **574.6 / 582.1 / 575.8 ms** (~15–18% lower total,
+    ~18–20% lower repeated requests).
+  - Context response hashes **exact** (`adcbb7daf8870004`) across all runs.
+  - HWM tradeoff: **~28.9–29.0 MB → ~35.9–36.1 MB** (~+6–7 MB) from the bounded
+    16 MiB workspace source+parsed cache retaining target artifacts; no full
+    target snapshots are retained and cache remains bounded.
+- Smaller 8×~123 KiB target workload (5 repeats): totals 236.6/249.4/240.7 ms →
+  207.3–212.9 ms (~13% lower), exact hashes, HWM ~14.8–15.2 → ~16.7–16.8 MB.
+- Helper c85→c87: **9,000 corpus `context` 0 diffs**; 48 fixture 0 diffs;
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; lazy workspace regression tests 2/2 PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  helper 9,000 corpus/fixture/large-5m/check-workflow response parity exact;
+  lazy workspace regression tests 2/2 PASS; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 93.75 s,
+  package-list hygiene). M32 remains OPEN.
