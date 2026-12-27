@@ -4421,3 +4421,48 @@ preserving diagnostics, opaque-region semantics and declaration facts?
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 97.32 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 87 — Negative prototype: engine-streamed relationship tokens for passive extraction (2026-12-27)
+
+### Question / prototype hypothesis
+Remaining duplication frontier: application owns a lightweight relationship
+scanner for passive extraction while engine frontends own JS/TS/Python lexers.
+Prototype: add `Frontend::visit_tokens(source, &mut dyn FnMut(LosslessToken)
+-> bool)` (JS/TS overrides it to stream `JsLexer::next_token_step` directly
+without collecting a `LosslessToken` vector), and in passive relationship
+extraction map that stream directly into the relationship `Token` vector
+(splitting `#private` and multi-char punct exactly as `BorrowedTokenView`),
+falling back to the application scanner for embedded syntax/errors and
+non-core languages.
+
+### Result / evidence
+- Frozen 13,714-file relationship snapshot oracle: **exact**
+  (`ORACLE_EXACT`) for the engine-streamed tokens.
+- Snapshot probe runtime over all 13,714 fixture+corpus files (two paired
+  runs):
+  - Baseline application single-pass scanner: **4.36 s / 4.40 s**, maxrss
+    **6.31 MB / 6.26 MB**.
+  - Engine-streamed token prototype: **4.96 s / 5.14 s** (+14–17%), maxrss
+    **6.68 MB / 6.90 MB** (+6–9%).
+- Combined with checkpoint 79's borrowed engine-token slice prototype
+  (4.8–5.0 s → 5.8–6.0 s, +20%), both engine-token unification strategies are
+  slower on the passive extraction path: engine lexer state/lossless-fidelity
+  scanning plus relationship token mapping costs more than the application's
+  single-pass byte scanner, even without a second owned lossless token vector.
+- Helper c101 parity rechecks: 9,000 corpus hash `2938e90394f9b615`; 48 JS/TS
+  fixture `b250967a5aaa3e00`; Python 500 corpus hash `5ee47fbf0acf94ac`;
+  protocol 47/47 PASS.
+
+### Outcome
+- Prototype reverted; no production change retained. Passive relationship
+  extraction keeps the application single-pass scanner, while active updates
+  keep borrowing runtime lossless tokens. Removing the scanner would require
+  an engine-owned lightweight relationship-token projection directly from the
+  core scanner (without lossless/state-machine overhead) or changing the
+  analyzer to avoid per-token adapter decoding; recorded as an open frontier.
+
+### Verification
+- Docs-only checkpoint after revert (no production source changed). Canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 99.30 s, package-list hygiene). M32 remains OPEN.
