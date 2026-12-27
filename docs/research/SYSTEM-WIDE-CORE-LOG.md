@@ -1682,3 +1682,35 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 622.15s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 39 — Account compact active snapshot in retained-byte limits (2026-12-27)
+
+### Problem
+- Checkpoint 35 introduced the compact active `ActiveSnapshot` (7.35 MiB live on
+  `large-5m`) but it was outside `RelationshipIndex::retained_bytes` and
+  `RelationshipLimits::max_retained_bytes`; passive `index_snapshot_parsed`
+  replacement of the same path could also leave the old active cache retained
+  until a later mismatch. This made the documented bounded-retained-state
+  contract incomplete.
+
+### Change
+- Added `ActiveSnapshot::retained_bytes()` (struct + vector capacities + boxed
+  binding name bytes) and made `RelationshipIndex::retained_bytes()` include the
+  active path + compact snapshot estimate.
+- Active snapshot installation/update now only retains the cache when
+  `index retained bytes + active bytes <= max_retained_bytes`; otherwise the
+  index/update still succeeds and the cache is dropped (safe full-extraction
+  fallback on the next edit). Passive `index_snapshot_impl` clears a matching
+  active cache after successful replacement.
+- Added `compact_scale_index_accounts_active_snapshot_and_bounds_retention`:
+  asserts active accounting exceeds passive index bytes, tight `max_retained_bytes`
+  keeps the index valid at the limit while dropping active cache, passive
+  replacement restores fresh passive accounting, and removal returns zero.
+
+### Observation
+- This changes only retained-state accounting/limit semantics, not actual helper
+  heap layout: `large-5m` active snapshot remains ~7.35 MiB and helper scale
+  limits (128 MiB) still retain it; newly reported retained bytes now include it.
+
+### Canonical verification
+- To rerun after commit.

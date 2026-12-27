@@ -160,6 +160,43 @@ impl ActiveSnapshot {
         self.usages.len()
     }
 
+    /// Deterministic logical retained-byte estimate for the compact active
+    /// cache, including vector capacity and boxed binding names.
+    pub(super) fn retained_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            .saturating_add(
+                self.declarations
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ActiveDeclaration>()),
+            )
+            .saturating_add(
+                self.usages
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ActiveUsage>()),
+            )
+            .saturating_add(
+                self.bindings
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ActiveBinding>()),
+            )
+            .saturating_add(
+                self.bindings
+                    .iter()
+                    .map(|binding| binding.name.len().saturating_add(16))
+                    .sum::<usize>(),
+            )
+            .saturating_add(
+                self.imports
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ByteRange>()),
+            )
+            .saturating_add(
+                self.exports
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<ByteRange>()),
+            )
+    }
+
     pub(super) fn declarations_len(&self) -> usize {
         self.declarations.len()
     }

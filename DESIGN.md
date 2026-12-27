@@ -270,7 +270,10 @@ compiler fallback.
   columnar form whose declaration/usage/binding names are derived from source
   spans instead of repeated strings; open/active updates stream analyzer usages directly into
   the compact snapshot and store it so the first local edit avoids a full
-  snapshot extraction, while unsupported shapes fall back to full extraction. Cached dependent check reports are keyed by a file-level
+  snapshot extraction, while unsupported shapes fall back to full extraction.
+  The active snapshot is accounted in the relationship index's retained-byte
+  limit (dropped if it would exceed the limit, and cleared by passive
+  replacement of the same path). Cached dependent check reports are keyed by a file-level
   observable-interface fingerprint: body/usage-only dependency edits reuse the
   report, while changed declarations, signatures, imports/exports, semantic
   facts, coverage, language or target ranges invalidate it. **Current behavior (owner decision M30):** L5a

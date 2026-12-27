@@ -218,7 +218,17 @@ impl RelationshipIndex {
             },
         )
         .ok()?;
-        self.active = active_snapshot.map(|snapshot| (path.to_owned(), revision, snapshot));
+        self.active = active_snapshot.and_then(|snapshot| {
+            let active_bytes = path
+                .len()
+                .saturating_add(16)
+                .saturating_add(snapshot.retained_bytes());
+            if self.retained_bytes.saturating_add(active_bytes) <= self.limits.max_retained_bytes {
+                Some((path.to_owned(), revision, snapshot))
+            } else {
+                None
+            }
+        });
         Some(RelationshipUpdate {
             path: path.to_owned(),
             revision,

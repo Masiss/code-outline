@@ -734,7 +734,10 @@ The scale index retains the active document snapshot in a compact columnar form
 (declarations/usages/bindings with source-span-derived names rather than
 per-fact strings and wide vertex structs); declaration/usage/binding name text
 is derived from the current source span, and the shared representation-neutral
-token-edit patcher preserves full-snapshot delta semantics. Initial/open active
+token-edit patcher preserves full-snapshot delta semantics. The active snapshot
+is included in `RelationshipIndex::retained_bytes` and `max_retained_bytes`
+accounting; passive replacement of the same path clears the cached snapshot and
+the active cache is dropped rather than violating the retained-byte limit. Initial/open active
 updates stream raw analyzer usages directly through the shared resolver into the
 compact snapshot without materializing either a full `RelationshipSnapshot` or a
 raw usage vector; site usages are injected in source order, the token stream is

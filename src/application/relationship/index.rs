@@ -69,6 +69,15 @@ impl RelationshipIndex {
     #[must_use]
     pub fn retained_bytes(&self) -> usize {
         self.retained_bytes
+            .saturating_add(self.active_retained_bytes())
+    }
+
+    pub(super) fn active_retained_bytes(&self) -> usize {
+        self.active.as_ref().map_or(0, |(path, _, snapshot)| {
+            path.len()
+                .saturating_add(16)
+                .saturating_add(snapshot.retained_bytes())
+        })
     }
 
     #[must_use]
@@ -274,7 +283,15 @@ impl RelationshipIndex {
                 usage_count: indexed_usage_count,
                 coverage_uncertain: snapshot.coverage.truncated(),
             },
-        )
+        )?;
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|(active_path, _, _)| active_path == path)
+        {
+            self.active = None;
+        }
+        Ok(())
     }
 
     /// Active update used for live edits. `before` is the pre-edit source and
@@ -364,7 +381,17 @@ impl RelationshipIndex {
             } else {
                 storage::cross_file(self, path, &delta, &added_names, None, source_provider)
             };
-            self.active = Some((path.to_owned(), revision, snapshot));
+            let active_bytes = path
+                .len()
+                .saturating_add(16)
+                .saturating_add(snapshot.retained_bytes());
+            self.active = if self.retained_bytes.saturating_add(active_bytes)
+                <= self.limits.max_retained_bytes
+            {
+                Some((path.to_owned(), revision, snapshot))
+            } else {
+                None
+            };
             let cached_other_files = self.files.len().saturating_sub(1);
             return Ok(RelationshipUpdate {
                 path: path.to_owned(),
@@ -467,8 +494,20 @@ impl RelationshipIndex {
             source_provider,
         );
         if !declarations_unchanged {
-            self.active = ActiveSnapshot::from_snapshot(after_remote, source)
-                .map(|snapshot| (path.to_owned(), revision, snapshot));
+            self.active =
+                ActiveSnapshot::from_snapshot(after_remote, source).and_then(|snapshot| {
+                    let active_bytes = path
+                        .len()
+                        .saturating_add(16)
+                        .saturating_add(snapshot.retained_bytes());
+                    if self.retained_bytes.saturating_add(active_bytes)
+                        <= self.limits.max_retained_bytes
+                    {
+                        Some((path.to_owned(), revision, snapshot))
+                    } else {
+                        None
+                    }
+                });
         } else {
             self.active = None;
         }

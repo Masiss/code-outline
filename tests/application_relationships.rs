@@ -1310,3 +1310,68 @@ fn compact_scale_index_retained_bytes_match_fresh_after_name_set_changes() {
         vec!["src/a.js".to_owned()]
     );
 }
+
+#[test]
+fn compact_scale_index_accounts_active_snapshot_and_bounds_retention() {
+    let source = "export function alpha(x) { return x + missing; }\n";
+    let parsed = parse_outline(source, Language::JavaScript).unwrap();
+    let limits = RelationshipLimits::default();
+    let mut passive = RelationshipIndex::new(limits);
+    passive
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 1, source, &parsed)
+        .unwrap();
+    let passive_bytes = passive.retained_bytes();
+
+    let mut active = RelationshipIndex::new(limits);
+    active
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            1,
+            source,
+            &parsed,
+            RelationshipUpdateContext {
+                before: None,
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    let active_bytes = active.retained_bytes();
+    assert!(active_bytes > passive_bytes);
+    assert!(active_bytes - passive_bytes >= 256);
+    assert!(active_bytes <= limits.max_retained_bytes);
+
+    let tight_limits = RelationshipLimits {
+        max_retained_bytes: passive_bytes + 1,
+        ..limits
+    };
+    let mut tight = RelationshipIndex::new(tight_limits);
+    tight
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            1,
+            source,
+            &parsed,
+            RelationshipUpdateContext {
+                before: None,
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert_eq!(tight.retained_bytes(), passive_bytes);
+    assert!(tight.retained_bytes() <= tight_limits.max_retained_bytes);
+
+    let next = "export function omega(x) { return x + missing; }\n";
+    let next_parsed = parse_outline(next, Language::JavaScript).unwrap();
+    active
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 2, next, &next_parsed)
+        .unwrap();
+    let mut fresh = RelationshipIndex::new(limits);
+    fresh
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 2, next, &next_parsed)
+        .unwrap();
+    assert_eq!(active.retained_bytes(), fresh.retained_bytes());
+    assert!(active.remove("src/a.js"));
+    assert_eq!(active.retained_bytes(), 0);
+}
