@@ -1202,3 +1202,55 @@ single-run, not a formal gate; M31/M32 verdicts unchanged)
   snapshot extraction. This is recorded as the next foundational track:
   language/frontend-owned reuse certification for outline/relationship updates,
   rather than reintroducing copied keyword rules in application code.
+
+### Canonical verification (checkpoint 29 source)
+- `tools/check.sh` PASS on `0fbd486` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 705.49s, package
+  hygiene).
+
+## Checkpoint 30 — Lexical snapshot tier and scale active reuse for declaration renames (2026-12-27)
+
+### Problem / hypothesis
+Checkpoint 29's integrated helper probe exposed ~500ms p95 on same-length
+declaration renames because `RelationshipIndex::try_incremental_active` was
+gated by the removed application-level identifier reuse certificate and then
+fell into two full `RelationshipSnapshot` extractions (including semantic tables
+never retained by the scale index). Hypothesis: split a lexical snapshot tier
+(no semantic side tables), use it for scale change deltas, and validate patched
+active declaration-name edits against the fresh parsed outline, which is the
+same conservative pattern already used by bounded `RelationshipWorkspace`.
+
+### Change
+- Added internal `extract::lexical_snapshot` (`snapshot_impl` gains explicit
+  `annotate_semantics` flag); it computes declarations, usages/evidence,
+  imports, exports, bindings and coverage exactly as the full snapshot but skips
+  semantic side-table construction. Full snapshots/checks are unchanged.
+- `RelationshipIndex::upsert_active_parsed` changed-declaration fallback and
+  active old-snapshot extraction use the lexical tier; after patching, the
+  active snapshot updates its source fingerprint.
+- `RelationshipIndex::try_incremental_active` permits a conservative
+  declaration-name-only same-length non-newline edit (both old/new parsed
+  diagnostics empty, exactly one contained declaration name, declaration count
+  preserved) to attempt `patch_snapshot` without `incremental_outline_parse`;
+  it accepts only if `declarations_match_parsed` and `parse_uncertain` parity
+  pass, otherwise falls back to full lexical extraction. The existing
+  `incremental_outline_parse` path remains for other certified shapes.
+- Tests: unit parity test proves lexical vs full snapshot delta/declaration/
+  import/export/coverage equality while semantic tables are absent; regression
+  covers two consecutive scale-index declaration renames and compares remote
+  name membership with fresh indexes. Full application suite (including
+  `core_diagnostic_session`), clippy `-D warnings`, architecture rules and
+  helper protocol 47 + process tests pass.
+
+### Comparative measurement (release, single host/noisy; not a formal gate)
+- Direct `large-5m` probe, baseline `0fbd486`/`c668a8d` vs current:
+  full snapshot build 237ms → 202ms; active rename 1 539.8ms → 153.1ms (`old`
+  lexical extraction + patch); active rename 2 506.7ms → 18.2ms (patched active
+  snapshot reuse, ~28× faster); names/retained index bytes identical.
+- Integrated helper `--scale` 20-rename stream on 5 MiB: p50 585.9ms → 80.8ms,
+  p95 739.2ms → 87.3ms, max 823.4ms → 256.9ms; HWM 555,340 KiB → 217,300 KiB
+  (-60.9%). First rename remains cold (~257ms); subsequent renames ~80ms include
+  the mandatory fresh legacy outline parse (~40ms) and summary/runtime/index
+  stages. Numeric-literal helper stream remains HWM 178,580 KiB, p50 22.5ms,
+  p95 27.8ms.

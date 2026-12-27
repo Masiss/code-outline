@@ -349,11 +349,12 @@ impl RelationshipIndex {
             };
             (after, delta, indexed_usage_count)
         } else {
-            let after = extract::snapshot(source, language, parsed, self.limits);
+            let after = extract::lexical_snapshot(source, language, parsed, self.limits);
             let stored_usage_count = after.usages.len();
             let delta = match before {
                 Some((old_source, old_parsed)) => {
-                    let old = extract::snapshot(old_source, language, old_parsed, self.limits);
+                    let old =
+                        extract::lexical_snapshot(old_source, language, old_parsed, self.limits);
                     super::delta::delta_between(&old, &after, self.limits)
                 }
                 None if !existing => RelationshipDelta::default(),

@@ -29,10 +29,34 @@ impl RelationshipIndex {
             return None;
         }
         let edit = incremental::minimal_edit_pub(old_source, source)?;
-        let expected = crate::application::incremental_outline_parse(
+        let expected_matches = crate::application::incremental_outline_parse(
             language, old_source, old_parsed, &edit, source,
-        )?;
-        if &expected != parsed {
+        )
+        .is_some_and(|expected| &expected == parsed);
+        let declaration_name_edit = if !expected_matches
+            && old_parsed.diagnostics.is_empty()
+            && parsed.diagnostics.is_empty()
+            && edit.start < edit.end
+            && edit.end - edit.start == edit.replacement.len() as u32
+            && !edit.replacement.contains('\n')
+            && old_parsed.declarations.len() == parsed.declarations.len()
+        {
+            let mut overlaps = 0usize;
+            let mut contained = false;
+            for declaration in &old_parsed.declarations {
+                let name = declaration.name;
+                if name.start() < edit.end && name.end() > edit.start {
+                    overlaps += 1;
+                    if name.start() <= edit.start && edit.end <= name.end() {
+                        contained = true;
+                    }
+                }
+            }
+            overlaps == 1 && contained
+        } else {
+            false
+        };
+        if !expected_matches && !declaration_name_edit {
             return None;
         }
         let cached_revision = cached.revision;
@@ -93,7 +117,7 @@ impl RelationshipIndex {
             {
                 snapshot
             }
-            _ => extract::snapshot(old_source, language, old_parsed, self.limits),
+            _ => extract::lexical_snapshot(old_source, language, old_parsed, self.limits),
         };
         let outcome = incremental::patch_snapshot(
             &mut snapshot,
@@ -105,6 +129,13 @@ impl RelationshipIndex {
             false,
         );
         let (delta, recomputed, changed_names) = outcome?;
+        if !expected_matches
+            && (!extract::declarations_match_parsed(&snapshot, source, language, parsed)
+                || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
+        {
+            return None;
+        }
+        snapshot.source_fingerprint = content_fingerprint(source);
         let old_ids: Vec<u32> = self.files.name_refs(&cached).to_vec();
         let mut remote_names: std::collections::BTreeSet<String> = old_ids
             .into_iter()

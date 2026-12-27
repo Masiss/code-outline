@@ -21,7 +21,10 @@ pub(in crate::application::relationship) use helpers::{
 mod api;
 mod finish;
 mod semantics;
-pub(super) use api::{remote_name_index, remote_snapshot, snapshot, snapshot_cancellable};
+pub(super) use api::{
+    lexical_snapshot, remote_name_index, remote_snapshot, snapshot, snapshot_cancellable,
+};
+#[allow(clippy::too_many_arguments)]
 pub(super) fn snapshot_impl(
     source: &str,
     language: Language,
@@ -29,6 +32,7 @@ pub(super) fn snapshot_impl(
     limits: RelationshipLimits,
     remote_only: bool,
     names_only: bool,
+    annotate_semantics: bool,
     cancel: Option<&CancelToken>,
 ) -> Result<(RelationshipSnapshot, usize), super::types::RelationshipError> {
     let lexical_usages = lexical_supported(language);
@@ -74,7 +78,7 @@ pub(super) fn snapshot_impl(
             stream,
             &declarations,
             limits,
-            !remote_only && !names_only,
+            annotate_semantics,
             names_only,
             cancel,
         )?;
@@ -439,22 +443,26 @@ pub(super) fn snapshot_impl(
     }
     let semantics = if !remote_only && !names_only {
         finish::apply_binding_evidence(&bindings, &mut usages);
-        semantics::build_semantics(
-            source,
-            language,
-            &declarations,
-            semantics::SemanticFacts {
-                returns,
-                declaration_types,
-                variables,
-                flow,
-                unreachable,
-                assignments,
-                return_expressions,
-                heritage,
-                nullable_accesses,
-            },
-        )
+        if annotate_semantics {
+            semantics::build_semantics(
+                source,
+                language,
+                &declarations,
+                semantics::SemanticFacts {
+                    returns,
+                    declaration_types,
+                    variables,
+                    flow,
+                    unreachable,
+                    assignments,
+                    return_expressions,
+                    heritage,
+                    nullable_accesses,
+                },
+            )
+        } else {
+            None
+        }
     } else {
         None
     };
@@ -482,4 +490,59 @@ pub(super) fn snapshot_impl(
         },
         total_usages,
     ))
+}
+
+#[cfg(test)]
+mod lexical_tier_tests {
+    use super::api::lexical_snapshot;
+    use super::api::snapshot;
+    use crate::application::relationship::delta::delta_between;
+    use crate::application::relationship::types::RelationshipLimits;
+    use crate::language::Language;
+    use crate::outline::ParseResult;
+    use crate::parse_outline;
+
+    fn parsed(source: &str) -> ParseResult {
+        parse_outline(source, Language::JavaScript).expect("outline")
+    }
+
+    #[test]
+    fn lexical_snapshot_matches_full_snapshot_without_semantic_tables() {
+        let before = "import { helper } from './helper.js';\nexport function add(a, b) {\n  const total = a + b;\n  return helper(total);\n}\nexport const value = add(1, 2);\n";
+        let after = "import { helper } from './helper.js';\nexport function sum(a, b) {\n  const total = a + b;\n  return helper(total);\n}\nexport const value = add(1, 2);\n";
+        let before_parsed = parsed(before);
+        let after_parsed = parsed(after);
+        let limits = RelationshipLimits::default();
+        let full_before = snapshot(before, Language::JavaScript, &before_parsed, limits);
+        let full_after = snapshot(after, Language::JavaScript, &after_parsed, limits);
+        let lexical_before = lexical_snapshot(before, Language::JavaScript, &before_parsed, limits);
+        let lexical_after = lexical_snapshot(after, Language::JavaScript, &after_parsed, limits);
+        for (full, lexical) in [
+            (&full_before, &lexical_before),
+            (&full_after, &lexical_after),
+        ] {
+            assert_eq!(lexical.language_id, full.language_id);
+            assert_eq!(lexical.source_bytes, full.source_bytes);
+            assert_eq!(lexical.source_fingerprint, full.source_fingerprint);
+            assert_eq!(lexical.declarations, full.declarations);
+            assert_eq!(lexical.imports, full.imports);
+            assert_eq!(lexical.exports, full.exports);
+            assert_eq!(lexical.coverage, full.coverage);
+            assert_eq!(lexical.usages.len(), full.usages.len());
+            for (lexical_usage, full_usage) in lexical.usages.iter().zip(&full.usages) {
+                assert_eq!(lexical_usage.name, full_usage.name);
+                assert_eq!(lexical_usage.range, full_usage.range);
+                assert_eq!(lexical_usage.form, full_usage.form);
+                assert_eq!(lexical_usage.enclosing, full_usage.enclosing);
+                assert_eq!(lexical_usage.target, full_usage.target);
+                assert_eq!(lexical_usage.qualifier, full_usage.qualifier);
+                assert_eq!(lexical_usage.evidence, full_usage.evidence);
+                assert_eq!(lexical_usage.argument_count, full_usage.argument_count);
+            }
+            assert!(lexical.semantics.is_none());
+        }
+        let full_delta = delta_between(&full_before, &full_after, limits);
+        let lexical_delta = delta_between(&lexical_before, &lexical_after, limits);
+        assert_eq!(lexical_delta, full_delta);
+    }
 }

@@ -668,3 +668,78 @@ fn diagnostics_only_runtime_preserves_declarations_diagnostics_and_queries() {
     assert_ne!(broken.status, AppParseStatus::Complete);
     assert!(!broken.diagnostics.is_empty());
 }
+
+#[test]
+fn scale_relationship_index_declaration_rename_reuses_active_snapshot() {
+    let before = "export function old_name(a) { return a + 1; }\nconst value = old_name(1);\n";
+    let after = "export function new_name(a) { return a + 1; }\nconst value = old_name(1);\n";
+    let third = "export function newer_me(a) { return a + 1; }\nconst value = old_name(1);\n";
+    let before_parsed = parse_outline(before, Language::JavaScript).unwrap();
+    let after_parsed = parse_outline(after, Language::JavaScript).unwrap();
+    let third_parsed = parse_outline(third, Language::JavaScript).unwrap();
+    let limits = RelationshipLimits::default();
+    let mut index = RelationshipIndex::new(limits);
+    index
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 1, before, &before_parsed)
+        .unwrap();
+    let update = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            2,
+            after,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((before, &before_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert_eq!(update.revision, 2);
+    assert!(update.delta.changes.iter().any(|change| {
+        change.kind == RelationshipChangeKind::Renamed
+            && change.name == "old_name"
+            && change.new_name.as_deref() == Some("new_name")
+    }));
+    let mut fresh = RelationshipIndex::new(limits);
+    fresh
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 2, after, &after_parsed)
+        .unwrap();
+    for name in ["old_name", "new_name", "value"] {
+        assert_eq!(
+            index.files_using_name(name, 8),
+            fresh.files_using_name(name, 8),
+            "{name} membership mismatch after first rename"
+        );
+    }
+    let update = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            3,
+            third,
+            &third_parsed,
+            RelationshipUpdateContext {
+                before: Some((after, &after_parsed)),
+                source_provider: &|_| None,
+            },
+        )
+        .unwrap();
+    assert_eq!(update.revision, 3);
+    assert!(update.delta.changes.iter().any(|change| {
+        change.kind == RelationshipChangeKind::Renamed
+            && change.name == "new_name"
+            && change.new_name.as_deref() == Some("newer_me")
+    }));
+    let mut fresh_third = RelationshipIndex::new(limits);
+    fresh_third
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 3, third, &third_parsed)
+        .unwrap();
+    for name in ["old_name", "new_name", "newer_me", "value"] {
+        assert_eq!(
+            index.files_using_name(name, 8),
+            fresh_third.files_using_name(name, 8),
+            "{name} membership mismatch after second rename"
+        );
+    }
+}
