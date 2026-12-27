@@ -14,9 +14,9 @@ pub struct LexCheckpoint {
     /// safe only when `horizon <= edit.start`.
     pub horizon: u32,
     /// Id of the interned normalized lexical state in the owning document.
-    pub state_id: u32,
+    pub state_id: u16,
     /// Number of diagnostics emitted strictly before this token boundary.
-    pub diagnostic_marker: u32,
+    pub diagnostic_marker: u16,
 }
 
 impl LexCheckpoint {
@@ -71,7 +71,7 @@ impl LexDocument {
     #[must_use]
     pub fn state_bytes(&self, checkpoint_index: usize) -> Option<&[u8]> {
         let checkpoint = self.checkpoints.get(checkpoint_index)?;
-        self.states.state_bytes(checkpoint.state_id)
+        self.states.state_bytes(u32::from(checkpoint.state_id))
     }
 
     #[must_use]

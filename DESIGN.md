@@ -98,9 +98,11 @@ block.
   revision, returns a new snapshot/session state and must be structurally
   equivalent to a fresh parse; uncertainty widens/falls back rather than reusing
   unsafely. Syntax reuse does not imply semantic reuse. Lexical checkpoints keep
-  one compact record per token boundary with normalized states interned by id
-  and reclaimed when checkpoints are replaced; public `state_bytes`/offset
-  accessors preserve token-boundary semantics.
+  one 8-byte record per token boundary (`u32` horizon + `u16` state id +
+  `u16` diagnostic marker; overflow falls back to checkpoint-free fresh lex)
+  with normalized states interned by id and reclaimed when checkpoints are
+  replaced; public `state_bytes`/offset accessors preserve token-boundary
+  semantics.
 - Selective materialization: `DiagnosticSession` returns full-syntax status/
   diagnostics/work for clean documents using retained lex tokens/checkpoints
   and top-level item token ranges without retaining `CoreTree`; edits reparse

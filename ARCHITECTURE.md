@@ -335,8 +335,10 @@ contracts below and in tests are their current enforcement points.
 - Lexical checkpoints derive byte offsets from lossless token starts (EOF
   checkpoint = source/token end); `LexDocument::checkpoint_byte_offset(index)`
   is checked (`None` for invalid index or mismatched count); no parallel offset
-  vector. Checkpoint records are 12 bytes (`horizon`, interned `state_id`,
-  `diagnostic_marker`); normalized state bytes live once in a refcounted
+  vector. Checkpoint records are 8 bytes (`horizon: u32`, interned
+  `state_id: u16`, `diagnostic_marker: u16`); checked id/marker conversion
+  overflows fall back to checkpoint-free documents (fresh lex) rather than
+  silently truncating. Normalized state bytes live once in a refcounted
   interned state table and `LexDocument::state_bytes(index)` resolves them.
   Restart states use bounded variable-length encoding; decoders reject
   truncated/overflowing/invalid states and never trust persisted bytes.

@@ -112,7 +112,7 @@ fn assert_checkpoint_offsets(document: &LexDocument, source: &str, label: &str) 
 fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() {
     assert_eq!(
         std::mem::size_of::<LexCheckpoint>(),
-        3 * std::mem::size_of::<u32>()
+        std::mem::size_of::<u32>() + 2 * std::mem::size_of::<u16>()
     );
     for frontend in [js_frontend(), py_frontend()] {
         for source in ["", "é中  ", "x = 1\n\n", "/* tail */\n"] {
@@ -159,12 +159,12 @@ fn checkpoint_states_are_interned_across_token_boundaries() {
     let unique: std::collections::HashSet<u32> = document
         .checkpoints
         .iter()
-        .map(|checkpoint| checkpoint.state_id)
+        .map(|checkpoint| u32::from(checkpoint.state_id))
         .collect();
     assert!(unique.len() * 4 < document.checkpoints.len());
     assert_eq!(
         std::mem::size_of::<LexCheckpoint>(),
-        3 * std::mem::size_of::<u32>()
+        std::mem::size_of::<u32>() + 2 * std::mem::size_of::<u16>()
     );
     assert!(
         document.checkpoint_storage_bytes()

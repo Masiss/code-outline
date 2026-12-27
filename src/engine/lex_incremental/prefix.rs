@@ -80,7 +80,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
     let resume_offset = old
         .checkpoint_byte_offset(c)
         .ok_or("checkpoint_offset_unavailable")?;
-    let old_marker_c = old.checkpoints[c].diagnostic_marker;
+    let old_marker_c = u32::from(old.checkpoints[c].diagnostic_marker);
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
     }
@@ -141,7 +141,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                         let old_end_marker = old
                             .checkpoints
                             .get(old_index)
-                            .map_or(0, |checkpoint| checkpoint.diagnostic_marker)
+                            .map_or(0, |checkpoint| u32::from(checkpoint.diagnostic_marker))
                             as usize;
                         let diagnostics_match = old_end_marker >= old_marker_c as usize
                             && fresh_diagnostics
@@ -168,7 +168,8 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
                                     tokens_match = false;
                                     break;
                                 };
-                                let Some(new_state) = suffix_states.state_bytes(new_cp.state_id)
+                                let Some(new_state) =
+                                    suffix_states.state_bytes(u32::from(new_cp.state_id))
                                 else {
                                     tokens_match = false;
                                     break;
@@ -287,7 +288,7 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
         {
             return Ok(None);
         }
-        let Some(new_state) = suffix_states.state_bytes(new_checkpoint.state_id) else {
+        let Some(new_state) = suffix_states.state_bytes(u32::from(new_checkpoint.state_id)) else {
             return Ok(None);
         };
         let Some(old_state) = old.state_bytes(c + offset) else {
@@ -320,13 +321,14 @@ pub fn incremental_lex_document_prefix_in_place<'a, L: IncrementalLexer<'a>>(
         }));
     }
     for checkpoint in &old.checkpoints[c..=old_token_count] {
-        old.states.release(checkpoint.state_id)?;
+        old.states.release(u32::from(checkpoint.state_id))?;
     }
     for checkpoint in &mut suffix_checkpoints {
         let bytes = suffix_states
-            .state_bytes(checkpoint.state_id)
+            .state_bytes(u32::from(checkpoint.state_id))
             .ok_or("state_out_of_bounds")?;
-        checkpoint.state_id = old.states.intern_acquire(bytes)?;
+        checkpoint.state_id =
+            u16::try_from(old.states.intern_acquire(bytes)?).map_err(|_| "state_id_overflow")?;
     }
     old.lexed.tokens.truncate(c);
     old.lexed.tokens.extend_from_slice(&suffix_tokens);

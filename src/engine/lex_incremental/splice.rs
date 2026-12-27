@@ -89,7 +89,7 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     let resume_offset = old
         .checkpoint_byte_offset(c)
         .ok_or("checkpoint_offset_unavailable")?;
-    let old_marker_c = old.checkpoints[c].diagnostic_marker;
+    let old_marker_c = u32::from(old.checkpoints[c].diagnostic_marker);
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
     }
@@ -191,7 +191,7 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                                     &state_buf,
                                     marker_before_token,
                                 )?;
-                                let old_tail_marker = old_checkpoint.diagnostic_marker as usize;
+                                let old_tail_marker = usize::from(old_checkpoint.diagnostic_marker);
                                 if old_tail_marker > old.lexed.diagnostics.len() {
                                     return Err("tail_diagnostic_marker_out_of_bounds");
                                 }
@@ -338,13 +338,14 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         }
     });
     for checkpoint in &old.checkpoints[c..=dropped_old_end] {
-        old.states.release(checkpoint.state_id)?;
+        old.states.release(u32::from(checkpoint.state_id))?;
     }
     for checkpoint in &mut fresh_checkpoints {
         let bytes = fresh_states
-            .state_bytes(checkpoint.state_id)
+            .state_bytes(u32::from(checkpoint.state_id))
             .ok_or("state_out_of_bounds")?;
-        checkpoint.state_id = old.states.intern_acquire(bytes)?;
+        checkpoint.state_id =
+            u16::try_from(old.states.intern_acquire(bytes)?).map_err(|_| "state_id_overflow")?;
     }
 
     let fresh_cp_len = fresh_checkpoints.len();
@@ -382,8 +383,8 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         let horizon_shift = delta;
         let first = old.checkpoints[source_tail_cp];
         let last = old.checkpoints[old_checkpoint_count - 1];
-        if first.diagnostic_marker < old_tail_marker_u32
-            || last.diagnostic_marker as usize > old.lexed.diagnostics.len()
+        if u32::from(first.diagnostic_marker) < old_tail_marker_u32
+            || usize::from(last.diagnostic_marker) > old.lexed.diagnostics.len()
         {
             return Err("state_range_overflow");
         }
@@ -399,8 +400,10 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
             }
             for checkpoint in &mut old.checkpoints[dest_tail_cp..dest_tail_cp + tail_cp_count] {
                 checkpoint.horizon = (i64::from(checkpoint.horizon) + horizon_shift) as u32;
-                checkpoint.diagnostic_marker =
-                    checkpoint.diagnostic_marker.wrapping_add(marker_shift);
+                checkpoint.diagnostic_marker = u16::try_from(
+                    u32::from(checkpoint.diagnostic_marker).wrapping_add(marker_shift),
+                )
+                .map_err(|_| "diagnostic_overflow")?;
             }
         }
     }

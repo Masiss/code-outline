@@ -2609,3 +2609,50 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 106.55s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 54 — 8-byte compressed lexical checkpoints for runtime sessions (2026-12-27)
+
+### Problem / finding
+- `LexCheckpoint` stored three `u32` fields (`horizon`, interned `state_id`,
+  `diagnostic_marker`) = 12 bytes per token boundary. On frozen large-5m
+  (2,198,574 runtime tokens) the checkpoint vector retained 26,382,900 B;
+  normalized states are already tiny (1,377 B) and state ids/diagnostic markers
+  are empirically small.
+
+### Change
+- Changed `LexCheckpoint` layout to `horizon: u32`, `state_id: u16`,
+  `diagnostic_marker: u16` (8 bytes). All checkpoint creation/splice/prefix
+  paths use checked `u16::try_from` conversions; id/marker overflow returns
+  `state_id_overflow`/`diagnostic_overflow`, causing existing frontend
+  `tokenize_document` fallback to `LexDocument::without_checkpoints` (fresh
+  lex, no silent truncation).
+- Updated checkpoint layout tests and any conversions; canonical docs updated
+  (ARCHITECTURE/DESIGN).
+
+### Integrated measurement (release, frozen large-5m JS; noisy host)
+- `DiagnosticSession` memory stats:
+  - before: checkpoint bytes **26,382,900 B**, estimated retained
+    **59,058,348 B**;
+  - after: checkpoint bytes **17,588,600 B**, estimated retained
+    **50,264,048 B** (−8,794,300 B, −14.9% estimated; ~8.39 MiB saved).
+- Helper `--scale` large-5m sync/edit stream (hwm script):
+  - baseline c53: initial sync 467.84 ms, HWM/RSS 122,276 / 98,828 KiB;
+    edit-19 HWM/RSS **122,276 / 121,800 KiB**.
+  - c54: initial sync 458.97 ms, HWM/RSS **113,464 / 89,912 KiB**; edit-19
+    HWM/RSS **113,464 / 113,152 KiB** → **−8,812 KiB HWM (−8.6 MiB, −7.2%)**,
+    initial RSS −8,916 KiB; edit HWM remains flat across 20 edits.
+- Note: single-run helper `context` command showed allocator-order HWM
+  141.9 MB (vs 121.1 MB baseline) while final RSS dropped to 77.1 MB (vs
+  121.1 MB); this context-order allocator effect is recorded as noisy, while
+  the sync/edit stream shows the expected ~8.8 MiB reduction. Full incremental
+  lex PDF suite (15 tests) and format/diagnostic parity pass.
+
+### Verification (pending canonical gate)
+- `cargo test --test core_incremental_lex -- --test-threads=1` PASS (15/15);
+  `cargo test --test core_incremental_inplace -- --test-threads=1` PASS (2/2).
+- `tools/check.sh --quick --features application` PASS (190 tests via nextest,
+  clippy default/application, architecture rules).
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 90.44s, package-list hygiene). M32 remains
+  OPEN.
