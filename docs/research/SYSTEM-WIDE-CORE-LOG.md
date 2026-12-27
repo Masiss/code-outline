@@ -2072,3 +2072,75 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
 - `cargo test --manifest-path integrations/pi-helper/Cargo.toml --test protocol -- --test-threads=1` PASS (47/47).
 - `git diff --check` PASS. Canonical `tools/check.sh` last PASS on `65a17cb`
   (checkpoint 43); not rerun per AGENTS docs-only rule. M32 remains OPEN.
+
+## Checkpoint 45 — Allocation-free incremental outline validation removes helper edit-stream growth (2026-12-27)
+
+### Problem / finding
+- Repeated same-length identifier edits in helper `--scale` on frozen large-5m
+  still grew VmHWM/RSS from initial 121,756 KiB to 128,788 KiB after 20 syncs
+  even though checkpoint 38 established live heap was stable. Profiling the edit
+  path found a duplicated full artifact materialization inside
+  `RelationshipIndex::try_incremental_active`: every edit called
+  `incremental_outline_parse(...)` solely to check whether the supplied `parsed`
+  outline equaled the conservative incremental result. For a local declaration
+  rename the helper's `incremental_outline_parse` already parsed the changed
+  declaration slice; the relationship check then reparsed that slice and
+  allocated a second full `ParseResult` (104,694 declarations cloned, ~5.9 MiB)
+  to compare equality, then dropped it. That repeated per-edit transient clone
+  drove allocator heap retention/HWM growth without changing live retained
+  state.
+
+### Change
+- Added `incremental_outline_matches(language, before_source, before, edit,
+  after_source, after) -> bool` which verifies equality with the conservative
+  incremental outline result without materializing a full `ParseResult`:
+  - extracted shared `local_declaration_slice_replacement` and
+    `numeric_literal_edit_preserved` helpers from the parse path;
+  - local declaration slice matches compare prefix/block/suffix declarations
+    directly against `after` (block replacement is small; no full declarations
+    Vec clone);
+  - numeric-literal matches compare `after == before`;
+  - insertion/deletion retain deterministic behavior (deletion still uses the
+    existing parser result).
+- `RelationshipIndex::try_incremental_active` now uses
+  `incremental_outline_matches`; `incremental_outline_parse` public behavior is
+  unchanged. Added unit test comparing both APIs across JS/Python rename,
+  numeric-literal, delete, insert and mismatched-shape edits.
+
+### Integrated measurement (release helper, same lazy-index baseline from
+checkpoint 43; noisy host, single runs; not a formal gate)
+- 20 alternating same-length renames near mid-file in frozen large-5m JS:
+  - baseline (helper c43): initial HWM 121,756 KiB, edit-0 121,756, edit-1
+    121,756, edit-19 HWM/RSS **128,788 KiB**; p50 55.90 ms, p95 61.79 ms,
+    max 65.94 ms.
+  - allocation-free validation (helper c45): initial HWM 122,084 KiB, edit-0
+    122,084, edit-1 122,084, edit-19 HWM **122,084 KiB** (flat across all 20
+    edits; **−6,704 KiB / −5.2%** HWM vs baseline), RSS at end **121,700 KiB**
+    (−7,088 KiB); p50 **51.82 ms** (−7.3%), p95 65.39 ms (one 84.6 ms host
+    outlier; single-run noisy), max 84.62 ms.
+- 20 numeric-literal edits: p50 45.65 → **42.79 ms** (−6.3%); final RSS
+  117,512 → **110,496 KiB** (−7,016 KiB); HWM 121,740 → 122,480 KiB (+740 KiB,
+  within single-run noise; both already near initial baseline).
+
+### Decision
+- Integrated. Validating incremental outline equality no longer allocates a
+  second full declaration set per rename/edit; repeated-edit HWM now stays at
+  the initial-sync level for the 5 MiB rename stream. Remaining research
+  frontiers: language-owned relationship lexical projection/shared runtime
+  lexical document (checkpoint 44 open direction), workspace/relationship
+  metadata ownership, and source-backed index freshness/update policy.
+
+### Verification
+- `cargo test --features application --test application_relationships --test
+  application_relationship_scenarios --test application_research_regressions
+  -- --test-threads=1` PASS (14 + 6 + 20).
+- `cargo test --manifest-path integrations/pi-helper/Cargo.toml --test protocol
+  -- --test-threads=1` PASS (47/47).
+- Unit test `application::incremental::tests` PASS.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, grammar-dev
+  qualification 7 tests in 176.38s release + 22.10s compile vs 912.07s debug in
+  the prior run, package-list hygiene). Tooling update also added
+  `tools/check-quick.sh` / `tools/check.sh --quick` (nextest focused gate) and
+  documented it in `AGENTS.md`; quick-gate smoke run PASS (14 tests in 0.057s).
+  M32 remains OPEN.

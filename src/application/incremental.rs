@@ -72,28 +72,95 @@ pub fn incremental_outline_parse(
     // Fall back to the narrow numeric-literal certificate for edits outside
     // parseable top-level declaration slices. Language-specific keyword and
     // identifier validity stays owned by `parse_outline` on the local slice.
-    let old_digits = old_part.bytes().all(|byte| byte.is_ascii_digit());
-    let new_digits = new_part.bytes().all(|byte| byte.is_ascii_digit());
-    if old_digits && new_digits && !old_part.is_empty() {
-        let before_ident = start
-            .checked_sub(1)
-            .and_then(|index| before_source.as_bytes().get(index))
-            .is_some_and(|byte| is_identifier_byte(*byte));
-        let after_ident = before_source
-            .as_bytes()
-            .get(end)
-            .is_some_and(|byte| is_identifier_byte(*byte));
-        if !before_ident && !after_ident {
-            for declaration in &before.declarations {
-                let signature = declaration.signature;
-                if edit.start < signature.end() && edit.end > signature.start() {
-                    return None;
-                }
-            }
-            return Some(before.clone());
-        }
+    if numeric_literal_edit_preserved(before_source, before, edit) {
+        return Some(before.clone());
     }
     None
+}
+
+/// Validate that `after` equals the conservative incremental outline update for
+/// `edit` without materializing a full cloned `ParseResult`.
+#[must_use]
+pub fn incremental_outline_matches(
+    language: Language,
+    before_source: &str,
+    before: &ParseResult,
+    edit: &Edit,
+    after_source: &str,
+    after: &ParseResult,
+) -> bool {
+    if edit.validate(before_source).is_err() {
+        return false;
+    }
+    let start = edit.start as usize;
+    let end = edit.end as usize;
+    if after_source.len() != before_source.len() - (end - start) + edit.replacement.len() {
+        return false;
+    }
+    if edit.start == edit.end {
+        return false;
+    }
+    if edit.replacement.is_empty() {
+        return delete_declaration_line(language, before_source, before, edit, after_source)
+            .is_some_and(|expected| &expected == after);
+    }
+    if end - start != edit.replacement.len() {
+        return false;
+    }
+    let Some(old_part) = before_source.get(start..end) else {
+        return false;
+    };
+    let new_part = edit.replacement.as_str();
+    if old_part.contains('\n') || new_part.contains('\n') {
+        return false;
+    }
+    if let Some((outer_index, block_len, replacement)) =
+        local_declaration_slice_replacement(language, before_source, before, edit, after_source)
+    {
+        if after.documentation_fragments != before.documentation_fragments
+            || after.diagnostics != before.diagnostics
+            || after.declarations.len() != before.declarations.len()
+        {
+            return false;
+        }
+        let suffix = outer_index + block_len;
+        return after.declarations[..outer_index] == before.declarations[..outer_index]
+            && after.declarations[outer_index..suffix] == replacement[..]
+            && after.declarations[suffix..] == before.declarations[suffix..];
+    }
+    if numeric_literal_edit_preserved(before_source, before, edit) {
+        return after == before;
+    }
+    false
+}
+
+fn numeric_literal_edit_preserved(before_source: &str, before: &ParseResult, edit: &Edit) -> bool {
+    let start = edit.start as usize;
+    let end = edit.end as usize;
+    let Some(old_part) = before_source.get(start..end) else {
+        return false;
+    };
+    let new_part = edit.replacement.as_str();
+    if !old_part.bytes().all(|byte| byte.is_ascii_digit())
+        || !new_part.bytes().all(|byte| byte.is_ascii_digit())
+        || old_part.is_empty()
+    {
+        return false;
+    }
+    let before_ident = start
+        .checked_sub(1)
+        .and_then(|index| before_source.as_bytes().get(index))
+        .is_some_and(|byte| is_identifier_byte(*byte));
+    let after_ident = before_source
+        .as_bytes()
+        .get(end)
+        .is_some_and(|byte| is_identifier_byte(*byte));
+    if before_ident || after_ident {
+        return false;
+    }
+    !before.declarations.iter().any(|declaration| {
+        edit.start < declaration.signature.end() && edit.end > declaration.signature.start()
+    })
 }
 
 fn relative_scope_in_block(
@@ -128,6 +195,25 @@ fn local_declaration_slice_parse(
     edit: &Edit,
     after_source: &str,
 ) -> Option<ParseResult> {
+    let (outer_index, block_len, replacement) =
+        local_declaration_slice_replacement(language, before_source, before, edit, after_source)?;
+    let mut declarations = before.declarations[..outer_index].to_vec();
+    declarations.extend(replacement);
+    declarations.extend_from_slice(&before.declarations[outer_index + block_len..]);
+    Some(ParseResult {
+        declarations,
+        documentation_fragments: before.documentation_fragments.clone(),
+        diagnostics: before.diagnostics.clone(),
+    })
+}
+
+fn local_declaration_slice_replacement(
+    language: Language,
+    before_source: &str,
+    before: &ParseResult,
+    edit: &Edit,
+    after_source: &str,
+) -> Option<(usize, usize, Vec<Declaration>)> {
     if !before.diagnostics.is_empty() {
         return None;
     }
@@ -210,14 +296,7 @@ fn local_declaration_slice_parse(
             documentation: old.documentation,
         });
     }
-    let mut declarations = before.declarations[..outer_index].to_vec();
-    declarations.extend(replacement);
-    declarations.extend_from_slice(&before.declarations[outer_index + block.len()..]);
-    Some(ParseResult {
-        declarations,
-        documentation_fragments: before.documentation_fragments.clone(),
-        diagnostics: before.diagnostics.clone(),
-    })
+    Some((outer_index, block.len(), replacement))
 }
 
 fn standalone_declarations(
@@ -370,4 +449,124 @@ fn delete_declaration_line(
         documentation_fragments: documentation,
         diagnostics: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse_outline;
+
+    fn verify(language: Language, before_source: &str, after_source: &str, edit: Edit) {
+        let before = parse_outline(before_source, language).unwrap();
+        let after = parse_outline(after_source, language).unwrap();
+        let expected =
+            incremental_outline_parse(language, before_source, &before, &edit, after_source);
+        let expected_match = expected.as_ref().is_some_and(|result| result == &after);
+        assert_eq!(
+            incremental_outline_matches(
+                language,
+                before_source,
+                &before,
+                &edit,
+                after_source,
+                &after
+            ),
+            expected_match
+        );
+        assert_eq!(
+            incremental_outline_matches(
+                language,
+                before_source,
+                &before,
+                &edit,
+                after_source,
+                &before
+            ),
+            expected.as_ref().is_some_and(|result| result == &before)
+        );
+    }
+
+    #[test]
+    fn matches_agrees_with_incremental_outline_parse_across_edit_shapes() {
+        let js = "export function alpha(x) {\n  return x + 1;\n}\nexport function beta() { return 2; }\nconst value = 42;\n";
+        let js_before = parse_outline(js, Language::JavaScript).unwrap();
+        let js_rename = js.replacen("alpha", "gamma", 1);
+        verify(
+            Language::JavaScript,
+            js,
+            &js_rename,
+            Edit::new(
+                js.find("alpha").unwrap() as u32,
+                (js.find("alpha").unwrap() + 5) as u32,
+                "gamma",
+            ),
+        );
+        let js_number = js.replacen("42", "99", 1);
+        verify(
+            Language::JavaScript,
+            js,
+            &js_number,
+            Edit::new(
+                js.rfind("42").unwrap() as u32,
+                (js.rfind("42").unwrap() + 2) as u32,
+                "99",
+            ),
+        );
+        let line_start = js.find("export function beta").unwrap();
+        let line_end = line_start + "export function beta() { return 2; }\n".len();
+        let js_delete = format!("{}{}", &js[..line_start], &js[line_end..]);
+        verify(
+            Language::JavaScript,
+            js,
+            &js_delete,
+            Edit::new(line_start as u32, line_end as u32, ""),
+        );
+        let js_insert = format!("{js}// inserted\n");
+        verify(
+            Language::JavaScript,
+            js,
+            &js_insert,
+            Edit::new(js.len() as u32, js.len() as u32, "// inserted\n"),
+        );
+        assert!(!incremental_outline_matches(
+            Language::JavaScript,
+            js,
+            &js_before,
+            &Edit::new(js.len() as u32, js.len() as u32, "// inserted\n"),
+            &js_insert,
+            &parse_outline(&js_insert, Language::JavaScript).unwrap(),
+        ));
+
+        let py = "def alpha(x):\n    return x + 1\n\ndef beta():\n    return 2\n";
+        let py_rename = py.replacen("alpha", "gamma", 1);
+        verify(
+            Language::Python,
+            py,
+            &py_rename,
+            Edit::new(
+                py.find("alpha").unwrap() as u32,
+                (py.find("alpha").unwrap() + 5) as u32,
+                "gamma",
+            ),
+        );
+        let py_number = py.replacen("1", "7", 1);
+        let pos = py.find("1").unwrap();
+        verify(
+            Language::Python,
+            py,
+            &py_number,
+            Edit::new(pos as u32, (pos + 1) as u32, "7"),
+        );
+        // Mismatched shape must not report a match.
+        let py_before = parse_outline(py, Language::Python).unwrap();
+        let py_fresh = parse_outline("def other():\n    pass\n", Language::Python).unwrap();
+        assert!(!incremental_outline_matches(
+            Language::Python,
+            py,
+            &py_before,
+            &Edit::new(pos as u32, (pos + 1) as u32, "7"),
+            &py_number,
+            &py_fresh,
+        ));
+    }
 }

@@ -30,10 +30,9 @@ impl RelationshipIndex {
             return None;
         }
         let edit = incremental::minimal_edit_pub(old_source, source)?;
-        let expected_matches = crate::application::incremental_outline_parse(
-            language, old_source, old_parsed, &edit, source,
-        )
-        .is_some_and(|expected| &expected == parsed);
+        let expected_matches = crate::application::incremental_outline_matches(
+            language, old_source, old_parsed, &edit, source, parsed,
+        );
         let declaration_name_edit = if !expected_matches
             && old_parsed.diagnostics.is_empty()
             && parsed.diagnostics.is_empty()
