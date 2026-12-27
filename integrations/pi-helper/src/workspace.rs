@@ -154,6 +154,17 @@ impl WorkspaceIndexStore {
         }
     }
 
+    pub(super) fn cached_parsed_verified(
+        &self,
+        path: &str,
+        source: VerifiedSource<'_>,
+    ) -> Option<std::sync::Arc<code_outline::ParseResult>> {
+        match self {
+            Self::Eager(_) => None,
+            Self::Lazy(index) => index.cached_parsed_verified(path, source),
+        }
+    }
+
     pub(super) fn upsert_verified(
         &mut self,
         path: &str,

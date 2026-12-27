@@ -213,7 +213,12 @@ compiler fallback.
   `--scale` mode the workspace index is source-backed: cold files retain compact
   declaration names/qualified-chain hashes and materialize declaration details
   from validated disk reads on candidate lookup, with a bounded source+parsed
-  cache and stamp/content-identity freshness validation. Default (bounded)
+  cache and stamp/content-identity freshness validation.
+  `cached_parsed_verified(path, VerifiedSource)` exposes a cached parsed `Arc`
+  only when source identity matches, so helper document refresh/relationship
+  consumers reuse one parsed artifact instead of reparsing the same source;
+  helper `context`/`outline` also reuse the live-check result computed during
+  document open when relationship state matches the verified source. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

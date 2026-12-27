@@ -3144,3 +3144,64 @@ the runtime declarations path.
   PASS; canonical `tools/check.sh` PASS (rustfmt, architecture rules, full
   clippy matrix, default/analysis/application suites, release grammar
   qualification 7 tests in 100.68 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 64 — Reuse workspace cached parsed artifact and live-check result on helper Core open path (2026-12-27)
+
+### Duplicate legacy/Core parse feasibility probe
+Before landing changes, prototyped deriving legacy declarations from Core
+`ParsePlan::FullSyntax` trees via `engine::facts::extract_syntax_facts` over
+679 frozen JS/TS/Python files (79 fixtures + 600 corpus files):
+- only **4/679** files matched legacy declaration kind/name/range exactly;
+- 636 had matching counts but mismatched roles/spans (legacy includes nested
+  members/properties, excludes some Core facts, and uses different range
+  endpoints); legacy `ParseResult` also needs exact signature/documentation/
+  parent/own scope IDs for workspace and relationship consumers.
+- Conclusion: current Core syntax facts are not a safe drop-in for legacy
+  declaration ownership; eliminating the remaining helper legacy parse requires
+  language-owned declaration lowering with legacy-compatible signature/scope
+  contracts. The temporary prototype was not retained; this is a recorded
+  blocker/criterion for future work.
+
+### Implemented duplicate elimination (integration retained)
+1. **Workspace cached parsed artifact reuse**: added
+   `SourceBackedWorkspaceIndex::cached_parsed_verified(path, VerifiedSource)`
+   returning the bounded cached parsed `Arc<ParseResult>` only when the source
+   identity matches the indexed file and cache entry. Helper
+   `optional_parse_for_refresh` checks this verified cache before incremental/
+   full legacy parsing, passing the already-computed `VerifiedSource` (no extra
+   hash). Search/context of the same file now share one parsed Arc between the
+   workspace index cache, helper runtime artifact cache and relationship/
+   workspace consumers instead of allocating a second legacy parse.
+2. **Single live-checks pass on open**: helper `context`/`outline` previously
+   ran `live_checks_json` once inside `update_document` (open branch, result
+   discarded) and again after indexing. They now reuse the open feedback
+   `checks` JSON when the relationship state matched the verified source;
+   unchanged/fallback paths still recompute.
+
+### Measurements and parity (release, frozen corpora)
+- Search→context flow on frozen large-5m (`search fn_26000` then `context`,
+  repeated runs):
+  - baseline c68: `context` after search **295.9 / 308.5 ms**; HWM/RSS
+    **89,108 / 89,248 KiB**;
+  - final c69: **255.4 / 254.5 ms** (−13.7% / −17.5%); HWM/RSS
+    **83,620 / 83,676 KiB** (−5,488 / −5,572 KiB, ≈−6.2%);
+  - search latency ~49–54 ms unchanged; search/context response JSON SHA-256
+    identical in every run. Eliminated duplicate cached+helper parsed state
+    (~5.5 MiB) plus one full legacy parse (~45 ms).
+- Repeated `context` over 100 small frozen corpus Python files:
+  - c67 (no live-check reuse) median ~119.4 ms / 100 files;
+  - c68/c69 (dedup live checks): ~100.6–92.3 ms / 100 files (~15–23% faster
+    by run); response payload hash identical.
+- Fresh single large-5m `context` c68→c69: HWM 69,556→69,004 KiB, RSS
+  61,328→61,116 KiB, latency ~462.8→460.2 ms (noise/unchanged); context+edit
+  response JSON exact (4/4).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; new `cached_parsed_verified` identity
+  assertions in `application_workspace_lazy` PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  search/context hashes exact; workspace lazy cached-parse assertions PASS;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 105.80 s, package-list hygiene). M32 remains OPEN.

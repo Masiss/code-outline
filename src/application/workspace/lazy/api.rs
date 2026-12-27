@@ -186,6 +186,25 @@ impl SourceBackedWorkspaceIndex {
         }
     }
 
+    /// Borrow the cached parsed outline for a caller-verified source identity
+    /// without reparsing; used by helper document/relationship consumers after
+    /// workspace lookup materialized the same file.
+    #[must_use]
+    pub fn cached_parsed_verified(
+        &self,
+        path: &str,
+        source: VerifiedSource<'_>,
+    ) -> Option<std::sync::Arc<crate::outline::ParseResult>> {
+        let id = self.find_path(path)?;
+        let file = self.files.get(id as usize).and_then(Option::as_ref)?;
+        let identity = source.identity();
+        if file.identity != identity.as_u128() {
+            return None;
+        }
+        let entry = self.cache.get(&id)?;
+        (entry.identity == identity.as_u128()).then(|| std::sync::Arc::clone(&entry.parsed))
+    }
+
     pub fn context(
         &self,
         candidate: &crate::application::workspace::types::SymbolCandidate,

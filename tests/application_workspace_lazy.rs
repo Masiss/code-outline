@@ -1,7 +1,8 @@
 #![cfg(feature = "application")]
 
 use code_outline::application::{
-    IndexLimits, SourceBackedWorkspaceIndex, WorkspaceError, WorkspaceIndex, WorkspaceRoot,
+    IndexLimits, SourceBackedWorkspaceIndex, VerifiedSource, WorkspaceError, WorkspaceIndex,
+    WorkspaceRoot,
 };
 use code_outline::{Language, parse_outline};
 use std::path::Path;
@@ -109,6 +110,17 @@ fn source_backed_index_matches_workspace_index_and_rejects_stale_sources() {
             "context {query} {path}"
         );
     }
+
+    // A verified cached parse can be reused without another outline parse.
+    let box_source = std::fs::read_to_string(root_path.join("src/Box.java")).unwrap();
+    assert!(
+        lazy.cached_parsed_verified("src/Box.java", VerifiedSource::new(&box_source))
+            .is_some()
+    );
+    assert!(
+        lazy.cached_parsed_verified("src/Box.java", VerifiedSource::new("different"))
+            .is_none()
+    );
 
     // Mutating disk content invalidates the source-backed candidate read.
     std::fs::write(

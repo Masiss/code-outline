@@ -530,14 +530,19 @@ impl Service {
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
-        let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.update_document(
+        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
+        let feedback = self.update_document(
             relative,
             language,
             Arc::clone(&source),
             parsed.clone(),
             verified,
         )?;
+        let opened_checks = feedback
+            .get("opened")
+            .and_then(Value::as_bool)
+            .filter(|opened| *opened)
+            .and_then(|_| feedback.get("checks").cloned());
         let refresh_relationship = !self.relationship.matches_source_verified(relative, verified);
         let _ = self.index_source_parsed_with_before_verified(
             relative,
@@ -547,7 +552,10 @@ impl Service {
             refresh_relationship,
             None,
         )?;
-        let checks_json = self.live_checks_json(relative, &[], None);
+        let checks_json = match opened_checks {
+            Some(checks) if !refresh_relationship => checks,
+            _ => self.live_checks_json(relative, &[], None),
+        };
         let source = self
             .documents
             .get(relative)
@@ -678,14 +686,19 @@ impl Service {
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
-        let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.update_document(
+        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
+        let feedback = self.update_document(
             relative,
             language,
             Arc::clone(&source),
             parsed.clone(),
             verified,
         )?;
+        let opened_checks = feedback
+            .get("opened")
+            .and_then(Value::as_bool)
+            .filter(|opened| *opened)
+            .and_then(|_| feedback.get("checks").cloned());
         let refresh_relationship = !self.relationship.matches_source_verified(relative, verified);
         let _ = self.index_source_parsed_with_before_verified(
             relative,
@@ -695,7 +708,10 @@ impl Service {
             refresh_relationship,
             None,
         )?;
-        let checks_json = self.live_checks_json(relative, &[], None);
+        let checks_json = match opened_checks {
+            Some(checks) if !refresh_relationship => checks,
+            _ => self.live_checks_json(relative, &[], None),
+        };
         let state = self
             .documents
             .get(relative)
@@ -867,7 +883,7 @@ impl Service {
                 .flatten()
                 .map(|parsed| (Arc::clone(&state.source), parsed))
         });
-        let parsed = self.optional_parse_for_refresh(relative, language, &source);
+        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
         let feedback = self.update_document(
             relative,
             language,
@@ -909,14 +925,19 @@ impl Service {
         relative: &str,
         language: Language,
         source: &str,
+        verified: VerifiedSource<'_>,
     ) -> Option<Arc<ParseResult>> {
         let document_current = self
             .documents
             .get(relative)
             .is_some_and(|state| state.source.as_ref() == source);
         if document_current {
-            None
-        } else if let Some(state) = self.documents.get(relative)
+            return None;
+        }
+        if let Some(parsed) = self.index.cached_parsed_verified(relative, verified) {
+            return Some(parsed);
+        }
+        if let Some(state) = self.documents.get(relative)
             && state.language == language
         {
             let previous_parsed = self
