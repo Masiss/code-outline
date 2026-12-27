@@ -1096,3 +1096,56 @@ same probe; 41 fresh tokenizations, 61 alternating edits, host noisy)
   `cargo test --features application -- --test-threads=1` pass; helper protocol
   47 pass; application clippy `-D warnings` pass; fmt applied. Canonical gate
   to run after commit.
+
+### Canonical verification (checkpoint 27 source)
+- `tools/check.sh` PASS on `b9a8ba2` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 670.99s, package
+  hygiene). Grammar-dev stress test support was adapted to use
+  `LexDocument::without_checkpoints` (`b9a8ba2`).
+
+## Checkpoint 28 — Selective materialization probe: item-summary diagnostic session (2026-12-27)
+
+### Motivation
+The M31 receipts record helper 5 MiB general sync HWM 445,824 KiB and core/
+application 5 MiB edit HWM ~253,000 KiB. Fresh measurement on the frozen
+`.cache/m22-scale/large-5m/src/large.js` (5,242,607 bytes, 104,694 top-level
+items) with current source shows the full-syntax `IncrementalSession` retains
+133,808,708 logical bytes (tree 75,798,936; lex tokens 26,382,888; checkpoints
+26,382,900; interned state table 1,377), open HWM 185,900 KiB, and median/p95
+12.06/18.00 ms for 20 mid-file same-length identifier edits. The helper's
+declaration/relationship/runtime snapshots never query this Core tree; it is
+materialized solely to obtain full-syntax status/diagnostics and incremental
+edit validation.
+
+### Prototype (temporary example removed)
+Implemented a self-contained research prototype that:
+- retains source + incremental `LexDocument` + per-top-level-item summaries
+  (`start_tok`, `end_tok`, status, diagnostics), dropping each item's green tree
+  immediately after parsing;
+- on edit, runs in-place incremental lexing, reuses unaffected prefix/suffix
+  item summaries (shifting token indices/diagnostic spans), reparses only the
+  fresh middle item range, and falls back to full item reparse on boundary
+  uncertainty;
+- compares resulting status/diagnostics with a fresh full `IncrementalSession`.
+
+Release results (separate processes for HWM; same 20 alternating mid-file
+identifier edits; parity true, 0 fallbacks):
+- `summary-open`: 66,332 KiB HWM, 388.13 ms open, estimated retained 66,398,380B
+  (source 5,242,607; tokens/checkpoints ~52.8MB; item summaries ~8.3MB; tree
+  eliminated) vs base 185,900 KiB HWM, 417.70 ms, 133,808,708B.
+- `summary-edit`: HWM 94,684 KiB, p50/p95 5.21/11.60 ms vs base HWM 185,608 KiB,
+  p50/p95 12.06/18.00 ms. HWM growth during edits reflects temporary old/new
+  item vectors; production would mutate/splice in place to lower the edit peak.
+- Open parse recognition time is unchanged (full syntax must still be parsed for
+  diagnostics); the win is retained memory and edit work from not retaining/
+  rebuilding the full tree and root item vector.
+
+### Decision / next step
+Retain as a promising selective-materialization track (ARCHITECTURE §0
+directions 1/11/14, Astra problem 3/H3). Production candidate: an engine
+diagnostics-only item-summary session used adaptively for clean helper/workspace
+documents (falling back to full `IncrementalSession` when recovery/opaque/
+query needs require tree materialization), with transactional rollback,
+cancellation/budget parity and lazy query materialization. Not productionized in
+this checkpoint; temporary example removed.
