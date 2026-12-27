@@ -1391,29 +1391,53 @@ items; helper `--scale` open + 10 rename syncs; noisy host, not formal gate)
   mixed/serde suites, grammar-dev qualification 7 tests 702.13s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
 
-## Checkpoint 33 — Shared parsed outline artifact ownership for Outline backends (2026-12-27)
 
-### Change
-- `ApplicationRuntime` Outline backend now stores `Arc<ParseResult>` instead of
-  cloning caller-supplied parsed outlines/edits. Added
-  `open_with_bound_parsed_shared`, `apply_edit_with_parsed_shared`, and
-  `outline_artifact` accessor; existing borrowed APIs keep compatibility by
-  wrapping a clone. Pi helper open/edit paths now pass shared Arc parsed
-  artifacts, avoiding one full `ParseResult` deep clone per open/edit for
-  Outline-backed languages while preserving source-bound validation and
-  revision semantics.
-- Regression `outline_runtime_shares_parsed_artifacts_without_deep_clone`
-  verifies `Arc::ptr_eq` across open and edit; helper protocol 47 + process
-  tests, full application suite, clippy `-D warnings`, architecture rules pass.
+## Checkpoint 34 — Per-file front-coded workspace name prototype and comparative measurement (2026-12-27)
 
-### Comparative measurement (release, synthetic 5,000,044B Rust file, 111,112
-items; helper `--scale` open + 10 rename syncs; noisy host, not formal gate)
-- Before (checkpoint 32 helper): HWM 280,752 KiB, RSS 258,176 KiB, open
-  226.22ms, edit p50 26.69ms.
-- After (shared parsed artifact): HWM 268,808 KiB (−11,944 KiB), RSS 244,380 KiB
-  (−13,796 KiB), open 220.74ms, edit p50 26.32ms. No behavioral output change
-  observed; remaining memory is legacy outline/relationship/workspace working
-  state rather than duplicated parsed artifact copies.
+### Prototype (temporary probe removed; frozen corpus-50k)
+- Tested a genuinely alternative workspace declaration representation on the
+  frozen 50,000-file corpus (3,827,252 declarations, 35,415,402 raw declaration
+  name bytes, max 120 names/file): declarations keep the compact 11-byte
+  bit-packed record but store a per-file name id; each file's sorted distinct
+  names are front-coded in 16-name restart blocks (1-byte prefix length +
+  suffix bytes; per-name `u16` offsets; UTF-8-unsafe partial prefixes handled
+  by decoding raw bytes and validating only the final reconstructed name).
+  Names are resolved through a tag+ref bucket index (`1 << 18` buckets, 5 bytes
+  per entry), with compact single-ownership path arena/hash table and no
+  source storage. A counting global allocator measured live heap delta in
+  separate processes; both indices parsed the same corpus and were compared on
+  insert, lookup, update and retained-byte parity.
+- Prototype outcome: **not retained in production**. It saved modest physical
+  memory and built/updated faster, but direct random-access name slices
+  disappeared and duplicate-heavy lookups regressed; production integration
+  would also need adaptive raw-table fallback for files exceeding prototype
+  offset/id limits, collision-group exactness, rename/incremental-table
+  maintenance and new retained-byte accounting tests.
 
-### Canonical verification
-- To rerun after commit.
+### Comparative results (release, noisy host, single-process parity + separate
+single-mode live heap; not a formal gate)
+- Block size sweep (16 / 8 / 4): front name table 17,907,439 / 19,792,244 /
+  23,378,527 bytes (vs 35,415,402 raw name bytes). All modes produced
+  **0 lookup mismatches** on 20,132 sampled lookups (17,382 distinct names:
+  17,262 single-occurrence, 120 multi-occurrence), **0 update mismatches** on
+  100 same-length rename upserts, and matched path/symbol ordering/truncation.
+- Block 16 insert: current 3,789.3 ms vs proto 1,863.2 ms; update: current
+  101.96 ms vs proto 6.40 ms (100 updates). Lookup: single-occurrence names
+  current 17.28 ms vs proto 12.76 ms (proto faster); multi-occurrence names
+  current 32.72 ms vs proto 118.32 ms (~3.6× slower); occurrence-weighted all
+  lookups current 1,180.47 ms vs proto 3,742.50 ms. Block 4 kept single lookup
+  faster (11.34 vs 15.20 ms) and reduced multi regression to ~2.7× (87.44 vs
+  32.55 ms) at +5.47 MB name table cost.
+- Actual live heap delta (`GlobalAlloc` counter, same baseline): current
+  110,886,998 B (105.75 MiB); proto 102,282,227 B (97.54 MiB), saving
+  8,604,771 B (7.76%). Per-bucket `Vec` growth slack dominated proto overhead;
+  after `shrink_to_fit` live delta was 93,430,319 B (89.10 MiB) for block 16,
+  saving 17,456,679 B (15.74%), and 98,901,407 B for block 4 (10.8%), at the
+  cost of a temporary copy peak and higher RSS from allocator retention.
+- Observation: current `IndexStats::retained_logical_bytes` reported
+  164,877,332 B for the same index while live heap was 110,886,998 B because
+  `name_arena` is charged 2× and name-index buckets are charged logically;
+  accounting remains conservative, but physical memory comparisons should use
+  the measured live heap. The larger frontier is not tighter encoding of the
+  same declaration metadata, but eliminating or lazily deriving stored
+  declaration/name/range state and sharing computation across capabilities.
