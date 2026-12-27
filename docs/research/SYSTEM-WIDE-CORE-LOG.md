@@ -1717,3 +1717,50 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 616.65s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 40 — Lazy/cold workspace declaration metadata prototype (2026-12-27)
+
+### Prototype (temporary probe removed; frozen corpus-50k)
+- Competing design for the remaining 110.9 MiB live `WorkspaceIndex` footprint:
+  store only per-file sorted front-coded declaration names (17,907,439 B) plus a
+  flat sorted `(name_hash u32, packed file_id<<16|name_id)` reference table and
+  single-copy path/file metadata; **omit per-declaration ranges, signatures,
+  kinds, scope indices and raw name arena entirely**. Lookup computes the query
+  hash, binary-searches the hash range, exact-verifies the query by decoding the
+  file's front-coded name table, sorts matching files by path, and lazily reads
+  + `parse_outline`s candidate files through a root/source provider to return
+  the requested declaration candidates; truncation is determined without
+  parsing all matching files once the limit is reached.
+- Parity checks against current `WorkspaceIndex` on corpus-50k (50,000 files,
+  3,827,252 declarations): 43,042 sampled unqualified queries matched every
+  candidate field and truncation flag (including 6,120 truncated common-name
+  queries); 100 path-filtered queries also matched with 0 mismatches.
+
+### Comparative measurement (release, counting allocator single-mode; noisy host)
+- Current `WorkspaceIndex`: live heap delta **110,886,998 B (105.75 MiB)**;
+  retained logical 164,877,332 B; insert 4,728.9 ms (both-mode 3,921.6 ms).
+- Lazy prototype: live heap delta **57,884,455 B (55.20 MiB)**; reported
+  57,884,399 B (names 17,907,439 + other 39,976,960); saving **53,002,543 B
+  (47.8% of live; 50.5 MiB)**. Insert 470.8 ms + sort/finalize 63.7 ms (~9×
+  faster than current index build because no compact symbol/name-index work).
+- Lookup latency: current 1,607.40 ms vs lazy cold 12,043.70 ms for 43,042
+  queries (~37 µs vs ~280 µs per query, ~7.5× slower) due to file read +
+  `parse_outline` per matched file; a single cold query remains sub-millisecond.
+  No parsed-file cache was used in this probe.
+
+### Trade-off / decision
+- Lazy/cold metadata is the first representation yielding a ~2× reduction in
+  workspace live memory at 50k scale, but changes `WorkspaceIndex` from a
+  self-contained in-memory snapshot to a source-backed query index: it requires
+  a source provider/root, source-identity validation against disk staleness,
+  reparse for qualified lookup/context/checks, and a sorted-ref update strategy
+  (or rebuild) instead of current incremental index maintenance. Not integrated
+  as a production replacement yet; retained as the leading scale-index research
+  direction (potential helper-source-backed cold index with bounded parsed-file
+  cache). No production code changed in this checkpoint.
+
+### Verification
+- Prototype parity and measurements completed on frozen corpus-50k; temporary
+  probe removed from repository. Docs-only change; `git diff --check` checked.
+  Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per AGENTS
+  docs-only rule. M32 remains OPEN.
