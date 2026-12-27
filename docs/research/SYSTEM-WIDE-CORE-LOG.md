@@ -1385,8 +1385,11 @@ items; helper `--scale` open + 10 rename syncs; noisy host, not formal gate)
   observed; remaining memory is legacy outline/relationship/workspace working
   state rather than duplicated parsed artifact copies.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 33 source)
+- `tools/check.sh` PASS on `60091c4` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 702.13s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
 
 ## Checkpoint 33 — Shared parsed outline artifact ownership for Outline backends (2026-12-27)
 
