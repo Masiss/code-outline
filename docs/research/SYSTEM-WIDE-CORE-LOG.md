@@ -3986,3 +3986,44 @@ the exact fallback for the 8 known shapes.
   PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 106.85 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 79 — Zero-copy borrowed frontend-token passive extraction experiment and view fast path (2026-12-27)
+
+### Experiment — zero-copy borrowed frontend token slice for passive extraction
+Hypothesis: avoid materializing a second owned token vector by borrowing engine
+frontend `LexedSource` tokens directly through an optimized `BorrowedTokenView`
+for passive relationship extraction (JS/TS/Python), retaining custom scanner
+fallback for embedded constructs.
+Result on 13,714 fixture + corpus files:
+- Relationship snapshot hash **exact** (`ORACLE_EXACT`).
+- Runtime after fusing BorrowedTokenView validation/classification into one
+  table-driven pass: **5.8–6.0 s** vs custom single-pass scanner baseline
+  **4.8–5.0 s** (~+20%), peak RSS ~6.9–7.3 MB vs ~6.5–6.7 MB.
+- Even zero-copy, engine lossless token vector production plus borrowed-view
+  index construction exceeds the cost of the lightweight relationship scanner
+  on this passive path; extraction unification prototype was reverted.
+
+### Retained change
+- Optimized `BorrowedTokenView::new`: instead of rescanning token specs per
+  token (`kind_name` linear spec search in JS/Python checks), precompute
+  `kind_map`, embedded-token rejection and string-kind lookup tables once per
+  language and fuse validation/mapping into the single token pass. This
+  accelerates the active runtime-token relationship path without changing
+  lexical semantics.
+
+### Result / evidence
+- Helper c89→c90 active large-5m `context`: **555.2/524.2/517.7 ms →
+  519.8/504.1/503.5 ms** (~2–5% faster; responses exact hash
+  `87e4dd68ea759991`; HWM ~65.6–65.9 → ~67.2 MB within run/allocator noise).
+- Helper c89→c90: **9,000 corpus `context` 0 diffs**; 48 JS/TS fixture 0 diffs;
+  Python 500 corpus `context` 0 diffs (same hash `5ee47fbf0acf94ac`);
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  9,000 corpus/fixture/Python/large-5m response parity exact; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 97.02 s, package-list hygiene). M32 remains OPEN.

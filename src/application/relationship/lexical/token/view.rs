@@ -204,50 +204,6 @@ impl<'a> BorrowedTokenView<'a> {
         }
         let frontend = crate::engine::registry::frontend_for_language(language)?;
         let specs = frontend.spec().token_kinds;
-        let kind_name = |kind: u16| {
-            specs
-                .iter()
-                .find(|spec| spec.id == kind)
-                .map_or("", |spec| spec.name)
-        };
-        if matches!(language, Language::JavaScript | Language::TypeScript) {
-            for item in lossless {
-                let name = kind_name(item.kind);
-                if matches!(name, "template" | "regex" | "jsx")
-                    || item.is_error()
-                    || item.is_missing()
-                {
-                    return None;
-                }
-            }
-        } else if language == Language::Python {
-            let bytes = source.as_bytes();
-            if bytes
-                .windows(2)
-                .any(|pair| pair == b"\\\n" || pair == b"\\\r")
-                || source.contains("::")
-            {
-                return None;
-            }
-            for item in lossless {
-                if kind_name(item.kind) == "string" {
-                    let text = item.text(source);
-                    let lower = text.as_bytes();
-                    if lower
-                        .first()
-                        .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
-                        || (lower
-                            .get(1)
-                            .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
-                            && lower
-                                .first()
-                                .is_some_and(|byte| matches!(byte, b'r' | b'R' | b'b' | b'B')))
-                    {
-                        return None;
-                    }
-                }
-            }
-        }
         let max_id = specs
             .iter()
             .map(|spec| usize::from(spec.id))
@@ -255,7 +211,10 @@ impl<'a> BorrowedTokenView<'a> {
             .unwrap_or(0)
             + 1;
         let mut kind_map: Vec<Option<TokenKind>> = vec![None; max_id];
+        let mut reject_embedded = vec![false; max_id];
+        let mut string_kind = vec![false; max_id];
         for spec in specs {
+            let id = usize::from(spec.id);
             let kind = match spec.name {
                 "ident" | "keyword" => Some(TokenKind::Ident),
                 "number" => Some(TokenKind::Number),
@@ -266,8 +225,29 @@ impl<'a> BorrowedTokenView<'a> {
                 "directive" => Some(TokenKind::Directive),
                 _ => None,
             };
-            if let Some(slot) = kind_map.get_mut(usize::from(spec.id)) {
+            if let Some(slot) = kind_map.get_mut(id) {
                 *slot = kind;
+            }
+            if matches!(spec.name, "template" | "regex" | "jsx")
+                && let Some(slot) = reject_embedded.get_mut(id)
+            {
+                *slot = true;
+            }
+            if spec.name == "string"
+                && let Some(slot) = string_kind.get_mut(id)
+            {
+                *slot = true;
+            }
+        }
+        let is_js_like = matches!(language, Language::JavaScript | Language::TypeScript);
+        if language == Language::Python {
+            let bytes = source.as_bytes();
+            if bytes
+                .windows(2)
+                .any(|pair| pair == b"\\\n" || pair == b"\\\r")
+                || source.contains("::")
+            {
+                return None;
             }
         }
         let bytes = source.as_bytes();
@@ -283,8 +263,37 @@ impl<'a> BorrowedTokenView<'a> {
                 }
                 continue;
             }
-            if item.is_error() || item.is_missing() || mapped.is_none() {
+            if item.is_error()
+                || item.is_missing()
+                || mapped.is_none()
+                || (is_js_like
+                    && reject_embedded
+                        .get(usize::from(item.kind))
+                        .copied()
+                        .unwrap_or(false))
+            {
                 return None;
+            }
+            if language == Language::Python
+                && string_kind
+                    .get(usize::from(item.kind))
+                    .copied()
+                    .unwrap_or(false)
+            {
+                let text = item.text(source);
+                let lower = text.as_bytes();
+                if lower
+                    .first()
+                    .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
+                    || (lower
+                        .get(1)
+                        .is_some_and(|byte| matches!(byte, b'f' | b'F' | b't' | b'T'))
+                        && lower
+                            .first()
+                            .is_some_and(|byte| matches!(byte, b'r' | b'R' | b'b' | b'B')))
+                {
+                    return None;
+                }
             }
             let kind = mapped?;
             let start = item.span.start as usize;
@@ -295,7 +304,7 @@ impl<'a> BorrowedTokenView<'a> {
             let runtime_bits = u32::try_from(runtime_index).ok()?.checked_shl(8)?;
             let mut variants = 1u8;
             if kind == TokenKind::Ident
-                && matches!(language, Language::JavaScript | Language::TypeScript)
+                && is_js_like
                 && bytes.get(start) == Some(&b'#')
                 && end > start + 1
             {

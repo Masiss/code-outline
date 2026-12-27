@@ -788,6 +788,10 @@ inherent name lookup. Scale active updates use a lexical snapshot tier (no
 semantic side tables) for change deltas and accept conservative declaration-name
 edit patches only after fresh `declarations_match_parsed` and clean diagnostic
 parity validation; patched active snapshots refresh their source fingerprint.
+Borrowed runtime-token views precompute per-language token class/embedded-syntax
+tables once and validate/map in one pass instead of rescanning token specs per
+token, keeping active relationship extraction cheap while passive extraction
+keeps its single-pass application scanner.
 The scale index retains the active document snapshot in a compact columnar form
 (declarations/usages/bindings with source-span-derived names rather than
 per-fact strings and wide vertex structs); declaration/usage/binding name text
