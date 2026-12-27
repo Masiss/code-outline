@@ -945,3 +945,9 @@ workspace/relationship consumers, with lower end-to-end parse cost.
 ### Verification
 - All temporary experiment files removed; tree clean relative to checkpoint 23
   (`28be991`) before this log record.
+- Canonical `tools/check.sh` PASS on `157ba7d` (all source/doc changes through
+  checkpoints 21–23): rustfmt, architecture rules, full clippy feature matrix,
+  default/analysis tests, application runtime/workspace/adapter/mixed/serde
+  suites, grammar-dev qualification (7 tests, ~719s), package hygiene. Helper
+  protocol 46 + process 3 pass separately. No source changes after that gate
+  except this log record.
