@@ -218,14 +218,14 @@ impl WorkspaceIndexStore {
         }
     }
 
-    pub(super) fn context(
+    pub(super) fn context_verified(
         &self,
         candidate: &code_outline::application::SymbolCandidate,
-        source: &str,
+        source: VerifiedSource<'_>,
     ) -> Result<WorkspaceContext, WorkspaceError> {
         match self {
-            Self::Eager(index) => index.context(candidate, source),
-            Self::Lazy(index) => index.context(candidate, source),
+            Self::Eager(index) => index.context_verified(candidate, source),
+            Self::Lazy(index) => index.context_verified(candidate, source),
         }
     }
 

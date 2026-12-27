@@ -191,9 +191,18 @@ impl SourceBackedWorkspaceIndex {
         candidate: &crate::application::workspace::types::SymbolCandidate,
         source: &str,
     ) -> Result<WorkspaceContext, WorkspaceError> {
-        if source.len() > self.limits.max_source_bytes_per_file {
+        self.context_verified(candidate, VerifiedSource::new(source))
+    }
+
+    pub fn context_verified(
+        &self,
+        candidate: &crate::application::workspace::types::SymbolCandidate,
+        source: VerifiedSource<'_>,
+    ) -> Result<WorkspaceContext, WorkspaceError> {
+        let source_text = source.as_str();
+        if source_text.len() > self.limits.max_source_bytes_per_file {
             return Err(WorkspaceError::SourceTooLarge {
-                actual: source.len(),
+                actual: source_text.len(),
                 max: self.limits.max_source_bytes_per_file,
             });
         }
@@ -212,21 +221,21 @@ impl SourceBackedWorkspaceIndex {
         {
             return Err(WorkspaceError::StaleCandidate);
         }
-        let identity = super::super::WorkspaceIndex::source_identity(source);
-        if file.identity != identity {
+        let identity = source.identity();
+        if file.identity != identity.as_u128() {
             return Err(WorkspaceError::SourceMismatch);
         }
         let language = file.language;
         let cached = self
             .cache
             .get(&id)
-            .filter(|entry| entry.identity == identity)
+            .filter(|entry| entry.identity == identity.as_u128())
             .map(|entry| std::sync::Arc::clone(&entry.parsed));
         let parsed_owned;
         let parsed: &crate::outline::ParseResult = match cached.as_deref() {
             Some(parsed) => parsed,
             None => {
-                parsed_owned = crate::parse_outline(source, language)
+                parsed_owned = crate::parse_outline(source_text, language)
                     .map_err(|_| WorkspaceError::SourceMismatch)?;
                 &parsed_owned
             }
@@ -235,7 +244,7 @@ impl SourceBackedWorkspaceIndex {
             .declarations
             .get(candidate.symbol_index)
             .ok_or(WorkspaceError::StaleCandidate)?;
-        let Some(name) = declaration.name.text(source) else {
+        let Some(name) = declaration.name.text(source_text) else {
             return Err(WorkspaceError::StaleCandidate);
         };
         let kind = crate::application::types::AppSymbolKind::from(declaration.kind);
@@ -256,7 +265,7 @@ impl SourceBackedWorkspaceIndex {
         {
             return Err(WorkspaceError::StaleCandidate);
         }
-        let signature = source
+        let signature = source_text
             .get(signature_range.start as usize..signature_range.end as usize)
             .ok_or(WorkspaceError::SourceMismatch)?;
         let (signature_excerpt, signature_truncated) =
@@ -272,7 +281,7 @@ impl SourceBackedWorkspaceIndex {
             let Some(parent) = parsed.declarations.get(index as usize) else {
                 break;
             };
-            let Some(parent_name) = parent.name.text(source) else {
+            let Some(parent_name) = parent.name.text(source_text) else {
                 break;
             };
             scopes.push(ScopeFrame {

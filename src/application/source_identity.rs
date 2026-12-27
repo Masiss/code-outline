@@ -78,10 +78,6 @@ impl<'a> VerifiedSource<'a> {
     }
 }
 
-pub(crate) fn source_content_identity(source: &str) -> u128 {
-    SourceIdentity::from_source(source).as_u128()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,7 +88,10 @@ mod tests {
         let second = SourceIdentity::from_source("fn main() {}\n");
         assert_eq!(first, second);
         assert_eq!(first.byte_len(), 13);
-        assert_eq!(first.as_u128(), source_content_identity("fn main() {}\n"));
+        assert_eq!(
+            first.as_u128(),
+            SourceIdentity::from_source("fn main() {}\n").as_u128()
+        );
         assert_ne!(first.fingerprint(), 0);
         assert_ne!(first.as_u128() >> 64, 0);
         let changed = SourceIdentity::from_source("fn main() { } \n");

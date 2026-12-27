@@ -1387,28 +1387,6 @@ impl Service {
                     "symbol name exceeds index limit",
                 ));
             }
-            let mut stale = false;
-            for qualified in &lookup.candidates {
-                let candidate = &qualified.candidate;
-                let relative = candidate.path.as_str();
-                match self.load_source(relative) {
-                    Ok((language, source)) => {
-                        let verified = VerifiedSource::new(&source);
-                        if !self.index.source_matches_verified(relative, verified) {
-                            self.index_source_verified(relative, language, verified)?;
-                            stale = true;
-                        }
-                    }
-                    Err(error) if error.code == "not_found" => {
-                        self.remove_path(relative)?;
-                        stale = true;
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
-            if stale {
-                continue;
-            }
             let exact_count = lookup
                 .candidates
                 .iter()
@@ -1424,13 +1402,27 @@ impl Service {
                 .iter()
                 .filter(|qualified| qualified.match_kind == Some(QualifiedMatchKind::BareFallback))
                 .count();
+            let mut stale = false;
             let mut candidates = Vec::with_capacity(lookup.candidates.len());
-            for qualified in lookup.candidates {
-                let match_kind = qualified.match_kind;
-                let candidate = qualified.candidate;
+            for qualified in &lookup.candidates {
+                let candidate = &qualified.candidate;
                 let relative = candidate.path.as_str();
-                let (_, source) = self.load_source(relative)?;
-                let context = self.index.context(&candidate, &source).map_err(|_| {
+                let (language, source) = match self.load_source(relative) {
+                    Ok(loaded) => loaded,
+                    Err(error) if error.code == "not_found" => {
+                        self.remove_path(relative)?;
+                        stale = true;
+                        break;
+                    }
+                    Err(error) => return Err(error),
+                };
+                let verified = VerifiedSource::new(&source);
+                if !self.index.source_matches_verified(relative, verified) {
+                    self.index_source_verified(relative, language, verified)?;
+                    stale = true;
+                    break;
+                }
+                let context = self.index.context_verified(candidate, verified).map_err(|_| {
                     ServiceError::new(
                         "stale_candidate",
                         "candidate failed source identity validation",
@@ -1469,10 +1461,13 @@ impl Service {
                     "scope_path_truncated": context.scope_path_truncated,
                     "file_revision": candidate.file_revision.0,
                 });
-                if let Some(kind) = match_kind {
+                if let Some(kind) = qualified.match_kind {
                     item["qualified_match"] = serde_json::to_value(kind).unwrap_or(Value::Null);
                 }
                 candidates.push(item);
+            }
+            if stale {
+                continue;
             }
             let _ = refresh;
             let (unindexed, unindexed_truncated) = self.index.unindexed_files(MAX_ITEMS);

@@ -324,9 +324,18 @@ impl WorkspaceIndex {
         candidate: &SymbolCandidate,
         source: &str,
     ) -> Result<WorkspaceContext, WorkspaceError> {
-        if source.len() > self.limits.max_source_bytes_per_file {
+        self.context_verified(candidate, VerifiedSource::new(source))
+    }
+
+    pub fn context_verified(
+        &self,
+        candidate: &SymbolCandidate,
+        source: VerifiedSource<'_>,
+    ) -> Result<WorkspaceContext, WorkspaceError> {
+        let source_text = source.as_str();
+        if source_text.len() > self.limits.max_source_bytes_per_file {
             return Err(WorkspaceError::SourceTooLarge {
-                actual: source.len(),
+                actual: source_text.len(),
                 max: self.limits.max_source_bytes_per_file,
             });
         }
@@ -354,9 +363,7 @@ impl WorkspaceIndex {
         if canonical != *candidate {
             return Err(WorkspaceError::StaleCandidate);
         }
-        if entry.source_identity
-            != crate::application::source_identity::source_content_identity(source)
-        {
+        if entry.source_identity != source.identity().as_u128() {
             return Err(WorkspaceError::SourceMismatch);
         }
         let symbol = entry
@@ -371,7 +378,7 @@ impl WorkspaceIndex {
             .ok()
             .and_then(|end: usize| {
                 let start: usize = symbol.signature_range().start.try_into().ok()?;
-                source.get(start..end)
+                source_text.get(start..end)
             })
             .ok_or(WorkspaceError::SourceMismatch)?;
         let (signature_excerpt, signature_truncated) =

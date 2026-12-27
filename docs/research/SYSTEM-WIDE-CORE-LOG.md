@@ -2214,3 +2214,55 @@ single runs; not a formal gate)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 108.63s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 47 — Single verified source read/hash per search candidate and verified context (2026-12-27)
+
+### Problem / finding
+- Helper `search` loaded each candidate source from disk twice: once in the
+  freshness/identity loop (`load_source` + `VerifiedSource::new` +
+  `source_matches_verified`) and again in the response-building loop
+  (`load_source` + `WorkspaceIndex::context`, which re-hashed source for its
+  identity check). On large-5m each candidate query read and hashed 5 MiB at
+  least twice even when the index was fresh; lazy context also revalidated
+  identity against the supplied source separately.
+
+### Sub-experiment rejected (not retained)
+- Tried reordering helper `context`/`outline` to run `update_document` before
+  workspace/relationship indexing (skipping relationship `index_snapshot`'s
+  remote-name extraction on fresh open). Large-5m fresh `context` improved only
+  575.7 → 556.3 ms while `outline` regressed/noised 550.3 → 583.8 ms and
+  VmHWM increased 119.7 → 122.3 MiB due allocator ordering; reverted.
+
+### Change
+- Added `WorkspaceIndex::context_verified` and
+  `SourceBackedWorkspaceIndex::context_verified` accepting `VerifiedSource`;
+  existing `context(&str)` wrappers construct `VerifiedSource` once and delegate.
+  Both verify stored source identity from the already-computed identity and
+  avoid rehashing.
+- Helper `WorkspaceIndexStore::context_verified` delegates to either index.
+- Helper `search` now performs freshness validation, stale retry and response
+  context construction in a single candidate loop: one `load_source` and one
+  `VerifiedSource::new` per candidate are reused for `source_matches_verified`
+  and `context_verified`; stale candidates still trigger the existing bounded
+  retry, and response item fields/ordering are unchanged.
+
+### Integrated measurement (release helper, noisy host, single runs; not formal gate)
+- large-5m (5,242,607 B), 55 search queries per pass, 3 passes:
+  - baseline c46: query passes **348.1 / 324.0 / 432.5 ms**; HWM 88,556 KiB.
+  - c47: **344.7 / 271.9 / 263.2 ms** (cold pass parity ~same; warm passes
+    −16% and −39%); HWM 89,916 KiB (+1.3 MiB noise); parity **55/55 × 3 passes,
+    0 mismatches**.
+  - post-query sync 448.9 → 441.5 ms (noise), renamed candidate lookup 1/1.
+- Corpus-50k, 303 sampled searches:
+  - query pass **228.6 → 188.86 ms** (−17.4%); HWM 86,300 → 86,364 KiB;
+  - payload parity vs checkpoint-43 lazy baseline **303/303, 0 mismatches**;
+    single-run registration 23.3 s (host-noise caveat).
+
+### Verification (pending canonical gate)
+- `tools/check.sh --quick --features application` PASS (189 nextest tests,
+  clippy default/application, architecture rules).
+- Helper protocol PASS 47/47.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 87.98s, package-list hygiene). M32 remains
+  OPEN.
