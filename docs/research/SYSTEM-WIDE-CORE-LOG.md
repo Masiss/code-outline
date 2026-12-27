@@ -1303,3 +1303,9 @@ has identical kind/range/signature/scope structure.
   and keyword fallback), full `cargo test --features application --
   --test-threads=1`, application clippy `-D warnings`, architecture rules,
   helper protocol 47 + process tests pass. Canonical gate to rerun after commit.
+
+### Canonical verification (checkpoint 31 source)
+- `tools/check.sh` PASS on `b31f6c9` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 617.63s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
