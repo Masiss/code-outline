@@ -227,9 +227,11 @@ compiler fallback.
   quirks, non-clean summaries, edits and larger files fall back to the legacy
   parse and share that artifact through the same cache. JavaScript/TypeScript
   use the same neutral lowering path for bounded clean top-level
-  function/variable declarations and export wrappers (6 MiB bound); classes,
-  interfaces and other forms fall back to legacy parse with exact response
-  parity. Default (bounded)
+  function/variable declarations and export wrappers, including multiple
+  declarators, simple object/array destructuring bindings and arrow-function
+  initializers (6 MiB bound); classes, interfaces, enums, type aliases,
+  namespaces, function expressions and module/namespace-head quirks fall back
+  to legacy parse with exact response parity. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

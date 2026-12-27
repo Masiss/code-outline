@@ -820,10 +820,13 @@ declaration-field parity, including docstring/leading-comment spans) and
 returns no artifact for same-line header-comment legacy quirks or non-clean
 summaries. JavaScript/TypeScript lowering
 owns the bounded clean top-level function/variable declaration subset
-(including export wrappers) with legacy-compatible ranges/signatures and
-returns no artifact for classes/interfaces/ambiguous/multiline initializer
-forms; helper falls back to legacy `parse_outline` and caches that shared
-artifact (`cache_outline_artifact_shared`) for those shapes. Edits/larger files
+(including export wrappers, multiple declarators, simple object/array
+destructuring bindings and arrow-function initializers) with legacy-compatible
+ranges/signatures, ignores non-declaration statements that legacy outline
+skips, and returns no artifact for classes/interfaces/enums/type
+aliases/namespaces, function expressions, module.exports/namespace head
+quirks or ambiguous forms; helper falls back to legacy `parse_outline` and
+caches that shared artifact (`cache_outline_artifact_shared`) for those shapes. Edits/larger files
 keep the legacy parse path (bounds: Python 256 KiB, JS/TS 6 MiB to bound
 fact-to-declaration transient memory). Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name

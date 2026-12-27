@@ -3358,3 +3358,46 @@ Closed the documentation-field gap in Python Core declaration lowering:
   PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 95.86 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 68 — JS/TS variable lowering: multiple declarators, destructuring, arrow initializers (2026-12-27)
+
+### Change
+Extended bounded JS/TS Core declaration lowering (`javascript::declarations`):
+- Multiple variable declarators in one statement (each declaration keeps the
+  declaration start; non-last ranges end at their declarator end and the last
+  includes the statement semicolon, matching legacy).
+- Simple object/array destructuring patterns (shorthand/renamed/nested
+  patterns, spread/rest, defaults with skipped initializers) emitting all bound
+  identifier spans in source order with legacy pattern signature/range spans.
+- Arrow-function variable initializers lower as Function with signature ending
+  at `=>`; class expressions remain Value; function expressions remain
+  unsupported fallback.
+- Non-declaration top-level statements that legacy outline skips are ignored,
+  while module/namespace-head statement quirks (`module.exports = ...`) are
+  explicitly rejected to preserve legacy Module/nested-declaration behavior.
+- Expanded JS lowering regression test with destructuring, multi-declarators,
+  exported arrow and module.exports fallback.
+
+### Parity and measurements (release, frozen corpora)
+- Direct lowering probe over all JS/TS files in tests/fixtures + corpus-50k
+  (9,138 files): **9,098 lowered exact with 0 mismatches** (was 9,091 at
+  checkpoint 66; fallback reduced 47→40), all supported declarations match
+  legacy kind/name/range/signature/parent/own-scope/documentation;
+  40 unsupported files fall back.
+- Helper end-to-end c76→c77:
+  - **9,000** JS/TS corpus `context` responses: **0 diffs**, identical hash;
+  - 48 fixture JS/TS `context`+`outline`: **0 diffs**;
+  - frozen large-5m `context` + 4 edits: **4/4 JSON SHA-256 exact**;
+  - sequential 9,000-file corpus timing noise-dominated (c76 9,718.6 ms vs
+    c77 9,962.0 ms; HWM 22.7 vs 24.3 MB), no performance claim for this
+    coverage-only extension.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; JS regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  JS/TS corpus/fixture/context-edit response parity exact; JS lowering
+  regression test PASS; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application
+  suites, release grammar qualification 7 tests in 104.00 s, package-list
+  hygiene). M32 remains OPEN.

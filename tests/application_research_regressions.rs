@@ -1042,7 +1042,7 @@ fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_qu
 #[test]
 fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupported() {
     use std::sync::Arc;
-    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\n";
+    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\nconst { a, b: c, nested: { d } } = obj;\nlet p = 1, q = 2;\nexport const load = async (path) => path;\nconst [x, y] = arr;\n";
     let legacy = parse_outline(source, Language::JavaScript).unwrap();
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
@@ -1066,6 +1066,17 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
         .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(unsupported))
+        .unwrap();
+    assert!(
+        runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .is_none()
+    );
+    let module_quirk = "module.exports = () => 1;\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(module_quirk))
         .unwrap();
     assert!(
         runtime
