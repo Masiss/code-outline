@@ -1,5 +1,6 @@
 //! Incremental scale-relationship update for same-workspace edits.
 
+use crate::application::source_identity::SourceIdentity;
 use crate::language::Language;
 use crate::outline::ParseResult;
 
@@ -20,12 +21,17 @@ impl RelationshipIndex {
         old_source: &str,
         old_parsed: &ParseResult,
         source: &str,
+        source_identity: SourceIdentity,
+        old_identity: Option<SourceIdentity>,
         parsed: &ParseResult,
     ) -> Option<RelationshipUpdate> {
         let cached = *self.files.get(path)?;
+        let old_fingerprint = old_identity
+            .unwrap_or_else(|| SourceIdentity::from_source(old_source))
+            .fingerprint();
         if cached.language != language
             || cached.source_bytes as usize != old_source.len()
-            || cached.source_fingerprint != content_fingerprint(old_source)
+            || cached.source_fingerprint != old_fingerprint
         {
             return None;
         }
@@ -88,13 +94,14 @@ impl RelationshipIndex {
                 if let Some(cached) = self.files.get_mut(path) {
                     cached.revision = revision;
                     cached.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
-                    cached.source_fingerprint = content_fingerprint(source);
+                    cached.source_fingerprint = source_identity.fingerprint();
                 }
                 if let Some((_, active_revision, snapshot)) = self.active.as_mut()
                     && *active_revision == cached_revision
                 {
                     *active_revision = revision;
                     snapshot.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
+                    snapshot.source_fingerprint = source_identity.fingerprint();
                 }
                 return Some(RelationshipUpdate {
                     path: path.to_owned(),
@@ -130,7 +137,7 @@ impl RelationshipIndex {
                     return None;
                 }
                 snapshot.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
-                snapshot.source_fingerprint = content_fingerprint(source);
+                snapshot.source_fingerprint = source_identity.fingerprint();
                 let coverage_uncertain = snapshot.coverage.truncated();
                 let changed_eligible: Vec<bool> = outcome
                     .2
@@ -163,7 +170,7 @@ impl RelationshipIndex {
                 {
                     return None;
                 }
-                snapshot.source_fingerprint = content_fingerprint(source);
+                snapshot.source_fingerprint = source_identity.fingerprint();
                 let coverage_uncertain = snapshot.coverage.truncated();
                 let changed_eligible = changed_names
                     .iter()
@@ -214,6 +221,7 @@ impl RelationshipIndex {
             StoredMetadata {
                 usage_count: cached.remote_usage_count as usize,
                 coverage_uncertain,
+                source_fingerprint: source_identity.fingerprint(),
             },
         )
         .ok()?;

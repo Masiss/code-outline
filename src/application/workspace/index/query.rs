@@ -1,5 +1,6 @@
 use super::storage::{IndexRef, path_storage_bytes};
 use super::*;
+use crate::application::source_identity::VerifiedSource;
 use crate::application::workspace::types::{
     QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind, QualifiedSyntaxIssue,
 };
@@ -353,7 +354,9 @@ impl WorkspaceIndex {
         if canonical != *candidate {
             return Err(WorkspaceError::StaleCandidate);
         }
-        if entry.source_identity != crate::application::types::source_content_identity(source) {
+        if entry.source_identity
+            != crate::application::source_identity::source_content_identity(source)
+        {
             return Err(WorkspaceError::SourceMismatch);
         }
         let symbol = entry
@@ -475,5 +478,25 @@ impl WorkspaceIndex {
             rejected_registrations_at_file_limit: self.rejected_at_file_limit,
             complete_for_registered_inputs: rejected_files == 0 && self.rejected_at_file_limit == 0,
         }
+    }
+
+    #[must_use]
+    pub fn source_identity(source: &str) -> u128 {
+        SourceIdentity::from_source(source).as_u128()
+    }
+
+    #[must_use]
+    pub fn source_matches(&self, path: &str, source: &str) -> bool {
+        self.source_matches_verified(path, VerifiedSource::new(source))
+    }
+
+    pub fn source_matches_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
+        let Ok(path) = WorkspacePath::new(path) else {
+            return false;
+        };
+        self.files.get(&path).is_some_and(|entry| {
+            matches!(entry.state, FileState::Indexed)
+                && entry.source_identity == source.identity().as_u128()
+        })
     }
 }

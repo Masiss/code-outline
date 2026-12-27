@@ -9,6 +9,7 @@ mod feedback;
 mod incremental;
 mod relationship;
 mod runtime;
+mod source_identity;
 mod types;
 mod workspace;
 
@@ -36,6 +37,7 @@ pub use relationship::{
     relationship_snapshot_cancellable, resolve_call_target,
 };
 pub use runtime::ApplicationRuntime;
+pub use source_identity::{SourceIdentity, VerifiedSource};
 pub use types::{
     AppDiagnostic, AppDiagnosticKind, AppParseStatus, AppSymbolKind, ApplicationError,
     ApplicationSnapshot, ByteRange, DeclarationView, DocumentId, DocumentRevision, EvidenceLevel,

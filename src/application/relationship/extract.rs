@@ -21,7 +21,7 @@ pub(in crate::application::relationship) use helpers::{
 mod api;
 mod finish;
 mod semantics;
-pub(super) use active::active_snapshot;
+pub(super) use active::active_snapshot_with_identity;
 pub(super) use api::{
     lexical_snapshot, remote_name_index, remote_snapshot, snapshot, snapshot_cancellable,
 };

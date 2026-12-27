@@ -1,5 +1,6 @@
 //! Conservative incremental workspace-index updates for local line/token edits.
 
+use crate::application::source_identity::SourceIdentity;
 use crate::application::workspace::types::{
     FileRevision, IndexOutcome, WorkspaceError, WorkspacePath,
 };
@@ -125,6 +126,7 @@ fn validate_same_length_edit(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn try_upsert(
     workspace: &mut WorkspaceIndex,
     path_str: &str,
@@ -133,6 +135,7 @@ pub(super) fn try_upsert(
     parsed: &ParseResult,
     before_source: &str,
     before_parsed: &ParseResult,
+    source_identity: SourceIdentity,
 ) -> Result<Option<IndexOutcome>, WorkspaceError> {
     let path = WorkspacePath::new(path_str)?;
     let Some(entry) = workspace.files.get(&path) else {
@@ -140,8 +143,7 @@ pub(super) fn try_upsert(
     };
     if !matches!(entry.state, FileState::Indexed)
         || entry.language != language
-        || entry.source_identity
-            != crate::application::types::source_content_identity(before_source)
+        || entry.source_identity != SourceIdentity::from_source(before_source).as_u128()
         || entry.symbols.len() != before_parsed.declarations.len()
         || parsed.declarations.len() > workspace.limits.max_declarations
     {
@@ -173,7 +175,7 @@ pub(super) fn try_upsert(
         let Some(symbol_index) = containing else {
             let entry = workspace.files.get_mut(&path).expect("entry checked");
             entry.revision = revision;
-            entry.source_identity = crate::application::types::source_content_identity(source);
+            entry.source_identity = source_identity.as_u128();
             workspace.revision = workspace_revision;
             return Ok(Some(IndexOutcome::Indexed {
                 revision,
@@ -232,7 +234,7 @@ pub(super) fn try_upsert(
             let entry = workspace.files.get_mut(&path).expect("entry checked");
             entry.name_arena = arena.into_boxed_str();
             entry.revision = revision;
-            entry.source_identity = crate::application::types::source_content_identity(source);
+            entry.source_identity = source_identity.as_u128();
         }
         workspace.names.push(
             new_hash,
@@ -334,7 +336,7 @@ pub(super) fn try_upsert(
             entry.symbols = symbols;
             entry.name_arena = arena;
             entry.revision = revision;
-            entry.source_identity = crate::application::types::source_content_identity(source);
+            entry.source_identity = source_identity.as_u128();
         }
         for (offset, name) in inserted_names.iter().enumerate() {
             workspace.names.push(
@@ -433,7 +435,7 @@ pub(super) fn try_upsert(
             entry.symbols = symbols;
             entry.name_arena = arena;
             entry.revision = revision;
-            entry.source_identity = crate::application::types::source_content_identity(source);
+            entry.source_identity = source_identity.as_u128();
         }
         workspace.retained_bytes = projected;
         workspace.declarations = workspace.declarations.saturating_sub(removed_count);

@@ -8,20 +8,19 @@
 
 use std::collections::BTreeMap;
 
+use crate::application::source_identity::{SourceIdentity, VerifiedSource};
 use crate::language::Language;
 use crate::outline::ParseResult;
 
 use super::active_snapshot::ActiveSnapshot;
 use super::extract;
-use super::types::{
-    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate,
-    content_fingerprint,
-};
+use super::types::{RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate};
 
 mod active;
 mod files;
 mod names;
 mod names_hash;
+mod source;
 mod storage;
 
 use files::FileTable;
@@ -192,108 +191,6 @@ impl RelationshipIndex {
         self.files.get(path).map(|file| file.revision)
     }
 
-    #[must_use]
-    pub fn matches_source(&self, path: &str, source: &str) -> bool {
-        self.files.get(path).is_some_and(|file| {
-            file.source_bytes as usize == source.len()
-                && file.source_fingerprint == content_fingerprint(source)
-        })
-    }
-
-    pub fn clear(&mut self) {
-        self.files.clear();
-        self.names.clear();
-        self.path_keys.clear();
-        self.next_id = 1;
-        self.retained_bytes = 0;
-        self.active = None;
-    }
-
-    pub fn remove(&mut self, path: &str) -> bool {
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|(active, _, _)| active == path)
-        {
-            self.active = None;
-        }
-        storage::remove_file(self, path)
-    }
-
-    pub fn index_snapshot(
-        &mut self,
-        path: &str,
-        language: Language,
-        revision: u64,
-        source: &str,
-    ) -> Result<(), RelationshipError> {
-        self.index_snapshot_impl(path, language, revision, source, None)
-    }
-
-    pub fn index_snapshot_parsed(
-        &mut self,
-        path: &str,
-        language: Language,
-        revision: u64,
-        source: &str,
-        parsed: &ParseResult,
-    ) -> Result<(), RelationshipError> {
-        self.index_snapshot_impl(path, language, revision, source, Some(parsed))
-    }
-
-    fn index_snapshot_impl(
-        &mut self,
-        path: &str,
-        language: Language,
-        revision: u64,
-        source: &str,
-        parsed: Option<&ParseResult>,
-    ) -> Result<(), RelationshipError> {
-        storage::validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
-            return Err(RelationshipError::SourceTooLarge);
-        }
-        if let Some(cached) = self.files.get(path) {
-            if cached.language == language && self.matches_source(path, source) {
-                if let Some(cached) = self.files.get_mut(path) {
-                    cached.revision = revision;
-                }
-                return Ok(());
-            }
-        } else if self.files.len() >= self.limits.max_workspace_files {
-            return Err(RelationshipError::FileLimit);
-        }
-        let (snapshot, indexed_usage_count) = match parsed {
-            Some(parsed) => extract::remote_name_index(source, language, parsed, self.limits),
-            None => {
-                let parsed = crate::parse_outline(source, language)
-                    .map_err(|_| RelationshipError::ParseFailure)?;
-                extract::remote_name_index(source, language, &parsed, self.limits)
-            }
-        };
-        let (names, _) = compact_remote_names(&snapshot);
-        storage::replace_file(
-            self,
-            path,
-            language,
-            revision,
-            source,
-            &names,
-            StoredMetadata {
-                usage_count: indexed_usage_count,
-                coverage_uncertain: snapshot.coverage.truncated(),
-            },
-        )?;
-        if self
-            .active
-            .as_ref()
-            .is_some_and(|(active_path, _, _)| active_path == path)
-        {
-            self.active = None;
-        }
-        Ok(())
-    }
-
     /// Active update used for live edits. `before` is the pre-edit source and
     /// parsed outline when available; lazy cross-file queries read candidate
     /// sources through `source_provider` and verify their cached fingerprints.
@@ -306,16 +203,40 @@ impl RelationshipIndex {
         parsed: &ParseResult,
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, RelationshipError> {
+        self.upsert_active_parsed_verified(
+            path,
+            language,
+            revision,
+            VerifiedSource::new(source),
+            None,
+            parsed,
+            context,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_active_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: VerifiedSource<'_>,
+        before_identity: Option<SourceIdentity>,
+        parsed: &ParseResult,
+        context: RelationshipUpdateContext<'_>,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        let source_text = source.as_str();
+        let source_identity = source.identity();
         let RelationshipUpdateContext {
             before,
             source_provider,
         } = context;
         storage::validate_path(path)?;
-        if source.len() > self.limits.max_source_bytes {
+        if source_text.len() > self.limits.max_source_bytes {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.files.get(path) {
-            if cached.language == language && self.matches_source(path, source) {
+            if cached.language == language && self.matches_source_verified(path, source) {
                 let cached_other_files = self.files.len().saturating_sub(1);
                 if let Some(cached) = self.files.get_mut(path) {
                     cached.revision = revision;
@@ -337,15 +258,28 @@ impl RelationshipIndex {
         if self.files.len() == 1
             && let Some((old_source, old_parsed)) = before
             && let Some(update) = self.try_incremental_active(
-                path, language, revision, old_source, old_parsed, source, parsed,
+                path,
+                language,
+                revision,
+                old_source,
+                old_parsed,
+                source_text,
+                source_identity,
+                before_identity,
+                parsed,
             )
         {
             return Ok(update);
         }
         let existing = self.files.contains_key(path);
         if before.is_none() {
-            let (snapshot, remote_names) =
-                extract::active_snapshot(source, language, parsed, self.limits);
+            let (snapshot, remote_names) = extract::active_snapshot_with_identity(
+                source_text,
+                language,
+                parsed,
+                self.limits,
+                source_identity,
+            );
             let delta = if existing {
                 RelationshipDelta {
                     coverage_uncertain: true,
@@ -359,7 +293,7 @@ impl RelationshipIndex {
             let mut added_names: Vec<(&str, bool)> = Vec::new();
             if !existing && has_other_files {
                 for index in 0..snapshot.declarations_len() {
-                    if let Some(name) = snapshot.declaration_name(index, source) {
+                    if let Some(name) = snapshot.declaration_name(index, source_text) {
                         added_names.push((name, true));
                     }
                 }
@@ -369,11 +303,12 @@ impl RelationshipIndex {
                 path,
                 language,
                 revision,
-                source,
+                source_text,
                 &remote_names,
                 StoredMetadata {
                     usage_count: snapshot.usage_count(),
                     coverage_uncertain,
+                    source_fingerprint: source_identity.fingerprint(),
                 },
             )?;
             let (cross_file_affected, cross_file_truncated) = if added_names.is_empty() {
@@ -411,13 +346,13 @@ impl RelationshipIndex {
                     .iter()
                     .zip(&parsed.declarations)
                     .all(|(old, new)| {
-                        old.name.text(old_source) == new.name.text(source)
-                            && old.signature.text(old_source) == new.signature.text(source)
+                        old.name.text(old_source) == new.name.text(source_text)
+                            && old.signature.text(old_source) == new.signature.text(source_text)
                     })
         });
         let (after_remote, delta, stored_usage_count) = if declarations_unchanged {
             let (after, indexed_usage_count) =
-                extract::remote_name_index(source, language, parsed, self.limits);
+                extract::remote_name_index(source_text, language, parsed, self.limits);
             let before_diagnostics =
                 before.is_some_and(|(_, old_parsed)| !old_parsed.diagnostics.is_empty());
             let delta = RelationshipDelta {
@@ -428,7 +363,7 @@ impl RelationshipIndex {
             };
             (after, delta, indexed_usage_count)
         } else {
-            let after = extract::lexical_snapshot(source, language, parsed, self.limits);
+            let after = extract::lexical_snapshot(source_text, language, parsed, self.limits);
             let stored_usage_count = after.usages.len();
             let delta = match before {
                 Some((old_source, old_parsed)) => {
@@ -450,11 +385,12 @@ impl RelationshipIndex {
             path,
             language,
             revision,
-            source,
+            source_text,
             &names,
             StoredMetadata {
                 usage_count: stored_usage_count,
                 coverage_uncertain: after_remote.coverage.truncated(),
+                source_fingerprint: source_identity.fingerprint(),
             },
         )?;
         let added_names: Vec<(&str, bool)> = if !existing {
@@ -494,8 +430,10 @@ impl RelationshipIndex {
             source_provider,
         );
         if !declarations_unchanged {
+            let mut after_remote = after_remote;
+            after_remote.source_fingerprint = source_identity.fingerprint();
             self.active =
-                ActiveSnapshot::from_snapshot(after_remote, source).and_then(|snapshot| {
+                ActiveSnapshot::from_snapshot(after_remote, source_text).and_then(|snapshot| {
                     let active_bytes = path
                         .len()
                         .saturating_add(16)

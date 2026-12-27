@@ -10,8 +10,9 @@ mod storage;
 mod symbolize;
 mod symbols;
 
+use crate::application::source_identity::{SourceIdentity, VerifiedSource};
 use crate::application::types::{
-    AppSymbolKind, ByteRange, EvidenceLevel, language_id, source_content_identity, truncate_utf8,
+    AppSymbolKind, ByteRange, EvidenceLevel, language_id, truncate_utf8,
 };
 use crate::language::Language;
 
@@ -95,7 +96,7 @@ impl WorkspaceIndex {
         language: Language,
         source: &str,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        self.upsert_internal(path, language, source, None)
+        self.upsert_internal(path, language, source, None, None)
     }
 
     pub fn upsert_parsed(
@@ -105,7 +106,7 @@ impl WorkspaceIndex {
         source: &str,
         parsed: &crate::outline::ParseResult,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        self.upsert_internal(path, language, source, Some(parsed))
+        self.upsert_internal(path, language, source, Some(parsed), None)
     }
 
     /// Conservative incremental update for local token/line edits. Returns
@@ -127,6 +128,28 @@ impl WorkspaceIndex {
             parsed,
             before_source,
             before_parsed,
+            SourceIdentity::from_source(source),
+        )
+    }
+
+    pub fn upsert_parsed_incremental_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        parsed: &crate::outline::ParseResult,
+        before_source: &str,
+        before_parsed: &crate::outline::ParseResult,
+    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
+        incremental::try_upsert(
+            self,
+            path,
+            language,
+            source.as_str(),
+            parsed,
+            before_source,
+            before_parsed,
+            source.identity(),
         )
     }
 
@@ -136,6 +159,7 @@ impl WorkspaceIndex {
         language: Language,
         source: &str,
         supplied_parse: Option<&crate::outline::ParseResult>,
+        source_identity: Option<SourceIdentity>,
     ) -> Result<IndexOutcome, WorkspaceError> {
         let path = WorkspacePath::new(path)?;
         let workspace_revision = self.next_revision()?;
@@ -220,6 +244,8 @@ impl WorkspaceIndex {
             });
         }
 
+        let source_identity =
+            source_identity.unwrap_or_else(|| SourceIdentity::from_source(source));
         if let Some(entry) = self.files.get(&path) {
             let previous = entry.symbols.len();
             let within_total = self
@@ -259,7 +285,7 @@ impl WorkspaceIndex {
             {
                 if let Some(entry) = self.files.get_mut(&path) {
                     entry.revision = revision;
-                    entry.source_identity = source_content_identity(source);
+                    entry.source_identity = source_identity.as_u128();
                     entry.state = FileState::Indexed;
                 }
                 self.revision = workspace_revision;
@@ -332,7 +358,7 @@ impl WorkspaceIndex {
             id: new_id,
             language,
             revision,
-            source_identity: source_content_identity(source),
+            source_identity: source_identity.as_u128(),
             symbols,
             name_arena,
             state: FileState::Indexed,
@@ -374,22 +400,6 @@ impl WorkspaceIndex {
     /// identity matches `source`. Used by adapters to avoid a second path map.
     /// Stable source-content fingerprint used as source-integrity evidence
     /// independent of parser-cache retention.
-    #[must_use]
-    pub fn source_identity(source: &str) -> u128 {
-        source_content_identity(source)
-    }
-
-    #[must_use]
-    pub fn source_matches(&self, path: &str, source: &str) -> bool {
-        let Ok(path) = WorkspacePath::new(path) else {
-            return false;
-        };
-        self.files.get(&path).is_some_and(|entry| {
-            matches!(entry.state, FileState::Indexed)
-                && entry.source_identity == source_content_identity(source)
-        })
-    }
-
     pub fn clear(&mut self) -> Result<(), WorkspaceError> {
         let next_revision = self.next_revision()?;
         self.files.clear();

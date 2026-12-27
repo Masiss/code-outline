@@ -7,7 +7,7 @@ use code_outline::application::{
     ApplicationRuntime, AppSymbolKind, ByteRange, CheckLimits, CheckReport,
     CrossFileAffectedUsage, DeclarationView, EvidenceLevel, IndexLimits, RelationshipDelta,
     RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex,
+    RelationshipWorkspace, RuntimeLimits, SessionBackend, SourceIdentity, VerifiedSource,
     WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
@@ -231,35 +231,35 @@ impl RelationshipStore {
         }
     }
 
-    pub(super) fn index_snapshot(
+    pub(super) fn index_snapshot_verified(
         &mut self,
         path: &str,
         language: code_outline::Language,
         revision: u64,
-        source: &str,
+        source: VerifiedSource<'_>,
     ) -> Result<(), code_outline::application::RelationshipError> {
         match self {
             Self::Bounded(workspace) => workspace
-                .index_snapshot(path, language, revision, source)
+                .index_snapshot(path, language, revision, source.as_str())
                 .map(|_| ()),
-            Self::Scale(index) => index.index_snapshot(path, language, revision, source),
+            Self::Scale(index) => index.index_snapshot_verified(path, language, revision, source),
         }
     }
 
-    pub(super) fn index_snapshot_parsed(
+    pub(super) fn index_snapshot_parsed_verified(
         &mut self,
         path: &str,
         language: code_outline::Language,
         revision: u64,
-        source: &str,
+        source: VerifiedSource<'_>,
         parsed: &ParseResult,
     ) -> Result<(), code_outline::application::RelationshipError> {
         match self {
             Self::Bounded(workspace) => workspace
-                .index_snapshot_parsed(path, language, revision, source, parsed)
+                .index_snapshot_parsed(path, language, revision, source.as_str(), parsed)
                 .map(|_| ()),
             Self::Scale(index) => {
-                index.index_snapshot_parsed(path, language, revision, source, parsed)
+                index.index_snapshot_parsed_verified(path, language, revision, source, parsed)
             }
         }
     }
@@ -281,10 +281,10 @@ impl RelationshipStore {
         }
     }
 
-    pub(super) fn matches_source(&self, path: &str, source: &str) -> bool {
+    pub(super) fn matches_source_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
         match self {
-            Self::Bounded(workspace) => workspace.matches_source(path, source),
-            Self::Scale(index) => index.matches_source(path, source),
+            Self::Bounded(workspace) => workspace.matches_source(path, source.as_str()),
+            Self::Scale(index) => index.matches_source_verified(path, source),
         }
     }
 
@@ -295,22 +295,35 @@ impl RelationshipStore {
         }
     }
 
-    pub(super) fn upsert_active_parsed(
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn upsert_active_parsed_verified(
         &mut self,
         path: &str,
         language: code_outline::Language,
         revision: u64,
-        source: &str,
+        source: VerifiedSource<'_>,
+        before_identity: Option<SourceIdentity>,
         parsed: &ParseResult,
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
         match self {
-            Self::Bounded(workspace) => {
-                workspace.upsert_active_parsed(path, language, revision, source, parsed, context)
-            }
-            Self::Scale(index) => {
-                index.upsert_active_parsed(path, language, revision, source, parsed, context)
-            }
+            Self::Bounded(workspace) => workspace.upsert_active_parsed(
+                path,
+                language,
+                revision,
+                source.as_str(),
+                parsed,
+                context,
+            ),
+            Self::Scale(index) => index.upsert_active_parsed_verified(
+                path,
+                language,
+                revision,
+                source,
+                before_identity,
+                parsed,
+                context,
+            ),
         }
     }
 }
@@ -513,15 +526,17 @@ impl Service {
         let max_bytes = source_window_limit(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
+        let verified = VerifiedSource::new(&source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.index_source_parsed(
+        let _ = self.index_source_parsed_with_before_verified(
             relative,
             language,
-            &source,
+            verified,
             parsed.as_deref(),
             true,
+            None,
         )?;
-        let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
+        let _ = self.update_document(relative, language, Arc::clone(&source), parsed, verified)?;
         let checks_json = self.live_checks_json(relative, &[], None);
         let source = self
             .documents
@@ -650,15 +665,17 @@ impl Service {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
+        let verified = VerifiedSource::new(&source);
         let parsed = self.optional_parse_for_refresh(relative, language, &source);
-        let _ = self.index_source_parsed(
+        let _ = self.index_source_parsed_with_before_verified(
             relative,
             language,
-            &source,
+            verified,
             parsed.as_deref(),
             true,
+            None,
         )?;
-        let _ = self.update_document(relative, language, Arc::clone(&source), parsed)?;
+        let _ = self.update_document(relative, language, Arc::clone(&source), parsed, verified)?;
         let checks_json = self.live_checks_json(relative, &[], None);
         let state = self
             .documents
@@ -759,7 +776,7 @@ impl Service {
             ));
         }
         let (_, source) = self.load_source(relative)?;
-        if WorkspaceIndex::source_identity(&source) != evidence.identity {
+        if SourceIdentity::from_source(&source) != evidence.identity {
             return Err(ServiceError::new(
                 "stale_revision",
                 "disk source changed after context was captured",
@@ -783,8 +800,9 @@ impl Service {
                 ServiceError::new("invalid_request", "workspace file revision is required")
             })?;
         let (language, source) = self.load_source(relative)?;
-        let changed = !self.index.source_matches(relative, &source);
-        let _ = self.index_source(relative, language, &source)?;
+        let verified = VerifiedSource::new(&source);
+        let changed = !self.index.source_matches_verified(relative, verified);
+        let _ = self.index_source_verified(relative, language, verified)?;
         let current = self
             .index
             .file_revision(relative)
@@ -817,6 +835,7 @@ impl Service {
         let relative = required_path(request)?;
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
+        let verified = VerifiedSource::new(&source);
         let previous = self.documents.get(relative).and_then(|state| {
             state
                 .parsed
@@ -829,11 +848,12 @@ impl Service {
             language,
             Arc::clone(&source),
             parsed.clone(),
+            verified,
         )?;
-        let index_outcome = self.index_source_parsed_with_before(
+        let index_outcome = self.index_source_parsed_with_before_verified(
             relative,
             language,
-            &source,
+            verified,
             parsed.as_deref(),
             false,
             previous
@@ -960,7 +980,13 @@ impl Service {
         language: Language,
         source: Arc<str>,
         parsed: Option<Arc<ParseResult>>,
+        verified: VerifiedSource<'_>,
     ) -> Result<Value, ServiceError> {
+        let before_identity = self
+            .documents
+            .contains_key(relative)
+            .then(|| self.source_evidence.get(relative).map(|evidence| evidence.identity))
+            .flatten();
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
             let opened = match parsed.as_ref() {
@@ -979,11 +1005,12 @@ impl Service {
                     let root = &self.root;
                     let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
                     self.relationship
-                        .upsert_active_parsed(
+                        .upsert_active_parsed_verified(
                             relative,
                             language,
                             snapshot.revision.0,
-                            &source,
+                            verified,
+                            None,
                             parsed,
                             RelationshipUpdateContext {
                                 before: None,
@@ -992,10 +1019,12 @@ impl Service {
                         )
                         .ok()
                 }
-                None => match self
-                    .relationship
-                    .index_snapshot(relative, language, snapshot.revision.0, &source)
-                {
+                None => match self.relationship.index_snapshot_verified(
+                    relative,
+                    language,
+                    snapshot.revision.0,
+                    verified,
+                ) {
                     Ok(()) => Some(code_outline::application::RelationshipUpdate {
                         path: relative.to_owned(),
                         revision: snapshot.revision.0,
@@ -1010,7 +1039,7 @@ impl Service {
                 },
             };
             let parsed_cache = parsed.clone();
-            let identity = WorkspaceIndex::source_identity(&source);
+            let identity = verified.identity();
             let evidence_revision = snapshot.revision.0;
             self.documents.insert(
                 relative.to_owned(),
@@ -1092,19 +1121,20 @@ impl Service {
                 let root = root;
                 let new_parse = &new_parse;
                 let old_parse = &old_parse;
-                let source = source.as_ref();
                 let old_source = old_source.as_ref();
+                let verified = verified;
                 scope.spawn(move || {
                     let update = match new_parse.as_deref() {
                         Some(new) => {
                             let provider =
                                 |path: &str| std::fs::read_to_string(root.join(path)).ok();
                             workspace
-                                .upsert_active_parsed(
+                                .upsert_active_parsed_verified(
                                     relative,
                                     language,
                                     next_revision,
-                                    source,
+                                    verified,
+                                    before_identity,
                                     new,
                                     RelationshipUpdateContext {
                                         before: old_parse
@@ -1261,7 +1291,7 @@ impl Service {
             edit.start,
             edit.start.saturating_add(edit.replacement.len() as u32),
         );
-        let identity = WorkspaceIndex::source_identity(&source);
+        let identity = verified.identity();
         let state = self
             .documents
             .get_mut(relative)
@@ -1363,8 +1393,9 @@ impl Service {
                 let relative = candidate.path.as_str();
                 match self.load_source(relative) {
                     Ok((language, source)) => {
-                        if !self.index.source_matches(relative, &source) {
-                            self.index_source(relative, language, &source)?;
+                        let verified = VerifiedSource::new(&source);
+                        if !self.index.source_matches_verified(relative, verified) {
+                            self.index_source_verified(relative, language, verified)?;
                             stale = true;
                         }
                     }

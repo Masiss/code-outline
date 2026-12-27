@@ -11,10 +11,11 @@ use super::super::active_snapshot::{
 };
 use super::super::lexical::{Analysis, RawUsage, analyze, tokenize};
 use super::super::types::{
-    RelationshipCoverage, RelationshipEvidence, RelationshipLimits, UsageForm, fnv1a,
+    RelationshipCoverage, RelationshipEvidence, RelationshipLimits, UsageForm,
 };
 use super::usages::{UsageResolver, UsageSink};
 use super::{declarations, finish, lexical_supported};
+use crate::application::source_identity::SourceIdentity;
 use crate::application::types::ByteRange;
 
 struct CompactUsageSink {
@@ -83,11 +84,23 @@ fn apply_binding_evidence_compact(
 
 /// Extract a compact active snapshot and its sorted distinct remote-eligible
 /// usage names without building a full `RelationshipSnapshot`.
+#[cfg(test)]
 pub(in crate::application::relationship) fn active_snapshot(
     source: &str,
     language: crate::language::Language,
     parsed: &crate::outline::ParseResult,
     limits: RelationshipLimits,
+) -> (ActiveSnapshot, Vec<String>) {
+    let source_identity = SourceIdentity::from_source(source);
+    active_snapshot_with_identity(source, language, parsed, limits, source_identity)
+}
+
+pub(in crate::application::relationship) fn active_snapshot_with_identity(
+    source: &str,
+    language: crate::language::Language,
+    parsed: &crate::outline::ParseResult,
+    limits: RelationshipLimits,
+    source_identity: SourceIdentity,
 ) -> (ActiveSnapshot, Vec<String>) {
     let lexical_usages = lexical_supported(language);
     let stream = lexical_usages.then(|| tokenize(source, language));
@@ -188,7 +201,7 @@ pub(in crate::application::relationship) fn active_snapshot(
     };
     let snapshot = ActiveSnapshot::from_columns(
         u32::try_from(source.len()).unwrap_or(u32::MAX),
-        fnv1a(source),
+        source_identity.fingerprint(),
         coverage,
         active_declarations,
         compact_usages,

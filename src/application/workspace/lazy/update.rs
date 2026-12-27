@@ -1,9 +1,9 @@
 //! Updates, removals and bounded pending-ref compaction for the lazy index.
 
+use crate::application::source_identity::VerifiedSource;
 use crate::language::Language;
 use crate::outline::ParseResult;
 
-use super::super::WorkspaceIndex;
 use super::super::types::{
     FileRevision, IndexOutcome, IndexRejection, WorkspaceError, WorkspacePath,
 };
@@ -136,6 +136,17 @@ impl SourceBackedWorkspaceIndex {
         source: &str,
         parsed: &ParseResult,
     ) -> Result<IndexOutcome, WorkspaceError> {
+        self.upsert_parsed_verified(path, language, VerifiedSource::new(source), parsed)
+    }
+
+    pub fn upsert_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        parsed: &ParseResult,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        let source_text = source.as_str();
         let workspace_path = WorkspacePath::new(path)?;
         let existing = self.find_path(workspace_path.as_str());
         if existing.is_none() && self.registered_count() >= self.limits.max_files {
@@ -146,7 +157,7 @@ impl SourceBackedWorkspaceIndex {
                 reason: IndexRejection::FileLimit,
             });
         }
-        if source.len() > self.limits.max_source_bytes_per_file {
+        if source_text.len() > self.limits.max_source_bytes_per_file {
             return self.install_rejected(path, IndexRejection::SourceLimit);
         }
         if parsed.declarations.len() > self.limits.max_declarations {
@@ -154,7 +165,7 @@ impl SourceBackedWorkspaceIndex {
         }
         let mut names = Vec::with_capacity(parsed.declarations.len());
         for declaration in &parsed.declarations {
-            let Some(name) = declaration.name.text(source) else {
+            let Some(name) = declaration.name.text(source_text) else {
                 return Err(WorkspaceError::SourceMismatch);
             };
             if name.len() > self.limits.max_name_bytes {
@@ -201,7 +212,7 @@ impl SourceBackedWorkspaceIndex {
         if projected > self.limits.max_retained_logical_bytes {
             return self.install_rejected(path, IndexRejection::RetainedBytesLimit);
         }
-        let identity = WorkspaceIndex::source_identity(source);
+        let identity = source.identity().as_u128();
         let wide = sorted.len() > usize::from(u16::MAX);
         let new_refs = if wide {
             Vec::new()
@@ -221,7 +232,7 @@ impl SourceBackedWorkspaceIndex {
         } else {
             Vec::new()
         };
-        let new_qual = Self::qual_refs_for_file(id, &sorted, parsed, source);
+        let new_qual = Self::qual_refs_for_file(id, &sorted, parsed, source_text);
         self.cache_order.retain(|item| *item != id);
         if let Some(entry) = self.cache.remove(&id) {
             self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);

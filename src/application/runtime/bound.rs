@@ -48,10 +48,6 @@ impl ApplicationRuntime {
         source: Arc<str>,
         parsed: Arc<crate::outline::ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        let bound = SourceBoundOutline::new(language, &source, &parsed);
-        if !bound.matches(language, &source) {
-            return Err(ApplicationError::SourceBindingMismatch);
-        }
         self.open_internal_arc(language, source, Some(parsed))
     }
 }

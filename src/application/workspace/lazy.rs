@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use crate::application::source_identity::VerifiedSource;
 use crate::language::Language;
 use crate::outline::{ParseResult, TextRange};
 
@@ -195,6 +196,10 @@ impl SourceBackedWorkspaceIndex {
     }
 
     pub fn source_matches(&self, path: &str, source: &str) -> bool {
+        self.source_matches_verified(path, VerifiedSource::new(source))
+    }
+
+    pub fn source_matches_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
         let Ok(path) = WorkspacePath::new(path) else {
             return false;
         };
@@ -204,7 +209,7 @@ impl SourceBackedWorkspaceIndex {
         let Some(Some(file)) = self.files.get(id as usize) else {
             return false;
         };
-        file.identity == WorkspaceIndex::source_identity(source)
+        file.identity == source.identity().as_u128()
     }
 
     pub(super) fn stored_path(&self, id: usize) -> Option<&str> {

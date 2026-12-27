@@ -192,7 +192,12 @@ compiler fallback.
   discovery protocol or dependency-selected materialization; these are research
   targets, not current promises.
 - Registering/updating stores declaration candidates (not source/trees/sessions)
-  and a fast FNV-1a-64+length fingerprint (not cryptographic). In helper
+  and a fast length + 64-bit mixing content identity (not cryptographic; the
+  public relationship snapshot keeps its FNV-1a compatibility fingerprint).
+  `SourceIdentity`/`VerifiedSource` is the single content-identity owner:
+  helper sync computes one identity per source revision and passes it through
+  verified workspace-index, relationship-cache and provenance APIs instead of
+  rehashing the source in each subsystem. In helper
   `--scale` mode the workspace index is source-backed: cold files retain compact
   declaration names/qualified-chain hashes and materialize declaration details
   from validated disk reads on candidate lookup, with a bounded source+parsed

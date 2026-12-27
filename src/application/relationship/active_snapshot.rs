@@ -393,7 +393,9 @@ impl ActiveSnapshot {
         full: &RelationshipSnapshot,
     ) -> bool {
         if self.source_bytes != full.source_bytes
-            || self.source_fingerprint != full.source_fingerprint
+            || self.source_fingerprint
+                != crate::application::source_identity::SourceIdentity::from_source(source)
+                    .fingerprint()
             || self.coverage != full.coverage
             || self.declarations.len() != full.declarations.len()
             || self.usages.len() != full.usages.len()

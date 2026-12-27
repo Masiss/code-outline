@@ -692,8 +692,15 @@ candidate absence. Lookup returns bounded path-sorted candidates,
 not a winner/resolution; candidate usable only for current file identity/revision
 and matching source; unrelated updates do not stale it; context compares
 caller-visible metadata with canonical record so mutated DTO cannot alter
-name/ranges/evidence. Source fingerprint is FNV-1a-64+length, not cryptographic.
-Index owns no source/trees/sessions; file discovery/symlink/root checks are caller
+name/ranges/evidence. Source content identity is owned once by
+`SourceIdentity` (length + 64-bit mixing hash, not cryptographic) and
+`VerifiedSource` (`application::source_identity`) computes it exactly once for
+callers passing the same revision through workspace indexes, scale compact
+relationship caches and helper provenance (`verified` APIs reuse the identity
+instead of rehashing); the legacy packed `u128` identity form and public
+`RelationshipSnapshot` FNV-1a fingerprint remain compatibility values, not
+separate source-identity implementations. Index owns no source/trees/sessions;
+file discovery/symlink/root checks are caller
 responsibilities. Defaults: 256 files, 256-byte normalized paths, 1 MiB/source,
 50,000 declarations, 512-byte names, 16 MiB estimated logical bytes, 32
 candidates/lookup, 256-byte excerpts, 32 scope frames; rejected/truncated results

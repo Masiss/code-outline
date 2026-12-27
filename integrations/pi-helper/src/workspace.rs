@@ -8,8 +8,8 @@ use code_outline::Language;
 use code_outline::application::{
     DocumentId, DocumentRevision, FileRevision, IndexLimits, IndexOutcome, IndexRejection,
     IndexStats, QualifiedLookupResult, SourceBackedWorkspaceIndex, SourceBoundOutline,
-    UnindexedFile, WorkspaceContext, WorkspaceError, WorkspaceIndex, WorkspacePath, WorkspaceRoot,
-    WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
+    SourceIdentity, UnindexedFile, VerifiedSource, WorkspaceContext, WorkspaceError, WorkspaceIndex,
+    WorkspacePath, WorkspaceRoot, WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
 };
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ use crate::service::Service;
 
 pub(super) struct SourceEvidence {
     pub(super) revision: u64,
-    pub(super) identity: u128,
+    pub(super) identity: SourceIdentity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,10 +113,14 @@ impl WorkspaceIndexStore {
         )))
     }
 
-    pub(super) fn source_matches(&self, path: &str, source: &str) -> bool {
+    pub(super) fn source_matches_verified(
+        &self,
+        path: &str,
+        source: VerifiedSource<'_>,
+    ) -> bool {
         match self {
-            Self::Eager(index) => index.source_matches(path, source),
-            Self::Lazy(index) => index.source_matches(path, source),
+            Self::Eager(index) => index.source_matches_verified(path, source),
+            Self::Lazy(index) => index.source_matches_verified(path, source),
         }
     }
 
@@ -148,42 +152,43 @@ impl WorkspaceIndexStore {
         }
     }
 
-    pub(super) fn upsert(
+    pub(super) fn upsert_verified(
         &mut self,
         path: &str,
         language: Language,
-        source: &str,
+        source: VerifiedSource<'_>,
     ) -> Result<IndexOutcome, WorkspaceError> {
         match self {
-            Self::Eager(index) => index.upsert(path, language, source),
-            Self::Lazy(index) => index.upsert(path, language, source),
+            Self::Eager(index) => index.upsert_verified(path, language, source),
+            Self::Lazy(index) => index.upsert_verified(path, language, source),
         }
     }
 
-    pub(super) fn upsert_bound_parsed(
+    pub(super) fn upsert_bound_parsed_verified(
         &mut self,
         path: &str,
         language: Language,
-        source: &str,
+        source: VerifiedSource<'_>,
         bound: SourceBoundOutline<'_>,
     ) -> Result<IndexOutcome, WorkspaceError> {
         match self {
-            Self::Eager(index) => index.upsert_bound_parsed(path, language, source, bound),
-            Self::Lazy(index) => index.upsert_bound_parsed(path, language, source, bound),
+            Self::Eager(index) => index.upsert_bound_parsed_verified(path, language, source, bound),
+            Self::Lazy(index) => index.upsert_bound_parsed_verified(path, language, source, bound),
         }
     }
 
-    pub(super) fn upsert_bound_parsed_incremental(
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn upsert_bound_parsed_incremental_verified(
         &mut self,
         path: &str,
         language: Language,
-        source: &str,
+        source: VerifiedSource<'_>,
         bound: SourceBoundOutline<'_>,
         before_source: &str,
         before_parsed: &code_outline::ParseResult,
     ) -> Result<Option<IndexOutcome>, WorkspaceError> {
         match self {
-            Self::Eager(index) => index.upsert_bound_parsed_incremental(
+            Self::Eager(index) => index.upsert_bound_parsed_incremental_verified(
                 path,
                 language,
                 source,
@@ -191,7 +196,7 @@ impl WorkspaceIndexStore {
                 before_source,
                 before_parsed,
             ),
-            Self::Lazy(index) => index.upsert_bound_parsed_incremental(
+            Self::Lazy(index) => index.upsert_bound_parsed_incremental_verified(
                 path,
                 language,
                 source,
@@ -336,46 +341,32 @@ impl Service {
         Ok(removed_index)
     }
 
-    pub(super) fn index_source(
+    pub(super) fn index_source_verified(
         &mut self,
         relative: &str,
         language: Language,
-        source: &str,
+        source: VerifiedSource<'_>,
     ) -> Result<Value, ServiceError> {
-        self.index_source_parsed(relative, language, source, None, true)
-    }
-
-    pub(super) fn index_source_parsed(
-        &mut self,
-        relative: &str,
-        language: Language,
-        source: &str,
-        parsed: Option<&code_outline::ParseResult>,
-        refresh_relationship: bool,
-    ) -> Result<Value, ServiceError> {
-        self.index_source_parsed_with_before(
-            relative,
-            language,
-            source,
-            parsed,
-            refresh_relationship,
-            None,
+        self.index_source_parsed_with_before_verified(
+            relative, language, source, None, true, None,
         )
     }
 
-    pub(super) fn index_source_parsed_with_before(
+    pub(super) fn index_source_parsed_with_before_verified(
         &mut self,
         relative: &str,
         language: Language,
-        source: &str,
+        source: VerifiedSource<'_>,
         parsed: Option<&code_outline::ParseResult>,
         refresh_relationship: bool,
         before: Option<(&str, &code_outline::ParseResult)>,
     ) -> Result<Value, ServiceError> {
-        if self.index.source_matches(relative, source) {
-            if refresh_relationship && !self.relationship.matches_source(relative, source) {
+        if self.index.source_matches_verified(relative, source) {
+            if refresh_relationship
+                && !self.relationship.matches_source_verified(relative, source)
+            {
                 let stored = match parsed {
-                    Some(parsed) => self.relationship.index_snapshot_parsed(
+                    Some(parsed) => self.relationship.index_snapshot_parsed_verified(
                         relative,
                         language,
                         self.index
@@ -385,7 +376,7 @@ impl Service {
                         source,
                         parsed,
                     ),
-                    None => self.relationship.index_snapshot(
+                    None => self.relationship.index_snapshot_verified(
                         relative,
                         language,
                         self.index
@@ -401,10 +392,10 @@ impl Service {
             }
             return Ok(json!({ "unchanged": true }));
         }
-        let bound = parsed.map(|parsed| SourceBoundOutline::new(language, source, parsed));
+        let bound = parsed.map(|parsed| SourceBoundOutline::from_verified(language, source, parsed));
         let indexed = match (bound, before) {
             (Some(bound), Some((before_source, before_parsed))) => {
-                match self.index.upsert_bound_parsed_incremental(
+                match self.index.upsert_bound_parsed_incremental_verified(
                     relative,
                     language,
                     source,
@@ -413,16 +404,18 @@ impl Service {
                     before_parsed,
                 ) {
                     Ok(Some(outcome)) => Ok(outcome),
-                    Ok(None) => self
-                        .index
-                        .upsert_bound_parsed(relative, language, source, bound),
+                    Ok(None) => {
+                        self.index
+                            .upsert_bound_parsed_verified(relative, language, source, bound)
+                    }
                     Err(error) => Err(error),
                 }
             }
-            (Some(bound), None) => self
-                .index
-                .upsert_bound_parsed(relative, language, source, bound),
-            (None, _) => self.index.upsert(relative, language, source),
+            (Some(bound), None) => {
+                self.index
+                    .upsert_bound_parsed_verified(relative, language, source, bound)
+            }
+            (None, _) => self.index.upsert_verified(relative, language, source),
         };
         let outcome =
             indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
@@ -437,12 +430,12 @@ impl Service {
                     .map(|revision| revision.0)
                     .unwrap_or(0);
                 let stored = match parsed {
-                    Some(parsed) => self.relationship.index_snapshot_parsed(
+                    Some(parsed) => self.relationship.index_snapshot_parsed_verified(
                         relative, language, revision, source, parsed,
                     ),
                     None => self
                         .relationship
-                        .index_snapshot(relative, language, revision, source),
+                        .index_snapshot_verified(relative, language, revision, source),
                 };
                 if stored.is_err() {
                     self.relationship.remove(relative);
@@ -540,10 +533,11 @@ impl Service {
         relative: &str,
     ) -> Result<Option<Value>, ServiceError> {
         let (language, source) = self.load_source(relative)?;
-        if self.index.source_matches(relative, &source) {
+        let verified = VerifiedSource::new(&source);
+        if self.index.source_matches_verified(relative, verified) {
             return Ok(None);
         }
-        self.index_source(relative, language, &source).map(Some)
+        self.index_source_verified(relative, language, verified).map(Some)
     }
 
     pub(super) fn source_len(&self, relative: &str) -> Result<usize, ServiceError> {

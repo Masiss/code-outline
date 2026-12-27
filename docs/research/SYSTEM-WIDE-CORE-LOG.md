@@ -2144,3 +2144,73 @@ checkpoint 43; noisy host, single runs; not a formal gate)
   `tools/check-quick.sh` / `tools/check.sh --quick` (nextest focused gate) and
   documented it in `AGENTS.md`; quick-gate smoke run PASS (14 tests in 0.057s).
   M32 remains OPEN.
+
+## Checkpoint 46 — Canonical SourceIdentity/VerifiedSource ownership and one hash per helper revision (2026-12-27)
+
+### Problem / finding
+- `application::types::source_content_identity` and
+  `relationship::types::content_fingerprint` implemented the same 64-bit
+  mixing hash twice (one packed with length into u128, one raw u64 for compact
+  relationship caches). A release probe on frozen large-5m measured
+  `WorkspaceIndex::source_identity` at **1.574 ms p50** (min 1.567, max 1.813)
+  per full 5,242,607 B scan. One helper `sync` nonetheless hashed the same new
+  source several times across workspace `source_matches`/bound verification/
+  upsert, relationship active entry/patches/storage replacement, and helper
+  provenance, plus recomputed the old revision identity in the relationship
+  active path. Scale `ActiveSnapshot` also mixed public FNV-1a and internal
+  content fingerprints.
+
+### Change
+- Added `application::source_identity::{SourceIdentity, VerifiedSource}` as
+  the single owner of source-content identity (`len` + 64-bit mixing hash;
+  `fingerprint()` exposes u64, `as_u128()` preserves the legacy packed layout,
+  `VerifiedSource::new` computes once for a borrowed revision).
+- `SourceBoundOutline` now stores `SourceIdentity`; added
+  `from_verified`/`matches_verified` while preserving `new`/`matches` wrappers.
+- Workspace `WorkspaceIndex` and `SourceBackedWorkspaceIndex` expose
+  `source_matches_verified`, `upsert_verified`, `upsert_parsed_verified`,
+  `upsert_bound_parsed_verified` and
+  `upsert_bound_parsed_incremental_verified`; incremental update accepts the
+  already-computed after-identity instead of hashing the new source repeatedly.
+- Scale `RelationshipIndex` exposes `matches_source_verified`,
+  `index_snapshot[_parsed]_verified`, and `upsert_active_parsed_verified`
+  (with optional `before_identity` provenance hint); `storage::replace_file`
+  takes the fingerprint via `StoredMetadata`, active extraction/snapshot use
+  the same `SourceIdentity.fingerprint`, and the duplicate
+  `content_fingerprint` implementation was deleted. Numeric fast-path active
+  snapshots now refresh `source_fingerprint` consistently.
+- Helper entries (`context`, `outline`, `sync`, `sync_index_path`, verify_index/
+  search refresh) compute `VerifiedSource` once per loaded source and pass it
+  through workspace index, relationship update/index, `ApplicationRuntime`
+  bound open (removed tautological double hash in
+  `open_with_bound_parsed_shared`) and `SourceEvidence` (now stores
+  `SourceIdentity`); the previous revision identity is reused as the
+  relationship active cache hint instead of rehashing old source.
+- Canonical docs updated (ARCHITECTURE/DESIGN source-identity ownership).
+
+### Integrated measurement (release helper, same frozen large-5m; noisy host,
+single runs; not a formal gate)
+- 20 alternating same-length rename edits (two A/B runs vs checkpoint 45 helper):
+  - run 1: p50 **45.26 → 38.03 ms** (−16.0%), p95 **50.14 → 42.65 ms**;
+  - run 2: p50 **48.04 → 28.31 ms** (−41.1%), p95 **70.48 → 30.93 ms**, max
+    **75.65 → 31.47 ms**; VmHWM 120,648 → 121,980 KiB (+1.3 MiB layout/allocator
+    noise; RSS similar 120,284 → 121,720 KiB).
+- 20 numeric-literal edits: p50 **29.90 → 25.80 ms** (−13.7%), p95
+  **42.80 → 34.19 ms**, max **44.89 → 34.31 ms**; HWM 120,696 → 122,028 KiB,
+  RSS 109,108 → 110,444 KiB (within noise).
+- HWM edit script initial sync **564.2 → 536.35 ms** (−4.9%); HWM 120,792 →
+  122,452 KiB (noise; edit HWM remained flat for both).
+- Corpus-50k regression: 303/303 sampled search payloads identical to the
+  checkpoint-43 lazy baseline (0 mismatches), query pass 228.6 ms, HWM 86,300 KiB;
+  registration single-run 29.4 s vs historical ~17.7–22 s (host-load/noise
+  caveat, not treated as signal).
+
+### Verification (pending canonical gate)
+- `tools/check.sh --quick --features application` PASS (189 tests via nextest,
+  including 2 new `source_identity` unit tests; clippy default/application;
+  architecture rules).
+- Helper protocol suite 47/47 PASS.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 108.63s, package-list hygiene). M32 remains
+  OPEN.

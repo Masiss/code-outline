@@ -5,6 +5,7 @@ use super::super::types::{
     WorkspaceContext, WorkspaceError, WorkspacePath, WorkspaceRevision,
 };
 use super::SourceBackedWorkspaceIndex;
+use crate::application::source_identity::VerifiedSource;
 use crate::application::types::{ByteRange, truncate_utf8};
 use crate::language::Language;
 
@@ -15,11 +16,20 @@ impl SourceBackedWorkspaceIndex {
         language: Language,
         source: &str,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        if source.len() > self.limits.max_source_bytes_per_file {
+        self.upsert_verified(path, language, VerifiedSource::new(source))
+    }
+
+    pub fn upsert_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        if source.as_str().len() > self.limits.max_source_bytes_per_file {
             return self.install_rejected(path, IndexRejection::SourceLimit);
         }
-        match crate::parse_outline(source, language) {
-            Ok(parsed) => self.upsert_parsed(path, language, source, &parsed),
+        match crate::parse_outline(source.as_str(), language) {
+            Ok(parsed) => self.upsert_parsed_verified(path, language, source, &parsed),
             Err(_) => self.install_rejected(path, IndexRejection::ParseFailure),
         }
     }
@@ -31,22 +41,52 @@ impl SourceBackedWorkspaceIndex {
         source: &str,
         bound: crate::application::types::SourceBoundOutline<'_>,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        if !bound.matches(language, source) {
+        self.upsert_bound_parsed_verified(path, language, VerifiedSource::new(source), bound)
+    }
+
+    pub fn upsert_bound_parsed_verified(
+        &mut self,
+        path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
+        bound: crate::application::types::SourceBoundOutline<'_>,
+    ) -> Result<IndexOutcome, WorkspaceError> {
+        if !bound.matches_verified(language, source) {
             return Err(WorkspaceError::SourceMismatch);
         }
-        self.upsert_parsed(path, language, source, bound.parsed())
+        self.upsert_parsed_verified(path, language, source, bound.parsed())
     }
 
     pub fn upsert_bound_parsed_incremental(
         &mut self,
-        _path: &str,
+        path: &str,
         language: Language,
         source: &str,
+        bound: crate::application::types::SourceBoundOutline<'_>,
+        before_source: &str,
+        before_parsed: &crate::outline::ParseResult,
+    ) -> Result<Option<IndexOutcome>, WorkspaceError> {
+        self.upsert_bound_parsed_incremental_verified(
+            path,
+            language,
+            VerifiedSource::new(source),
+            bound,
+            before_source,
+            before_parsed,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_bound_parsed_incremental_verified(
+        &mut self,
+        _path: &str,
+        language: Language,
+        source: VerifiedSource<'_>,
         bound: crate::application::types::SourceBoundOutline<'_>,
         _before_source: &str,
         _before_parsed: &crate::outline::ParseResult,
     ) -> Result<Option<IndexOutcome>, WorkspaceError> {
-        if !bound.matches(language, source) {
+        if !bound.matches_verified(language, source) {
             return Err(WorkspaceError::SourceMismatch);
         }
         Ok(None)

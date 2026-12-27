@@ -8,14 +8,16 @@ use super::super::extract;
 use super::super::resolve::{alias_change_kind, collect_alias_mappings};
 use super::super::types::{
     CrossFileAffectedUsage, RelationshipChangeKind, RelationshipDelta, RelationshipError,
-    RelationshipEvidence, RelationshipSnapshot, content_fingerprint,
+    RelationshipEvidence, RelationshipSnapshot,
 };
 use super::RelationshipIndex;
+use crate::application::source_identity::SourceIdentity;
 
 #[derive(Clone, Copy)]
 pub(super) struct StoredMetadata {
     pub(super) usage_count: usize,
     pub(super) coverage_uncertain: bool,
+    pub(super) source_fingerprint: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -217,7 +219,7 @@ pub(super) fn replace_file(
             language,
             revision,
             source_bytes: u32::try_from(source.len()).unwrap_or(u32::MAX),
-            source_fingerprint: content_fingerprint(source),
+            source_fingerprint: metadata.source_fingerprint,
             coverage_uncertain: metadata.coverage_uncertain,
             remote_usage_count: u32::try_from(metadata.usage_count).unwrap_or(u32::MAX),
             name_start,
@@ -317,7 +319,7 @@ pub(super) fn cross_file(
             continue;
         };
         if source.len() != file.source_bytes as usize
-            || content_fingerprint(&source) != file.source_fingerprint
+            || SourceIdentity::from_source(&source).fingerprint() != file.source_fingerprint
         {
             truncated = true;
             continue;
