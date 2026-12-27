@@ -998,7 +998,7 @@ fn core_runtime_reuses_bound_outline_artifact_for_declarations_and_edits() {
 #[test]
 fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_quirk() {
     use std::sync::Arc;
-    let source = "import os\n@dec\nasync def foo(a: int, b=1) -> str:\n    \"\"\"doc\"\"\"\n    x = 1\n    return str(a+b)\n\nclass Bar(Base):\n    def m(self):\n        pass\n\nif x:\n    def nested():\n        pass\n";
+    let source = "import os\n@dec\nasync def foo(a: int, b=1) -> str:\n    \"\"\"doc\"\"\"\n    x = 1\n    return str(a+b)\n\n# Bar docs\n# second line\nclass Bar(Base):\n    def m(self):\n        pass\n\nif x:\n    def nested():\n        pass\n";
     let legacy = parse_outline(source, Language::Python).unwrap();
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
@@ -1022,6 +1022,7 @@ fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_qu
             lowered_decl.own_scope.map(|scope| scope.index()),
             legacy_decl.own_scope.map(|scope| scope.index())
         );
+        assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
     }
 
     let quirky =

@@ -97,20 +97,22 @@ fn string_documentation(
     node: &GreenNode,
     base: u32,
 ) -> Option<Span> {
-    let block = node
-        .children
-        .as_slice()
-        .iter()
-        .find_map(|child| match child {
+    let mut scan = base;
+    let mut block_and_start = None;
+    for child in node.children.as_slice() {
+        match child {
             GreenChild::Node { field, node }
                 if frontend_spec.field_name(*field) == Some("body")
                     && frontend_spec.node_name(node.kind) == Some("block") =>
             {
-                Some(node)
+                block_and_start = Some((node, scan));
+                break;
             }
-            _ => None,
-        })?;
-    let mut offset = base;
+            GreenChild::Node { node, .. } => scan = scan.saturating_add(node.width),
+            GreenChild::Token(token) => scan = scan.saturating_add(token.width),
+        }
+    }
+    let (block, mut offset) = block_and_start?;
     for child in block.children.as_slice() {
         match child {
             GreenChild::Token(token) => {
@@ -149,6 +151,54 @@ fn string_documentation(
     None
 }
 
+fn leading_comment_documentation(
+    source: &str,
+    declaration_start: u32,
+    indent: usize,
+) -> Option<Span> {
+    let bytes = source.as_bytes();
+    let mut cursor = declaration_start as usize;
+    let mut first_start: Option<u32> = None;
+    let mut last_end: Option<u32> = None;
+    loop {
+        let mut end = cursor;
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        if end == 0 {
+            break;
+        }
+        let line_start = bytes[..end]
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |line| line + 1);
+        let line = &source[line_start..end];
+        let trimmed = line.trim_start_matches([' ', '\t']);
+        if !trimmed.starts_with('#') {
+            break;
+        }
+        let comment_indent = line_indent_of_line(source, line_start);
+        if comment_indent < indent {
+            break;
+        }
+        let hash_offset = line_start + (line.len() - trimmed.len());
+        first_start = Some(hash_offset as u32);
+        if last_end.is_none() {
+            let mut line_end = end;
+            let line_bytes = source.as_bytes();
+            if line_end > line_start && line_bytes[line_end - 1] == b'\r' {
+                line_end -= 1;
+            }
+            last_end = Some(line_end as u32);
+        }
+        cursor = line_start;
+    }
+    match (first_start, last_end) {
+        (Some(start), Some(end)) => Some(Span::new(start, end)),
+        _ => None,
+    }
+}
+
 fn walk_item(
     spec: &crate::engine::schema::LanguageSpec,
     source: &str,
@@ -169,6 +219,13 @@ fn walk_item(
                         walk_item(spec, source, inner, offset, parent, out)?;
                         if out.len() > before {
                             out[before].range.start = base;
+                            if out[before].documentation.is_none() {
+                                out[before].documentation = leading_comment_documentation(
+                                    source,
+                                    base,
+                                    line_indent(source, base as usize),
+                                );
+                            }
                         }
                         return Some(());
                     }
@@ -231,7 +288,9 @@ fn walk_item(
         } else {
             DeclarationFactKind::Class
         };
-        let documentation = string_documentation(spec, node, base);
+        let documentation = string_documentation(spec, node, base).or_else(|| {
+            leading_comment_documentation(source, base, line_indent(source, base as usize))
+        });
         let index = out.len() as u32;
         out.push(DeclarationFact {
             kind,

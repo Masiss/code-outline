@@ -3321,3 +3321,40 @@ language-owned Core declaration lowering for **Python**:
   architecture rules, full clippy matrix, default/analysis/application
   suites, release grammar qualification 7 tests in 93.47 s, package-list
   hygiene). M32 remains OPEN.
+
+## Checkpoint 67 — Python Core declaration documentation parity (2026-12-27)
+
+### Change
+Closed the documentation-field gap in Python Core declaration lowering:
+- Fixed docstring span calculation to use the Core body block's actual base
+  offset (previously relative offset shifted docstring spans toward the
+  declaration header).
+- Added leading-comment documentation extraction matching legacy Python
+  pending-doc behavior: contiguous preceding `#` comment lines at indentation
+  >= declaration indentation form one documentation span; docstrings override
+  them; decorated definitions check comments before the decorator start; blank
+  lines/comments accumulate as legacy lexer trivia does.
+- Expanded the Python lowering regression test to assert declaration
+  documentation parity including multi-line leading comments and docstrings.
+
+### Parity and measurements (release, frozen corpora)
+- Full ParseResult field probe over all Python files in tests/fixtures +
+  corpus-50k (4,576 files): **4,574 lowered exact** on kind/name/range/
+  signature/parent/own-scope/documentation plus empty diagnostics and
+  documentation_fragments; 2 same-line header-comment quirk files use bounded
+  legacy fallback; **docdiff=0, diagdiff=0**.
+- Helper end-to-end c75→c76: 500 frozen Python corpus `context` responses
+  0 diffs (identical hash); 31 fixture Python `context`+`outline` 0 diffs.
+  Integrated latency/memory unchanged within run noise (~6.1 MB HWM for the
+  500-file sequential workload; no performance claim for documentation-only
+  parity).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  Python corpus/fixture response parity exact; full Python lowered ParseResult
+  probe docdiff=0/diagdiff=0; regression test PASS; canonical `tools/check.sh`
+  PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 95.86 s,
+  package-list hygiene). M32 remains OPEN.

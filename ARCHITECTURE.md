@@ -814,9 +814,11 @@ For eligible clean Python Core documents (<=256 KiB), the engine summary item
 parse captures frontend-owned neutral declaration facts during the existing
 item parse; the runtime lowers them into its shared outline artifact cache
 (`lower_outline_artifact`) instead of running the legacy outline parser.
-Python lowering owns kind/name/range/signature/parent/own-scope/docstring
-facts in the Python frontend and returns no artifact for same-line header-
-comment legacy quirks or non-clean summaries. JavaScript/TypeScript lowering
+Python lowering owns kind/name/range/signature/parent/own-scope/docstring and
+leading-comment documentation facts in the Python frontend (full legacy
+declaration-field parity, including docstring/leading-comment spans) and
+returns no artifact for same-line header-comment legacy quirks or non-clean
+summaries. JavaScript/TypeScript lowering
 owns the bounded clean top-level function/variable declaration subset
 (including export wrappers) with legacy-compatible ranges/signatures and
 returns no artifact for classes/interfaces/ambiguous/multiline initializer

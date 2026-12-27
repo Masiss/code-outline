@@ -221,8 +221,9 @@ compiler fallback.
   document open when relationship state matches the verified source. For clean
   Python Core documents <=256 KiB, helper open collects frontend-owned neutral
   declaration facts during the existing Core item parse and lowers them into
-  the runtime shared outline artifact (signature/parent/own-scope/docstring
-  compatible) without a separate legacy outline parse; same-line header-comment
+  the runtime shared outline artifact (signature/parent/own-scope/docstring and
+  leading-comment documentation compatible) without a separate legacy outline
+  parse; same-line header-comment
   quirks, non-clean summaries, edits and larger files fall back to the legacy
   parse and share that artifact through the same cache. JavaScript/TypeScript
   use the same neutral lowering path for bounded clean top-level
