@@ -1764,3 +1764,70 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   probe removed from repository. Docs-only change; `git diff --check` checked.
   Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per AGENTS
   docs-only rule. M32 remains OPEN.
+
+## Checkpoint 41 — Source-backed lazy workspace index prototype with cache and qualified lookup (2026-12-27)
+
+### Prototype (temporary probe removed; frozen corpus-50k and synthetic fixture)
+- Extended the lazy/cold workspace representation to a source-backed prototype:
+  per-file front-coded sorted names + flat sorted `(name_hash, packed
+  file_id<<16|name_id)` refs + source-content identity per file; no declaration
+  ranges/signatures/kinds/scopes/raw names retained. Lookup exact-matches names
+  from the compact name table, sorts candidate files by path, reads and validates
+  each candidate source against the stored content identity, and lazily parses
+  candidates (with a bounded LRU/FIFO parsed-file cache; prototype used a 4 MiB
+  budget). Qualified lookup reuses the existing `WorkspaceIndex` qualified
+  algorithm over a temporary index built from candidate files that contain the
+  last query segment, preserving exact/suffix/bare-fallback semantics and path
+  filters; malformed qualified syntaxes are rejected/represented as in the
+  parsed-query contract.
+- Synthetic fixture parity: qualified queries (`Box.shared`, `Other.shared`,
+  `Widget.run`, missing qualifier bare fallback, path filters, etc.) matched
+  `WorkspaceIndex` with 0 mismatches; mutating disk source caused lazy lookup to
+  reject stale content; lazy upsert update restored lookup parity with a fresh
+  current index. Corpus-50k parity: 43,042 sampled unqualified queries
+  (6,120 truncated common-name results) and 100 path-filtered queries had 0
+  mismatches; one corpus qualified query (`C2017.fn_0`) matched current
+  candidates/truncation.
+
+### Comparative measurement (release, counting allocator; noisy host)
+- Corpus-50k (50,000 files, 3,827,252 declarations):
+  - current `WorkspaceIndex` live heap delta **110,886,998 B (105.75 MiB)**;
+    insert 3,678–4,457 ms.
+  - lazy prototype live heap delta **56,520,903 B (53.90 MiB)** (names
+    17,907,439 B; other 38,613,408 B), saving **54,366,095 B (~49% of current
+    live; 51.84 MiB)**; insert 560–654 ms + finalize/shrink 62–66 ms (~6× faster
+    build).
+  - with 4 MiB parsed cache populated: reported total 60,066,135 B (57.28 MiB),
+    cache bytes 3,545,288 B (625 cached files after warm query stream).
+- Lookup latency for 43,042 queried names:
+  - current 2,116.71 ms (~49 µs/query)
+  - lazy cold 21,791.03 ms (~506 µs/query, ~10× slower)
+  - lazy with 4 MiB parsed cache 10,905.96 ms (~253 µs/query; 232,137 hits /
+    625 misses) — cache reuse cuts parse work, but every lookup still re-reads
+    and content-hashes the source for source-identity validation, dominating
+    warm latency.
+- Corpus qualified query `C2017.fn_0` (common last segment across many files):
+  224.42 ms lazy lookup (parsed thousands of last-segment candidate files to
+  recover enclosing chains) vs current in-memory lookup; exact parity held.
+- One-file same-length rename update: current incremental
+  `upsert_parsed_incremental` 0.02 ms (`Some`) vs lazy ref-table rebuild
+  263.31 ms (lazy prototype lacks incremental ref/index maintenance).
+
+### Trade-off / decision
+- Source-backed lazy metadata cuts retained workspace memory by ~49% (about
+  50 MiB live at 50k) and is faster to build, with exact unqualified/qualified
+  parity on tested samples/fixtures and explicit stale-content rejection.
+- Remaining blockers to productionization: content-identity validation per
+  lookup is expensive on warm paths (helper metadata/stamp or cached-source
+  validation needed); qualified lookup must avoid reparsing every file matching
+  a common last segment (qualified-chain index or retained chain metadata);
+  lazy updates need an incremental ref/name-index structure rather than a full
+  ref rebuild; and API needs source-provider/root ownership. Retained as the
+  main scale-index research direction; not integrated in this checkpoint (no
+  production code changed).
+
+### Verification
+- Prototype parity/measurements on frozen corpus-50k + synthetic fixture;
+  temporary probe removed from repository. Docs-only change; `git diff --check`
+  checked. Canonical gate last PASS on `7caf4a1` (checkpoint 39); not rerun per
+  AGENTS docs-only rule. M32 remains OPEN.
