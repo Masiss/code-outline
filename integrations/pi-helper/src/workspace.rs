@@ -51,6 +51,7 @@ impl WorkspaceSourceProvider for HelperSourceProvider {
         let relative = validate_relative(relative_path).ok()?;
         let mut absolute = self.root.clone();
         let parts: Vec<_> = relative.split('/').collect();
+        let mut capacity = 0usize;
         for (index, part) in parts.iter().enumerate() {
             if excluded_component(part, index + 1 == parts.len()) {
                 return None;
@@ -64,6 +65,7 @@ impl WorkspaceSourceProvider for HelperSourceProvider {
                 if !metadata.is_file() || metadata.len() > self.max_read_bytes as u64 {
                     return None;
                 }
+                capacity = usize::try_from(metadata.len()).unwrap_or(0);
             } else if !metadata.is_dir() {
                 return None;
             }
@@ -72,7 +74,7 @@ impl WorkspaceSourceProvider for HelperSourceProvider {
         if !canonical.starts_with(&self.root) {
             return None;
         }
-        let mut source = String::new();
+        let mut source = String::with_capacity(capacity);
         File::open(&canonical)
             .and_then(|file| {
                 file.take((self.max_read_bytes + 1) as u64)
@@ -582,7 +584,7 @@ impl Service {
                 "source exceeds the per-file limit",
             ));
         }
-        let mut source = String::new();
+        let mut source = String::with_capacity(usize::try_from(metadata.len()).unwrap_or(0));
         File::open(&absolute)
             .and_then(|file| {
                 file.take((self.limits.max_source_bytes + 1) as u64)

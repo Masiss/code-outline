@@ -2656,3 +2656,39 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 90.44s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 55 — Exact-capacity helper source reads remove buffer growth/RSS overshoot (2026-12-27)
+
+### Problem / finding
+- Helper `load_source` and lazy workspace `HelperSourceProvider::read` knew
+  file size from metadata but read UTF-8 source into `String::new()` via
+  `read_to_string`, causing geometric Vec growth/reallocation copies and
+  overshoot capacity for multi-MiB files (notably every scale search candidate
+  validation/context read).
+
+### Change
+- `Service::load_source` and `HelperSourceProvider::read` now preallocate
+  `String::with_capacity(metadata.len())`; provider reuses the last component
+  metadata length captured during its symlink/excluded-path validation loop
+  (no extra metadata syscall).
+- Validation still caps reads at `max_source_bytes`/`max_read_bytes` and uses
+  `take(limit + 1)` so files growing during read are explicitly rejected.
+- Borrowed-TokenView analyzer migration status unchanged (analyzer still owned
+  `Vec<Token>`; checkpoint-52 direct runtime index prototype remains the
+  candidate representation).
+
+### Integrated measurement (release helper `--scale`, frozen large-5m JS,
+3 query passes of 55 searches; noisy host single runs)
+- baseline c54: query passes **251.3 / 228.8 / 201.8 ms**; post-query
+  HWM/RSS 89,880 / 41,040 KiB; register 204.8 ms; sync 415.3 ms.
+- c55: query passes **223.2 / 165.7 / 172.8 ms** (−11.2% / −27.6% / −14.4%);
+  post-query HWM/RSS 89,844 / **35,972 KiB** (−5,068 KiB RSS); register
+  217.4 ms; sync 424.1 ms (noise). Parity **55/55 × 3 passes, 0 mismatches**;
+  payload hashes unchanged.
+
+### Verification (pending canonical gate)
+- Helper protocol PASS 47/47.
+- Canonical `tools/check.sh` PASS on this checkpoint (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 80.69s, package-list hygiene). M32 remains
+  OPEN.
