@@ -7,8 +7,8 @@ use code_outline::application::{
     ApplicationRuntime, AppSymbolKind, ByteRange, CheckLimits, CheckReport,
     CrossFileAffectedUsage, DeclarationView, EvidenceLevel, IndexLimits, RelationshipDelta,
     RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SessionBackend, SourceIdentity, VerifiedSource,
-    WorkspaceRoot, diagnostic_delta, structural_delta,
+    RuntimeLimits, SessionBackend, SourceIdentity, VerifiedSource, diagnostic_delta,
+    structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
@@ -226,24 +226,19 @@ impl HelperLimits {
     }
 }
 
-pub(super) enum RelationshipStore {
-    Bounded(RelationshipWorkspace),
-    Scale(Box<RelationshipIndex>),
-}
+pub(super) struct RelationshipStore(Box<RelationshipIndex>);
 
 impl RelationshipStore {
+    fn new(limits: RelationshipLimits) -> Self {
+        Self(Box::new(RelationshipIndex::new(limits)))
+    }
+
     pub(super) fn clear(&mut self) {
-        match self {
-            Self::Bounded(workspace) => workspace.clear(),
-            Self::Scale(index) => index.clear(),
-        }
+        self.0.clear();
     }
 
     pub(super) fn remove(&mut self, path: &str) -> bool {
-        match self {
-            Self::Bounded(workspace) => workspace.remove(path),
-            Self::Scale(index) => index.remove(path),
-        }
+        self.0.remove(path)
     }
 
     pub(super) fn index_snapshot_verified(
@@ -253,12 +248,7 @@ impl RelationshipStore {
         revision: u64,
         source: VerifiedSource<'_>,
     ) -> Result<(), code_outline::application::RelationshipError> {
-        match self {
-            Self::Bounded(workspace) => workspace
-                .index_snapshot_verified(path, language, revision, source)
-                .map(|_| ()),
-            Self::Scale(index) => index.index_snapshot_verified(path, language, revision, source),
-        }
+        self.0.index_snapshot_verified(path, language, revision, source)
     }
 
     pub(super) fn index_snapshot_parsed_verified(
@@ -269,16 +259,9 @@ impl RelationshipStore {
         source: VerifiedSource<'_>,
         parsed: &ParseResult,
     ) -> Result<(), code_outline::application::RelationshipError> {
-        match self {
-            Self::Bounded(workspace) => workspace
-                .index_snapshot_parsed_verified(path, language, revision, source, parsed)
-                .map(|_| ()),
-            Self::Scale(index) => {
-                index.index_snapshot_parsed_verified(path, language, revision, source, parsed)
-            }
-        }
+        self.0
+            .index_snapshot_parsed_verified(path, language, revision, source, parsed)
     }
-
 
     pub(super) fn restore_parsed(
         &mut self,
@@ -288,26 +271,16 @@ impl RelationshipStore {
         source: &str,
         parsed: &ParseResult,
     ) -> Result<(), code_outline::application::RelationshipError> {
-        match self {
-            Self::Bounded(workspace) => workspace
-                .upsert_parsed(path, language, revision, source, parsed)
-                .map(|_| ()),
-            Self::Scale(index) => index.index_snapshot_parsed(path, language, revision, source, parsed),
-        }
+        self.0
+            .index_snapshot_parsed(path, language, revision, source, parsed)
     }
 
     pub(super) fn matches_source_verified(&self, path: &str, source: VerifiedSource<'_>) -> bool {
-        match self {
-            Self::Bounded(workspace) => workspace.matches_source_verified(path, source),
-            Self::Scale(index) => index.matches_source_verified(path, source),
-        }
+        self.0.matches_source_verified(path, source)
     }
 
     pub(super) fn file_count(&self) -> usize {
-        match self {
-            Self::Bounded(workspace) => workspace.file_count(),
-            Self::Scale(index) => index.file_count(),
-        }
+        self.0.file_count()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -322,27 +295,16 @@ impl RelationshipStore {
         runtime_tokens: Option<&[code_outline::engine::lex::LosslessToken]>,
         context: RelationshipUpdateContext<'_>,
     ) -> Result<RelationshipUpdate, code_outline::application::RelationshipError> {
-        match self {
-            Self::Bounded(workspace) => workspace.upsert_active_parsed_verified(
-                path,
-                language,
-                revision,
-                source,
-                before_identity,
-                parsed,
-                context,
-            ),
-            Self::Scale(index) => index.upsert_active_parsed_verified(
-                path,
-                language,
-                revision,
-                source,
-                before_identity,
-                parsed,
-                runtime_tokens,
-                context,
-            ),
-        }
+        self.0.upsert_active_parsed_verified(
+            path,
+            language,
+            revision,
+            source,
+            before_identity,
+            parsed,
+            runtime_tokens,
+            context,
+        )
     }
 }
 
@@ -377,8 +339,7 @@ impl Service {
         if !root.is_dir() {
             return Err("invalid_root".to_owned());
         }
-        let root_text = root.to_str().ok_or("invalid_root")?.to_owned();
-        let workspace_root = WorkspaceRoot::new(root_text).map_err(|_| "invalid_root")?;
+        root.to_str().ok_or("invalid_root")?;
         let index_limits = if limits.scale {
             IndexLimits {
                 max_files: limits.max_files,
@@ -427,21 +388,8 @@ impl Service {
             } else {
                 RuntimeLimits::default()
             }),
-            index: if limits.scale {
-                WorkspaceIndexStore::new_lazy(
-                    &workspace_root,
-                    &root,
-                    index_limits,
-                    16 * 1024 * 1024,
-                )
-            } else {
-                WorkspaceIndexStore::new_eager(workspace_root, index_limits)
-            },
-            relationship: if limits.scale {
-                RelationshipStore::Scale(Box::new(RelationshipIndex::new(relationship_limits)))
-            } else {
-                RelationshipStore::Bounded(RelationshipWorkspace::new(relationship_limits))
-            },
+            index: WorkspaceIndexStore::new(&root, index_limits, 16 * 1024 * 1024),
+            relationship: RelationshipStore::new(relationship_limits),
             documents: BTreeMap::new(),
             source_evidence: BTreeMap::new(),
             source_stamps: BTreeMap::new(),
@@ -1058,38 +1006,18 @@ impl Service {
         affected_paths: &[String],
         edit: Option<(u32, u32)>,
     ) -> Value {
-        match &mut self.relationship {
-            RelationshipStore::Bounded(workspace) => {
-                let mut paths = BTreeSet::new();
-                paths.insert(path.to_owned());
-                for affected in affected_paths.iter().take(MAX_CHECK_ITEMS) {
-                    paths.insert(affected.clone());
-                }
-                let mut reports = Vec::new();
-                let mut coverage_extra = false;
-                for check_path in paths {
-                    match workspace.checks_cached(&check_path, CheckLimits::default()) {
-                        Ok(report) => reports.push(report),
-                        Err(_) => coverage_extra = true,
-                    }
-                }
-                compact_checks(&reports, coverage_extra, Some(path), edit)
-            }
-            RelationshipStore::Scale(index) => {
-                let reports = crate::checks::scale_checks(
-                    &self.root,
-                    &self.documents,
-                    &self.runtime,
-                    &mut self.index,
-                    index,
-                    path,
-                    affected_paths,
-                    CheckLimits::default(),
-                );
-                let coverage_extra = reports.is_empty();
-                compact_checks(&reports, coverage_extra, Some(path), edit)
-            }
-        }
+        let reports = crate::checks::scale_checks(
+            &self.root,
+            &self.documents,
+            &self.runtime,
+            &mut self.index,
+            &self.relationship.0,
+            path,
+            affected_paths,
+            CheckLimits::default(),
+        );
+        let coverage_extra = reports.is_empty();
+        compact_checks(&reports, coverage_extra, Some(path), edit)
     }
 
     fn update_document(
@@ -1383,19 +1311,8 @@ impl Service {
                     .collect()
             })
             .unwrap_or_default();
-        if let RelationshipStore::Bounded(workspace) = &self.relationship {
-            for dependent in workspace.dependent_paths(relative) {
-                if dependent != relative
-                    && !affected_paths.contains(&dependent)
-                    && affected_paths.len() < MAX_CHECK_ITEMS
-                {
-                    affected_paths.push(dependent);
-                }
-            }
-        }
-        if let Some(update) = relationship.as_ref()
-            && let RelationshipStore::Scale(index) = &self.relationship
-        {
+        if let Some(update) = relationship.as_ref() {
+            let index = &self.relationship.0;
             let mut seen: std::collections::BTreeSet<String> =
                 affected_paths.iter().cloned().collect();
             for change in &update.delta.changes {

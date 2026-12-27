@@ -777,9 +777,12 @@ merging the one removed/inserted name in order, regenerating refs/wide refs in
 the same pass (including name-set-unchanged and length-changing renames);
 nested, multi-declaration or limit-crossing cases fall back to full
 replacement. Full lazy rebuilds sort borrowed declaration-name slices rather
-than allocating an owned string vector. Helper `--scale` uses
-this index behind a validated filesystem provider (symlink/excluded-path/root
-checks) with a 16 MiB cache; default helper mode keeps eager `WorkspaceIndex`.
+than allocating an owned string vector. The helper uses this source-backed
+index behind a validated filesystem provider (symlink/excluded-path/root
+checks) with a 16 MiB cache in both default and `--scale` modes, paired with
+the compact `RelationshipIndex` active/passive store, so the helper no longer
+maintains eager `WorkspaceIndex` or bounded `RelationshipWorkspace` state
+duplicates; those APIs remain available to library consumers.
 Helper scale live-check target snapshots reuse that verified source+parsed cache
 when present and seed it on the first parse, so repeated checks avoid repeated
 legacy parsing while still reading/validating source identity and retaining no

@@ -8,8 +8,8 @@ use code_outline::Language;
 use code_outline::application::{
     DocumentId, DocumentRevision, FileRevision, IndexLimits, IndexOutcome, IndexRejection,
     IndexStats, QualifiedLookupResult, SourceBackedWorkspaceIndex, SourceBoundOutline,
-    SourceIdentity, UnindexedFile, VerifiedSource, WorkspaceContext, WorkspaceError, WorkspaceIndex,
-    WorkspacePath, WorkspaceRoot, WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
+    SourceIdentity, UnindexedFile, VerifiedSource, WorkspaceContext, WorkspaceError, WorkspacePath,
+    WorkspaceSourceProvider, WorkspaceSourceStamp, detect_language,
 };
 use serde_json::{Value, json};
 
@@ -88,18 +88,10 @@ impl WorkspaceSourceProvider for HelperSourceProvider {
     }
 }
 
-pub(super) enum WorkspaceIndexStore {
-    Eager(WorkspaceIndex),
-    Lazy(Box<SourceBackedWorkspaceIndex>),
-}
+pub(super) struct WorkspaceIndexStore(Box<SourceBackedWorkspaceIndex>);
 
 impl WorkspaceIndexStore {
-    pub(super) fn new_eager(root: WorkspaceRoot, limits: IndexLimits) -> Self {
-        Self::Eager(WorkspaceIndex::new(root, limits))
-    }
-
-    pub(super) fn new_lazy(
-        _root: &WorkspaceRoot,
+    pub(super) fn new(
         root_path: &std::path::Path,
         limits: IndexLimits,
         cache_limit: usize,
@@ -108,7 +100,7 @@ impl WorkspaceIndexStore {
             root: root_path.to_path_buf(),
             max_read_bytes: limits.max_source_bytes_per_file,
         };
-        Self::Lazy(Box::new(SourceBackedWorkspaceIndex::new(
+        Self(Box::new(SourceBackedWorkspaceIndex::new(
             Box::new(provider),
             limits,
             cache_limit,
@@ -120,38 +112,23 @@ impl WorkspaceIndexStore {
         path: &str,
         source: VerifiedSource<'_>,
     ) -> bool {
-        match self {
-            Self::Eager(index) => index.source_matches_verified(path, source),
-            Self::Lazy(index) => index.source_matches_verified(path, source),
-        }
+        self.0.source_matches_verified(path, source)
     }
 
     pub(super) fn file_revision(&self, path: &str) -> Option<FileRevision> {
-        match self {
-            Self::Eager(index) => index.file_revision(path),
-            Self::Lazy(index) => index.file_revision(path),
-        }
+        self.0.file_revision(path)
     }
 
     pub(super) fn rejection_reason(&self, path: &str) -> Option<IndexRejection> {
-        match self {
-            Self::Eager(index) => index.rejection_reason(path),
-            Self::Lazy(index) => index.rejection_reason(path),
-        }
+        self.0.rejection_reason(path)
     }
 
     pub(super) fn remove(&mut self, path: &str) -> Result<bool, WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.remove(path),
-            Self::Lazy(index) => Ok(index.remove(path)),
-        }
+        Ok(self.0.remove(path))
     }
 
     pub(super) fn clear(&mut self) -> Result<(), WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.clear(),
-            Self::Lazy(index) => index.clear(),
-        }
+        self.0.clear()
     }
 
     pub(super) fn seed_parsed_verified(
@@ -162,12 +139,8 @@ impl WorkspaceIndexStore {
         source_text: Arc<str>,
         parsed: Arc<code_outline::ParseResult>,
     ) -> Result<(), WorkspaceError> {
-        match self {
-            Self::Eager(_) => Ok(()),
-            Self::Lazy(index) => {
-                index.seed_parsed_verified(path, language, source, source_text, parsed)
-            }
-        }
+        self.0
+            .seed_parsed_verified(path, language, source, source_text, parsed)
     }
 
     pub(super) fn cached_parsed_verified(
@@ -175,10 +148,7 @@ impl WorkspaceIndexStore {
         path: &str,
         source: VerifiedSource<'_>,
     ) -> Option<std::sync::Arc<code_outline::ParseResult>> {
-        match self {
-            Self::Eager(_) => None,
-            Self::Lazy(index) => index.cached_parsed_verified(path, source),
-        }
+        self.0.cached_parsed_verified(path, source)
     }
 
     pub(super) fn upsert_verified(
@@ -187,10 +157,7 @@ impl WorkspaceIndexStore {
         language: Language,
         source: VerifiedSource<'_>,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.upsert_verified(path, language, source),
-            Self::Lazy(index) => index.upsert_verified(path, language, source),
-        }
+        self.0.upsert_verified(path, language, source)
     }
 
     pub(super) fn upsert_bound_parsed_verified(
@@ -200,10 +167,8 @@ impl WorkspaceIndexStore {
         source: VerifiedSource<'_>,
         bound: SourceBoundOutline<'_>,
     ) -> Result<IndexOutcome, WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.upsert_bound_parsed_verified(path, language, source, bound),
-            Self::Lazy(index) => index.upsert_bound_parsed_verified(path, language, source, bound),
-        }
+        self.0
+            .upsert_bound_parsed_verified(path, language, source, bound)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -216,24 +181,14 @@ impl WorkspaceIndexStore {
         before_source: &str,
         before_parsed: &code_outline::ParseResult,
     ) -> Result<Option<IndexOutcome>, WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.upsert_bound_parsed_incremental_verified(
-                path,
-                language,
-                source,
-                bound,
-                before_source,
-                before_parsed,
-            ),
-            Self::Lazy(index) => index.upsert_bound_parsed_incremental_verified(
-                path,
-                language,
-                source,
-                bound,
-                before_source,
-                before_parsed,
-            ),
-        }
+        self.0.upsert_bound_parsed_incremental_verified(
+            path,
+            language,
+            source,
+            bound,
+            before_source,
+            before_parsed,
+        )
     }
 
     pub(super) fn lookup_query_in_path(
@@ -241,10 +196,7 @@ impl WorkspaceIndexStore {
         name: &str,
         path_filter: Option<&str>,
     ) -> Result<QualifiedLookupResult, WorkspaceError> {
-        match self {
-            Self::Eager(index) => Ok(index.lookup_query_in_path(name, path_filter)),
-            Self::Lazy(index) => index.lookup_query_in_path(name, path_filter),
-        }
+        self.0.lookup_query_in_path(name, path_filter)
     }
 
     pub(super) fn context_verified(
@@ -252,31 +204,19 @@ impl WorkspaceIndexStore {
         candidate: &code_outline::application::SymbolCandidate,
         source: VerifiedSource<'_>,
     ) -> Result<WorkspaceContext, WorkspaceError> {
-        match self {
-            Self::Eager(index) => index.context_verified(candidate, source),
-            Self::Lazy(index) => index.context_verified(candidate, source),
-        }
+        self.0.context_verified(candidate, source)
     }
 
     pub(super) fn registered_paths(&self, limit: usize) -> (Vec<WorkspacePath>, bool) {
-        match self {
-            Self::Eager(index) => index.registered_paths(limit),
-            Self::Lazy(index) => index.registered_paths(limit),
-        }
+        self.0.registered_paths(limit)
     }
 
     pub(super) fn unindexed_files(&self, limit: usize) -> (Vec<UnindexedFile>, bool) {
-        match self {
-            Self::Eager(index) => index.unindexed_files(limit),
-            Self::Lazy(index) => index.unindexed_files(limit),
-        }
+        self.0.unindexed_files(limit)
     }
 
     pub(super) fn stats(&self) -> IndexStats {
-        match self {
-            Self::Eager(index) => index.stats(),
-            Self::Lazy(index) => index.stats(),
-        }
+        self.0.stats()
     }
 }
 

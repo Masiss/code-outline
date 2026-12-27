@@ -4649,3 +4649,50 @@ cache instead of full leaf-cache nodes to avoid leaf Arc allocation; paired
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 87.91 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 92 — Unify helper workspace and relationship stores on source-backed compact indexes (2026-12-27)
+
+### Hypothesis / architecture question
+The Pi helper still maintained two parallel representations/adapters for the
+same workspace and relationship capabilities:
+- default profile: eager `WorkspaceIndex` + full `RelationshipWorkspace` with
+  retained full snapshots;
+- `--scale` profile: lazy `SourceBackedWorkspaceIndex` + compact
+  `RelationshipIndex`.
+The compact/source-backed pair already passes bounded checks, live-check,
+incremental edit and cross-file semantics tests; the helper routing enum and
+two state models are unnecessary synchronization/duplication boundaries.
+
+### Change
+- Collapsed `WorkspaceIndexStore` to a single wrapper over
+  `SourceBackedWorkspaceIndex`; removed eager construction/matches and
+  `WorkspaceRoot`/eager imports from helper workspace.
+- Collapsed `RelationshipStore` to a single wrapper over `RelationshipIndex`;
+  removed `RelationshipWorkspace` and the bounded `live_checks_json` /
+  dependent-path branches. Both default and scale profiles now use
+  `checks::scale_checks` on-demand bounded snapshot reconstruction.
+- Library public `WorkspaceIndex`/`RelationshipWorkspace` APIs stay intact;
+  the unification is at helper integration ownership.
+
+### Result / evidence
+- Helper protocol tests **47/47 PASS**, including bounded live checks,
+  cross-file imports, m14 frozen 148-source corpus, eviction and scale profile.
+- Default helper parity vs old c105: 79 fixture files × context/outline + 5
+  searches = **163/163 JSON responses exact** (hash `30afc852fcfc6f2e`).
+- Default helper benchmark (200 corpus JS/TS context requests, 3 paired runs):
+  - Latency median **144.2 → 134.6 ms** (~7% faster; hash exact
+    `5e1f5e27744ef254`).
+  - Peak RSS/HWM **18.57–18.71 MB → 9.36–9.53 MB** (~49% lower) by removing
+    eager index/full-snapshot duplication.
+- Scale helper c105→c106 parity: 9,000 corpus 0 diffs
+  (`2938e90394f9b615`); 48 JS/TS fixture 0 diffs (`b250967a5aaa3e00`);
+  Python 500 corpus hash `5ee47fbf0acf94ac`; rename edit 4/4 SHA exact;
+  small numeric-edit fixture exact.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper protocol 47/47;
+  default and scale helper parity exact; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 87.20 s,
+  package-list hygiene). M32 remains OPEN.
