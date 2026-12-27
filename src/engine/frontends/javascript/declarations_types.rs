@@ -3,7 +3,7 @@
 
 use super::declarations::trim_end;
 use super::declarations_stream::{
-    BodyKind, body_stream, node_stream, note_doc_token, scan_js_header,
+    BodyKind, body_stream, node_stream, note_doc_token, scan_js_header, skip_balanced_braces,
 };
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind};
 use crate::engine::schema::LanguageSpec;
@@ -44,6 +44,91 @@ pub(super) fn lower_function_declaration(
         Span::new(start, signature_end.max(name_token.span.end)),
     );
     fact.parent = parent;
+    out.push(fact);
+    Some(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn lower_module_statement(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    start: u32,
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let mut stream = node_stream(spec, source, node, base)?;
+    let first = stream.bump()?;
+    let first_text = stream.text(first);
+    if !matches!(first_text, "module" | "namespace") {
+        return None;
+    }
+    let mut header_end = first.span.end;
+    let mut name_span: Option<Span> = None;
+    let mut simple_object_header = true;
+    let mut last_header_text = String::new();
+    let delimiter = loop {
+        let Some(token) = stream.peek() else {
+            break None;
+        };
+        let text = stream.text(token);
+        if matches!(text, "{" | ";" | "}") {
+            break Some(token);
+        }
+        match token.kind {
+            BodyKind::Ident | BodyKind::Literal => {
+                name_span = Some(match name_span {
+                    Some(current) => Span::new(current.start, token.span.end),
+                    None => token.span,
+                });
+                if !matches!(token.kind, BodyKind::Ident) {
+                    simple_object_header = false;
+                }
+            }
+            BodyKind::Punct if text == "." || text == "=" => {}
+            _ => simple_object_header = false,
+        }
+        last_header_text.clear();
+        last_header_text.push_str(text);
+        header_end = token.span.end;
+        stream.bump()?;
+    };
+    let name = name_span?;
+    let (range_end, signature_end, opens_scope) = match delimiter {
+        None => {
+            let node_end = base.saturating_add(node.width);
+            let trailing = source.get(node_end as usize..).unwrap_or("");
+            if !trailing.trim().is_empty() {
+                return None;
+            }
+            (header_end.max(name.end), header_end.max(name.end), false)
+        }
+        Some(delimiter) => match stream.text(delimiter) {
+            "{" => {
+                if !simple_object_header || last_header_text != "=" {
+                    return None;
+                }
+                let open_start = delimiter.span.start;
+                let close_end = skip_balanced_braces(&mut stream)?;
+                (close_end, trim_end(source, open_start).max(name.end), true)
+            }
+            ";" => {
+                stream.bump()?;
+                (delimiter.span.end, header_end.max(name.end), false)
+            }
+            "}" => (header_end.max(name.end), header_end.max(name.end), false),
+            _ => return None,
+        },
+    };
+    let mut fact = super::declarations::declaration_fact(
+        DeclarationFactKind::Module,
+        name,
+        Span::new(start, range_end.max(start)),
+        Span::new(start, signature_end.max(start)),
+    );
+    fact.parent = parent;
+    fact.opens_scope = opens_scope;
     out.push(fact);
     Some(())
 }

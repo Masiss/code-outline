@@ -3460,3 +3460,80 @@ helpers, `declarations_types.rs` function/enum/alias/namespace):
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 102.74 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 70 — First-principles fallback-elimination experiment: Core-owned module/class/function-expression lowering (2026-12-27)
+
+### Hypothesis / experiment
+Question: were the remaining 27 JS/TS legacy fallbacks a missing bounded
+lowering gap, or a Core-owned parser/tree boundary? Competing alternatives:
+(A) keep adding per-shape legacy heuristics and retain the fallback `parse_outline`
+artifact cache; (B) let the frontend lower simple module/module.exports
+statements, multiline class fields/inline comments and function-expression
+initializers directly from flattened Core green tokens, eliminating fallback
+parses without importing legacy code, caches, or duplicated state; (C) replace
+the legacy outline artifact contract outright (not pursued because it changes
+observable helper/declaration responses and would need owner direction).
+Prototype B against the frozen oracle and the 9,138-file probe.
+
+### Change
+- Added frontend-owned module statement lowering over flattened Core tokens for
+  simple `module`/`namespace` heads: reproduces legacy Module name span,
+  range/signature, and open-scope behavior for identifier/object-literal
+  `module.exports` assignments ending at `;`/EOF/`}`. Explicitly rejects
+  arrow/function block bodies and when the Core item does not cover the
+  remaining non-whitespace source (chained semicolon-less module assignments),
+  preserving fallback parity.
+- Removed the multiline class-field restriction; class fields now lower
+  multiline array/object/arrow initializers and extend ranges through trailing
+  same-line `//`/`/* */` comments to match legacy field scanning.
+- Function-expression variable/field initializers now lower as Function with
+  legacy signature span (`const name` / field name end) instead of falling
+  back; class expression initializers remain Value.
+- Regression test expanded with multiline static array field, inline comment
+  field, function-expression initializer, simple module.exports assignment and
+  explicit fallback assertions for arrow-body module blocks and chained module
+  statements.
+
+### Result / evidence
+- Direct ParseResult probe over all JS/TS in tests/fixtures + corpus-50k
+  (9,138 files), including documentation: **9,130 lowered exact, 0 mismatches**
+  (was 9,111 exact at checkpoint 69); fallback reduced **27 → 8**. Nineteen
+  files moved from legacy fallback to Core-owned lowering with zero field
+  divergence.
+- Remaining 8 fallbacks are no longer lowering-form gaps:
+  - `entry.js`, `update-notifier.js`, `validate-engines.js`: Core top-level item
+    parsing splits `module.exports = async ... => {` before the arrow body,
+    while legacy module parsing treats the body as a namespace block and emits
+    direct nested declarations;
+  - `validate-lockfile.js`: three consecutive semicolon-less `module.exports`
+    lines are one legacy Module span but separate Core top-level items;
+  - `base-cmd.js`, `env-var.d.ts`, `hf-jinja-ast.d.ts`: Core top-level item
+    parse is Recovered/non-clean, so the shared clean-summary driver rejects
+    before lowering;
+  - `javascript_remaining_gap.js`: JSX produces document regions, so the
+    clean-summary driver rejects before lowering.
+  This identifies the next frontier as Core parser clean-tree/statement-boundary
+  ownership rather than more lowering quirks or legacy-parser replication.
+- Python release probe unchanged: 4,574/4,576 lowered exact (docdiff=0,
+  diagdiff=0).
+- Helper end-to-end c78→c79:
+  - **9,000** JS/TS corpus `context`: **0 diffs**, identical hash;
+  - 48 fixture JS/TS `context`+`outline`: **0 diffs**;
+  - 19 affected fixture files ×10 repeated `context`: **0 diffs**, identical
+    hash (cache-warm, no timing claim);
+  - cold 380-file copied absence workload (19 affected files ×20 unique paths,
+    three fresh-helper runs): identical response hash every run; per-file
+    context **5.61/5.66/6.16 ms (c78) → 5.04/5.62/5.87 ms (c79)**, HWM
+    ~6.81–6.95 MB → ~6.80–6.85 MB (modest cold-open improvement, small
+    workload, no broad performance claim);
+  - frozen large-5m `context` + 4 edits: **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; JS/TS lowering regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  JS/TS corpus/fixture/affected-workload/context-edit response parity exact;
+  Python lowering probe unchanged exact; JS/TS lowering regression test PASS;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 120.96 s, package-list hygiene). M32 remains OPEN.

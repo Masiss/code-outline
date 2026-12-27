@@ -294,7 +294,7 @@ fn lower_declarator(
                             .map(|item| item.span.end)?;
                         (DeclarationFactKind::Function, arrow_end)
                     }
-                    "function_expression" => return None,
+                    "function_expression" => (DeclarationFactKind::Function, name_span.end),
                     "class_expression" => (
                         DeclarationFactKind::Value,
                         type_end.unwrap_or(name_span.end),
@@ -501,13 +501,19 @@ fn lower_root_item(
         _ => {
             // Legacy outline treats a top-level statement whose first word is
             // `module`/`namespace` as a module declaration even when it is
-            // actually `module.exports = ...`; fall back for those shapes.
+            // actually `module.exports = ...`; lower simple module
+            // assignments and fall back for complex block bodies.
             let rest = source.get(base as usize..).unwrap_or("");
             let head: String = rest
                 .chars()
                 .take_while(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '$'))
                 .collect();
             if matches!(head.as_str(), "module" | "namespace") {
+                if kind_name == "expression_statement" {
+                    return super::declarations_types::lower_module_statement(
+                        spec, source, node, base, start, parent, out,
+                    );
+                }
                 return None;
             }
             Some(())

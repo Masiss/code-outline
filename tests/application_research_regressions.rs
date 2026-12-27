@@ -1042,7 +1042,7 @@ fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_qu
 #[test]
 fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupported() {
     use std::sync::Arc;
-    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\nconst { a, b: c, nested: { d } } = obj;\nlet p = 1, q = 2;\nexport const load = async (path) => path;\nconst [x, y] = arr;\n/** box docs */\nclass Box {\n  /** ctor docs */\n  constructor(x) { this.x = x; }\n  run(y) { return y; }\n}\n";
+    let source = "export function alpha(x) { return x + 1; }\nconst value = alpha(1);\nconst { a, b: c, nested: { d } } = obj;\nlet p = 1, q = 2;\nexport const load = async (path) => path;\nconst [x, y] = arr;\nconst factory = function (seed) { return seed + 1; };\n/** box docs */\nclass Box {\n  /** ctor docs */\n  constructor(x) { this.x = x; }\n  static usage = [\n    'a',\n    'b',\n  ]\n  #count = 0 // inline docs\n  run(y) { return y; }\n}\nmodule.exports = Box;\n";
     let legacy = parse_outline(source, Language::JavaScript).unwrap();
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
@@ -1084,7 +1084,7 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
         assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
     }
 
-    let unsupported = "const fn = function (x) { return x; };\n";
+    let unsupported = "module.exports = async () => { const x = 1; return x; };\n";
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
         .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(unsupported))
@@ -1095,10 +1095,10 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
             .unwrap()
             .is_none()
     );
-    let module_quirk = "module.exports = () => 1;\n";
+    let module_chain = "module.exports = first\nmodule.exports.second = second\n";
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
-        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(module_quirk))
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(module_chain))
         .unwrap();
     assert!(
         runtime

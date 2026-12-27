@@ -92,6 +92,29 @@ pub(super) fn lower_class(
     Some(())
 }
 
+fn extend_trailing_inline_comments(source: &str, mut end: u32) -> u32 {
+    let bytes = source.as_bytes();
+    loop {
+        let mut cursor = end as usize;
+        while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+            cursor += 1;
+        }
+        if bytes.get(cursor) == Some(&b'/') && bytes.get(cursor + 1) == Some(&b'/') {
+            while cursor < bytes.len() && !matches!(bytes[cursor], b'\n' | b'\r') {
+                cursor += 1;
+            }
+            end = cursor as u32;
+        } else if bytes.get(cursor) == Some(&b'/') && bytes.get(cursor + 1) == Some(&b'*') {
+            let Some(close) = source.get(cursor + 2..).and_then(|rest| rest.find("*/")) else {
+                return end;
+            };
+            end = (cursor + 2 + close + 2) as u32;
+        } else {
+            return end;
+        }
+    }
+}
+
 fn lower_class_member(
     spec: &LanguageSpec,
     source: &str,
@@ -181,7 +204,12 @@ fn lower_class_member(
         }
     }
     let name = name.or(direct_name)?;
-    let range_end = base.saturating_add(node.width);
+    let node_range_end = base.saturating_add(node.width);
+    let range_end = if kind_name == "field_definition" {
+        extend_trailing_inline_comments(source, node_range_end)
+    } else {
+        node_range_end
+    };
     let range = Span::new(base, range_end);
     if kind_name == "method_definition" && !has_parameters && body_start.is_none() {
         let signature_end = type_end.unwrap_or(name.end);
@@ -222,13 +250,6 @@ fn lower_class_member(
             Some(())
         }
         "field_definition" => {
-            if source
-                .as_bytes()
-                .get(base as usize..range_end as usize)
-                .is_some_and(|bytes| bytes.contains(&b'\n') || bytes.contains(&b'\r'))
-            {
-                return None;
-            }
             let (kind, signature_end) = match value {
                 Some((value_node, value_start)) => {
                     let value_kind = spec.node_name(value_node.kind).unwrap_or("");
@@ -241,7 +262,7 @@ fn lower_class_member(
                                 .map(|item| item.span.end)?;
                             (DeclarationFactKind::Function, arrow_end)
                         }
-                        "function_expression" => return None,
+                        "function_expression" => (DeclarationFactKind::Function, name.end),
                         "class_expression" => {
                             let signature = type_end.unwrap_or(name.end);
                             (DeclarationFactKind::Value, signature)

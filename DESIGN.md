@@ -229,11 +229,13 @@ compiler fallback.
   use the same neutral lowering path for bounded clean top-level
   function/variable/class/interface/enum/type-alias/namespace declarations and
   export/declare wrappers, including multiple declarators, simple object/array
-  destructuring bindings, arrow-function/TypeScript-annotated variables,
-  class methods/fields, interface members and enum members with legacy
-  declaration documentation spans (6 MiB bound); function-expression
-  initializers, module.exports/namespace-head quirks and non-clean/ambiguous
-  forms fall back to legacy parse with exact response parity. Default (bounded)
+  destructuring bindings, arrow-function/function-expression/TypeScript-
+  annotated variables, multiline class methods/fields with inline comment
+  spans, interface members, enum members, simple module.exports/module
+  assignment statements and legacy declaration documentation spans (6 MiB
+  bound); module-block/arrow-body or chained semicolon-less module statements,
+  JSX/opaque regions and non-clean/ambiguous forms fall back to legacy parse
+  with exact response parity. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

@@ -825,13 +825,15 @@ same-line header-comment legacy quirks or non-clean summaries.
 JavaScript/TypeScript lowering owns the bounded clean top-level
 function/variable/class/interface/enum/type-alias/namespace declaration subset
 and export/declare wrappers, including multiple declarators, simple
-object/array destructuring bindings, arrow-function/TypeScript-annotated
-variables, class methods/fields, interface members, enum members and
-legacy-compatible function/header scanning; it ignores non-declaration
-statements that legacy outline skips, and returns no artifact for
-function-expression initializers, module.exports/namespace-head quirks or
-ambiguous/non-clean forms; helper falls back to legacy `parse_outline` and
-caches that shared artifact (`cache_outline_artifact_shared`) for those shapes. Edits/larger files
+object/array destructuring bindings, arrow-function/function-expression/
+TypeScript-annotated variables, multiline class methods/fields with inline
+comment spans, interface members, enum members, simple module.exports/module
+assignment statements and legacy-compatible function/header scanning; it
+ignores non-declaration statements that legacy outline skips, and returns no
+artifact for module-block/arrow-body or chained semicolon-less module
+statements, JSX/opaque regions or non-clean/ambiguous Core item parses; helper
+falls back to legacy `parse_outline` and caches that shared artifact
+(`cache_outline_artifact_shared`) for those shapes. Edits/larger files
 keep the legacy parse path (bounds: Python 256 KiB, JS/TS 6 MiB to bound
 fact-to-declaration transient memory). Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
