@@ -4027,3 +4027,54 @@ Result on 13,714 fixture + corpus files:
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 97.02 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 80 — Incremental declaration-fact ownership across DiagnosticSession edits (2026-12-27)
+
+### Hypothesis / architecture question
+`DiagnosticSession` summary edits previously discarded collected declaration
+facts (`declaration_facts = None`) after every incremental reparse, forcing
+callers that still hold a fact-collecting diagnostics session to re-run legacy
+outline extraction after edits. Extend the existing summary edit machinery to
+own and update neutral declaration facts incrementally using per-item fact
+counts, prefix reuse, middle item lowering during the already-required reparse,
+and validated suffix shifts; invalidate conservatively when any span touches
+the edit or parent/source mapping is uncertain.
+
+### Change
+- `parse_clean_items`/`SummaryState` track per-item fact counts while facts are
+  collected; `take_declaration_facts` clears counts with consumed facts.
+- Summary edit path lowers only middle items when facts are retained, then
+  merges facts in `summary::merge_edit_declaration_facts`:
+  - prefix facts reused unchanged;
+  - middle facts parent indices rebased by prefix fact count;
+  - suffix facts accepted only when every name/range/signature/documentation
+    span starts at/after old edit end, then shifted by byte delta with parent
+    indices remapped; otherwise `None` fallback.
+- Added regression test covering multiple sequential edits on JavaScript,
+  TypeScript and Python sources with final lowered artifact exact against
+  `parse_outline` (declarations, scopes, documentation, diagnostics).
+
+### Result / evidence
+- Library `ApplicationRuntime::diagnostics_only` large-5m workflow: open
+  collecting facts, apply 10 edits, then retrieve artifact (`lower_outline_artifact`
+  after edits vs baseline consuming facts at open + legacy `parse_outline` at end):
+  - Baseline total **87.8 / 94.3 / 102.7 ms** (artifact fallback 36.1 / 39.0 /
+    45.2 ms) vs incremental **75.1 / 61.7 / 76.2 ms** (artifact retrieval
+    1.0 / 0.9 / 1.1 ms), ~25–30% lower total latency; artifact hash exact
+    `70723e64ac54ed0f` with 104,694 declarations.
+  - HWM tradeoff: **~74–75 MB → ~77–79 MB** (+~4–5 MB) while facts remain
+    retained in summary memory; exactness preserved only while facts unconsumed;
+    helper open path consumes facts on first lowering and therefore pays no
+    edit-time fact-maintenance overhead.
+- Helper c90→c91: **9,000 corpus `context` 0 diffs**; 48 fixture 0 diffs;
+  large-5m `context` + 4 edits **4/4 JSON SHA-256 exact**.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol **47/47 PASS**; new regression test PASS.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  helper 9,000 corpus/fixture/large-5m response parity exact; incremental edit
+  regression test PASS; canonical `tools/check.sh` PASS (rustfmt, architecture
+  rules, full clippy matrix, default/analysis/application suites, release
+  grammar qualification 7 tests in 95.18 s, package-list hygiene). M32 remains
+  OPEN.

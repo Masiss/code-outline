@@ -158,6 +158,7 @@ impl DiagnosticSession {
         let State::Summary(summary) = &mut self.state else {
             return None;
         };
+        summary.item_fact_counts = None;
         summary.declaration_facts.take()
     }
 
@@ -361,14 +362,17 @@ impl DiagnosticSession {
             None => (old_token_count, new_token_count),
         };
         let mut new_items = Vec::with_capacity(summary.items.len());
+        let mut prefix_item_count = 0usize;
         for item in &summary.items {
             if item.end_tok as usize <= prefix_end {
                 new_items.push(*item);
+                prefix_item_count += 1;
             }
         }
         let token_delta = tail_new_start as i64 - tail_old_start as i64;
         let mut suffix = Vec::new();
-        for item in summary.items.iter().rev() {
+        let mut suffix_old_indices = Vec::new();
+        for (old_index, item) in summary.items.iter().enumerate().rev() {
             if (item.start_tok as usize) < tail_old_start {
                 break;
             }
@@ -385,8 +389,10 @@ impl DiagnosticSession {
                 start_tok: start as u32,
                 end_tok: end as u32,
             });
+            suffix_old_indices.push(old_index);
         }
         suffix.reverse();
+        suffix_old_indices.reverse();
         let prefix_end_tok = new_items.last().map_or(0, |item| item.end_tok as usize);
         let suffix_start_tok = suffix
             .first()
@@ -395,6 +401,9 @@ impl DiagnosticSession {
             summary.lex = self.frontend.tokenize_document(&old_source);
             return self.fallback_full_edit(new_source, cancel);
         }
+        let lowering = (summary.declaration_facts.is_some() && summary.item_fact_counts.is_some())
+            .then(|| self.frontend.declaration_lowering())
+            .flatten();
         let middle = parse_clean_items(
             self.frontend,
             &new_source,
@@ -404,10 +413,12 @@ impl DiagnosticSession {
             self.plan,
             self.limits,
             cancel,
-            None,
+            lowering,
         );
-        let (middle_items, work) = match middle {
-            Ok((items, work, _)) if !cancel.is_some_and(CancelToken::is_cancelled) => (items, work),
+        let (middle_items, work, middle_facts, middle_counts) = match middle {
+            Ok((items, work, facts, counts)) if !cancel.is_some_and(CancelToken::is_cancelled) => {
+                (items, work, facts, counts)
+            }
             _ => {
                 if cancel.is_some_and(CancelToken::is_cancelled) {
                     summary.lex = self.frontend.tokenize_document(&old_source);
@@ -418,6 +429,23 @@ impl DiagnosticSession {
                 return self.fallback_full_edit(new_source, cancel);
             }
         };
+        let (new_facts, new_counts) = if lowering.is_some() {
+            summary::merge_edit_declaration_facts(
+                summary.declaration_facts.as_deref(),
+                summary.item_fact_counts.as_deref(),
+                summary.items.len(),
+                prefix_item_count,
+                &suffix_old_indices,
+                middle_facts,
+                middle_counts,
+                old_source.len(),
+                new_source.len(),
+                edit.end,
+            )
+        } else {
+            (None, None)
+        };
+        let has_new_facts = new_facts.is_some();
         // Commit only after every check succeeded.
         let mut work = work;
         let reused_prefix_tokens = prefix_end_tok.saturating_sub(0) as u64;
@@ -430,7 +458,8 @@ impl DiagnosticSession {
         new_items.extend(middle_items);
         new_items.extend(suffix);
         summary.items = new_items;
-        summary.declaration_facts = None;
+        summary.declaration_facts = new_facts;
+        summary.item_fact_counts = if has_new_facts { new_counts } else { None };
         summary.work = work;
         self.revision = self.revision.saturating_add(1);
         Ok(self.snapshot())

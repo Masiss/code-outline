@@ -996,6 +996,79 @@ fn core_runtime_reuses_bound_outline_artifact_for_declarations_and_edits() {
 }
 
 #[test]
+fn diagnostic_summary_retains_declaration_facts_across_incremental_edits() {
+    use std::sync::Arc;
+    let cases = [
+        (
+            Language::JavaScript,
+            "export function alpha(x) { return x + 1; }\nconst value = 2;\n/** doc */\nexport class Box {\n  run(y) { return y; }\n}\n",
+            vec![
+                ("x + 1", "z + 1"),
+                ("const value", "const extra = 3;\nconst value"),
+                ("return y", "return y + 1"),
+            ],
+        ),
+        (
+            Language::TypeScript,
+            "export interface Box { value: string; }\nexport type R<T> = { ok: T };\nexport function f(x: number): number { return x; }\n",
+            vec![
+                ("value: string", "value: number"),
+                ("ok: T", "ok: T | null"),
+                ("number): number", "string): string"),
+            ],
+        ),
+        (
+            Language::Python,
+            "import os\n# docs\nclass Box:\n    \"\"\"doc\"\"\"\n    def run(self, x):\n        return x\nvalue = 1\n",
+            vec![
+                ("def run(self, x):", "def run(self, y):"),
+                ("return x", "return y + 1"),
+                ("value = 1", "value = 2"),
+            ],
+        ),
+    ];
+    for (language, source, substitutions) in cases {
+        let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+        let opened = runtime
+            .open_shared_with_declaration_lowering(language, Arc::from(source))
+            .unwrap();
+        let (mut id, mut revision) = (opened.document_id, opened.revision);
+        let mut current = source.to_owned();
+        for (old, new) in substitutions {
+            let start = current.find(old).unwrap();
+            let start_u32 = u32::try_from(start).unwrap();
+            let end_u32 = start_u32 + u32::try_from(old.len()).unwrap();
+            let updated = runtime
+                .apply_edit(id, revision, Edit::new(start_u32, end_u32, new))
+                .unwrap();
+            current.replace_range(start..start + old.len(), new);
+            id = updated.document_id;
+            revision = updated.revision;
+        }
+        let artifact = runtime
+            .lower_outline_artifact(id, revision)
+            .unwrap()
+            .expect("retained edit facts");
+        let legacy = parse_outline(&current, language).unwrap();
+        assert_eq!(artifact.declarations.len(), legacy.declarations.len());
+        assert_eq!(artifact.diagnostics, legacy.diagnostics);
+        assert_eq!(
+            artifact.documentation_fragments,
+            legacy.documentation_fragments
+        );
+        for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+            assert_eq!(lowered.kind, expected.kind);
+            assert_eq!(lowered.name, expected.name);
+            assert_eq!(lowered.range, expected.range);
+            assert_eq!(lowered.signature, expected.signature);
+            assert_eq!(lowered.parent_scope, expected.parent_scope);
+            assert_eq!(lowered.own_scope, expected.own_scope);
+            assert_eq!(lowered.documentation, expected.documentation);
+        }
+    }
+}
+
+#[test]
 fn core_runtime_lowers_declarations_from_retained_tree_and_falls_back_when_needed() {
     let cases = [
         (

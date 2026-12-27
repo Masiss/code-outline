@@ -532,8 +532,13 @@ top-level item token ranges, incrementally reuses unaffected item ranges on
 edits, and returns status/diagnostics/work without retaining a `CoreTree`.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
-session from committed source and releases it after the query. Failed/cancelled/
-resource-exhausted summary edits preserve committed source/revision/diagnostics.
+session from committed source and releases it after the query. When declaration
+facts were collected and not consumed, summary edits retain them incrementally:
+prefix facts are reused, changed middle items are lowered during the existing
+incremental reparse, and suffix facts are shifted only when all spans are
+provably after the edit; otherwise facts are invalidated conservatively.
+Failed/cancelled/resource-exhausted summary edits preserve committed
+source/revision/diagnostics.
 `ApplicationRuntime::diagnostics_only` selects this storage mode; structural
 query/fallback behavior remains explicit. The full future request/facts taxonomy
 remains roadmap/research. Partial syntax never masquerades as full; capability

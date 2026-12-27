@@ -25,6 +25,7 @@ pub(super) struct SummaryState {
     pub(super) lex: LexDocument,
     pub(super) items: Vec<ItemRange>,
     pub(super) declaration_facts: Option<Vec<DeclarationFact>>,
+    pub(super) item_fact_counts: Option<Vec<u32>>,
     pub(super) work: WorkCounters,
 }
 
@@ -32,7 +33,12 @@ pub(super) enum Reject {
     NotClean,
 }
 
-type CleanItems = (Vec<ItemRange>, WorkCounters, Option<Vec<DeclarationFact>>);
+type CleanItems = (
+    Vec<ItemRange>,
+    WorkCounters,
+    Option<Vec<DeclarationFact>>,
+    Option<Vec<u32>>,
+);
 
 fn note_documentation_trivia(
     frontend: &'static dyn Frontend,
@@ -134,6 +140,7 @@ pub(super) fn parse_clean_items(
     budget.record_lex_bytes(source.len() as u64);
     let mut items = Vec::new();
     let mut declaration_facts: Option<Vec<DeclarationFact>> = lowering.map(|_| Vec::new());
+    let mut item_fact_counts: Option<Vec<u32>> = lowering.map(|_| Vec::new());
     let mut index = start_index;
     let mut pending_documentation: Option<crate::span::Span> = None;
     while index < end_index {
@@ -173,21 +180,36 @@ pub(super) fn parse_clean_items(
         if let Some(collected) = declaration_facts.as_mut() {
             match facts {
                 Some(item_facts) => {
+                    let count = u32::try_from(item_facts.len()).ok();
                     let base = u32::try_from(collected.len()).ok();
+                    let mut ok = count.is_some();
                     for mut fact in item_facts {
                         if let Some(parent) = fact.parent {
                             let Some(shifted) = base.and_then(|base| base.checked_add(parent))
                             else {
-                                declaration_facts = None;
+                                ok = false;
                                 break;
                             };
                             fact.parent = Some(shifted);
                         }
                         collected.push(fact);
                     }
+                    if ok {
+                        if let (Some(counts), Some(count)) = (item_fact_counts.as_mut(), count) {
+                            counts.push(count);
+                        }
+                    } else {
+                        declaration_facts = None;
+                        item_fact_counts = None;
+                    }
                 }
-                None => declaration_facts = None,
+                None => {
+                    declaration_facts = None;
+                    item_fact_counts = None;
+                }
             }
+        } else {
+            item_fact_counts = None;
         }
         items.push(item);
         index = next;
@@ -207,7 +229,12 @@ pub(super) fn parse_clean_items(
     if index != end_index || budget.is_halted() || budget.status() != ParseStatus::Complete {
         return Err(Reject::NotClean);
     }
-    Ok((items, budget.counters(), declaration_facts))
+    Ok((
+        items,
+        budget.counters(),
+        declaration_facts,
+        item_fact_counts,
+    ))
 }
 
 pub(super) fn build_summary(
@@ -230,7 +257,7 @@ pub(super) fn build_summary(
     let lowering = (collect_facts && plan == ParsePlan::FullSyntax)
         .then(|| frontend.declaration_lowering())
         .flatten();
-    let (items, work, declaration_facts) = parse_clean_items(
+    let (items, work, declaration_facts, item_fact_counts) = parse_clean_items(
         frontend,
         source_text,
         &lex.lexed.tokens,
@@ -241,11 +268,164 @@ pub(super) fn build_summary(
         cancel,
         lowering,
     )?;
+    let has_facts = declaration_facts.is_some();
     Ok(SummaryState {
         source,
         lex,
         items,
         declaration_facts,
+        item_fact_counts: if has_facts { item_fact_counts } else { None },
         work,
     })
+}
+
+fn shift_span(
+    span: crate::span::Span,
+    delta: i64,
+    minimum_start: u32,
+) -> Option<crate::span::Span> {
+    if span.start < minimum_start {
+        return None;
+    }
+    let map = |value: u32| -> Option<u32> {
+        let mapped = i64::from(value) + delta;
+        if mapped < 0 || mapped > i64::from(u32::MAX) {
+            None
+        } else {
+            Some(mapped as u32)
+        }
+    };
+    Some(crate::span::Span::new(map(span.start)?, map(span.end)?))
+}
+
+/// Merge retained declaration facts across an incremental summary edit.
+/// Returns `(facts, per-item counts)` with `None` when any region is not
+/// provably local (touch/ambiguity), so callers fall back to legacy parse.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn merge_edit_declaration_facts(
+    old_facts: Option<&[DeclarationFact]>,
+    old_counts: Option<&[u32]>,
+    old_item_count: usize,
+    prefix_item_count: usize,
+    suffix_old_item_indices: &[usize],
+    middle_facts: Option<Vec<DeclarationFact>>,
+    middle_counts: Option<Vec<u32>>,
+    old_source_len: usize,
+    new_source_len: usize,
+    old_edit_end: u32,
+) -> (Option<Vec<DeclarationFact>>, Option<Vec<u32>>) {
+    let (Some(old_facts), Some(old_counts)) = (old_facts, old_counts) else {
+        return (None, None);
+    };
+    if old_counts.len() != old_item_count
+        || old_counts
+            .iter()
+            .map(|count| u64::from(*count))
+            .sum::<u64>()
+            != old_facts.len() as u64
+    {
+        return (None, None);
+    }
+    let Some(prefix_fact_end) = old_counts[..prefix_item_count]
+        .iter()
+        .try_fold(0usize, |total, count| {
+            total.checked_add(usize::try_from(*count).ok()?)
+        })
+    else {
+        return (None, None);
+    };
+    let old_suffix_item_start = suffix_old_item_indices
+        .first()
+        .copied()
+        .unwrap_or(old_item_count);
+    let Some(old_suffix_fact_start) = old_counts[..old_suffix_item_start]
+        .iter()
+        .try_fold(0usize, |total, count| {
+            total.checked_add(usize::try_from(*count).ok()?)
+        })
+    else {
+        return (None, None);
+    };
+    if prefix_fact_end > old_suffix_fact_start || old_suffix_fact_start > old_facts.len() {
+        return (None, None);
+    }
+    let Some(middle_facts) = middle_facts else {
+        return (None, None);
+    };
+    let Some(middle_counts) = middle_counts else {
+        return (None, None);
+    };
+    let Some(middle_fact_len) = u32::try_from(middle_facts.len()).ok() else {
+        return (None, None);
+    };
+    let mut new_facts = Vec::with_capacity(old_facts.len().saturating_add(middle_facts.len()));
+    new_facts.extend_from_slice(&old_facts[..prefix_fact_end]);
+    let prefix_fact_u32 = match u32::try_from(prefix_fact_end) {
+        Ok(value) => value,
+        Err(_) => return (None, None),
+    };
+    for mut fact in middle_facts {
+        if let Some(parent) = fact.parent {
+            let Some(shifted) = prefix_fact_u32.checked_add(parent) else {
+                return (None, None);
+            };
+            fact.parent = Some(shifted);
+        }
+        new_facts.push(fact);
+    }
+    let delta = new_source_len as i64 - old_source_len as i64;
+    let old_suffix_base = match u32::try_from(old_suffix_fact_start) {
+        Ok(value) => value,
+        Err(_) => return (None, None),
+    };
+    let new_suffix_base = match prefix_fact_u32.checked_add(middle_fact_len) {
+        Some(value) => value,
+        None => return (None, None),
+    };
+    for fact in &old_facts[old_suffix_fact_start..] {
+        let parent = if let Some(parent) = fact.parent {
+            if parent < old_suffix_base {
+                return (None, None);
+            }
+            let Some(shifted) = new_suffix_base.checked_add(parent - old_suffix_base) else {
+                return (None, None);
+            };
+            Some(shifted)
+        } else {
+            None
+        };
+        let Some(name) = shift_span(fact.name, delta, old_edit_end) else {
+            return (None, None);
+        };
+        let Some(range) = shift_span(fact.range, delta, old_edit_end) else {
+            return (None, None);
+        };
+        let Some(signature) = shift_span(fact.signature, delta, old_edit_end) else {
+            return (None, None);
+        };
+        let documentation = match fact.documentation {
+            Some(span) => match shift_span(span, delta, old_edit_end) {
+                Some(shifted) => Some(shifted),
+                None => return (None, None),
+            },
+            None => None,
+        };
+        new_facts.push(DeclarationFact {
+            kind: fact.kind,
+            name,
+            range,
+            signature,
+            parent,
+            opens_scope: fact.opens_scope,
+            documentation,
+        });
+    }
+    let mut new_counts =
+        Vec::with_capacity(prefix_item_count + middle_counts.len() + suffix_old_item_indices.len());
+    new_counts.extend_from_slice(&old_counts[..prefix_item_count]);
+    new_counts.extend(middle_counts);
+    for index in suffix_old_item_indices {
+        new_counts.push(old_counts[*index]);
+    }
+    (Some(new_facts), Some(new_counts))
 }
