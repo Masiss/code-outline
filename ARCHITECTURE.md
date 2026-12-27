@@ -810,7 +810,15 @@ edit. Open-path live checks computed by `update_document` are reused by
 pass), and `SourceBackedWorkspaceIndex::cached_parsed_verified` lets helper
 document refresh reuse a source-identity-verified parsed `Arc` already cached
 by workspace lookup/search instead of parsing the same legacy outline again.
-Unsupported edits fall back to full
+For eligible clean Python Core documents (<=256 KiB), the engine summary item
+parse captures frontend-owned neutral declaration facts during the existing
+item parse; the runtime lowers them into its shared outline artifact cache
+(`lower_outline_artifact`) instead of running the legacy outline parser.
+Python lowering owns kind/name/range/signature/parent/own-scope/docstring
+facts in the Python frontend and returns no artifact for same-line header-
+comment legacy quirks or non-clean summaries; helper falls back to legacy
+`parse_outline` and caches that shared artifact (`cache_outline_artifact_shared`),
+and edits/larger files keep the legacy parse path. Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
 derivation or fresh parsed-declaration validation is uncertain.
 

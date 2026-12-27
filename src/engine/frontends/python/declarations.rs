@@ -1,0 +1,296 @@
+//! Frontend-owned Python declaration lowering from validated Core item trees.
+//! Produces neutral declaration facts compatible with the legacy outline
+//! projection (kind/name/range/signature/parent/documentation) without
+//! importing legacy modules. Rejects the rare same-line header-comment legacy
+//! quirk so callers can fall back to the legacy parser.
+
+use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
+use crate::engine::tree::{GreenChild, GreenNode};
+use crate::span::Span;
+
+fn line_indent(source: &str, pos: usize) -> usize {
+    let bytes = source.as_bytes();
+    let start = bytes[..pos.min(bytes.len())]
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |line| line + 1);
+    let mut indent = 0usize;
+    for &byte in &bytes[start..pos.min(bytes.len())] {
+        match byte {
+            b' ' => indent += 1,
+            b'\t' => indent += 4,
+            _ => break,
+        }
+    }
+    indent
+}
+
+fn line_indent_of_line(source: &str, line_start: usize) -> usize {
+    let bytes = source.as_bytes();
+    let mut indent = 0usize;
+    for &byte in &bytes[line_start.min(bytes.len())..] {
+        match byte {
+            b' ' => indent += 1,
+            b'\t' => indent += 4,
+            _ => break,
+        }
+    }
+    indent
+}
+
+fn trim_trailing(source: &str, base: u32, end: u32, body_indent: usize, inline_suite: bool) -> u32 {
+    let mut end = end;
+    loop {
+        while end > base && source.as_bytes()[(end - 1) as usize].is_ascii_whitespace() {
+            end -= 1;
+        }
+        let line_start = source.as_bytes()[..end as usize]
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |line| line + 1);
+        let line = &source[line_start..end as usize];
+        if line.trim_start().starts_with('#')
+            && line_indent_of_line(source, line_start) < body_indent
+        {
+            end = line_start as u32;
+            continue;
+        }
+        break;
+    }
+    if inline_suite {
+        return end;
+    }
+    // Legacy Python items include trailing indented comments in the body
+    // range even when the Core tree attaches them outside the block child.
+    let mut scan = end as usize;
+    loop {
+        while scan < source.len() && source.as_bytes()[scan].is_ascii_whitespace() {
+            scan += 1;
+        }
+        if scan >= source.len() || source.as_bytes()[scan] != b'#' {
+            break;
+        }
+        let comment_start = scan;
+        let line_start = source.as_bytes()[..comment_start]
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |line| line + 1);
+        let indent = line_indent_of_line(source, line_start);
+        if indent < body_indent {
+            break;
+        }
+        let mut line_end = comment_start;
+        while line_end < source.len()
+            && source.as_bytes()[line_end] != b'\n'
+            && source.as_bytes()[line_end] != b'\r'
+        {
+            line_end += 1;
+        }
+        end = end.max(line_end as u32);
+        scan = line_end;
+    }
+    end
+}
+
+fn string_documentation(
+    frontend_spec: &crate::engine::schema::LanguageSpec,
+    node: &GreenNode,
+    base: u32,
+) -> Option<Span> {
+    let block = node
+        .children
+        .as_slice()
+        .iter()
+        .find_map(|child| match child {
+            GreenChild::Node { field, node }
+                if frontend_spec.field_name(*field) == Some("body")
+                    && frontend_spec.node_name(node.kind) == Some("block") =>
+            {
+                Some(node)
+            }
+            _ => None,
+        })?;
+    let mut offset = base;
+    for child in block.children.as_slice() {
+        match child {
+            GreenChild::Token(token) => {
+                let is_trivia = frontend_spec
+                    .token_kinds
+                    .iter()
+                    .find(|spec| spec.id == token.kind)
+                    .is_some_and(|spec| spec.is_trivia)
+                    || token.width == 0;
+                offset += token.width;
+                if !is_trivia {
+                    return None;
+                }
+            }
+            GreenChild::Node {
+                node: statement, ..
+            } => {
+                let span = Span::new(offset, offset.saturating_add(statement.width));
+                if frontend_spec.node_name(statement.kind) == Some("expression_statement") {
+                    for inner in statement.children.as_slice() {
+                        if let GreenChild::Node { node: expr, .. } = inner {
+                            if frontend_spec.node_name(expr.kind) == Some("string") {
+                                return Some(Span::new(
+                                    span.start,
+                                    span.start.saturating_add(expr.width),
+                                ));
+                            }
+                            return None;
+                        }
+                    }
+                }
+                return None;
+            }
+        }
+    }
+    None
+}
+
+fn walk_item(
+    spec: &crate::engine::schema::LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let kind_name = spec.node_name(node.kind)?;
+    if kind_name == "decorated_definition" {
+        let mut offset = base;
+        for child in node.children.as_slice() {
+            match child {
+                GreenChild::Node { node: inner, .. } => {
+                    let inner_name = spec.node_name(inner.kind)?;
+                    if inner_name == "function_definition" || inner_name == "class_definition" {
+                        let before = out.len();
+                        walk_item(spec, source, inner, offset, parent, out)?;
+                        if out.len() > before {
+                            out[before].range.start = base;
+                        }
+                        return Some(());
+                    }
+                    offset += inner.width;
+                }
+                GreenChild::Token(token) => offset += token.width,
+            }
+        }
+        return Some(());
+    }
+    if kind_name == "function_definition" || kind_name == "class_definition" {
+        let mut offset = base;
+        let mut name: Option<Span> = None;
+        let mut colon_end: Option<u32> = None;
+        let mut body: Option<(&GreenNode, u32)> = None;
+        for child in node.children.as_slice() {
+            match child {
+                GreenChild::Node {
+                    field,
+                    node: child_node,
+                } => {
+                    let field_name = spec.field_name(*field).unwrap_or("");
+                    if field_name == "name" && spec.node_name(child_node.kind) == Some("identifier")
+                    {
+                        name = Some(Span::new(offset, offset.saturating_add(child_node.width)));
+                    }
+                    if field_name == "body" {
+                        body = Some((child_node, offset));
+                    }
+                    offset += child_node.width;
+                }
+                GreenChild::Token(token) => {
+                    let end = offset.saturating_add(token.width);
+                    if spec.token_name(token.kind) == Some("punct")
+                        && source.get(offset as usize..end as usize) == Some(":")
+                    {
+                        colon_end = Some(end);
+                    }
+                    offset = end;
+                }
+            }
+        }
+        let colon_end = colon_end?;
+        let line_end = source.as_bytes()[colon_end as usize..]
+            .iter()
+            .position(|&byte| byte == b'\n' || byte == b'\r')
+            .map_or(source.len(), |offset| colon_end as usize + offset);
+        if source[colon_end as usize..line_end].contains('#') {
+            return None;
+        }
+        let name = name?;
+        let body_start = body.map_or(base.saturating_add(node.width), |(_, start)| start);
+        let body_indent = line_indent(source, body_start as usize);
+        let inline_suite = !source[colon_end as usize..body_start as usize]
+            .bytes()
+            .any(|byte| byte == b'\n' || byte == b'\r');
+        let range_end = trim_trailing(source, base, offset, body_indent, inline_suite);
+        let kind = if kind_name == "function_definition" {
+            DeclarationFactKind::Function
+        } else {
+            DeclarationFactKind::Class
+        };
+        let documentation = string_documentation(spec, node, base);
+        let index = out.len() as u32;
+        out.push(DeclarationFact {
+            kind,
+            name,
+            range: Span::new(base, range_end),
+            signature: Span::new(base, colon_end),
+            parent,
+            opens_scope: true,
+            documentation,
+        });
+        if let Some((body_node, body_base)) = body {
+            walk_item(spec, source, body_node, body_base, Some(index), out)?;
+        }
+        return Some(());
+    }
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node {
+                node: child_node, ..
+            } => {
+                walk_item(spec, source, child_node, offset, parent, out)?;
+                offset += child_node.width;
+            }
+            GreenChild::Token(token) => offset += token.width,
+        }
+    }
+    Some(())
+}
+
+/// Lower declaration facts from one clean, validated Python Core item tree
+/// rooted at `base`. Returns `None` when legacy-fallback is required.
+fn item_declaration_facts(
+    spec: &crate::engine::schema::LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+) -> Option<Vec<DeclarationFact>> {
+    let mut facts = Vec::new();
+    walk_item(spec, source, node, base, None, &mut facts)?;
+    Some(facts)
+}
+
+pub(super) struct PythonDeclarationLowering;
+
+pub(super) static PY_DECLARATION_LOWERING: PythonDeclarationLowering = PythonDeclarationLowering;
+
+impl DeclarationLowering for PythonDeclarationLowering {
+    fn item_declaration_facts(
+        &self,
+        source: &str,
+        node: &GreenNode,
+        base: u32,
+    ) -> Option<Vec<DeclarationFact>> {
+        item_declaration_facts(
+            crate::engine::frontends::python::py_spec_ref(),
+            source,
+            node,
+            base,
+        )
+    }
+}

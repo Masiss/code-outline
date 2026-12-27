@@ -1,5 +1,6 @@
 use super::core::PyParser;
 use super::*;
+use crate::engine::facts::DeclarationLowering;
 use crate::engine::frontend::ParsePlan;
 use crate::engine::lex_incremental::{
     IncrementalLex, IncrementalLexInPlace, LexDocument, build_lex_document,
@@ -79,6 +80,10 @@ impl Frontend for PyFrontend {
         reuse: &'a mut crate::engine::frontend::ReuseCandidates,
     ) -> Result<ItemParse, &'static str> {
         parse_frontend_top_item(source, tokens, start, plan, budget, Some(reuse))
+    }
+
+    fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
+        Some(&super::declarations::PY_DECLARATION_LOWERING)
     }
 
     fn item_trees_are_trivia_normalized(&self) -> bool {

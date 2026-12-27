@@ -5,6 +5,42 @@ use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{CoreTree, WalkItem};
 use crate::span::Span;
 
+/// Language-neutral declaration fact emitted by a frontend-owned lowering.
+/// Applications adapt this to compatibility declaration views without copying
+/// language knowledge into application code.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DeclarationFactKind {
+    Function,
+    Class,
+    Interface,
+    Enum,
+    Module,
+    Value,
+    Alias,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclarationFact {
+    pub kind: DeclarationFactKind,
+    pub name: Span,
+    pub range: Span,
+    pub signature: Span,
+    pub parent: Option<u32>,
+    pub opens_scope: bool,
+    pub documentation: Option<Span>,
+}
+
+/// Language-owned lowering contract from clean Core item trees to neutral
+/// declaration facts.
+pub trait DeclarationLowering: Send + Sync {
+    fn item_declaration_facts(
+        &self,
+        source: &str,
+        node: &crate::engine::tree::GreenNode,
+        base: u32,
+    ) -> Option<Vec<DeclarationFact>>;
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SyntaxFact {
     pub role: &'static str,

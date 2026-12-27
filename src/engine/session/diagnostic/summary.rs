@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::ParseStatus;
+use crate::engine::facts::{DeclarationFact, DeclarationLowering};
 use crate::engine::frontend::{Frontend, ParsePlan};
 use crate::engine::frontend_opaque::collect_opaque_regions;
 use crate::engine::lex::validate_lossless_tokens;
@@ -23,12 +24,19 @@ pub(super) struct SummaryState {
     pub(super) source: Arc<str>,
     pub(super) lex: LexDocument,
     pub(super) items: Vec<ItemRange>,
+    pub(super) declaration_items: Option<Vec<Vec<DeclarationFact>>>,
     pub(super) work: WorkCounters,
 }
 
 pub(super) enum Reject {
     NotClean,
 }
+
+type CleanItems = (
+    Vec<ItemRange>,
+    WorkCounters,
+    Option<Vec<Vec<DeclarationFact>>>,
+);
 
 fn clean_item(
     frontend: &'static dyn Frontend,
@@ -37,7 +45,8 @@ fn clean_item(
     index: usize,
     plan: ParsePlan,
     budget: &mut ParseBudget,
-) -> Result<(ItemRange, usize), Reject> {
+    lowering: Option<&'static dyn DeclarationLowering>,
+) -> Result<(ItemRange, usize, Option<Vec<DeclarationFact>>), Reject> {
     let previous_end = if index == 0 {
         0
     } else {
@@ -69,12 +78,10 @@ fn clean_item(
     if !collect_opaque_regions(&tree).is_empty() {
         return Err(Reject::NotClean);
     }
+    let facts = lowering
+        .and_then(|lowering| lowering.item_declaration_facts(source, &parsed.node, previous_end));
     let item_tokens = (next - index) as u64;
-    let item_bytes = tokens[next - 1].span.end.saturating_sub(if index == 0 {
-        0
-    } else {
-        tokens[index - 1].span.end
-    });
+    let item_bytes = tokens[next - 1].span.end.saturating_sub(previous_end);
     budget.record_reparsed_tokens(item_tokens);
     budget.record_reparsed_bytes(u64::from(item_bytes));
     Ok((
@@ -83,6 +90,7 @@ fn clean_item(
             end_tok: next as u32,
         },
         next,
+        facts,
     ))
 }
 
@@ -96,7 +104,8 @@ pub(super) fn parse_clean_items(
     plan: ParsePlan,
     limits: ParseLimits,
     cancel: Option<&CancelToken>,
-) -> Result<(Vec<ItemRange>, WorkCounters), Reject> {
+    lowering: Option<&'static dyn DeclarationLowering>,
+) -> Result<CleanItems, Reject> {
     if start_index > end_index || end_index > tokens.len() {
         return Err(Reject::NotClean);
     }
@@ -104,6 +113,8 @@ pub(super) fn parse_clean_items(
     budget.inspect(source.len() as u64);
     budget.record_lex_bytes(source.len() as u64);
     let mut items = Vec::new();
+    let mut item_facts: Vec<Vec<DeclarationFact>> = Vec::new();
+    let mut facts_available = lowering.is_some();
     let mut index = start_index;
     while index < end_index {
         while index < end_index
@@ -121,7 +132,21 @@ pub(super) fn parse_clean_items(
         if index >= end_index {
             break;
         }
-        let (item, next) = clean_item(frontend, source, tokens, index, plan, &mut budget)?;
+        let (item, next, facts) = clean_item(
+            frontend,
+            source,
+            tokens,
+            index,
+            plan,
+            &mut budget,
+            lowering.filter(|_| facts_available),
+        )?;
+        if facts_available {
+            match facts {
+                Some(facts) => item_facts.push(facts),
+                None => facts_available = false,
+            }
+        }
         items.push(item);
         index = next;
         if budget.is_halted() {
@@ -140,7 +165,11 @@ pub(super) fn parse_clean_items(
     if index != end_index || budget.is_halted() || budget.status() != ParseStatus::Complete {
         return Err(Reject::NotClean);
     }
-    Ok((items, budget.counters()))
+    Ok((
+        items,
+        budget.counters(),
+        facts_available.then_some(item_facts),
+    ))
 }
 
 pub(super) fn build_summary(
@@ -149,6 +178,7 @@ pub(super) fn build_summary(
     plan: ParsePlan,
     limits: ParseLimits,
     cancel: Option<&CancelToken>,
+    collect_facts: bool,
 ) -> Result<SummaryState, Reject> {
     let source_text = source.as_ref();
     if !frontend.document_regions(source_text).is_empty() {
@@ -159,7 +189,10 @@ pub(super) fn build_summary(
     if !lex.lexed.diagnostics.is_empty() {
         return Err(Reject::NotClean);
     }
-    let (items, work) = parse_clean_items(
+    let lowering = (collect_facts && plan == ParsePlan::FullSyntax)
+        .then(|| frontend.declaration_lowering())
+        .flatten();
+    let (items, work, declaration_items) = parse_clean_items(
         frontend,
         source_text,
         &lex.lexed.tokens,
@@ -168,11 +201,13 @@ pub(super) fn build_summary(
         plan,
         limits,
         cancel,
+        lowering,
     )?;
     Ok(SummaryState {
         source,
         lex,
         items,
+        declaration_items,
         work,
     })
 }

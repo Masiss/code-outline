@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::engine::api::Engine;
 use crate::engine::cancel::CancelToken;
+use crate::engine::facts::{DeclarationFact, DeclarationFactKind};
 use crate::engine::frontend::ParsePlan;
 use crate::engine::session::{DiagnosticSession, IncrementalSession};
 use crate::engine::source::Edit;
@@ -66,6 +67,7 @@ pub(super) fn open_backend(
     limits: RuntimeLimits,
     parsed_override: Option<Arc<ParseResult>>,
     retain_trees: bool,
+    collect_declaration_facts: bool,
 ) -> Result<Backend, ApplicationError> {
     if source.len() > limits.max_source_bytes {
         return Err(ApplicationError::SourceByteLimit {
@@ -83,12 +85,21 @@ pub(super) fn open_backend(
             )?;
             Ok(Backend::Core(Box::new(session)))
         } else {
-            let session = Engine::new().open_diagnostic_session_shared(
-                language_id,
-                ParsePlan::FullSyntax,
-                source,
-                limits.parse_limits,
-            )?;
+            let session = if collect_declaration_facts {
+                Engine::new().open_diagnostic_session_shared_collecting_declarations(
+                    language_id,
+                    ParsePlan::FullSyntax,
+                    source,
+                    limits.parse_limits,
+                )?
+            } else {
+                Engine::new().open_diagnostic_session_shared(
+                    language_id,
+                    ParsePlan::FullSyntax,
+                    source,
+                    limits.parse_limits,
+                )?
+            };
             Ok(Backend::CoreDiagnostics(Box::new(session)))
         }
     } else {
@@ -163,7 +174,7 @@ impl super::ApplicationRuntime {
         language: Language,
         source: Arc<str>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal_arc(language, source, None)
+        self.open_internal_arc(language, source, None, false)
     }
 
     /// Borrow a shared source allocation for the current document revision.
@@ -235,5 +246,98 @@ impl super::ApplicationRuntime {
             Backend::Outline { parsed, .. } => Some(Arc::clone(parsed)),
             Backend::Core(_) | Backend::CoreDiagnostics(_) => entry.outline_cache.borrow().clone(),
         })
+    }
+}
+
+impl super::ApplicationRuntime {
+    /// Open a Core diagnostics document while capturing frontend-owned
+    /// declaration facts during clean item parsing.
+    pub fn open_shared_with_declaration_lowering(
+        &mut self,
+        language: Language,
+        source: Arc<str>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.open_internal_arc(language, source, None, true)
+    }
+
+    /// Lower declaration facts captured by a Python diagnostic summary into a
+    /// shared legacy-shaped outline artifact and cache it in the runtime.
+    /// Returns `None` when the session has no captured facts or required
+    /// legacy fallback.
+    pub fn lower_outline_artifact(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+    ) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        if let Some(parsed) = entry.outline_cache.borrow().clone() {
+            return Ok(Some(parsed));
+        }
+        let entry = self.documents.get_mut(&id).expect("entry checked above");
+        let Backend::CoreDiagnostics(session) = &mut entry.backend else {
+            return Ok(None);
+        };
+        let Some(facts) = session.take_declaration_facts() else {
+            return Ok(None);
+        };
+        let parsed = Arc::new(outline_from_facts(facts));
+        *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
+        Ok(Some(parsed))
+    }
+
+    /// Cache a trusted-caller shared outline artifact for the current Core
+    /// document revision (used after explicit legacy fallback parsing).
+    pub fn cache_outline_artifact_shared(
+        &mut self,
+        id: DocumentId,
+        expected: DocumentRevision,
+        parsed: Arc<ParseResult>,
+    ) -> Result<(), ApplicationError> {
+        let entry = self.entry(id)?;
+        self.check_revision(id, expected, entry.revision)?;
+        if matches!(
+            entry.backend,
+            Backend::Core(_) | Backend::CoreDiagnostics(_)
+        ) {
+            *entry.outline_cache.borrow_mut() = Some(parsed);
+        }
+        Ok(())
+    }
+}
+
+fn outline_from_facts(facts: Vec<DeclarationFact>) -> ParseResult {
+    use crate::outline::{
+        Declaration, ParseResult as OutlineResult, ScopeId, SymbolKind, TextRange,
+    };
+    let range =
+        |span: crate::span::Span| TextRange::from_usize(span.start as usize, span.end as usize);
+    let mut declarations = Vec::with_capacity(facts.len());
+    for (index, fact) in facts.into_iter().enumerate() {
+        let kind = match fact.kind {
+            DeclarationFactKind::Function => SymbolKind::Function,
+            DeclarationFactKind::Class => SymbolKind::Class,
+            DeclarationFactKind::Interface => SymbolKind::Interface,
+            DeclarationFactKind::Enum => SymbolKind::Enum,
+            DeclarationFactKind::Module => SymbolKind::Module,
+            DeclarationFactKind::Value => SymbolKind::Value,
+            DeclarationFactKind::Alias => SymbolKind::Alias,
+        };
+        declarations.push(Declaration {
+            kind,
+            name: range(fact.name),
+            range: range(fact.range),
+            signature: range(fact.signature),
+            parent_scope: fact.parent.map(ScopeId),
+            own_scope: fact
+                .opens_scope
+                .then(|| ScopeId(u32::try_from(index).unwrap_or(u32::MAX))),
+            documentation: fact.documentation.map(range),
+        });
+    }
+    OutlineResult {
+        declarations,
+        documentation_fragments: Vec::new(),
+        diagnostics: Vec::new(),
     }
 }

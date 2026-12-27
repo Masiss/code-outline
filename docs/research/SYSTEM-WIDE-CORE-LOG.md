@@ -3205,3 +3205,72 @@ Before landing changes, prototyped deriving legacy declarations from Core
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 105.80 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 65 — Language-owned Python Core declaration lowering with bounded legacy fallback (2026-12-27)
+
+### Design
+The helper Core-language open path previously ran both a legacy `parse_outline`
+(for declarations/workspace/relationship inputs) and the Core
+`DiagnosticSession` item parse for diagnostics/lexical tokens. Implemented a
+language-owned Core declaration lowering for **Python**:
+
+- `engine::frontends::python::declarations` walks each already-parsed clean Core
+  item tree (`item_declaration_facts`) and emits neutral `DeclarationFact`s
+  (kind/name/range/signature/parent/own-scope/docstring) matching legacy Python
+  outline projection without importing legacy modules. It reproduces legacy
+  range trimming/trailing-comment inclusion and rejects the known same-line
+  header-comment legacy quirk so callers can fall back.
+- `DiagnosticSession` can optionally capture per-item declaration facts during
+  `parse_clean_items` (`open_shared_collecting_declarations`); the summary
+  stores per-item local facts so edits can drop them and `take_declaration_facts`
+  flattens/remaps parent indices once. Default sessions do not collect facts
+  (no extra retained state for non-consumers).
+- `ApplicationRuntime::open_shared_with_declaration_lowering` +
+  `lower_outline_artifact` adapt neutral facts into a legacy-shaped
+  `ParseResult` and store the shared `Arc` in the runtime outline cache;
+  `cache_outline_artifact_shared` stores explicit legacy fallback artifacts.
+  Helper open defers Python legacy parsing for clean sources <=256 KiB, lowers
+  from the Core open, and falls back to `parse_outline` for same-line header
+  comments, non-clean/unhandleable summaries, >256 KiB files or edits. Helper
+  workspace/relationship/context/outline/checks then consume the one runtime
+  artifact. Docstring documentation is lowered; standalone leading-comment
+  documentation is not reconstructed in lowered declarations (not consumed by
+  helper/relationship/workspace contracts; reopened edit paths fall back when
+  legacy documentation differs).
+
+### Parity and measurements (release, frozen corpora)
+- Declaration lowering probe over all Python files in tests/fixtures +
+  corpus-50k (4,576 files): 4,574 exact field parity direct after
+  inline-suite/trailing-indented-comment handling; 2 same-line header-comment
+  quirk files take bounded legacy fallback; combined parity 4,576/4,576
+  (validated end-to-end below).
+- Helper end-to-end parity c69 (legacy parse) vs final c72:
+  - all **4,545** frozen corpus-50k Python files `context`: 0 response diffs,
+    identical aggregate payload hash; 31 fixture Python files `context` +
+    `outline`: 0 diffs;
+  - sync edit sequence on 136 KiB `typing.py` (docstrings/comments): exact
+    response JSON match (3/3 operations).
+- Performance (host noisy; alternating runs):
+  - 4,545 Python corpus `context` run: c69 4,318.8 ms vs c72 4,163.4 ms
+    (~−3.6%); repeated 500-file runs ~0.83–0.86 ms/file (statistically
+    neutral: lowering walker/conversion offsets the tiny legacy parse for
+    most small files; per-file integrated cost stays bounded).
+  - 136 KiB `typing.py` context: ~15–17 ms both (neutral).
+  - synthetic 4.8 MB/67,130-decl Python context (above 256 KiB bound; legacy
+    fallback): ~409–438 ms, HWM ~75.7–76.1 MB, RSS ~71.4–71.7 MB both (no
+    memory regression; bound intentionally excludes large files to avoid
+    fact-to-declaration transient doubling of ~4 MB).
+  - frozen large-5m JS context unchanged: HWM ~69.4 MB, response SHA-256
+    unchanged.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- New regression test asserts Python lowered declarations match legacy
+  kind/name/range/signature/parent/own-scope and header-comment quirk returns
+  no lowering artifact (forces fallback).
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  context/outline/edit parity exact over frozen Python corpus/fixtures;
+  Python lowering regression test PASS; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 93.26 s,
+  package-list hygiene). M32 remains OPEN.

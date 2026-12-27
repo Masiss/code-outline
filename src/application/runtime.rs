@@ -65,7 +65,7 @@ impl ApplicationRuntime {
         source: impl Into<String>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let source = Arc::from(source.into().into_boxed_str());
-        self.open_internal_arc(language, source, None)
+        self.open_internal_arc(language, source, None, false)
     }
 
     /// Open a document using an already parsed outline for outline-only
@@ -77,7 +77,7 @@ impl ApplicationRuntime {
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         let source = Arc::from(source.into().into_boxed_str());
-        self.open_internal_arc(language, source, Some(Arc::new(parsed.clone())))
+        self.open_internal_arc(language, source, Some(Arc::new(parsed.clone())), false)
     }
 
     fn open_internal_arc(
@@ -85,6 +85,7 @@ impl ApplicationRuntime {
         language: Language,
         source: Arc<str>,
         parsed: Option<Arc<crate::outline::ParseResult>>,
+        collect_declaration_facts: bool,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         if self.documents.len() >= self.limits.max_open_documents {
             return Err(ApplicationError::DocumentLimit);
@@ -99,7 +100,14 @@ impl ApplicationRuntime {
             .is_some()
             .then(|| parsed.clone())
             .flatten();
-        let backend = open_backend(language, source, self.limits, parsed, self.retain_trees)?;
+        let backend = open_backend(
+            language,
+            source,
+            self.limits,
+            parsed,
+            self.retain_trees,
+            collect_declaration_facts,
+        )?;
         let source_bytes = backend_source_len(&backend);
         let entry = DocumentEntry {
             language,
@@ -141,7 +149,14 @@ impl ApplicationRuntime {
             });
         }
         let source = Arc::from(source.into_boxed_str());
-        let backend = open_backend(entry.language, source, self.limits, None, self.retain_trees)?;
+        let backend = open_backend(
+            entry.language,
+            source,
+            self.limits,
+            None,
+            self.retain_trees,
+            false,
+        )?;
         let new_len = backend_source_len(&backend);
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;

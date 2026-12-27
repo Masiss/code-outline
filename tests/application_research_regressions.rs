@@ -994,3 +994,46 @@ fn core_runtime_reuses_bound_outline_artifact_for_declarations_and_edits() {
     assert_eq!(declarations.len(), 1);
     assert_eq!(declarations[0].name, "omega");
 }
+
+#[test]
+fn python_core_declaration_lowering_matches_legacy_and_rejects_header_comment_quirk() {
+    use std::sync::Arc;
+    let source = "import os\n@dec\nasync def foo(a: int, b=1) -> str:\n    \"\"\"doc\"\"\"\n    x = 1\n    return str(a+b)\n\nclass Bar(Base):\n    def m(self):\n        pass\n\nif x:\n    def nested():\n        pass\n";
+    let legacy = parse_outline(source, Language::Python).unwrap();
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::Python, Arc::from(source))
+        .unwrap();
+    let lowered = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("python lowering facts");
+    assert_eq!(lowered.declarations.len(), legacy.declarations.len());
+    for (lowered_decl, legacy_decl) in lowered.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(lowered_decl.kind, legacy_decl.kind);
+        assert_eq!(lowered_decl.name, legacy_decl.name);
+        assert_eq!(lowered_decl.range, legacy_decl.range);
+        assert_eq!(lowered_decl.signature, legacy_decl.signature);
+        assert_eq!(
+            lowered_decl.parent_scope.map(|scope| scope.index()),
+            legacy_decl.parent_scope.map(|scope| scope.index())
+        );
+        assert_eq!(
+            lowered_decl.own_scope.map(|scope| scope.index()),
+            legacy_decl.own_scope.map(|scope| scope.index())
+        );
+    }
+
+    let quirky =
+        "class Task(Base):  # trailing header comment\n    def run(self):\n        return 1\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::Python, Arc::from(quirky))
+        .unwrap();
+    assert!(
+        runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .is_none()
+    );
+}

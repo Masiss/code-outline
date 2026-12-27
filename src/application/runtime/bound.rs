@@ -37,7 +37,12 @@ impl ApplicationRuntime {
         if !bound.matches(language, &source) {
             return Err(ApplicationError::SourceBindingMismatch);
         }
-        self.open_internal_arc(language, source, Some(Arc::new(bound.parsed().clone())))
+        self.open_internal_arc(
+            language,
+            source,
+            Some(Arc::new(bound.parsed().clone())),
+            false,
+        )
     }
 
     /// Open with a shared bound parsed outline artifact, avoiding a deep
@@ -48,6 +53,6 @@ impl ApplicationRuntime {
         source: Arc<str>,
         parsed: Arc<crate::outline::ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal_arc(language, source, Some(parsed))
+        self.open_internal_arc(language, source, Some(parsed), false)
     }
 }

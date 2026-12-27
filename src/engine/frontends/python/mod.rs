@@ -8,6 +8,7 @@ use crate::engine::frontend::{Frontend, ItemParse};
 use crate::engine::frontends::common::BuiltNode;
 
 mod core;
+mod declarations;
 #[cfg(feature = "grammar-dev")]
 pub mod generated;
 mod lexer;
@@ -538,6 +539,10 @@ static PY_FRONTEND: PyFrontend = PyFrontend;
 #[must_use]
 pub fn frontend() -> &'static dyn Frontend {
     &PY_FRONTEND
+}
+
+pub(super) fn py_spec_ref() -> &'static LanguageSpec {
+    &PY_SPEC
 }
 
 const PY_KEYWORDS: &[&str] = &[

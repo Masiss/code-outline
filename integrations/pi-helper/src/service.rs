@@ -12,6 +12,10 @@ use code_outline::application::{
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
+
+/// Bound for Python Core declaration lowering on helper open; larger files
+/// keep the legacy parse path to bound transient fact-to-declaration memory.
+const PYTHON_CORE_LOWERING_MAX_BYTES: usize = 256 * 1024;
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -538,6 +542,18 @@ impl Service {
             parsed.clone(),
             verified,
         )?;
+        let parsed = match parsed {
+            Some(parsed) => Some(parsed),
+            None => {
+                let state = self.documents.get(relative).ok_or_else(|| {
+                    ServiceError::new("document_unavailable", "document was not opened")
+                })?;
+                self.runtime
+                    .cached_outline_artifact(state.id, state.revision)
+                    .ok()
+                    .flatten()
+            }
+        };
         let opened_checks = feedback
             .get("opened")
             .and_then(Value::as_bool)
@@ -694,6 +710,18 @@ impl Service {
             parsed.clone(),
             verified,
         )?;
+        let parsed = match parsed {
+            Some(parsed) => Some(parsed),
+            None => {
+                let state = self.documents.get(relative).ok_or_else(|| {
+                    ServiceError::new("document_unavailable", "document was not opened")
+                })?;
+                self.runtime
+                    .cached_outline_artifact(state.id, state.revision)
+                    .ok()
+                    .flatten()
+            }
+        };
         let opened_checks = feedback
             .get("opened")
             .and_then(Value::as_bool)
@@ -891,6 +919,18 @@ impl Service {
             parsed.clone(),
             verified,
         )?;
+        let parsed = match parsed {
+            Some(parsed) => Some(parsed),
+            None => {
+                let state = self.documents.get(relative).ok_or_else(|| {
+                    ServiceError::new("document_unavailable", "document was not opened")
+                })?;
+                self.runtime
+                    .cached_outline_artifact(state.id, state.revision)
+                    .ok()
+                    .flatten()
+            }
+        };
         let index_outcome = self.index_source_parsed_with_before_verified(
             relative,
             language,
@@ -936,6 +976,12 @@ impl Service {
         }
         if let Some(parsed) = self.index.cached_parsed_verified(relative, verified) {
             return Some(parsed);
+        }
+        if language == Language::Python
+            && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES
+            && self.documents.get(relative).is_none()
+        {
+            return None;
         }
         if let Some(state) = self.documents.get(relative)
             && state.language == language
@@ -1047,17 +1093,46 @@ impl Service {
                     Arc::clone(&source),
                     Arc::clone(parsed),
                 ),
+                None if language == Language::Python
+                    && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES =>
+                {
+                    self.runtime
+                        .open_shared_with_declaration_lowering(language, Arc::clone(&source))
+                }
                 None => self.runtime.open_shared(language, Arc::clone(&source)),
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
+            let mut effective_parsed = parsed.clone();
+            if effective_parsed.is_none()
+                && language == Language::Python
+                && source.len() <= PYTHON_CORE_LOWERING_MAX_BYTES
+            {
+                if let Some(lowered) = self
+                    .runtime
+                    .lower_outline_artifact(snapshot.document_id, snapshot.revision)
+                    .ok()
+                    .flatten()
+                {
+                    effective_parsed = Some(lowered);
+                } else if let Some(legacy) =
+                    parse_outline(&source, language).ok().map(Arc::new)
+                {
+                    let _ = self.runtime.cache_outline_artifact_shared(
+                        snapshot.document_id,
+                        snapshot.revision,
+                        Arc::clone(&legacy),
+                    );
+                    effective_parsed = Some(legacy);
+                }
+            }
             let runtime_tokens = self
                 .runtime
                 .core_lexed_tokens(snapshot.document_id, snapshot.revision)
                 .ok()
                 .flatten();
-            let relationship = match parsed.as_deref() {
+            let relationship = match effective_parsed.as_deref() {
                 Some(parsed) => {
                     let root = &self.root;
                     let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();

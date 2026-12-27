@@ -218,7 +218,13 @@ compiler fallback.
   only when source identity matches, so helper document refresh/relationship
   consumers reuse one parsed artifact instead of reparsing the same source;
   helper `context`/`outline` also reuse the live-check result computed during
-  document open when relationship state matches the verified source. Default (bounded)
+  document open when relationship state matches the verified source. For clean
+  Python Core documents <=256 KiB, helper open collects frontend-owned neutral
+  declaration facts during the existing Core item parse and lowers them into
+  the runtime shared outline artifact (signature/parent/own-scope/docstring
+  compatible) without a separate legacy outline parse; same-line header-comment
+  quirks, non-clean summaries, edits and larger files fall back to the legacy
+  parse and share that artifact through the same cache. Default (bounded)
   helper mode retains the eager in-memory index. Both modes preserve the same
   lookup, qualification, rejection/coverage, revision, freshness and context
   semantics. Rejected/oversized

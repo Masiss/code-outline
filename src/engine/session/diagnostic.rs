@@ -11,6 +11,7 @@ use std::sync::Arc;
 use crate::engine::budget::{ParseLimits, WorkCounters};
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
+use crate::engine::facts::DeclarationFact;
 use crate::engine::frontend::{EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment};
 use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::CheckpointEntry;
@@ -82,7 +83,7 @@ impl DiagnosticSession {
         cancel: Option<&CancelToken>,
     ) -> Result<Self, EngineError> {
         let source = Arc::from(source.into().into_boxed_str());
-        Self::open_shared_with_cancel(frontend, plan, source, limits, cancel)
+        Self::open_shared_with_cancel_options(frontend, plan, source, limits, cancel, false)
     }
 
     pub fn open_shared(
@@ -91,15 +92,28 @@ impl DiagnosticSession {
         source: Arc<str>,
         limits: ParseLimits,
     ) -> Result<Self, EngineError> {
-        Self::open_shared_with_cancel(frontend, plan, source, limits, None)
+        Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, false)
     }
 
-    fn open_shared_with_cancel(
+    /// Open a shared-source diagnostic session that also captures
+    /// frontend-owned declaration facts during clean item parsing (consumable
+    /// once via `take_declaration_facts`).
+    pub fn open_shared_collecting_declarations(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: Arc<str>,
+        limits: ParseLimits,
+    ) -> Result<Self, EngineError> {
+        Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, true)
+    }
+
+    fn open_shared_with_cancel_options(
         frontend: &'static dyn Frontend,
         plan: ParsePlan,
         source: Arc<str>,
         limits: ParseLimits,
         cancel: Option<&CancelToken>,
+        collect_declaration_facts: bool,
     ) -> Result<Self, EngineError> {
         if !frontend.supports_plan(plan) {
             return Err(EngineError::UnsupportedPlan(plan.name()));
@@ -109,7 +123,14 @@ impl DiagnosticSession {
         }
         if plan == ParsePlan::FullSyntax
             && !cancel.is_some_and(CancelToken::is_cancelled)
-            && let Ok(summary) = build_summary(frontend, Arc::clone(&source), plan, limits, cancel)
+            && let Ok(summary) = build_summary(
+                frontend,
+                Arc::clone(&source),
+                plan,
+                limits,
+                cancel,
+                collect_declaration_facts,
+            )
         {
             return Ok(Self {
                 frontend,
@@ -127,6 +148,28 @@ impl DiagnosticSession {
             revision: 1,
             state: State::Full(Box::new(session)),
         })
+    }
+
+    /// Take and flatten frontend-owned declaration facts captured at open.
+    /// Parent indices are remapped to the flattened declaration order; returns
+    /// `None` after consumption, when unsupported, or when any item required
+    /// legacy fallback.
+    pub fn take_declaration_facts(&mut self) -> Option<Vec<DeclarationFact>> {
+        let State::Summary(summary) = &mut self.state else {
+            return None;
+        };
+        let items = summary.declaration_items.take()?;
+        let mut facts = Vec::new();
+        for item in items {
+            let base = u32::try_from(facts.len()).ok()?;
+            for mut fact in item {
+                if let Some(parent) = fact.parent {
+                    fact.parent = Some(base.checked_add(parent)?);
+                }
+                facts.push(fact);
+            }
+        }
+        Some(facts)
     }
 
     /// Borrow the canonical lossless token sequence for this revision.
@@ -372,9 +415,10 @@ impl DiagnosticSession {
             self.plan,
             self.limits,
             cancel,
+            None,
         );
         let (middle_items, work) = match middle {
-            Ok((items, work)) if !cancel.is_some_and(CancelToken::is_cancelled) => (items, work),
+            Ok((items, work, _)) if !cancel.is_some_and(CancelToken::is_cancelled) => (items, work),
             _ => {
                 if cancel.is_some_and(CancelToken::is_cancelled) {
                     summary.lex = self.frontend.tokenize_document(&old_source);
@@ -397,6 +441,7 @@ impl DiagnosticSession {
         new_items.extend(middle_items);
         new_items.extend(suffix);
         summary.items = new_items;
+        summary.declaration_items = None;
         summary.work = work;
         self.revision = self.revision.saturating_add(1);
         Ok(self.snapshot())

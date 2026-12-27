@@ -7,6 +7,7 @@ use crate::engine::diagnostics::{
 };
 use crate::engine::document::{apply_item_status_flags, mark_top_item};
 use crate::engine::events::event_buffer_to_green;
+use crate::engine::facts::DeclarationLowering;
 use crate::engine::lex::{BufferedLexer, LexedSource, LosslessToken, validate_lossless_tokens};
 use crate::engine::lex_incremental::{IncrementalLex, LexDocument, PrefixPreservingLex};
 pub use crate::engine::parse_plan::{DocumentParse, ItemParse, ParsePlan};
@@ -113,6 +114,11 @@ pub trait Frontend: Send + Sync {
     /// close tokens) and are safe to hoist into the module root like trivia.
     fn is_item_boundary_layout_token(&self, _token: LosslessToken) -> bool {
         false
+    }
+
+    /// Optional language-owned declaration-fact lowering for clean items.
+    fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
+        None
     }
 
     /// True only for built-in frontends whose constructors and recovery paths
