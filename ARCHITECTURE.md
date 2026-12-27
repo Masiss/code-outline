@@ -754,8 +754,14 @@ file; pending ref/qualified-ref deltas avoid whole-index rewrites for single-fil
 updates and compact when bounded thresholds are reached. Incremental lazy-index
 updates accept an unchanged ordered declaration-name/parent-scope list and only
 advance source identity/revision (and invalidate the cached parse) instead of
-rebuilding front-coded names, hash refs and qualified refs; any name-set change
-falls back to full replacement. Helper `--scale` uses
+rebuilding front-coded names, hash refs and qualified refs. A single top-level
+declaration rename without parent scopes is also applied incrementally by
+streaming the existing sorted front-coded names into a replacement table while
+merging the one removed/inserted name in order, regenerating refs/wide refs in
+the same pass (including name-set-unchanged and length-changing renames);
+nested, multi-declaration or limit-crossing cases fall back to full
+replacement. Full lazy rebuilds sort borrowed declaration-name slices rather
+than allocating an owned string vector. Helper `--scale` uses
 this index behind a validated filesystem provider (symlink/excluded-path/root
 checks) with a 16 MiB cache; default helper mode keeps eager `WorkspaceIndex`.
 Helper scale live-check target snapshots reuse that verified source+parsed cache

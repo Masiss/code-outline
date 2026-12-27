@@ -35,31 +35,47 @@ pub(super) struct FrontNames {
     data: Box<[u8]>,
     offsets: Offsets,
 }
-impl FrontNames {
-    pub(super) fn build(sorted: &[String]) -> Option<Self> {
-        let mut data = Vec::new();
-        let mut offsets = Vec::with_capacity(sorted.len() + 1);
-        for (index, name) in sorted.iter().enumerate() {
-            offsets.push(data.len());
-            let prefix = if index % BLOCK == 0 {
-                0
-            } else {
-                let previous = sorted[index - 1].as_bytes();
-                let current = name.as_bytes();
-                previous
-                    .iter()
-                    .zip(current)
-                    .take_while(|(a, b)| a == b)
-                    .count()
-                    .min(255)
-            };
-            data.push(prefix as u8);
-            data.extend_from_slice(&name.as_bytes()[prefix..]);
+pub(super) struct FrontNamesBuilder {
+    data: Vec<u8>,
+    offsets: Vec<usize>,
+    previous: Vec<u8>,
+    count: usize,
+}
+
+impl FrontNamesBuilder {
+    pub(super) fn new(capacity: usize) -> Self {
+        Self {
+            data: Vec::new(),
+            offsets: Vec::with_capacity(capacity + 1),
+            previous: Vec::new(),
+            count: 0,
         }
-        offsets.push(data.len());
-        let offsets = if offsets.last().copied().unwrap_or(0) <= usize::from(u16::MAX) {
+    }
+
+    pub(super) fn push(&mut self, name: &[u8]) {
+        self.offsets.push(self.data.len());
+        let prefix = if self.count.is_multiple_of(BLOCK) {
+            0
+        } else {
+            self.previous
+                .iter()
+                .zip(name)
+                .take_while(|(a, b)| a == b)
+                .count()
+                .min(255)
+        };
+        self.data.push(prefix as u8);
+        self.data.extend_from_slice(&name[prefix..]);
+        self.previous.clear();
+        self.previous.extend_from_slice(name);
+        self.count += 1;
+    }
+
+    pub(super) fn finish(mut self) -> FrontNames {
+        self.offsets.push(self.data.len());
+        let offsets = if self.offsets.last().copied().unwrap_or(0) <= usize::from(u16::MAX) {
             Offsets::Small(
-                offsets
+                self.offsets
                     .into_iter()
                     .map(|value| value as u16)
                     .collect::<Vec<_>>()
@@ -67,18 +83,46 @@ impl FrontNames {
             )
         } else {
             Offsets::Large(
-                offsets
+                self.offsets
                     .into_iter()
                     .map(|value| value as u32)
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
             )
         };
-        Some(Self {
-            data: data.into_boxed_slice(),
+        FrontNames {
+            data: self.data.into_boxed_slice(),
             offsets,
-        })
+        }
     }
+}
+
+impl FrontNames {
+    pub(super) fn build(sorted: &[&str]) -> Option<Self> {
+        let mut builder = FrontNamesBuilder::new(sorted.len());
+        for name in sorted {
+            builder.push(name.as_bytes());
+        }
+        Some(builder.finish())
+    }
+
+    pub(super) fn for_each_name(&self, mut visit: impl FnMut(&[u8])) {
+        let mut scratch = Vec::new();
+        let count = self.count();
+        for id in 0..count {
+            let begin = self.offsets.get(id);
+            let end = self.offsets.get(id + 1);
+            let prefix = usize::from(self.data[begin]);
+            if id.is_multiple_of(BLOCK) {
+                scratch.clear();
+            } else {
+                scratch.truncate(prefix.min(scratch.len()));
+            }
+            scratch.extend_from_slice(&self.data[begin + 1..end]);
+            visit(&scratch);
+        }
+    }
+
     pub(super) fn decode(&self, id: usize, out: &mut Vec<u8>) {
         out.clear();
         let start = id - id % BLOCK;

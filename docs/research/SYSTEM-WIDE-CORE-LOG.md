@@ -4146,3 +4146,58 @@ retained-fact edit workflows keep the earlier checkpoint 80 result.
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 94.82 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 82 — Incremental lazy-index single top-level declaration rename (2026-12-27)
+
+### Problem / architecture question
+After checkpoint 81, a body literal edit on the 5 MB / 104,694-declaration file
+dropped to ~13–15 ms, but renaming one declaration (`fn_26000` ↔ `gn_26000`)
+still took ~30–34 ms. Profiling the lazy workspace index showed the full rename
+rebuild spent ~8–12 ms sorting ~104k declaration names, plus ~1 ms FrontNames
+build, ~0.5 ms hash refs and ~0.5–0.8 ms qualified refs. The lazy index stored
+sorted front-coded names with position-encoded name ids, so the previous
+unchanged-set fast path did not cover a rename that changes the sorted name
+set.
+
+### Change
+- Added a streaming `FrontNamesBuilder` + `FrontNames::for_each_name` and a
+  single-rename classifier/patch in `workspace/lazy/rename.rs`:
+  - classify requires unchanged declaration count, pairwise-equal parent scopes,
+    and exactly one changed declaration name; nested scopes fall back because
+    qualified chains may change.
+  - removal/insertion/replacement of one unique name (and the set-unchanged
+    rename case) is merged in sorted order directly from the old front-coded
+    table, rebuilding FrontNames + normal/wide hash refs in one O(names) scan
+    without re-sorting or materializing `Vec<String>`.
+  - cache invalidation, revision/identity advance, pending-ref handling and
+    retained-byte bounds match full replacement; limit-crossing, nested or
+    multi-declaration renames return `Ok(None)` for the full-replacement path.
+- Full lazy-index rebuilds now sort `Vec<&str>` borrowed from source/parsed
+  spans instead of allocating an owned `Vec<String>`.
+- Tests cover same-name body edits, all single-rename set cases against fresh
+  full rebuilds, wide-ref (>65,535 unique names) rename, and conservative
+  fallback for nested/multi-declaration renames.
+
+### Result / evidence
+- Helper c94→c96 on 5 MB corpus file, rename `fn_26000` ↔ `gn_26000`
+  (10 sequential edits):
+  - c94 median **30.4–34.3 ms** (min 27.2–29.4 ms) vs c96 median
+    **19.6–23.4 ms** (min **18.5–21.6 ms**), ~30–43% lower edit latency.
+  - HWM ~103–107 MB vs ~103–105 MB (unchanged within noise).
+  - Rename response parity (`compare_context_edit` 4/4 JSON SHA-256 exact):
+    `73171f6e052b`, `1b7273640029`, `503448429524`, `85fc8a5c1984`.
+- Numeric body-edit latency remains ~13–18 ms; small fixture context/edit
+  responses exact.
+- Helper c94→c96: **9,000 corpus `context` 0 diffs**; **48 JS/TS fixture
+  0 diffs**; Python 500 corpus same hash `5ee47fbf0acf94ac`.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Helper protocol **47/47 PASS**; lazy-index tests **5/5 PASS** (including wide
+  refs and incremental-vs-fresh parity).
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper parity suites
+  exact; protocol 47/47; lazy-index tests 5/5 (including wide refs and
+  incremental-vs-fresh parity); canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application suites,
+  release grammar qualification 7 tests in 85.68 s, package-list hygiene).
+  M32 remains OPEN.

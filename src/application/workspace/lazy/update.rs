@@ -11,9 +11,10 @@ use super::LFile;
 use super::SourceBackedWorkspaceIndex;
 use super::WideRef;
 use super::names::{FrontNames, hash_name, path_hash};
+use super::rename::{NameDelta, classify_name_delta};
 
 impl SourceBackedWorkspaceIndex {
-    fn purge_pending(&mut self, id: u32) {
+    pub(super) fn purge_pending(&mut self, id: u32) {
         self.pending_refs.retain(|item| (item.packed >> 16) != id);
         self.pending_wide_refs.retain(|item| item.file_id != id);
         self.pending_qual_refs
@@ -68,7 +69,7 @@ impl SourceBackedWorkspaceIndex {
         }
     }
 
-    fn remove_file_refs(&mut self, id: u32) {
+    pub(super) fn remove_file_refs(&mut self, id: u32) {
         self.refs.retain(|item| (item.packed >> 16) != id);
         self.wide_refs.retain(|item| item.file_id != id);
         self.qual_refs.retain(|item| (item.packed >> 16) != id);
@@ -139,9 +140,31 @@ impl SourceBackedWorkspaceIndex {
         self.upsert_parsed_verified(path, language, VerifiedSource::new(source), parsed)
     }
 
-    /// Incrementally advance a file when the ordered declaration names and
-    /// parent-scope indices are unchanged: the compact name table, hash refs
-    /// and qualified refs stay identical, so only provenance/revision change.
+    fn advance_identity_only(
+        &mut self,
+        id: u32,
+        identity: u128,
+        revision: u64,
+        declarations: usize,
+    ) -> IndexOutcome {
+        self.cache_order.retain(|item| *item != id);
+        if let Some(entry) = self.cache.remove(&id) {
+            self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
+        }
+        if let Some(Some(file)) = self.files.get_mut(id as usize) {
+            file.identity = identity;
+            file.revision = revision;
+        }
+        self.revision = self.revision.saturating_add(1);
+        IndexOutcome::Indexed {
+            revision: FileRevision(revision),
+            declarations,
+        }
+    }
+
+    /// Incrementally advance a file when declaration names/parent scopes are
+    /// unchanged, or when a single top-level declaration rename changes the
+    /// sorted name set without requiring a full declaration re-sort.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn upsert_parsed_incremental_verified(
         &mut self,
@@ -173,27 +196,48 @@ impl SourceBackedWorkspaceIndex {
         {
             return Ok(None);
         }
-        if !same_indexed_names(before_source, before_parsed, source_text, parsed) {
-            return Ok(None);
-        }
+        let delta = match classify_name_delta(before_source, before_parsed, source_text, parsed) {
+            Some(delta) => delta,
+            None => return Ok(None),
+        };
         let new_revision = file
             .revision
             .checked_add(1)
             .ok_or(WorkspaceError::RevisionExhausted)?;
         let identity = source.identity().as_u128();
-        self.cache_order.retain(|item| *item != id);
-        if let Some(entry) = self.cache.remove(&id) {
-            self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
+        let NameDelta::Rename {
+            old_name,
+            new_name,
+            remove_old,
+            insert_new,
+        } = delta
+        else {
+            return Ok(Some(self.advance_identity_only(
+                id,
+                identity,
+                new_revision,
+                parsed.declarations.len(),
+            )));
+        };
+        if !remove_old && !insert_new {
+            return Ok(Some(self.advance_identity_only(
+                id,
+                identity,
+                new_revision,
+                parsed.declarations.len(),
+            )));
         }
-        if let Some(Some(file)) = self.files.get_mut(id as usize) {
-            file.identity = identity;
-            file.revision = new_revision;
-        }
-        self.revision = self.revision.saturating_add(1);
-        Ok(Some(IndexOutcome::Indexed {
-            revision: FileRevision(new_revision),
-            declarations: parsed.declarations.len(),
-        }))
+        self.apply_single_rename(
+            id,
+            language,
+            identity,
+            new_revision,
+            parsed.declarations.len(),
+            &old_name,
+            &new_name,
+            remove_old,
+            insert_new,
+        )
     }
 
     pub fn upsert_parsed_verified(
@@ -220,7 +264,7 @@ impl SourceBackedWorkspaceIndex {
         if parsed.declarations.len() > self.limits.max_declarations {
             return self.install_rejected(path, IndexRejection::DeclarationLimit);
         }
-        let mut names = Vec::with_capacity(parsed.declarations.len());
+        let mut sorted: Vec<&str> = Vec::with_capacity(parsed.declarations.len());
         for declaration in &parsed.declarations {
             let Some(name) = declaration.name.text(source_text) else {
                 return Err(WorkspaceError::SourceMismatch);
@@ -228,10 +272,9 @@ impl SourceBackedWorkspaceIndex {
             if name.len() > self.limits.max_name_bytes {
                 return self.install_rejected(path, IndexRejection::NameLimit);
             }
-            names.push(name.to_owned());
+            sorted.push(name);
         }
-        let mut sorted = names;
-        sorted.sort();
+        sorted.sort_unstable();
         sorted.dedup();
         let Some(front) = FrontNames::build(&sorted) else {
             return Err(WorkspaceError::SourceMismatch);
@@ -394,25 +437,4 @@ impl SourceBackedWorkspaceIndex {
         self.revision = self.revision.saturating_add(1);
         true
     }
-}
-
-fn same_indexed_names(
-    before_source: &str,
-    before_parsed: &ParseResult,
-    source: &str,
-    parsed: &ParseResult,
-) -> bool {
-    if before_parsed.declarations.len() != parsed.declarations.len() {
-        return false;
-    }
-    for (old, new) in before_parsed.declarations.iter().zip(&parsed.declarations) {
-        if old.parent_scope != new.parent_scope {
-            return false;
-        }
-        match (old.name.text(before_source), new.name.text(source)) {
-            (Some(left), Some(right)) if left == right => {}
-            _ => return false,
-        }
-    }
-    true
 }

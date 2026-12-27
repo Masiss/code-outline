@@ -22,6 +22,7 @@ use names::{FrontNames, chain_names, hash_name, hash_qualifier, path_hash};
 mod api;
 mod lookup;
 mod names;
+mod rename;
 mod update;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -301,7 +302,7 @@ impl SourceBackedWorkspaceIndex {
         id
     }
 
-    fn refs_for_names(id: u32, sorted: &[String]) -> Vec<HashRef> {
+    fn refs_for_names(id: u32, sorted: &[&str]) -> Vec<HashRef> {
         sorted
             .iter()
             .enumerate()
@@ -314,7 +315,7 @@ impl SourceBackedWorkspaceIndex {
 
     fn qual_refs_for_file(
         id: u32,
-        sorted: &[String],
+        sorted: &[&str],
         parsed: &ParseResult,
         source: &str,
     ) -> Vec<QualRef> {
@@ -328,7 +329,7 @@ impl SourceBackedWorkspaceIndex {
                 continue;
             }
             let Some(nid) = sorted
-                .binary_search_by(|candidate| candidate.as_str().cmp(name))
+                .binary_search_by(|candidate| (*candidate).cmp(name))
                 .ok()
             else {
                 continue;
