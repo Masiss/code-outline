@@ -1712,5 +1712,8 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   heap layout: `large-5m` active snapshot remains ~7.35 MiB and helper scale
   limits (128 MiB) still retain it; newly reported retained bytes now include it.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 39 source)
+- `tools/check.sh` PASS on `7caf4a1` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 616.65s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
