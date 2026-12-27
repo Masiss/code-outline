@@ -1,7 +1,11 @@
-use super::storage::{IndexRef, SymbolRef, path_storage_bytes};
+use super::storage::{IndexRef, path_storage_bytes};
 use super::*;
 use crate::application::workspace::types::{
     QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind, QualifiedSyntaxIssue,
+};
+
+use super::query_support::{
+    ParsedQuery, enclosing_chain_names, push_bounded_ref, supports_qualified_separator,
 };
 
 impl WorkspaceIndex {
@@ -45,6 +49,22 @@ impl WorkspaceIndex {
     pub fn file_revision(&self, path: &str) -> Option<FileRevision> {
         let path = WorkspacePath::new(path).ok()?;
         self.files.get(&path).map(|entry| entry.revision)
+    }
+
+    /// Sorted bounded view of explicitly registered paths (indexed or
+    /// rejected) for caller freshness/progressive-discovery protocols.
+    #[must_use]
+    pub fn registered_paths(&self, limit: usize) -> (Vec<WorkspacePath>, bool) {
+        let mut paths = Vec::new();
+        self.files.visit_entries(|path, _| {
+            if let Ok(path) = WorkspacePath::new(path) {
+                paths.push(path);
+            }
+        });
+        paths.sort();
+        let truncated = paths.len() > limit;
+        paths.truncate(limit);
+        (paths, truncated)
     }
 
     /// Explicit bounded view of known rejected paths/reasons for progressive
@@ -456,140 +476,4 @@ impl WorkspaceIndex {
             complete_for_registered_inputs: rejected_files == 0 && self.rejected_at_file_limit == 0,
         }
     }
-}
-
-fn push_bounded_ref(
-    candidates: &mut Vec<(IndexRef, QualifiedMatchKind)>,
-    reference: IndexRef,
-    match_kind: QualifiedMatchKind,
-    limit: usize,
-    index: &WorkspaceIndex,
-) {
-    if limit == 0 {
-        return;
-    }
-    let key = |reference: IndexRef| {
-        (
-            index.files.path_of_id(u64::from(reference.file_id)),
-            reference.symbol_index,
-        )
-    };
-    let new_key = key(reference);
-    if candidates.len() == limit
-        && candidates
-            .last()
-            .is_some_and(|(last, _)| key(*last) <= new_key)
-    {
-        return;
-    }
-    let position = candidates
-        .binary_search_by(|(existing, _)| key(*existing).cmp(&new_key))
-        .unwrap_or_else(|position| position);
-    if position < limit {
-        candidates.insert(position, (reference, match_kind));
-        if candidates.len() > limit {
-            candidates.pop();
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum QualifiedSeparator {
-    DoubleColon,
-    Dot,
-}
-
-struct ParsedQuery<'a> {
-    qualified: bool,
-    separator: Option<QualifiedSeparator>,
-    segments: Vec<&'a str>,
-    issue: Option<QualifiedSyntaxIssue>,
-}
-
-impl<'a> ParsedQuery<'a> {
-    fn parse(name: &'a str) -> Self {
-        let has_double_colon = name.contains("::");
-        let has_dot = name.contains('.');
-        if !has_double_colon && !has_dot {
-            return Self {
-                qualified: false,
-                separator: None,
-                segments: vec![name],
-                issue: None,
-            };
-        }
-        if has_double_colon && has_dot {
-            return Self {
-                qualified: true,
-                separator: None,
-                segments: Vec::new(),
-                issue: Some(QualifiedSyntaxIssue::MixedSeparators),
-            };
-        }
-        let (separator, segments): (QualifiedSeparator, Vec<&str>) = if has_double_colon {
-            (
-                QualifiedSeparator::DoubleColon,
-                name.split("::").collect::<Vec<_>>(),
-            )
-        } else {
-            (QualifiedSeparator::Dot, name.split('.').collect::<Vec<_>>())
-        };
-        let issue = if segments.iter().any(|segment| segment.is_empty()) {
-            Some(QualifiedSyntaxIssue::EmptySegment)
-        } else if segments.len() > 32 {
-            Some(QualifiedSyntaxIssue::TooManySegments)
-        } else {
-            None
-        };
-        Self {
-            qualified: true,
-            separator: Some(separator),
-            segments,
-            issue,
-        }
-    }
-}
-
-fn supports_qualified_separator(
-    language: crate::language::Language,
-    separator: QualifiedSeparator,
-) -> bool {
-    use crate::language::Language;
-    matches!(
-        (language, separator),
-        (
-            Language::Rust | Language::Cpp,
-            QualifiedSeparator::DoubleColon
-        ) | (
-            Language::Python
-                | Language::JavaScript
-                | Language::TypeScript
-                | Language::Java
-                | Language::CSharp,
-            QualifiedSeparator::Dot
-        )
-    )
-}
-
-fn enclosing_chain_names(
-    entry: &FileEntry,
-    symbol: SymbolRef<'_>,
-    max_depth: usize,
-) -> (Vec<String>, bool) {
-    let mut chain = Vec::new();
-    let mut scope_index = symbol.parent_scope_index();
-    let mut truncated = false;
-    while let Some(index) = scope_index {
-        if chain.len() >= max_depth {
-            truncated = true;
-            break;
-        }
-        let Some(parent) = entry.symbols.get(index as usize) else {
-            break;
-        };
-        chain.push(parent.name(&entry.name_arena).to_owned());
-        scope_index = parent.parent_scope_index();
-    }
-    chain.reverse();
-    (chain, truncated)
 }

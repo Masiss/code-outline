@@ -617,6 +617,12 @@ back to fresh parsing.
 Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.
+Input freshness, index coverage and discovery completeness remain distinct:
+`WorkspaceIndex::registered_paths` exposes sorted bounded registered-path
+provenance; helper `search` verifies metadata freshness for the bounded profile
+by default (scale requires explicit `verify_freshness`) and reports
+`mode`/`basis`/`checked`/`refreshed`/`removed`/`truncated` rather than folding
+freshness into coverage. Metadata verification is a hint, not content identity.
 Bounded lookup constrains path/name before sorting and truncation, uses
 direct per-file symbol scans for exact path filters and bounded top-k selection
 without fully sorting common-name postings, and coverage counters are maintained

@@ -4,6 +4,7 @@ mod files;
 mod incremental;
 mod name_index;
 mod query;
+mod query_support;
 mod storage;
 mod symbolize;
 mod symbols;

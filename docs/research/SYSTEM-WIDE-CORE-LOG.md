@@ -866,3 +866,44 @@ host worktree comparison at `b180504` vs current, temporary probe removed)
 ### Verification
 - `application_workspace` 13, `application_research_regressions` 11 pass;
   application clippy/fmt/architecture rules to recheck before commit.
+
+
+## Checkpoint 23 — explicit input-freshness provenance for workspace search (2026-12-27)
+
+Re-verified Astra finding 2.7 / owner direction 19 on current helper: direct
+bounded-workspace search without a `changed` notification returned no candidate
+for a newly edited symbol while reporting `complete_for_registered_inputs=true`.
+Coverage describes successful updates of registered inputs, not whether disk
+inputs still match indexed content; freshness and discovery completeness need
+separate representation.
+
+### Change
+- Added `WorkspaceIndex::registered_paths(limit)` (sorted bounded provenance of
+  explicitly registered paths, indexed or rejected).
+- Helper tracks per-path metadata observations (`SourceStamp`: length +
+  modification time, updated on accepted index writes/removals) and adds
+  `verify_registered_freshness` that stats registered paths, refreshes changed
+  files through the existing bounded `sync_paths_inner` batch, removes missing
+  paths, and reports `mode` (`verified`/`partial`/`unverified`), `basis`
+  (`metadata`), checked/refreshed/removed counts and truncation/uncertainty.
+- `search` defaults to metadata verification for the bounded profile and
+  `unverified` for the scale profile unless request sets `verify_freshness`
+  (boolean validated). `freshness` is additive to search payloads; existing
+  `coverage` semantics are unchanged and explicitly not a freshness claim.
+- Added helper protocol regressions:
+  `search_freshness_metadata_verification_refreshes_unnotified_changes`
+  (new/old symbol and removed file with no `changed` list) and
+  `search_freshness_scale_profile_requires_explicit_metadata_verification`.
+
+### Limitations / contract clarity
+- Metadata (size/mtime) is a cheap freshness signal, not content identity proof;
+  a same-size same-mtime content replacement can still escape detection. It is
+  reported as `basis: "metadata"`, and a future per-request content verification
+  mode can extend the same provenance fields without changing coverage claims.
+- Scale profile keeps search fast by default and reports `unverified` honestly;
+  explicit verification uses the bounded batch/path limits and can report
+  `partial` with truncation/uncertainty.
+
+### Verification
+- Helper protocol 46 (44 existing + 2 new), process 3 pass; architecture rules
+  and fmt to recheck before commit.

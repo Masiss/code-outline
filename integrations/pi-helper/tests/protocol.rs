@@ -1910,3 +1910,82 @@ fn search_path_filter_is_applied_before_result_limit() {
     assert_eq!(candidates[0]["path"], "src/f32.js");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn search_freshness_metadata_verification_refreshes_unnotified_changes() {
+    let root = workspace();
+    let path = root.join("src/lib.rs");
+    fs::write(&path, "pub fn old_name() -> i32 { 1 }\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/lib.rs"]}),
+    );
+    assert_eq!(registered["ok"], true);
+
+    fs::write(&path, "pub fn new_name() -> i32 { 22 }\n").unwrap();
+    let refreshed = call(&mut service, 2, "search", json!({"name": "new_name"}));
+    assert_eq!(refreshed["ok"], true);
+    assert_eq!(refreshed["result"]["candidates"][0]["name"], "new_name");
+    assert_eq!(refreshed["result"]["freshness"]["mode"], "verified");
+    assert_eq!(refreshed["result"]["freshness"]["basis"], "metadata");
+    assert!(refreshed["result"]["freshness"]["refreshed"].as_u64().unwrap() >= 1);
+    assert_eq!(refreshed["result"]["coverage"]["complete_for_registered_inputs"], true);
+
+    let old = call(&mut service, 3, "search", json!({"name": "old_name"}));
+    assert_eq!(old["ok"], true);
+    assert!(old["result"]["candidates"].as_array().unwrap().is_empty());
+    assert_eq!(old["result"]["freshness"]["mode"], "verified");
+    assert_eq!(old["result"]["freshness"]["refreshed"], 0);
+
+    fs::remove_file(&path).unwrap();
+    let removed = call(&mut service, 4, "search", json!({"name": "new_name"}));
+    assert_eq!(removed["ok"], true);
+    assert!(removed["result"]["candidates"].as_array().unwrap().is_empty());
+    assert_eq!(removed["result"]["freshness"]["mode"], "verified");
+    assert_eq!(removed["result"]["freshness"]["removed"], 1);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn search_freshness_scale_profile_requires_explicit_metadata_verification() {
+    let root = workspace();
+    let path = root.join("src/lib.rs");
+    fs::write(&path, "pub fn before_change() {}\n").unwrap();
+    let mut service = Service::new_scaled(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/lib.rs"]}),
+    );
+    assert_eq!(registered["ok"], true);
+
+    fs::write(&path, "pub fn after_change() {}\n").unwrap();
+    let unverified = call(&mut service, 2, "search", json!({"name": "after_change"}));
+    assert_eq!(unverified["ok"], true);
+    assert_eq!(unverified["result"]["freshness"]["mode"], "unverified");
+    assert!(unverified["result"]["candidates"].as_array().unwrap().is_empty());
+
+    let verified = call(
+        &mut service,
+        3,
+        "search",
+        json!({"name": "after_change", "verify_freshness": true}),
+    );
+    assert_eq!(verified["ok"], true);
+    assert_eq!(verified["result"]["freshness"]["mode"], "verified");
+    assert_eq!(verified["result"]["candidates"][0]["name"], "after_change");
+
+    let invalid = call(
+        &mut service,
+        4,
+        "search",
+        json!({"name": "after_change", "verify_freshness": "yes"}),
+    );
+    assert_eq!(invalid["ok"], false);
+    assert_eq!(invalid["error"]["code"], "invalid_request");
+    fs::remove_dir_all(root).unwrap();
+}

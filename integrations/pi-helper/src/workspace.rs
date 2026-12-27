@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use code_outline::Language;
 use code_outline::application::{
@@ -17,6 +18,12 @@ use crate::service::Service;
 pub(super) struct SourceEvidence {
     pub(super) revision: u64,
     pub(super) identity: u128,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SourceStamp {
+    pub(super) len: u64,
+    pub(super) modified: Option<SystemTime>,
 }
 
 pub(super) struct DocumentState {
@@ -104,6 +111,7 @@ impl Service {
         }
         self.document_order.retain(|path| path != relative);
         self.source_evidence.remove(relative);
+        self.source_stamps.remove(relative);
         self.relationship.remove(relative);
         Ok(removed_index)
     }
@@ -169,6 +177,8 @@ impl Service {
             indexed.map_err(|_| ServiceError::new("invalid_path", "index path was rejected"))?;
         let accepted = matches!(outcome, IndexOutcome::Indexed { .. });
         if accepted {
+            self.record_source_stamp(relative);
+
             if refresh_relationship {
                 let revision = self
                     .index
@@ -188,9 +198,90 @@ impl Service {
                 }
             }
         } else {
+            self.source_stamps.remove(relative);
             self.relationship.remove(relative);
         }
         Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))
+    }
+
+    pub(super) fn record_source_stamp(&mut self, relative: &str) {
+        let stamp = self
+            .root
+            .join(relative)
+            .symlink_metadata()
+            .ok()
+            .filter(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
+            .map(|metadata| SourceStamp {
+                len: metadata.len(),
+                modified: metadata.modified().ok(),
+            });
+        match stamp {
+            Some(stamp) => {
+                self.source_stamps.insert(relative.to_owned(), stamp);
+            }
+            None => {
+                self.source_stamps.remove(relative);
+            }
+        }
+    }
+
+    pub(super) fn verify_registered_freshness(&mut self) -> Value {
+        let (paths, _) = self.index.registered_paths(self.limits.max_files);
+        let mut changed = Vec::new();
+        let mut deleted = Vec::new();
+        let mut checked = 0usize;
+        let mut uncertain = false;
+        let mut truncated = false;
+        for path in paths {
+            if changed.len() + deleted.len() >= self.limits.max_paths_per_request {
+                truncated = true;
+                break;
+            }
+            checked += 1;
+            let relative = path.as_str().to_owned();
+            match std::fs::symlink_metadata(self.root.join(&relative)) {
+                Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
+                    let stamp = SourceStamp {
+                        len: metadata.len(),
+                        modified: metadata.modified().ok(),
+                    };
+                    if self.source_stamps.get(&relative).copied() != Some(stamp) {
+                        changed.push(relative);
+                    }
+                }
+                Ok(_) => deleted.push(relative),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    deleted.push(relative)
+                }
+                Err(_) => uncertain = true,
+            }
+        }
+        let (mut updated, mut removed) = (0usize, 0usize);
+        if !changed.is_empty() || !deleted.is_empty() {
+            match self.sync_paths_inner(&changed, &deleted) {
+                Ok(refresh) => {
+                    updated = refresh["updated"].as_u64().unwrap_or(0) as usize;
+                    removed = refresh["removed"].as_u64().unwrap_or(0) as usize;
+                    if refresh["truncated"] == true {
+                        truncated = true;
+                    }
+                }
+                Err(_) => uncertain = true,
+            }
+        }
+        let mode = if uncertain || truncated {
+            "partial"
+        } else {
+            "verified"
+        };
+        json!({
+            "mode": mode,
+            "basis": "metadata",
+            "checked": checked,
+            "refreshed": updated,
+            "removed": removed,
+            "truncated": truncated || uncertain,
+        })
     }
 
     pub(super) fn sync_index_path(

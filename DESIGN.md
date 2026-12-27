@@ -171,6 +171,12 @@ compiler fallback.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
   32 scope frames; truncation/rejections are explicit.
+- Helper `search` distinguishes lookup coverage from input freshness through
+  `freshness: {mode, basis, checked, refreshed, removed, truncated}`. Bounded
+  default profile verifies registered-file metadata (size/mtime) before lookup
+  and refreshes changed/missing files within the bounded batch; scale profile
+  defaults to `unverified` unless `verify_freshness=true`. This metadata basis
+  is a cheap freshness check, not a content-hash/cryptographic proof.
 - Rejected registered paths remain explicitly inspectable through
   `WorkspaceIndex::unindexed_files(limit)` (path + `IndexRejection`, sorted,
   bounded) and helper `stats`/`search` payloads carry `unindexed` +

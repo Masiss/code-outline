@@ -21,7 +21,7 @@ use crate::protocol::{
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
     required_path, source_window, string_array, success, valid_id, validate_relative,
 };
-use crate::workspace::{DocumentState, SourceEvidence};
+use crate::workspace::{DocumentState, SourceEvidence, SourceStamp};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
@@ -309,6 +309,7 @@ pub struct Service {
     pub(super) relationship: RelationshipStore,
     pub(super) documents: BTreeMap<String, DocumentState>,
     pub(super) source_evidence: BTreeMap<String, SourceEvidence>,
+    pub(super) source_stamps: BTreeMap<String, SourceStamp>,
     pub(super) document_order: VecDeque<String>,
     pub(super) limits: HelperLimits,
     shutdown_requested: bool,
@@ -389,6 +390,7 @@ impl Service {
             },
             documents: BTreeMap::new(),
             source_evidence: BTreeMap::new(),
+            source_stamps: BTreeMap::new(),
             document_order: VecDeque::new(),
             limits,
             shutdown_requested: false,
@@ -770,6 +772,7 @@ impl Service {
         }
         self.document_order.clear();
         self.source_evidence.clear();
+        self.source_stamps.clear();
         self.index
             .clear()
             .map_err(|_| ServiceError::new("runtime_error", "workspace invalidation failed"))?;
@@ -1279,6 +1282,28 @@ impl Service {
                 "changed-file refresh exceeded the bounded batch; retry with fewer paths",
             ));
         }
+        let verify_freshness = match request.get("verify_freshness") {
+            Some(Value::Bool(value)) => *value,
+            Some(_) => {
+                return Err(ServiceError::new(
+                    "invalid_request",
+                    "verify_freshness must be a boolean",
+                ));
+            }
+            None => !self.limits.scale,
+        };
+        let freshness = if verify_freshness {
+            self.verify_registered_freshness()
+        } else {
+            json!({
+                "mode": "unverified",
+                "basis": "metadata",
+                "checked": 0,
+                "refreshed": 0,
+                "removed": 0,
+                "truncated": false,
+            })
+        };
 
         for _ in 0..3 {
             let lookup = self.index.lookup_query_in_path(name, path_filter);
@@ -1388,6 +1413,7 @@ impl Service {
                 "registration_truncated": self.registration_truncated,
                 "unindexed": unindexed,
                 "unindexed_truncated": unindexed_truncated,
+                "freshness": freshness,
             });
             if lookup.qualified {
                 payload["qualified"] = json!({
