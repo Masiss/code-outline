@@ -24,6 +24,22 @@ impl Frontend for JsFrontend {
         true
     }
 
+    fn may_produce_opaque_regions_with_tokens(
+        &self,
+        plan: ParsePlan,
+        tokens: &[LosslessToken],
+    ) -> bool {
+        if plan == ParsePlan::FullSyntax {
+            tokens.iter().any(|token| {
+                token
+                    .flags
+                    .contains(crate::engine::schema::TokenFlags::OPAQUE)
+            })
+        } else {
+            true
+        }
+    }
+
     fn reuse_boundary_safe(
         &self,
         source: &str,

@@ -93,9 +93,11 @@ fn clean_item(
     {
         return Err(Reject::NotClean);
     }
-    let tree = CoreTree::new(Arc::clone(&parsed.node));
-    if !collect_opaque_regions(&tree).is_empty() {
-        return Err(Reject::NotClean);
+    if frontend.may_produce_opaque_regions_with_tokens(plan, &tokens[index..next]) {
+        let tree = CoreTree::new(Arc::clone(&parsed.node));
+        if !collect_opaque_regions(&tree).is_empty() {
+            return Err(Reject::NotClean);
+        }
     }
     let facts = lowering.and_then(|lowering| {
         lowering.item_declaration_facts(
@@ -135,6 +137,7 @@ pub(super) fn parse_clean_items(
     if start_index > end_index || end_index > tokens.len() {
         return Err(Reject::NotClean);
     }
+    let _event_buffer_scope = crate::engine::events::EventBufferPoolGuard::new();
     let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel.cloned());
     budget.inspect(source.len() as u64);
     budget.record_lex_bytes(source.len() as u64);

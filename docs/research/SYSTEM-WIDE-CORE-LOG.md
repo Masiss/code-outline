@@ -4295,3 +4295,71 @@ analyzer setup:
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 103.61 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 85 — Token-certified opaque check in Core summary parse (2026-12-27)
+
+### Problem / architecture question
+On the 5 MB / 104,694-declaration corpus, Core full-syntax summary parse still
+cost ~230–250 ms (collecting facts) while the engine streaming declaration
+projection costs ~35–40 ms. Instrumentation of `parse_clean_items` showed:
+- `parse_top_item` ~125 ms (JS event parse ~87 ms + event-to-green ~27 ms +
+  item setup);
+- `collect_opaque_regions` full-tree walk **~25.5 ms per file** even when the
+  item contains no opaque node/token;
+- fact lowering only ~10 ms incremental over plain summary.
+
+The streaming declaration projection intentionally skips function bodies and
+cannot certify body syntax diagnostics, so replacing full syntax with it would
+lose malformed-source diagnostics and is not a valid unification. The
+full-syntax path itself, however, can certify opaque absence without walking
+every tree: for the procedural JS/TS full-syntax parser, opaque projection
+nodes are only created under non-full plans and opaque tokens come only from
+opaque lexer tokens (template/JSX; template is conservatively treated as
+possibly opaque).
+
+### Change
+- Added token-aware frontend contract
+  `Frontend::may_produce_opaque_regions_with_tokens(plan, tokens)` defaulting to
+  `may_produce_opaque_regions(plan)`. The procedural JS/TS frontend overrides it
+  for `FullSyntax` to test whether the token range contains `TokenFlags::OPAQUE`.
+- Applied the contract in both the module parse driver and diagnostic summary
+  `clean_item`, so clean JS/TS items with no opaque tokens skip the full
+  `collect_opaque_regions` tree walk; Python/generated/other frontends keep the
+  conservative walk and JSX opaque regions remain explicit.
+- Scoped summary item parsing with the existing `EventBufferPoolGuard` so
+  per-item parser event buffers recycle across items.
+- Moved one-shot parse entry points to `engine/frontend/frontend_api.rs`
+  (re-exported from `engine::frontend`) to keep `frontend.rs` within the
+  production source-size budget after extending the contract.
+- Added test asserting token-aware opaque certification for plain JS vs JSX
+  and preserving `may_produce_opaque_regions` compatibility.
+
+### Result / evidence
+- `DiagnosticSession::open_shared` on 5 MB corpus (`summary_breakdown` probe,
+  12 interleaved runs each; host load caused absolute drift, so medians are
+  paired):
+  - Plain summary baseline median **324.9 ms** → optimized **287.5 ms**
+    (~37 ms / ~11.5% lower).
+  - Collecting summary baseline median **343.9 ms** → optimized **300.3 ms**
+    (~44 ms / ~12.7% lower).
+  - Earlier unloaded runs showed plain **230–240 ms → 196–210 ms** and
+    collecting **235–249 ms → 211–228 ms**.
+- Selective-execution conclusion recorded: Core full-syntax summary (~200–215
+  ms) remains ~5–6× streaming declaration projection (~35–40 ms) because it
+  validates full bodies/diagnostics; the split is intentional and cannot be
+  collapsed by removing full syntax without losing diagnostics.
+- Integrated helper first `context` open on 5 MB (6 alternating pairs under
+  varying load): baseline median **457.2 ms** → optimized **440.1 ms**; every
+  pair was ~17–19 ms faster (healthy-load pair 359.1 → 340.6 ms).
+- Helper c101 parity: **9,000 corpus `context` 0 diffs**; **48 JS/TS fixture
+  0 diffs**; Python 500 corpus same hash `5ee47fbf0acf94ac`; rename edit 4/4
+  JSON SHA-256 exact; small numeric-edit fixture exact.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Helper protocol **47/47 PASS**; JS/diagnostic regression tests PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper parity suites
+  exact; protocol 47/47; JS/diagnostic tests PASS; canonical `tools/check.sh`
+  PASS (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 90.10 s,
+  package-list hygiene). M32 remains OPEN.

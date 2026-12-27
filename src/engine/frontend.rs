@@ -6,9 +6,8 @@ use crate::engine::diagnostics::{
     CoreDiagnostic, DiagnosticKind, ParseStatus, normalize_diagnostics,
 };
 use crate::engine::document::{apply_item_status_flags, mark_top_item};
-use crate::engine::events::event_buffer_to_green;
 use crate::engine::facts::DeclarationLowering;
-use crate::engine::lex::{BufferedLexer, LexedSource, LosslessToken, validate_lossless_tokens};
+use crate::engine::lex::{BufferedLexer, LexedSource, LosslessToken};
 use crate::engine::lex_incremental::{IncrementalLex, LexDocument, PrefixPreservingLex};
 pub use crate::engine::parse_plan::{DocumentParse, ItemParse, ParsePlan};
 pub use crate::engine::reuse::{ReuseCandidate, ReuseCandidates, ReuseDescriptor, ReuseUnitKind};
@@ -135,6 +134,17 @@ pub trait Frontend: Send + Sync {
     /// skip the post-parse opaque-region walk; the default remains true.
     fn may_produce_opaque_regions(&self, _plan: ParsePlan) -> bool {
         true
+    }
+
+    /// Token-aware refinement of `may_produce_opaque_regions`: frontends whose
+    /// full-syntax parser can only expose opaque regions through opaque lexer
+    /// tokens can certify their absence from the token range alone.
+    fn may_produce_opaque_regions_with_tokens(
+        &self,
+        plan: ParsePlan,
+        _tokens: &[LosslessToken],
+    ) -> bool {
+        self.may_produce_opaque_regions(plan)
     }
 
     /// Optional richer plan entry point. Defaults to full syntax.
@@ -301,6 +311,9 @@ pub struct CoreParseResult {
 }
 
 pub use crate::engine::frontend_opaque::collect_opaque_regions;
+
+mod frontend_api;
+pub use frontend_api::{finish_single_node, parse, parse_cancellable};
 
 pub(crate) struct ParseOutcome {
     pub result: CoreParseResult,
@@ -681,7 +694,7 @@ pub(crate) fn parse_lexed_module_with_state(
             }
             Ok(()) => {}
         }
-    } else if frontend.may_produce_opaque_regions(plan) {
+    } else if frontend.may_produce_opaque_regions_with_tokens(plan, tokens) {
         tree.collect_opaque_regions_only(&mut opaque_raw);
     }
     let opaque_regions = opaque_raw
@@ -722,76 +735,4 @@ pub(crate) fn parse_lexed_module_with_state(
             work: budget.counters(),
         },
     })
-}
-
-/// One-shot tokenize + parse helper (no incremental reuse).
-pub(crate) fn parse_module(
-    frontend: &dyn Frontend,
-    source: &str,
-    plan: ParsePlan,
-    limits: ParseLimits,
-    candidates: &mut ReuseCandidates,
-) -> Result<ParseOutcome, EngineError> {
-    if !frontend.supports_plan(plan) {
-        return Err(EngineError::UnsupportedPlan(plan.name()));
-    }
-    if source.len() > u32::MAX as usize || source.len() as u64 > limits.max_source_bytes {
-        return Err(EngineError::SourceTooLarge);
-    }
-    let lexed = frontend.tokenize(source);
-    validate_lossless_tokens(source, &lexed.tokens).map_err(EngineError::InvalidTokenStream)?;
-    parse_lexed_module(
-        frontend,
-        source,
-        plan,
-        limits,
-        &lexed,
-        source.len() as u64,
-        candidates,
-    )
-}
-
-/// Parse a source unit with a registered frontend (one-shot, no reuse).
-pub fn parse(
-    frontend: &dyn Frontend,
-    source: &str,
-    plan: ParsePlan,
-    limits: ParseLimits,
-) -> Result<CoreParseResult, EngineError> {
-    let mut empty = ReuseCandidates::new();
-    parse_module(frontend, source, plan, limits, &mut empty).map(|outcome| outcome.result)
-}
-
-/// Parse with cooperative cancellation. A cancelled parse returns a result
-/// with `ParseStatus::Cancelled`; callers must not treat it as complete.
-pub fn parse_cancellable(
-    frontend: &dyn Frontend,
-    source: &str,
-    plan: ParsePlan,
-    limits: ParseLimits,
-    cancel: &CancelToken,
-) -> Result<CoreParseResult, EngineError> {
-    let lexed = frontend.tokenize_document(source);
-    validate_lossless_tokens(source, &lexed.lexed.tokens)
-        .map_err(EngineError::InvalidTokenStream)?;
-    let mut candidates = ReuseCandidates::new();
-    let outcome = parse_lexed_module_with_state(
-        frontend,
-        source,
-        plan,
-        limits,
-        &lexed.lexed,
-        source.len() as u64,
-        &mut candidates,
-        None,
-        Some(cancel.clone()),
-    )?;
-    Ok(outcome.result)
-}
-
-/// Helper for frontends: convert a transactional event buffer into a green root.
-pub fn finish_single_node(
-    buffer: &crate::engine::events::EventBuffer,
-) -> Result<Arc<GreenNode>, String> {
-    event_buffer_to_green(buffer)
 }

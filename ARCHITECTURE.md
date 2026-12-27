@@ -530,6 +530,11 @@ diagnostic recognition from persistent tree materialization: for clean
 whole-document `FullSyntax` inputs it retains lossless lex checkpoints plus
 top-level item token ranges, incrementally reuses unaffected item ranges on
 edits, and returns status/diagnostics/work without retaining a `CoreTree`.
+Opaque-region possibility is a frontend-owned contract; frontends whose
+full-syntax parser can only expose opaque regions through opaque lexer tokens
+(template/JSX) certify absence from the item token range, letting the summary
+path skip the full-tree opaque walk while preserving diagnostics and explicit
+opaque fallback, and summary item parsing reuses the scoped event-buffer pool.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
 session from committed source and releases it after the query. When declaration

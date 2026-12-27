@@ -172,6 +172,19 @@ type IDefaultEnv = IEnv<IOptionalVariable, NodeJS.ProcessEnv>
 }
 
 #[test]
+fn js_full_syntax_opaque_possibility_depends_on_opaque_tokens() {
+    use code_outline::engine::frontend::ParsePlan;
+    use code_outline::engine::registry::frontend_for_language;
+    let frontend = frontend_for_language(code_outline::Language::JavaScript).unwrap();
+    let plain = frontend.tokenize("function f() { return '<div/>'; }\n");
+    assert!(!frontend.may_produce_opaque_regions_with_tokens(ParsePlan::FullSyntax, &plain.tokens));
+    let jsx = frontend.tokenize("const view = <div/>;\n");
+    assert!(frontend.may_produce_opaque_regions_with_tokens(ParsePlan::FullSyntax, &jsx.tokens));
+    assert!(frontend.may_produce_opaque_regions_with_tokens(ParsePlan::Surface, &plain.tokens));
+    assert!(frontend.may_produce_opaque_regions(ParsePlan::FullSyntax));
+}
+
+#[test]
 fn js_jsx_remains_an_explicit_opaque_region() {
     let source = "const element = <Widget label=\"x\" />;\ninterface Shape { name: string }\n";
     let result = parse(js(), source, ParsePlan::FullSyntax, ParseLimits::default())
