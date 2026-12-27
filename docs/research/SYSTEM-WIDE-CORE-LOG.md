@@ -2266,3 +2266,65 @@ single runs; not a formal gate)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 87.98s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 48 — Language-owned relationship lexical projection prototype with embedded expression spans (2026-12-27)
+
+### Prototype (temporary engine module + adapter, removed after measurement)
+- Added a temporary engine-owned coarse projection contract (`ProjectedKind`
+  Ident/Number/String/Punct/Directive, `ProjectedToken` spans +
+  `line_break_before`, `EmbeddedKind` TemplateExpression/JsxExpression/
+  FormatExpression, `EmbeddedSpan`, `LexicalProjection { tokens, embedded }`):
+  - JS/TS consumed canonical `engine::js_lex::Scanner`, JSX brace spans from the
+    canonical JSX scanner, and existing `scan_template_interpolation_end`;
+    template/JSX literal regions were emitted as String tokens and embedded
+    expression slices recursively projected into tokens.
+  - Python consumed the Python frontend tokenizer plus formatted-string
+    expression spans from the Python string scanner; literal chunks stayed
+    String tokens and f-string expression slices recursively projected.
+- Temporary relationship adapter mapped projected tokens to the legacy
+  `TokenStream` (with existing punct-pair/private-id normalization) behind a
+  measurement-only env toggle; no production path was changed.
+
+### Frozen snapshot parity oracle (13,714 JS/TS/Python fixture + corpus-50k files)
+- 13,700 files produced projection streams; 14 fell back to scan parity.
+- **29 snapshots differed (0.21%)**:
+  - New embedded-expression usages discovered: templates fixture 12→21 usages
+    (+9), `python_fstrings.py` 1→9 (+8), `config.js` 420→461 (+41),
+    `publish.js` 401→435 (+34), `tar.js` 175→231 (+56), etc.
+  - Regex corrections removed previously spurious identifier usages (e.g.
+    `entry.js` 91→85, `cmd-list.js` 88→83).
+  - JSX outer tag/attribute identifiers are not yet projected (JSX region is
+    currently an opaque String span), losing usages (`javascript_remaining_gap.js`
+    2→0; other negative-delta edge fixtures).
+- Embedded span inventory: **25 files / 320 spans** (templates + f-strings +
+  JSX expressions; all in fixtures; generated corpus-50k has no embedded
+  syntax). `javascript_templates.js` has 8 embedded spans and
+  `python_fstrings.py` has 10.
+
+### Comparative cost (release; single-run timing probes, not formal gate)
+- large-5m JS (5,242,607 B; 1,308,675 projected tokens, 0 embedded spans):
+  - standalone projection p50 **31.53 ms** (min 30.46);
+  - relationship snapshot with existing scanner **113.65 ms** vs projection
+    adapter **142.02 ms** (+25%, +28.4 ms) due to separate canonical projection
+    allocation/conversion on top of analysis.
+- Python `typing.py` fixture: relationship snapshot **5.43 ms** vs projection
+  **5.74 ms** (+5.7%).
+
+### Decision / next steps
+- Prototype not integrated; temporary module/helpers reverted. The frozen
+  oracle shows the exact semantic delta a language-owned contract must decide:
+  template/f-string interpolation captures new real usages (valuable capability
+  change needing explicit approval/qualification), regex corrections remove
+  spurious tokens, and JSX needs canonical tag/attribute lexemes (not opaque
+  String chunks) to avoid losing component/attribute usages.
+- Next: extend the contract with JSX tag/attribute tokens (and normalized
+  embedded-expression token inclusion), then consume the runtime session's
+  canonical lexical document directly (avoiding an extra projection token Vec)
+  so parser/runtime and relationship share one lexical computation per revision.
+
+### Verification
+- Temporary prototype changes reverted; working tree contains only this log.
+- `cargo fmt --check` and `cargo check --features application` PASS after revert;
+  `git diff --check` PASS.
+- Canonical `tools/check.sh` last PASS on `c47f2a8` (checkpoint 47); not rerun per
+  AGENTS docs-only rule. M32 remains OPEN.
