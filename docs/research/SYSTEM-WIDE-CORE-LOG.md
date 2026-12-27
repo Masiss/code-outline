@@ -1441,3 +1441,69 @@ single-mode live heap; not a formal gate)
   the measured live heap. The larger frontier is not tighter encoding of the
   same declaration metadata, but eliminating or lazily deriving stored
   declaration/name/range state and sharing computation across capabilities.
+
+## Checkpoint 35 — Compact source-span-derived active relationship snapshot (2026-12-27)
+
+### Memory breakdown probe (frozen large-5m JavaScript, 5,242,607B, 104,694
+declarations, 209,388 lexical usages; counting allocator, release probe)
+- Persistent helper components measured independently: source Arc 5.00 MiB;
+  legacy outline `ParseResult` 7.00 MiB; `DiagnosticSession` delta 51.32 MiB
+  (stats retained 58.01 MB including source); `WorkspaceIndex` 5.54 MiB;
+  `RelationshipIndex` compact name index 0.00 MiB (3 names, 312 logical bytes).
+- First incremental rename in the scale `RelationshipIndex` previously retained
+  a full `RelationshipSnapshot`: **35.12 MiB** (two 88-byte vertex vectors alone
+  were 11.53 + 23.07 MB with capacity slack; only ~2 MB was string payload).
+  That cache was also outside `RelationshipIndex::retained_bytes` accounting.
+  Subsequent active rename patched in 8.9 ms versus 134–162 ms for full lexical
+  re-extraction, so the cache itself is valuable; the representation was wrong.
+
+### Change
+- Added `ActiveSnapshot` for the scale `RelationshipIndex` active-document cache:
+  declarations (kind/ranges/parent/member/exported/visibility), usages
+  (range/target/enclosing/form/evidence/qualifier presence), bindings
+  (name/range), import/export ranges, and coverage. Names are **not stored**:
+  declaration/usage names are derived from exact source spans, and binding names
+  are small boxed strings. Conversion consumes the full snapshot column by
+  column (frees full declaration column before growing usage column) and
+  validates source-span name derivation; failure drops the cache safely.
+- `upsert_active_parsed` stores the compact snapshot after full active
+  extraction (including initial open), so the first local edit no longer pays a
+  full `RelationshipSnapshot` extraction/transient graph. Extracted the shared
+  representation-neutral `TokenEditSnapshot` + generic `token_edit` so full and
+  compact snapshots execute one edit-semantics implementation rather than
+  duplicated patchers; compact snapshot falls back to full extraction for edits
+  it does not own (e.g. line insert/delete).
+- Added `tests/application_active_snapshot.rs` (JS + Python edit sequences:
+  declaration rename, usage rename, second declaration rename, numeric literal,
+  line deletion fallback) comparing scale compact update deltas and name
+  membership against full `RelationshipWorkspace` + fresh `RelationshipIndex`.
+  `application_relationships` 13, `application_relationship_scenarios` 6,
+  `application_research_regressions` 19, `architecture_rules` 5, helper protocol
+  47 + process tests, clippy `-D warnings` pass.
+
+### Comparative measurement (release, noisy host, single runs; not a formal gate)
+- Probe retained final state after open + rename: **102.89 → 75.11 MiB**
+  (−27.78 MiB, −27.0%). Active snapshot retained: **35.12 → 7.35 MiB**
+  (−27.78 MiB); first rename latency **134–162 ms → 8.7 ms**; edit transient
+  peak delta **132.71 → 32.07 MiB** because no full snapshot extraction occurs on
+  the local edit.
+- Integrated helper `--scale` 5 MiB 20-rename stream: HWM **215,032 → 173,784
+  KiB** (−41,248 KiB, −19.2%); RSS after stream **210,432 → 132,076 KiB**
+  (−78,356 KiB, −37.2%); p50 **31.98 → 28.69 ms**; p95 **38.96 → 33.20 ms**;
+  max (first-edit spike) **198.04 → 33.37 ms**.
+- Integrated helper numeric-literal stream: HWM **172,548 → 173,660 KiB**
+  (effectively unchanged/noise); RSS **112,800 → 122,596 KiB** (+9.8 MiB) because
+  initial active open now retains the 7.35 MiB compact snapshot even when the
+  stream only performs numeric literal edits; p50 19.94 → 20.65 ms (numeric fast
+  path unchanged, host noise). Trade-off is explicit: rename/edit-heavy streams
+  save 78 MiB RSS and 41 MiB HWM and remove the 198 ms first-edit spike, while
+  literal-only streams retain the compact snapshot on open.
+- Remaining open frontiers: full snapshot extraction transient still allocates
+  ~129 MiB during initial open (compact column extraction directly would reduce
+  that peak); `ActiveSnapshot` is not yet included in `retained_bytes` limit
+  accounting; helper still allocates a transient Edit::apply runtime source
+  distinct from the disk-read source; workspace/relationship source-span/name
+  ownership remains a separate representation frontier.
+
+### Canonical verification
+- To rerun after commit.

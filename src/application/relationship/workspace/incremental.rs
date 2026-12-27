@@ -1,5 +1,6 @@
 //! Incremental relationship snapshot patching for live edits.
 
+use crate::application::types::ByteRange;
 use crate::engine::source::Edit;
 use crate::language::Language;
 
@@ -12,7 +13,9 @@ mod update;
 pub(super) use update::try_upsert;
 pub(in crate::application::relationship) use update::{isolated_digits, minimal_edit_pub};
 
-use helpers::{contains, full_token, is_identifier_byte, overlaps};
+pub(in crate::application::relationship) use helpers::{
+    contains, full_token, is_identifier_byte, overlaps,
+};
 use lines::{delete_line, insert_line};
 
 pub(in crate::application::relationship) fn patch_snapshot(
@@ -60,22 +63,153 @@ pub(in crate::application::relationship) fn patch_snapshot(
     Some(outcome)
 }
 
-fn delta_flags(snapshot: &RelationshipSnapshot) -> bool {
-    snapshot.coverage.truncated() || !snapshot.coverage.lexical_usages
+fn base_delta(snapshot: &RelationshipSnapshot) -> RelationshipDelta {
+    base_delta_coverage(snapshot.coverage)
 }
 
-fn base_delta(snapshot: &RelationshipSnapshot) -> RelationshipDelta {
+fn base_delta_coverage(coverage: RelationshipCoverage) -> RelationshipDelta {
     RelationshipDelta {
         changes: Vec::new(),
         affected_usages: Vec::new(),
         changes_truncated: false,
         affected_truncated: false,
-        coverage_uncertain: delta_flags(snapshot),
+        coverage_uncertain: coverage.truncated() || !coverage.lexical_usages,
     }
 }
 
-fn token_edit(
-    snapshot: &mut RelationshipSnapshot,
+/// Representation-neutral view used by the shared same-length token-edit
+/// patcher. Full snapshots own fact names; the scale active snapshot derives
+/// names from source spans instead of retaining repeated strings.
+pub(in crate::application::relationship) trait TokenEditSnapshot {
+    fn declarations_len(&self) -> usize;
+    fn declaration_name<'a>(&'a self, index: usize, source: &'a str) -> Option<&'a str>;
+    fn declaration_name_range(&self, index: usize) -> ByteRange;
+    fn declaration_range(&self, index: usize) -> ByteRange;
+    fn declaration_parent(&self, index: usize) -> Option<u32>;
+    fn declaration_member(&self, index: usize) -> bool;
+    fn set_declaration_name(&mut self, index: usize, name: &str);
+    fn set_declaration_exported(&mut self, index: usize, exported: bool);
+    fn set_declaration_visibility(&mut self, index: usize, visibility: SymbolVisibility);
+
+    fn usages_len(&self) -> usize;
+    fn usage_name<'a>(&'a self, index: usize, source: &'a str) -> Option<&'a str>;
+    fn usage_range(&self, index: usize) -> ByteRange;
+    fn usage_target(&self, index: usize) -> Option<u32>;
+    fn usage_enclosing(&self, index: usize) -> Option<u32>;
+    fn usage_form(&self, index: usize) -> UsageForm;
+    fn usage_evidence(&self, index: usize) -> RelationshipEvidence;
+    fn usage_has_qualifier(&self, index: usize) -> bool;
+    fn set_usage_name(&mut self, index: usize, name: &str);
+    fn set_usage_target(&mut self, index: usize, target: Option<u32>);
+    fn set_usage_evidence(&mut self, index: usize, evidence: RelationshipEvidence);
+
+    fn bindings_len(&self) -> usize;
+    fn binding_name(&self, index: usize) -> Option<&str>;
+    fn binding_range(&self, index: usize) -> ByteRange;
+
+    fn imports_len(&self) -> usize;
+    fn import_range(&self, index: usize) -> ByteRange;
+    fn exports_len(&self) -> usize;
+    fn export_range(&self, index: usize) -> ByteRange;
+
+    fn coverage(&self) -> RelationshipCoverage;
+}
+
+impl TokenEditSnapshot for RelationshipSnapshot {
+    fn declarations_len(&self) -> usize {
+        self.declarations.len()
+    }
+    fn declaration_name<'a>(&'a self, index: usize, _source: &'a str) -> Option<&'a str> {
+        self.declarations
+            .get(index)
+            .map(|declaration| declaration.name.as_str())
+    }
+    fn declaration_name_range(&self, index: usize) -> ByteRange {
+        self.declarations[index].name_range
+    }
+    fn declaration_range(&self, index: usize) -> ByteRange {
+        self.declarations[index].range
+    }
+    fn declaration_parent(&self, index: usize) -> Option<u32> {
+        self.declarations[index].parent
+    }
+    fn declaration_member(&self, index: usize) -> bool {
+        self.declarations[index].member
+    }
+    fn set_declaration_name(&mut self, index: usize, name: &str) {
+        self.declarations[index].name = name.to_owned();
+    }
+    fn set_declaration_exported(&mut self, index: usize, exported: bool) {
+        self.declarations[index].exported = exported;
+    }
+    fn set_declaration_visibility(&mut self, index: usize, visibility: SymbolVisibility) {
+        self.declarations[index].visibility = visibility;
+    }
+
+    fn usages_len(&self) -> usize {
+        self.usages.len()
+    }
+    fn usage_name<'a>(&'a self, index: usize, _source: &'a str) -> Option<&'a str> {
+        self.usages.get(index).map(|usage| usage.name.as_str())
+    }
+    fn usage_range(&self, index: usize) -> ByteRange {
+        self.usages[index].range
+    }
+    fn usage_target(&self, index: usize) -> Option<u32> {
+        self.usages[index].target
+    }
+    fn usage_enclosing(&self, index: usize) -> Option<u32> {
+        self.usages[index].enclosing
+    }
+    fn usage_form(&self, index: usize) -> UsageForm {
+        self.usages[index].form
+    }
+    fn usage_evidence(&self, index: usize) -> RelationshipEvidence {
+        self.usages[index].evidence
+    }
+    fn usage_has_qualifier(&self, index: usize) -> bool {
+        !self.usages[index].qualifier.is_empty()
+    }
+    fn set_usage_name(&mut self, index: usize, name: &str) {
+        self.usages[index].name = name.to_owned();
+    }
+    fn set_usage_target(&mut self, index: usize, target: Option<u32>) {
+        self.usages[index].target = target;
+    }
+    fn set_usage_evidence(&mut self, index: usize, evidence: RelationshipEvidence) {
+        self.usages[index].evidence = evidence;
+    }
+
+    fn bindings_len(&self) -> usize {
+        self.bindings.len()
+    }
+    fn binding_name(&self, index: usize) -> Option<&str> {
+        self.bindings
+            .get(index)
+            .map(|binding| binding.name.as_str())
+    }
+    fn binding_range(&self, index: usize) -> ByteRange {
+        self.bindings[index].range
+    }
+    fn imports_len(&self) -> usize {
+        self.imports.len()
+    }
+    fn import_range(&self, index: usize) -> ByteRange {
+        self.imports[index].range
+    }
+    fn exports_len(&self) -> usize {
+        self.exports.len()
+    }
+    fn export_range(&self, index: usize) -> ByteRange {
+        self.exports[index].range
+    }
+    fn coverage(&self) -> RelationshipCoverage {
+        self.coverage
+    }
+}
+
+pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?Sized>(
+    snapshot: &mut S,
     language: Language,
     before_source: &str,
     edit: &Edit,
@@ -94,46 +228,48 @@ fn token_edit(
         return None;
     }
     let mut declaration_hit = None;
-    for (index, declaration) in snapshot.declarations.iter().enumerate() {
-        if contains(declaration.name_range, edit) {
+    for index in 0..snapshot.declarations_len() {
+        let name_range = snapshot.declaration_name_range(index);
+        if contains(name_range, edit) {
             if declaration_hit.is_some() {
                 return None;
             }
             declaration_hit = Some(index);
         }
-        if overlaps(declaration.name_range, edit) && !contains(declaration.name_range, edit) {
+        if overlaps(name_range, edit) && !contains(name_range, edit) {
             return None;
         }
     }
     let mut usage_hit = None;
-    for (index, usage) in snapshot.usages.iter().enumerate() {
-        if contains(usage.range, edit) {
+    for index in 0..snapshot.usages_len() {
+        let range = snapshot.usage_range(index);
+        if contains(range, edit) {
             if usage_hit.is_some() || declaration_hit.is_some() {
                 return None;
             }
             usage_hit = Some(index);
         }
-        if overlaps(usage.range, edit) && !contains(usage.range, edit) {
+        if overlaps(range, edit) && !contains(range, edit) {
             return None;
         }
     }
-    for binding in &snapshot.bindings {
-        if overlaps(binding.range, edit) {
+    for index in 0..snapshot.bindings_len() {
+        if overlaps(snapshot.binding_range(index), edit) {
             return None;
         }
     }
-    for import in &snapshot.imports {
-        if overlaps(import.range, edit) {
+    for index in 0..snapshot.imports_len() {
+        if overlaps(snapshot.import_range(index), edit) {
             return None;
         }
     }
-    for export in &snapshot.exports {
-        if overlaps(export.range, edit) {
+    for index in 0..snapshot.exports_len() {
+        if overlaps(snapshot.export_range(index), edit) {
             return None;
         }
     }
     if let Some(index) = declaration_hit {
-        let name_range = snapshot.declarations[index].name_range;
+        let name_range = snapshot.declaration_name_range(index);
         let old_name = before_source.get(name_range.start as usize..name_range.end as usize)?;
         let new_name = after_source.get(name_range.start as usize..name_range.end as usize)?;
         if old_name.len() != new_name.len() || old_name == new_name {
@@ -142,94 +278,105 @@ fn token_edit(
         if !old_name.bytes().all(is_identifier_byte) || !new_name.bytes().all(is_identifier_byte) {
             return None;
         }
-        for (other, declaration) in snapshot.declarations.iter().enumerate() {
-            if other != index && (declaration.name == old_name || declaration.name == new_name) {
+        for other in 0..snapshot.declarations_len() {
+            if other != index
+                && let Some(name) = snapshot.declaration_name(other, before_source)
+                && (name == old_name || name == new_name)
+            {
                 return None;
             }
         }
-        for binding in &snapshot.bindings {
-            if binding.name == old_name || binding.name == new_name {
+        for binding in 0..snapshot.bindings_len() {
+            if let Some(name) = snapshot.binding_name(binding)
+                && (name == old_name || name == new_name)
+            {
                 return None;
             }
         }
-        if !snapshot.imports.is_empty() || !snapshot.exports.is_empty() {
+        if snapshot.imports_len() != 0 || snapshot.exports_len() != 0 {
             return None;
         }
-        if snapshot.usages.iter().any(|usage| {
-            (usage.name == old_name || usage.name == new_name)
-                && (!usage.qualifier.is_empty()
+        for usage in 0..snapshot.usages_len() {
+            let name = snapshot.usage_name(usage, before_source)?;
+            if (name == old_name || name == new_name)
+                && (snapshot.usage_has_qualifier(usage)
                     || !matches!(
-                        usage.evidence,
+                        snapshot.usage_evidence(usage),
                         RelationshipEvidence::LexicalCandidate
                             | RelationshipEvidence::Unresolved
                             | RelationshipEvidence::Ambiguous
                     ))
-        }) {
-            return None;
+            {
+                return None;
+            }
         }
         let mut affected = Vec::new();
-        for usage in &snapshot.usages {
-            if usage.name == old_name
-                && usage.target == Some(index as u32)
-                && usage.evidence != RelationshipEvidence::LocalBinding
+        for usage in 0..snapshot.usages_len() {
+            let name = snapshot.usage_name(usage, before_source)?;
+            if name == old_name
+                && snapshot.usage_target(usage) == Some(index as u32)
+                && snapshot.usage_evidence(usage) != RelationshipEvidence::LocalBinding
                 && affected.len() < limits.max_affected_usages
             {
                 affected.push(AffectedUsage {
-                    name: usage.name.clone(),
-                    range: usage.range,
-                    form: usage.form,
-                    enclosing: usage.enclosing,
-                    evidence: usage.evidence,
+                    name: name.to_owned(),
+                    range: snapshot.usage_range(usage),
+                    form: snapshot.usage_form(usage),
+                    enclosing: snapshot.usage_enclosing(usage),
+                    evidence: snapshot.usage_evidence(usage),
                     change_kind: RelationshipChangeKind::Renamed,
                 });
             }
         }
-        snapshot.declarations[index].name = new_name.to_owned();
-        {
-            let declaration = &mut snapshot.declarations[index];
-            let top_level = declaration.parent.is_none() && !declaration.member;
-            let exported = crate::application::relationship::extract::declaration_exported(
+        snapshot.set_declaration_name(index, new_name);
+        let declaration_range = snapshot.declaration_range(index);
+        let declaration_name_range = snapshot.declaration_name_range(index);
+        let top_level =
+            snapshot.declaration_parent(index).is_none() && !snapshot.declaration_member(index);
+        let exported = crate::application::relationship::extract::declaration_exported(
+            after_source,
+            language,
+            new_name,
+            declaration_range.start,
+            declaration_name_range.start,
+            top_level,
+        );
+        snapshot.set_declaration_exported(index, exported);
+        snapshot.set_declaration_visibility(
+            index,
+            crate::application::relationship::extract::declaration_visibility(
                 after_source,
                 language,
                 new_name,
-                declaration.range.start,
-                declaration.name_range.start,
                 top_level,
-            );
-            declaration.exported = exported;
-            declaration.visibility =
-                crate::application::relationship::extract::declaration_visibility(
-                    after_source,
-                    language,
-                    new_name,
-                    top_level,
-                    exported,
-                    declaration.name_range.start,
-                );
-        }
-        for usage in &mut snapshot.usages {
-            if usage.name == old_name {
-                usage.target = None;
-                usage.evidence = RelationshipEvidence::Unresolved;
-            } else if usage.name == new_name {
-                usage.target = Some(index as u32);
-                usage.evidence = RelationshipEvidence::LexicalCandidate;
+                exported,
+                declaration_name_range.start,
+            ),
+        );
+        for usage in 0..snapshot.usages_len() {
+            let name = snapshot.usage_name(usage, before_source)?;
+            if name == old_name {
+                snapshot.set_usage_target(usage, None);
+                snapshot.set_usage_evidence(usage, RelationshipEvidence::Unresolved);
+            } else if name == new_name {
+                snapshot.set_usage_target(usage, Some(index as u32));
+                snapshot.set_usage_evidence(usage, RelationshipEvidence::LexicalCandidate);
             }
         }
-        let mut delta = base_delta(snapshot);
+        let mut delta = base_delta_coverage(snapshot.coverage());
         delta.changes.push(RelationshipChange {
             kind: RelationshipChangeKind::Renamed,
             name: old_name.to_owned(),
             new_name: Some(new_name.to_owned()),
-            before: Some(snapshot.declarations[index].range),
-            after: Some(snapshot.declarations[index].range),
+            before: Some(declaration_range),
+            after: Some(declaration_range),
             evidence: RelationshipEvidence::SyntaxFact,
         });
         delta.affected_usages = affected;
         return Some((delta, true, vec![old_name.to_owned(), new_name.to_owned()]));
     }
     if let Some(index) = usage_hit {
-        let range = snapshot.usages[index].range;
+        let range = snapshot.usage_range(index);
         let old_name = before_source.get(range.start as usize..range.end as usize)?;
         let new_name = after_source.get(range.start as usize..range.end as usize)?;
         if old_name.len() != new_name.len() || old_name == new_name {
@@ -238,38 +385,41 @@ fn token_edit(
         if !old_name.bytes().all(is_identifier_byte) || !new_name.bytes().all(is_identifier_byte) {
             return None;
         }
-        if snapshot
-            .declarations
-            .iter()
-            .any(|declaration| declaration.name == old_name || declaration.name == new_name)
-        {
-            return None;
-        }
-        if snapshot
-            .bindings
-            .iter()
-            .any(|binding| binding.name == old_name || binding.name == new_name)
-            || !snapshot.imports.is_empty()
-            || !snapshot.exports.is_empty()
-        {
-            return None;
-        }
-        for (other, usage) in snapshot.usages.iter().enumerate() {
-            if other != index
-                && (usage.name == old_name || usage.name == new_name)
-                && (usage.target.is_some() || usage.evidence != RelationshipEvidence::Unresolved)
+        for declaration in 0..snapshot.declarations_len() {
+            if let Some(name) = snapshot.declaration_name(declaration, before_source)
+                && (name == old_name || name == new_name)
             {
                 return None;
             }
         }
-        if snapshot.usages[index].target.is_some()
-            || snapshot.usages[index].evidence != RelationshipEvidence::Unresolved
+        for binding in 0..snapshot.bindings_len() {
+            if let Some(name) = snapshot.binding_name(binding)
+                && (name == old_name || name == new_name)
+            {
+                return None;
+            }
+        }
+        if snapshot.imports_len() != 0 || snapshot.exports_len() != 0 {
+            return None;
+        }
+        for other in 0..snapshot.usages_len() {
+            if other != index
+                && let Some(name) = snapshot.usage_name(other, before_source)
+                && (name == old_name || name == new_name)
+                && (snapshot.usage_target(other).is_some()
+                    || snapshot.usage_evidence(other) != RelationshipEvidence::Unresolved)
+            {
+                return None;
+            }
+        }
+        if snapshot.usage_target(index).is_some()
+            || snapshot.usage_evidence(index) != RelationshipEvidence::Unresolved
         {
             return None;
         }
-        snapshot.usages[index].name = new_name.to_owned();
+        snapshot.set_usage_name(index, new_name);
         return Some((
-            base_delta(snapshot),
+            base_delta_coverage(snapshot.coverage()),
             true,
             vec![old_name.to_owned(), new_name.to_owned()],
         ));
@@ -294,7 +444,7 @@ fn token_edit(
         {
             return None;
         }
-        return Some((base_delta(snapshot), true, Vec::new()));
+        return Some((base_delta_coverage(snapshot.coverage()), true, Vec::new()));
     }
     None
 }

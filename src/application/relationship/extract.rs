@@ -16,7 +16,7 @@ pub(in crate::application::relationship) use declarations::declarations_match_pa
 pub(super) use helpers::lexical_supported;
 use helpers::{Candidates, chain_key};
 pub(in crate::application::relationship) use helpers::{
-    declaration_exported, declaration_visibility,
+    declaration_exported, declaration_member, declaration_visibility,
 };
 mod api;
 mod finish;

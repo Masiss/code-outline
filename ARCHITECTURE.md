@@ -725,6 +725,13 @@ inherent name lookup. Scale active updates use a lexical snapshot tier (no
 semantic side tables) for change deltas and accept conservative declaration-name
 edit patches only after fresh `declarations_match_parsed` and clean diagnostic
 parity validation; patched active snapshots refresh their source fingerprint.
+The scale index retains the active document snapshot in a compact columnar form
+(declarations/usages/bindings with source-span-derived names rather than
+per-fact strings and wide vertex structs); declaration/usage/binding name text
+is derived from the current source span, and the shared representation-neutral
+token-edit patcher preserves full-snapshot delta semantics. Unsupported edits
+fall back to full lexical extraction, and the compact snapshot is dropped if
+source-span name derivation or fresh parsed-declaration validation is uncertain.
 
 `application::check_file` and helper live checks are conservative bounded rules
 (imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/

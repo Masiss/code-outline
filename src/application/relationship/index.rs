@@ -11,10 +11,11 @@ use std::collections::BTreeMap;
 use crate::language::Language;
 use crate::outline::ParseResult;
 
+use super::active_snapshot::ActiveSnapshot;
 use super::extract;
 use super::types::{
-    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipSnapshot,
-    RelationshipUpdate, content_fingerprint,
+    RelationshipDelta, RelationshipError, RelationshipLimits, RelationshipUpdate,
+    content_fingerprint,
 };
 
 mod active;
@@ -43,7 +44,7 @@ pub struct RelationshipIndex {
     pub(super) retained_bytes: usize,
     /// Single most recently live-edited document snapshot used for conservative
     /// incremental updates; never populated by passive registration.
-    pub(super) active: Option<(String, u64, RelationshipSnapshot)>,
+    pub(super) active: Option<(String, u64, ActiveSnapshot)>,
 }
 
 impl RelationshipIndex {
@@ -414,6 +415,12 @@ impl RelationshipIndex {
             changed_snapshot,
             source_provider,
         );
+        if !declarations_unchanged {
+            self.active = ActiveSnapshot::from_snapshot(after_remote, source)
+                .map(|snapshot| (path.to_owned(), revision, snapshot));
+        } else {
+            self.active = None;
+        }
         let cached_other_files = self.files.len().saturating_sub(1);
         Ok(RelationshipUpdate {
             path: path.to_owned(),

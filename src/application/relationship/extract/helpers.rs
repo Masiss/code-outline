@@ -226,7 +226,7 @@ fn go_method_prefix(source: &str, name_start: u32) -> bool {
         .is_some_and(|rest| rest.starts_with('('))
 }
 
-pub(super) fn declaration_member(
+pub(in crate::application::relationship) fn declaration_member(
     source: &str,
     language: Language,
     declaration: &crate::outline::Declaration,

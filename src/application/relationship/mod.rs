@@ -5,6 +5,7 @@
 //! immutable snapshots; all usage links are lexical candidates, not semantic
 //! resolution.
 
+mod active_snapshot;
 mod delta;
 mod extract;
 mod index;

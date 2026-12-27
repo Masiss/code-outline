@@ -46,11 +46,15 @@ pub(super) fn minimal_edit(before: &str, after: &str) -> Option<Edit> {
     Some(Edit::new(prefix as u32, end as u32, replacement))
 }
 
-pub(super) fn is_identifier_byte(byte: u8) -> bool {
+pub(in crate::application::relationship) fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
 }
 
-pub(super) fn full_token(text: &str, start: usize, end: usize) -> Option<(usize, usize)> {
+pub(in crate::application::relationship) fn full_token(
+    text: &str,
+    start: usize,
+    end: usize,
+) -> Option<(usize, usize)> {
     let bytes = text.as_bytes();
     if start > bytes.len() || end > bytes.len() {
         return None;
@@ -66,11 +70,11 @@ pub(super) fn full_token(text: &str, start: usize, end: usize) -> Option<(usize,
     Some((left, right))
 }
 
-pub(super) fn contains(range: ByteRange, edit: &Edit) -> bool {
+pub(in crate::application::relationship) fn contains(range: ByteRange, edit: &Edit) -> bool {
     edit.start >= range.start && edit.end <= range.end
 }
 
-pub(super) fn overlaps(range: ByteRange, edit: &Edit) -> bool {
+pub(in crate::application::relationship) fn overlaps(range: ByteRange, edit: &Edit) -> bool {
     range.start < edit.end && range.end > edit.start
 }
 

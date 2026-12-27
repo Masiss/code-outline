@@ -3,6 +3,7 @@
 use crate::language::Language;
 use crate::outline::ParseResult;
 
+use super::super::active_snapshot::ActiveSnapshot;
 use super::super::extract;
 use super::super::types::*;
 use super::super::workspace::incremental;
@@ -111,49 +112,92 @@ impl RelationshipIndex {
                 });
             }
         }
-        let mut snapshot = match self.active.take() {
+        let mut active_snapshot = match self.active.take() {
             Some((active_path, active_revision, snapshot))
                 if active_path == path && active_revision == cached_revision =>
             {
-                snapshot
+                Some(snapshot)
             }
-            _ => extract::lexical_snapshot(old_source, language, old_parsed, self.limits),
+            _ => None,
         };
-        let outcome = incremental::patch_snapshot(
-            &mut snapshot,
-            language,
-            old_source,
-            &edit,
-            source,
-            self.limits,
-            false,
-        );
-        let (delta, recomputed, changed_names) = outcome?;
-        if !expected_matches
-            && (!extract::declarations_match_parsed(&snapshot, source, language, parsed)
-                || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
-        {
-            return None;
-        }
-        snapshot.source_fingerprint = content_fingerprint(source);
+        let (delta, recomputed, changed_names, coverage_uncertain, changed_eligible) =
+            if let Some(snapshot) = active_snapshot.as_mut() {
+                let outcome =
+                    snapshot.patch_token_edit(language, old_source, &edit, source, self.limits)?;
+                if !expected_matches
+                    && (!snapshot.declarations_match_parsed(source, language, parsed)
+                        || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
+                {
+                    return None;
+                }
+                snapshot.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
+                snapshot.source_fingerprint = content_fingerprint(source);
+                let coverage_uncertain = snapshot.coverage.truncated();
+                let changed_eligible: Vec<bool> = outcome
+                    .2
+                    .iter()
+                    .map(|name| snapshot.has_remote_eligible_usage(name, source))
+                    .collect();
+                (
+                    outcome.0,
+                    outcome.1,
+                    outcome.2,
+                    coverage_uncertain,
+                    changed_eligible,
+                )
+            } else {
+                let mut snapshot =
+                    extract::lexical_snapshot(old_source, language, old_parsed, self.limits);
+                let outcome = incremental::patch_snapshot(
+                    &mut snapshot,
+                    language,
+                    old_source,
+                    &edit,
+                    source,
+                    self.limits,
+                    false,
+                );
+                let (delta, recomputed, changed_names) = outcome?;
+                if !expected_matches
+                    && (!extract::declarations_match_parsed(&snapshot, source, language, parsed)
+                        || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
+                {
+                    return None;
+                }
+                snapshot.source_fingerprint = content_fingerprint(source);
+                let coverage_uncertain = snapshot.coverage.truncated();
+                let changed_eligible = changed_names
+                    .iter()
+                    .map(|name| {
+                        snapshot.usages.iter().any(|usage| {
+                            usage.name == *name
+                                && usage.target.is_none()
+                                && (!usage.form.is_qualified()
+                                    || usage.evidence == RelationshipEvidence::ImportedCandidate)
+                                && !matches!(
+                                    usage.evidence,
+                                    RelationshipEvidence::SyntaxFact
+                                        | RelationshipEvidence::QualifiedCandidate
+                                        | RelationshipEvidence::LocalBinding
+                                )
+                        })
+                    })
+                    .collect();
+                active_snapshot = ActiveSnapshot::from_snapshot(snapshot, source);
+                (
+                    delta,
+                    recomputed,
+                    changed_names,
+                    coverage_uncertain,
+                    changed_eligible,
+                )
+            };
         let old_ids: Vec<u32> = self.files.name_refs(&cached).to_vec();
         let mut remote_names: std::collections::BTreeSet<String> = old_ids
             .into_iter()
             .map(|id| self.names.name(id).to_owned())
             .collect();
-        for name in changed_names {
-            let eligible = snapshot.usages.iter().any(|usage| {
-                usage.name == name
-                    && usage.target.is_none()
-                    && (!usage.form.is_qualified()
-                        || usage.evidence == RelationshipEvidence::ImportedCandidate)
-                    && !matches!(
-                        usage.evidence,
-                        RelationshipEvidence::SyntaxFact
-                            | RelationshipEvidence::QualifiedCandidate
-                            | RelationshipEvidence::LocalBinding
-                    )
-            });
+        for (name, eligible) in changed_names.into_iter().zip(changed_eligible) {
             if eligible {
                 remote_names.insert(name);
             } else {
@@ -170,11 +214,11 @@ impl RelationshipIndex {
             &names,
             StoredMetadata {
                 usage_count: cached.remote_usage_count as usize,
-                coverage_uncertain: snapshot.coverage.truncated(),
+                coverage_uncertain,
             },
         )
         .ok()?;
-        self.active = Some((path.to_owned(), revision, snapshot));
+        self.active = active_snapshot.map(|snapshot| (path.to_owned(), revision, snapshot));
         Some(RelationshipUpdate {
             path: path.to_owned(),
             revision,

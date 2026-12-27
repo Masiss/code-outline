@@ -263,7 +263,11 @@ compiler fallback.
   candidates); scale-index active declaration-name edits use the same
   patched-snapshot validation against fresh parsed declarations without semantic
   side tables, falling back to full lexical extraction when validation is
-  uncertain. Cached dependent check reports are keyed by a file-level
+  uncertain. The scale index retains its active document snapshot in a compact
+  columnar form whose declaration/usage/binding names are derived from source
+  spans instead of repeated strings; open/active updates store it so the first
+  local edit avoids a full snapshot extraction, and unsupported shapes fall back
+  to full extraction. Cached dependent check reports are keyed by a file-level
   observable-interface fingerprint: body/usage-only dependency edits reuse the
   report, while changed declarations, signatures, imports/exports, semantic
   facts, coverage, language or target ranges invalidate it. **Current behavior (owner decision M30):** L5a
