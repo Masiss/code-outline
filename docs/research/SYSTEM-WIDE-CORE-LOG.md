@@ -1254,3 +1254,9 @@ same conservative pattern already used by bounded `RelationshipWorkspace`.
   the mandatory fresh legacy outline parse (~40ms) and summary/runtime/index
   stages. Numeric-literal helper stream remains HWM 178,580 KiB, p50 22.5ms,
   p95 27.8ms.
+
+### Canonical verification (checkpoint 30 source)
+- `tools/check.sh` PASS on `a392826` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 648.93s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
