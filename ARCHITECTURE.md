@@ -620,7 +620,10 @@ Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.
 Caller-supplied parsed outlines are trusted-caller artifacts bound to the exact
-supplied source/revision; APIs validate bounds/shape but not semantic binding.
+supplied source/revision; legacy-shaped APIs validate bounds/shape but not
+semantic binding, while `SourceBoundOutline` + bound runtime/workspace/
+relationship APIs verify source/language identity and reject mismatched
+artifacts before publication (integrity hint, not adversarial proof).
 Rejected index entries do not publish candidate `index_file_revision` through
 helper responses; helper `sync_paths` may partially apply earlier paths before a
 later error, and helper stats expose relationship-store file coverage separately

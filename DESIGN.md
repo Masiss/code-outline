@@ -172,6 +172,10 @@ compiler fallback.
   `apply_edit_with_parsed`/`upsert_parsed`) carry a trusted-caller precondition:
   the parse must correspond to the exact supplied source/language/revision;
   these APIs verify bounds/shape but do not prove semantic source binding.
+  `SourceBoundOutline` plus bound runtime/workspace/relationship update APIs
+  bind the parsed outline to source/language identity and reject mismatched
+  artifacts before publishing; helper open and workspace-index paths use the
+  bound boundary.
   Defaults: 256 files, 256-byte paths, 1 MiB/file, 50,000 declarations, 512-byte
   names, 16 MiB estimated logical bytes, 32 candidates/lookup, 256-byte excerpt,
   32 scope frames; truncation/rejections are explicit.

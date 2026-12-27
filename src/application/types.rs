@@ -8,6 +8,60 @@ use crate::outline::{
 };
 use crate::span::Span;
 
+/// Cheap deterministic content identity (length + 64-bit mixing hash) used as
+/// source-integrity evidence for bound parsed artifacts and index caches. Not a
+/// cryptographic proof of byte identity.
+pub(crate) fn source_content_identity(source: &str) -> u128 {
+    let bytes = source.as_bytes();
+    let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        hash ^= u64::from_le_bytes(*chunk);
+        hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
+    }
+    for byte in remainder {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash ^= hash >> 33;
+    hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    let hash = hash ^ (hash >> 33);
+    let len = u32::try_from(source.len()).unwrap_or(u32::MAX);
+    (u128::from(len) << 64) | u128::from(hash | u64::from(hash == 0))
+}
+
+/// A parsed outline bound to the exact source text and language it was
+/// produced from. Safe APIs verify this binding before publishing facts,
+/// avoiding stale caller-supplied parse artifacts across async/revision
+/// boundaries. The hash remains source-integrity evidence, not a content
+/// equality proof against adversarial collisions.
+#[derive(Clone, Copy, Debug)]
+pub struct SourceBoundOutline<'a> {
+    language: Language,
+    source_identity: u128,
+    parsed: &'a crate::outline::ParseResult,
+}
+
+impl<'a> SourceBoundOutline<'a> {
+    #[must_use]
+    pub fn new(language: Language, source: &str, parsed: &'a crate::outline::ParseResult) -> Self {
+        Self {
+            language,
+            source_identity: source_content_identity(source),
+            parsed,
+        }
+    }
+
+    #[must_use]
+    pub const fn parsed(self) -> &'a crate::outline::ParseResult {
+        self.parsed
+    }
+
+    #[must_use]
+    pub fn matches(self, language: Language, source: &str) -> bool {
+        self.language == language && self.source_identity == source_content_identity(source)
+    }
+}
+
 /// Opaque identity assigned by one [`ApplicationRuntime`](super::ApplicationRuntime).
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(feature = "application-serde", derive(serde::Serialize))]
@@ -465,6 +519,7 @@ pub enum ApplicationError {
     },
     Engine(crate::engine::frontend::EngineError),
     Outline(crate::ParseError),
+    SourceBindingMismatch,
 }
 
 impl std::fmt::Display for ApplicationError {
@@ -494,6 +549,9 @@ impl std::fmt::Display for ApplicationError {
             } => write!(f, "{capability} is unsupported for {language_id}"),
             Self::Engine(error) => error.fmt(f),
             Self::Outline(error) => error.fmt(f),
+            Self::SourceBindingMismatch => {
+                f.write_str("supplied parsed outline does not match the source/language")
+            }
         }
     }
 }

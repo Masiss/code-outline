@@ -261,6 +261,21 @@ impl RelationshipWorkspace {
         self.upsert_parsed_checked(path, language, revision, source, &parsed)
     }
 
+    /// Upsert using a parsed outline bound to its source/language.
+    pub fn upsert_bound_parsed(
+        &mut self,
+        path: &str,
+        language: Language,
+        revision: u64,
+        source: &str,
+        bound: crate::application::types::SourceBoundOutline<'_>,
+    ) -> Result<RelationshipUpdate, RelationshipError> {
+        if !bound.matches(language, source) {
+            return Err(RelationshipError::ParseFailure);
+        }
+        self.upsert_parsed(path, language, revision, source, bound.parsed())
+    }
+
     /// Recompute using an already parsed outline to avoid redundant parsing.
     pub fn upsert_parsed(
         &mut self,

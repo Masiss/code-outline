@@ -1009,3 +1009,23 @@ turned into a new gate or mandatory checklist.
   `application_workspace` 13, `application_workspace_intelligence` 5,
   `core_research_regressions` 10, helper protocol 47 pass; fmt/clippy/
   architecture rules and canonical gate to recheck before/after commit.
+
+
+## Checkpoint 26 — source-bound parsed-outline boundary (2026-12-27)
+
+Addressing the repeated Luna L2-F02/L5-F02 ambiguity without breaking legacy
+compatibility surfaces:
+- Added shared `source_content_identity` + public `SourceBoundOutline` binding a
+  `ParseResult` to exact source text identity and language. Added safe APIs
+  `ApplicationRuntime::open_with_bound_outline`,
+  `WorkspaceIndex::upsert_bound_parsed[_incremental]` and
+  `RelationshipWorkspace::upsert_bound_parsed`; mismatches return explicit
+  errors before document/index/snapshot mutation.
+- Migrated helper document open and workspace index write paths to the bound
+  boundary; legacy trusted-caller methods remain with documented precondition.
+- Added `source_bound_outline_rejects_stale_supplied_artifacts` regression
+  covering runtime/workspace/relationship rejection and successful valid use.
+- Removed dead byte-trivia reuse branch in `RelationshipWorkspace` active path.
+
+Verification: `application_research_regressions` 13, helper protocol 47;
+fmt/clippy/architecture rules and canonical gate next.

@@ -17,6 +17,7 @@ use super::types::{
     SessionBackend, core_language_id, language_id,
 };
 
+mod bound;
 mod stats;
 
 struct DocumentEntry {

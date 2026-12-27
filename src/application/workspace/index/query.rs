@@ -353,7 +353,7 @@ impl WorkspaceIndex {
         if canonical != *candidate {
             return Err(WorkspaceError::StaleCandidate);
         }
-        if entry.source_identity != ContentIdentity::of(source) {
+        if entry.source_identity != crate::application::types::source_content_identity(source) {
             return Err(WorkspaceError::SourceMismatch);
         }
         let symbol = entry

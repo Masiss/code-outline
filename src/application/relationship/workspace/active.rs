@@ -3,7 +3,7 @@
 use crate::language::Language;
 
 use super::super::RelationshipUpdateContext;
-use super::super::types::{RelationshipDelta, RelationshipError, RelationshipUpdate, fnv1a};
+use super::super::types::{RelationshipError, RelationshipUpdate};
 use super::{RelationshipWorkspace, validate_path};
 
 impl RelationshipWorkspace {
@@ -45,39 +45,6 @@ impl RelationshipWorkspace {
                 cached.language == language && cached.snapshot.matches_source(old_source)
             })
         });
-        // Byte-only trailing-trivia reuse is intentionally not performed:
-        // identical declaration facts do not certify lexical context (Python
-        // line continuations, JavaScript template expressions, etc.). Recompute
-        // through a certified local patch or the full extractor instead.
-        let reuse = false;
-        let _ = old_matches;
-        if reuse {
-            let coverage_uncertain = !parsed.diagnostics.is_empty()
-                || self
-                    .snapshots
-                    .get(path)
-                    .is_none_or(|cached| cached.snapshot.coverage.truncated());
-            let cached_other_files = self.snapshots.len().saturating_sub(1);
-            if let Some(cached) = self.snapshots.get_mut(path) {
-                cached.revision = revision;
-                cached.snapshot.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
-                cached.snapshot.source_fingerprint = fnv1a(source);
-                cached.snapshot.coverage.parse_uncertain = !parsed.diagnostics.is_empty();
-            }
-            return Ok(RelationshipUpdate {
-                path: path.to_owned(),
-                revision,
-                changed: true,
-                recomputed: false,
-                delta: RelationshipDelta {
-                    coverage_uncertain,
-                    ..RelationshipDelta::default()
-                },
-                cross_file_affected: Vec::new(),
-                cross_file_truncated: false,
-                cached_other_files,
-            });
-        }
         if let (Some((old_source, old_parsed)), Some(_cached)) = (before, self.snapshots.get(path))
             && old_matches
             && let Some(update) = super::incremental::try_upsert(

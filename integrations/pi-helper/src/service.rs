@@ -7,8 +7,8 @@ use code_outline::application::{
     ApplicationRuntime, AppSymbolKind, ByteRange, CheckLimits, CheckReport,
     CrossFileAffectedUsage, DeclarationView, EvidenceLevel, IndexLimits, RelationshipDelta,
     RelationshipIndex, RelationshipLimits, RelationshipUpdate, RelationshipUpdateContext,
-    RelationshipWorkspace, RuntimeLimits, SessionBackend, WorkspaceIndex, WorkspaceRoot,
-    diagnostic_delta, structural_delta,
+    RelationshipWorkspace, RuntimeLimits, SessionBackend, SourceBoundOutline, WorkspaceIndex,
+    WorkspaceRoot, diagnostic_delta, structural_delta,
 };
 use code_outline::engine::budget::ParseLimits;
 use code_outline::{Language, ParseResult, parse_outline};
@@ -955,9 +955,11 @@ impl Service {
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
             let opened = match parsed.as_deref() {
-                Some(parsed) => self
-                    .runtime
-                    .open_with_parsed(language, source.to_string(), parsed),
+                Some(parsed) => {
+                    let bound = SourceBoundOutline::new(language, &source, parsed);
+                    self.runtime
+                        .open_with_bound_outline(language, source.to_string(), bound)
+                }
                 None => self.runtime.open(language, source.to_string()),
             };
             let snapshot = opened.map_err(|_| {

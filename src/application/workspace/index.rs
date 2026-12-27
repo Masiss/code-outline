@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+mod bound;
 mod files;
 mod incremental;
 mod name_index;
@@ -10,7 +11,7 @@ mod symbolize;
 mod symbols;
 
 use crate::application::types::{
-    AppSymbolKind, ByteRange, EvidenceLevel, language_id, truncate_utf8,
+    AppSymbolKind, ByteRange, EvidenceLevel, language_id, source_content_identity, truncate_utf8,
 };
 use crate::language::Language;
 
@@ -25,28 +26,6 @@ use name_index::{NameIndex, bucket_bytes, hash_name};
 use storage::{FileEntry, IndexRef, Symbols, file_logical_bytes, path_storage_bytes};
 use symbolize::build_symbols;
 use symbols::SymbolRef;
-
-pub(super) struct ContentIdentity;
-
-impl ContentIdentity {
-    fn of(source: &str) -> u128 {
-        let bytes = source.as_bytes();
-        let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
-        let (chunks, remainder) = bytes.as_chunks::<8>();
-        for chunk in chunks {
-            hash ^= u64::from_le_bytes(*chunk);
-            hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
-        }
-        for byte in remainder {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash ^= hash >> 33;
-        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        let hash = hash ^ (hash >> 33);
-        let len = u32::try_from(source.len()).unwrap_or(u32::MAX);
-        (u128::from(len) << 64) | u128::from(hash | u64::from(hash == 0))
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(super) enum FileState {
@@ -280,7 +259,7 @@ impl WorkspaceIndex {
             {
                 if let Some(entry) = self.files.get_mut(&path) {
                     entry.revision = revision;
-                    entry.source_identity = ContentIdentity::of(source);
+                    entry.source_identity = source_content_identity(source);
                     entry.state = FileState::Indexed;
                 }
                 self.revision = workspace_revision;
@@ -353,7 +332,7 @@ impl WorkspaceIndex {
             id: new_id,
             language,
             revision,
-            source_identity: ContentIdentity::of(source),
+            source_identity: source_content_identity(source),
             symbols,
             name_arena,
             state: FileState::Indexed,
@@ -397,7 +376,7 @@ impl WorkspaceIndex {
     /// independent of parser-cache retention.
     #[must_use]
     pub fn source_identity(source: &str) -> u128 {
-        ContentIdentity::of(source)
+        source_content_identity(source)
     }
 
     #[must_use]
@@ -407,7 +386,7 @@ impl WorkspaceIndex {
         };
         self.files.get(&path).is_some_and(|entry| {
             matches!(entry.state, FileState::Indexed)
-                && entry.source_identity == ContentIdentity::of(source)
+                && entry.source_identity == source_content_identity(source)
         })
     }
 

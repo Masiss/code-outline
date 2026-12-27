@@ -40,6 +40,7 @@ pub use types::{
     AppDiagnostic, AppDiagnosticKind, AppParseStatus, AppSymbolKind, ApplicationError,
     ApplicationSnapshot, ByteRange, DeclarationView, DocumentId, DocumentRevision, EvidenceLevel,
     OpaqueRegionView, QueryCapture, RuntimeLimits, RuntimeStats, RuntimeWork, SessionBackend,
+    SourceBoundOutline,
 };
 pub use workspace::detect_language;
 pub use workspace::{

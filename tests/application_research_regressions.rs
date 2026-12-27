@@ -559,3 +559,58 @@ fn python_line_continuation_trivia_like_change_never_reuses_stale_relationship_f
         vec!["src/a.py".to_owned()]
     );
 }
+
+#[test]
+fn source_bound_outline_rejects_stale_supplied_artifacts() {
+    use code_outline::application::SourceBoundOutline;
+    let stale_source = "fn stale_name() {}\n";
+    let stale_parsed = parse_outline(stale_source, Language::Rust).unwrap();
+    let bound = SourceBoundOutline::new(Language::Rust, stale_source, &stale_parsed);
+    let fresh_source = "fn fresh_name() {}\n";
+    assert!(!bound.matches(Language::Rust, fresh_source));
+    assert!(!bound.matches(Language::JavaScript, stale_source));
+
+    let mut runtime = ApplicationRuntime::with_defaults();
+    assert!(matches!(
+        runtime.open_with_bound_outline(Language::Rust, fresh_source, bound),
+        Err(code_outline::application::ApplicationError::SourceBindingMismatch)
+    ));
+    assert_eq!(runtime.stats().open_documents, 0);
+
+    let fresh_parsed = parse_outline(fresh_source, Language::Rust).unwrap();
+    let fresh_bound = SourceBoundOutline::new(Language::Rust, fresh_source, &fresh_parsed);
+    let opened = runtime
+        .open_with_bound_outline(Language::Rust, fresh_source, fresh_bound)
+        .unwrap();
+    let declarations = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert!(
+        declarations
+            .iter()
+            .any(|declaration| declaration.name == "fresh_name")
+    );
+
+    let mut workspace = WorkspaceIndex::with_defaults(WorkspaceRoot::new("bound").unwrap());
+    assert!(matches!(
+        workspace.upsert_bound_parsed("src/a.rs", Language::Rust, fresh_source, bound),
+        Err(code_outline::application::WorkspaceError::SourceMismatch)
+    ));
+    assert_eq!(workspace.stats().registered_files, 0);
+    workspace
+        .upsert_bound_parsed("src/a.rs", Language::Rust, fresh_source, fresh_bound)
+        .unwrap();
+    assert_eq!(workspace.lookup("fresh_name").candidates.len(), 1);
+    assert!(workspace.lookup("stale_name").candidates.is_empty());
+
+    let mut relationships = RelationshipWorkspace::new(RelationshipLimits::default());
+    assert!(matches!(
+        relationships.upsert_bound_parsed("src/a.rs", Language::Rust, 1, fresh_source, bound),
+        Err(code_outline::application::RelationshipError::ParseFailure)
+    ));
+    assert_eq!(relationships.file_count(), 0);
+    relationships
+        .upsert_bound_parsed("src/a.rs", Language::Rust, 1, fresh_source, fresh_bound)
+        .unwrap();
+    assert!(relationships.matches_source("src/a.rs", fresh_source));
+}

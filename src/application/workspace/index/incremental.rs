@@ -10,7 +10,7 @@ use crate::outline::ParseResult;
 use super::name_index::{NameIndex, bucket_bytes, hash_name};
 use super::storage::{FileEntry, IndexRef, Symbols, file_logical_bytes, path_storage_bytes};
 use super::symbolize::build_symbols;
-use super::{ContentIdentity, FileState, WorkspaceIndex};
+use super::{FileState, WorkspaceIndex};
 
 fn minimal_edit(before: &str, after: &str) -> Option<Edit> {
     if before == after || before.len() > u32::MAX as usize || after.len() > u32::MAX as usize {
@@ -140,7 +140,8 @@ pub(super) fn try_upsert(
     };
     if !matches!(entry.state, FileState::Indexed)
         || entry.language != language
-        || entry.source_identity != ContentIdentity::of(before_source)
+        || entry.source_identity
+            != crate::application::types::source_content_identity(before_source)
         || entry.symbols.len() != before_parsed.declarations.len()
         || parsed.declarations.len() > workspace.limits.max_declarations
     {
@@ -172,7 +173,7 @@ pub(super) fn try_upsert(
         let Some(symbol_index) = containing else {
             let entry = workspace.files.get_mut(&path).expect("entry checked");
             entry.revision = revision;
-            entry.source_identity = ContentIdentity::of(source);
+            entry.source_identity = crate::application::types::source_content_identity(source);
             workspace.revision = workspace_revision;
             return Ok(Some(IndexOutcome::Indexed {
                 revision,
@@ -231,7 +232,7 @@ pub(super) fn try_upsert(
             let entry = workspace.files.get_mut(&path).expect("entry checked");
             entry.name_arena = arena.into_boxed_str();
             entry.revision = revision;
-            entry.source_identity = ContentIdentity::of(source);
+            entry.source_identity = crate::application::types::source_content_identity(source);
         }
         workspace.names.push(
             new_hash,
@@ -333,7 +334,7 @@ pub(super) fn try_upsert(
             entry.symbols = symbols;
             entry.name_arena = arena;
             entry.revision = revision;
-            entry.source_identity = ContentIdentity::of(source);
+            entry.source_identity = crate::application::types::source_content_identity(source);
         }
         for (offset, name) in inserted_names.iter().enumerate() {
             workspace.names.push(
@@ -432,7 +433,7 @@ pub(super) fn try_upsert(
             entry.symbols = symbols;
             entry.name_arena = arena;
             entry.revision = revision;
-            entry.source_identity = ContentIdentity::of(source);
+            entry.source_identity = crate::application::types::source_content_identity(source);
         }
         workspace.retained_bytes = projected;
         workspace.declarations = workspace.declarations.saturating_sub(removed_count);

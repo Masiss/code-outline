@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use code_outline::Language;
 use code_outline::application::{
-    DocumentId, DocumentRevision, IndexOutcome, IndexStats, detect_language,
+    DocumentId, DocumentRevision, IndexOutcome, IndexStats, SourceBoundOutline, detect_language,
 };
 use serde_json::{Value, json};
 
@@ -181,22 +181,27 @@ impl Service {
             }
             return Ok(json!({ "unchanged": true }));
         }
-        let indexed = match (parsed, before) {
-            (Some(parsed), Some((before_source, before_parsed))) => {
-                match self.index.upsert_parsed_incremental(
+        let bound = parsed.map(|parsed| SourceBoundOutline::new(language, source, parsed));
+        let indexed = match (bound, before) {
+            (Some(bound), Some((before_source, before_parsed))) => {
+                match self.index.upsert_bound_parsed_incremental(
                     relative,
                     language,
                     source,
-                    parsed,
+                    bound,
                     before_source,
                     before_parsed,
                 ) {
                     Ok(Some(outcome)) => Ok(outcome),
-                    Ok(None) => self.index.upsert_parsed(relative, language, source, parsed),
+                    Ok(None) => self
+                        .index
+                        .upsert_bound_parsed(relative, language, source, bound),
                     Err(error) => Err(error),
                 }
             }
-            (Some(parsed), None) => self.index.upsert_parsed(relative, language, source, parsed),
+            (Some(bound), None) => self
+                .index
+                .upsert_bound_parsed(relative, language, source, bound),
             (None, _) => self.index.upsert(relative, language, source),
         };
         let outcome =
