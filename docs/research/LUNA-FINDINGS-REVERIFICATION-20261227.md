@@ -31,7 +31,7 @@ new product gate.
 - Reconstructed minimal probe (removed): Python trivia stale fact reproduced
   pre-fix, clean post-fix; physical range tokens 16→8 with max=8; all three
   L2-F01 fixtures status/diagnostics/tree equal.
-- `application_research_regressions` 12, `application_workspace` 13,
+- `application_research_regressions` 13, `application_workspace` 13,
   `application_workspace_intelligence` 5, `application_relationships` 13,
-  `core_research_regressions` 10, helper protocol 47 pass. Full canonical gate
-  is run separately after this checkpoint; see research log.
+  `core_research_regressions` 10, helper protocol 47 pass. Canonical
+  `tools/check.sh` PASS on final source `0594362`; see research log checkpoint 26.

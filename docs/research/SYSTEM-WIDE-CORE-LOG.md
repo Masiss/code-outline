@@ -1027,5 +1027,7 @@ compatibility surfaces:
   covering runtime/workspace/relationship rejection and successful valid use.
 - Removed dead byte-trivia reuse branch in `RelationshipWorkspace` active path.
 
-Verification: `application_research_regressions` 13, helper protocol 47;
-fmt/clippy/architecture rules and canonical gate next.
+Verification: `application_research_regressions` 13, helper protocol 47 pass;
+canonical `tools/check.sh` PASS on `0594362` (rustfmt, architecture rules, full
+clippy matrix, default/analysis tests, application runtime/workspace/adapter/
+mixed/serde suites, grammar-dev qualification 7 tests ~782s, package hygiene).
