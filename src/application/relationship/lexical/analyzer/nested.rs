@@ -161,7 +161,7 @@ pub(super) fn collect_nested_bindings(
     cancel: Option<&CancelToken>,
 ) {
     let source_len = u32::try_from(source.len()).unwrap_or(u32::MAX);
-    let range_index = RangeIndex::new(decl_ranges);
+    let mut range_index: Option<RangeIndex> = None;
     let mut push = |name: &str,
                     kind: BindingKind,
                     range: ByteRange,
@@ -180,6 +180,7 @@ pub(super) fn collect_nested_bindings(
             callable: None,
         });
     };
+    let mut declaration_cursor = 0usize;
     let mut index = 0usize;
     while index < tokens.len() {
         if index & 1023 == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
@@ -226,7 +227,8 @@ pub(super) fn collect_nested_bindings(
                             bindings,
                             bindings_truncated,
                             &mut push,
-                            &range_index,
+                            &mut range_index,
+                            decl_ranges,
                             source_len,
                         );
                         index = close + 1;
@@ -240,9 +242,13 @@ pub(super) fn collect_nested_bindings(
                 start: name_token.start,
                 end: name_token.end,
             };
-            if declaration_names
-                .binary_search(&(name_token.start, name_token.end))
-                .is_ok()
+            while declaration_cursor < declaration_names.len()
+                && declaration_names[declaration_cursor].0 < name_token.start
+            {
+                declaration_cursor += 1;
+            }
+            if declaration_names.get(declaration_cursor)
+                == Some(&(name_token.start, name_token.end))
             {
                 index = cursor;
                 continue;
@@ -253,8 +259,9 @@ pub(super) fn collect_nested_bindings(
             {
                 let open = cursor;
                 if let Some(close) = matching(tokens, source, open, "(", ")") {
-                    let scope =
-                        range_index.enclosing_or_all(name_token.start, name_token.end, source_len);
+                    let scope = range_index
+                        .get_or_insert_with(|| RangeIndex::new(decl_ranges))
+                        .enclosing_or_all(name_token.start, name_token.end, source_len);
                     if tokens.get(close + 1).is_some_and(|next| {
                         next.kind == TokenKind::Punct && next.text(source) == "{"
                     }) && let Some(body_close) = matching(tokens, source, close + 1, "{", "}")
@@ -283,7 +290,8 @@ pub(super) fn collect_nested_bindings(
                         bindings,
                         bindings_truncated,
                         &mut push,
-                        &range_index,
+                        &mut range_index,
+                        decl_ranges,
                         source_len,
                     );
                     index = close + 1;
@@ -336,7 +344,8 @@ pub(super) fn collect_nested_bindings(
                     bindings,
                     bindings_truncated,
                     &mut push,
-                    &range_index,
+                    &mut range_index,
+                    decl_ranges,
                     source_len,
                 );
             } else if let Some((param_index, name)) = param_indices
@@ -374,7 +383,8 @@ fn add_params(
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
     push: &mut impl FnMut(&str, BindingKind, ByteRange, ByteRange, &mut Vec<RawBinding>, &mut bool),
-    range_index: &RangeIndex,
+    range_index: &mut Option<RangeIndex>,
+    decl_ranges: &[(u32, u32)],
     source_len: u32,
 ) {
     let params = parameter_names_from_tokens(source, language, tokens, open, close);
@@ -394,11 +404,13 @@ fn add_params(
             end: close.end,
         })
         .unwrap_or_else(|| {
-            range_index.enclosing_or_all(
-                tokens.at(open).start,
-                tokens.get(close).map_or(tokens.at(open).end, |t| t.end),
-                source_len,
-            )
+            range_index
+                .get_or_insert_with(|| RangeIndex::new(decl_ranges))
+                .enclosing_or_all(
+                    tokens.at(open).start,
+                    tokens.get(close).map_or(tokens.at(open).end, |t| t.end),
+                    source_len,
+                )
         });
     for (start, end) in params {
         let Some(token_index) = (open + 1..close).find(|&index| {

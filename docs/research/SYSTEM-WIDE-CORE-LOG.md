@@ -4246,3 +4246,52 @@ lookups across 104k declarations already in source order.
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 100.73 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 84 — Fuse remaining relationship analyzer prepasses and lazy nested range index (2026-12-27)
+
+### Problem / architecture question
+After checkpoint 83, relationship active extraction on the 5 MB /
+104,694-declaration corpus still performed three redundant passes/maps in
+analyzer setup:
+- parameter-name tokens were collected during signature extraction, then a
+  separate full token-stream scan (~5.5 ms) marked skipped bits;
+- JS/TS nested-binding setup eagerly cloned/sorted all 104k declaration ranges
+  into a `RangeIndex` (~1 ms+) even when no nested binding existed;
+- nested-binding scanning binary-searched the 104k-entry declaration-name table
+  for every top-level `function` keyword (52k times).
+
+### Change
+- In monotonic signature setup, mark parameter-name tokens as skipped during
+  the same signature token-range pass (using the sorted parameter ranges) and
+  skip the separate full-token skip scan; non-monotonic declaration order keeps
+  the conservative full scan.
+- Build `RangeIndex` lazily in `collect_nested_bindings` on first actual nested
+  binding/scope lookup.
+- Track declaration-name membership during nested scanning with a monotonic
+  cursor over sorted declaration name ranges instead of per-keyword binary
+  search.
+
+### Result / evidence
+- Library `RelationshipIndex::upsert_active_parsed_verified` probe on 5 MB
+  corpus source with runtime tokens (20 fresh-index runs, interleaved baseline/
+  optimized):
+  - Baseline median **127.56 ms** (min 102.69, max 144.79).
+  - Optimized median **104.23 ms** (min 91.19, max 137.32), ~**18.3% faster**
+    (~23 ms saved per full active extraction).
+- Integrated helper first `context` open on the same file (5 alternating
+  fresh-process pairs): baseline median **372.1 ms** vs optimized median
+  **352.1 ms** (~5.4% faster, ~20 ms saved).
+- Helper c100 parity: **9,000 corpus `context` 0 diffs**; **48 JS/TS fixture
+  0 diffs**; Python 500 corpus same hash `5ee47fbf0acf94ac`; rename edit 4/4
+  JSON SHA-256 exact (`73171f6e052b`, `1b7273640029`, `503448429524`,
+  `85fc8a5c1984`); small numeric-edit fixture exact.
+- Frozen **13,714-file relationship snapshot oracle: exact**.
+- Helper protocol **47/47 PASS**; relationship unit tests 7/7 and application
+  relationship tests 14/14 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper parity suites
+  exact; protocol 47/47; relationship/application tests PASS; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 103.61 s, package-list hygiene). M32 remains OPEN.

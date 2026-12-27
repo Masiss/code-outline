@@ -809,9 +809,13 @@ certified directly even when the edit does not span the whole literal; quoted
 and identifier-embedded digits stay on the conservative fallback. Analyzer
 parameter setup walks declaration signature token ranges with one monotonic
 cursor when signature starts are source-ordered (binary-search fallback
-otherwise) and skips declarations whose signature has no `(` byte before
-forming token slices, instead of binary-searching the full token stream per
-declaration. Borrowed
+otherwise), marks parameter-name tokens skipped during that same signature
+pass instead of rescanning the full token stream, and skips declarations whose
+signature has no `(` byte before forming token slices instead of
+binary-searching the full token stream per declaration. Nested JS/TS binding
+setup builds its enclosing-range index lazily on the first nested binding and
+uses a monotonic cursor over declaration name ranges for top-level function
+membership instead of binary-searching per function keyword. Borrowed
 runtime-token views precompute per-language token class/embedded-syntax
 tables once and validate/map in one pass instead of rescanning token specs per
 token, keeping active relationship extraction cheap while passive extraction

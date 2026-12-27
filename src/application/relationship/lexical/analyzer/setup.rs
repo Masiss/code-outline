@@ -69,6 +69,23 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                     range_end,
                     &mut parameter_scratch,
                 );
+                if !parameter_scratch.is_empty() {
+                    let mut parameter_cursor = 0usize;
+                    for token_index in range_start..range_end {
+                        let token = tokens.at(token_index);
+                        while parameter_cursor < parameter_scratch.len()
+                            && parameter_scratch[parameter_cursor].1 <= token.start
+                        {
+                            parameter_cursor += 1;
+                        }
+                        if parameter_scratch
+                            .get(parameter_cursor)
+                            .is_some_and(|&(start, end)| token.start < end && token.end > start)
+                        {
+                            skipped.set(token_index);
+                        }
+                    }
+                }
             } else {
                 parameter_names_for_declaration_into(
                     source,
@@ -100,7 +117,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 decl_scopes.push_initial(index, ByteRange { start, end });
             }
         }
-        if !decl_scopes.ranges.is_empty() {
+        if !monotonic_signatures && !decl_scopes.ranges.is_empty() {
             let sorted_copy;
             let parameter_ranges: &[ByteRange] =
                 if decl_scopes.ranges.is_sorted_by_key(|range| range.start) {
