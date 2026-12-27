@@ -15,9 +15,7 @@ use code_outline::engine::grammar::semantics::coretree_parser::{
 };
 use code_outline::engine::grammar::{Grammar, parse_grammar};
 use code_outline::engine::lex::{LexedSource, LosslessToken};
-use code_outline::engine::lex_incremental::{
-    IncrementalLex, LexCheckpoint, LexDocument, ReusedTokenSegment,
-};
+use code_outline::engine::lex_incremental::{IncrementalLex, LexDocument, ReusedTokenSegment};
 use code_outline::engine::schema::{
     Capabilities, FIRST_CUSTOM_TOKEN, LanguageSpec, NodeFlags, NodeKindSpec, TokenFlags,
     TokenKindSpec,
@@ -396,26 +394,9 @@ impl Frontend for StressFrontend {
 }
 
 fn checkpoint_document(lexed: LexedSource) -> LexDocument {
-    let mut checkpoints = Vec::with_capacity(lexed.tokens.len() + 1);
-    checkpoints.push(LexCheckpoint {
-        horizon: 0,
-        state_start: 0,
-        state_len: 0,
-        diagnostic_marker: 0,
-    });
-    for token in &lexed.tokens {
-        checkpoints.push(LexCheckpoint {
-            horizon: token.span.end,
-            state_start: 0,
-            state_len: 0,
-            diagnostic_marker: 0,
-        });
-    }
-    LexDocument {
-        lexed,
-        checkpoints,
-        states: Vec::new(),
-    }
+    // This stress frontend owns its incremental token splicing hook and does
+    // not use the built-in restartable lexer checkpoint table.
+    LexDocument::without_checkpoints(lexed)
 }
 
 fn same_token(old_source: &str, old: LosslessToken, new_source: &str, new: LosslessToken) -> bool {
