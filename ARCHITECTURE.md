@@ -332,16 +332,23 @@ contracts below and in tests are their current enforcement points.
   same-length edits must check the suffix invariant in O(1) and abort as soon
   as emitted tokens diverge from the old sequence, never rescanning suffixes
   per token.
-- Lexical checkpoints derive byte offsets from lossless token starts (EOF
-  checkpoint = source/token end); `LexDocument::checkpoint_byte_offset(index)`
-  is checked (`None` for invalid index or mismatched count); no parallel offset
-  vector. Checkpoint records are 8 bytes (`horizon: u32`, interned
-  `state_id: u16`, `diagnostic_marker: u16`); checked id/marker conversion
+- Lexical checkpoints are **sparse** entries `{ token_index: u32, horizon: u32,
+  state_id: u16, diagnostic_marker: u16 }` persisted at token 0, every 16th
+  token boundary and EOF, plus edit convergence/restart boundaries; byte
+  offsets derive from lossless token starts (EOF boundary = source/token end)
+  via checked `LexDocument::checkpoint_byte_offset(token_index)` (`None` for
+  out-of-range boundaries) with no parallel offset vector. `LexCheckpoint`
+  remains 8 bytes; `CheckpointEntry` stores the token index. Restart scans use
+  `checkpoint_at_token`/`checkpoint_at_or_before_token`; bounded relex work
+  from the nearest sparse checkpoint (at most the stride plus lookahead)
+  replaces per-token checkpoint state. Checked index/id/marker conversion
   overflows fall back to checkpoint-free documents (fresh lex) rather than
   silently truncating. Normalized state bytes live once in a refcounted
-  interned state table and `LexDocument::state_bytes(index)` resolves them.
-  Restart states use bounded variable-length encoding; decoders reject
-  truncated/overflowing/invalid states and never trust persisted bytes.
+  interned state table and `LexDocument::state_bytes(entry_index)` resolves
+  them; incremental splice/prefix paths preserve sparse ordering, token-0 and
+  EOF entries and refcounted state release. Restart states use bounded
+  variable-length encoding; decoders reject truncated/overflowing/invalid
+  states and never trust persisted bytes.
 - Lexical lookahead that fails and backtracks to a shorter token (for example
   JavaScript regex-start `/` falling back to division, or `<` falling back from
   a failed JSX element scan) records the examined horizon in scanner
@@ -471,7 +478,7 @@ contracts below and in tests are their current enforcement points.
   snapshots/caches are bounded by revision/reuse/retention contracts.
 - `IncrementalSession::memory_stats` reports a deterministic logical breakdown
   (source, unique tree nodes/tokens/retained tree bytes, lex token capacity,
-  compact checkpoint records, interned state table and estimated total);
+  sparse checkpoint entries, interned state table and estimated total);
   `DiagnosticSession::memory_stats` additionally reports item-range capacity and
   zero tree bytes for summary mode while keeping the same lex/source fields.
   `RuntimeStats` and Pi helper `stats` aggregate the open-document tree/lex estimates. These estimates

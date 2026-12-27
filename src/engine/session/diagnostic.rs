@@ -13,7 +13,7 @@ use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::frontend::{EngineError, Frontend, OpaqueRegion, ParsePlan, SourceSegment};
 use crate::engine::lex::LosslessToken;
-use crate::engine::lex_incremental::LexCheckpoint;
+use crate::engine::lex_incremental::CheckpointEntry;
 use crate::engine::query::{Capture, SyntaxQuery};
 use crate::engine::session::IncrementalSession;
 use crate::engine::source::Edit;
@@ -214,7 +214,7 @@ impl DiagnosticSession {
                     .lex
                     .checkpoints
                     .capacity()
-                    .saturating_mul(size_of::<LexCheckpoint>());
+                    .saturating_mul(size_of::<CheckpointEntry>());
                 let lex_state_bytes = summary.lex.state_table_bytes();
                 let item_range_capacity_bytes = summary
                     .items

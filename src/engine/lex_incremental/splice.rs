@@ -1,10 +1,11 @@
-//! In-place length-changing lex splice: reuse prefix/tail storage and mutate
-//! the owned `LexDocument` only after the relex-to-convergence scan succeeds.
+//! In-place length-changing lex splice over sparse checkpoints: reuse
+//! prefix/tail token storage and mutate the owned `LexDocument` only after the
+//! relex-to-convergence scan succeeds.
 
 use super::state_store::StateStore;
 use super::{
-    IncrementalLexer, LexCheckpoint, LexDocument, ReusedTokenSegment, append_checkpoint,
-    shifted_offset,
+    CheckpointEntry, IncrementalLexer, LexDocument, ReusedTokenSegment, append_checkpoint,
+    restart_checkpoint, shifted_offset, should_store_checkpoint, validate_sparse_checkpoints,
 };
 use crate::engine::diagnostics::CoreDiagnostic;
 use crate::engine::lex::{LosslessToken, validate_lossless_tokens};
@@ -27,7 +28,8 @@ struct TailInfo {
     old_index: usize,
     old_tail_marker: usize,
     new_tail_marker: u32,
-    first_tail_cp: usize,
+    new_tail_start: usize,
+    tail_diagnostics: Vec<CoreDiagnostic>,
 }
 
 /// Incrementally relex `new_source` after `edit`, mutating `old` in place when
@@ -39,15 +41,15 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     edit: &Edit,
     new_source: &'a str,
 ) -> Result<IncrementalLexInPlace, &'static str> {
-    if !old.has_checkpoints() || old.checkpoints.len() != old.lexed.tokens.len() + 1 {
+    if !old.has_checkpoints() {
         return Err("frontend_lexer_not_incremental");
     }
+    validate_sparse_checkpoints(old)?;
     if new_source.len() > u32::MAX as usize {
         return Err("source_too_large");
     }
     let old_source_len = old_source.len();
     let old_token_count = old.lexed.tokens.len();
-    let old_checkpoint_count = old.checkpoints.len();
     let delta = edit.delta();
     let new_edit_end = edit
         .start
@@ -55,54 +57,23 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         .ok_or("edit_overflow")?;
     let old_edit_end = edit.end;
 
-    let mut restart_index = None;
-    let search_start = old
-        .lexed
-        .tokens
-        .partition_point(|token| token.span.start <= edit.start)
-        .min(old_token_count);
-    for index in (0..=search_start).rev() {
-        let Some(checkpoint) = old.checkpoints.get(index) else {
-            continue;
-        };
-        let Some(checkpoint_offset) = old.checkpoint_byte_offset(index) else {
-            return Err("checkpoint_offset_unavailable");
-        };
-        if !checkpoint.is_restartable_at(checkpoint_offset) || checkpoint.horizon > edit.start {
-            continue;
-        }
-        if checkpoint_offset > edit.start {
-            continue;
-        }
-        if index == 0 {
-            restart_index = Some(0);
-            break;
-        }
-        let last = old.lexed.tokens[index - 1];
-        if last.span.end >= edit.start || checkpoint_offset < last.span.end {
-            continue;
-        }
-        restart_index = Some(index);
-        break;
-    }
-    let c = restart_index.ok_or("no_restart_checkpoint")?;
-    let resume_offset = old
-        .checkpoint_byte_offset(c)
-        .ok_or("checkpoint_offset_unavailable")?;
-    let old_marker_c = u32::from(old.checkpoints[c].diagnostic_marker);
+    let (c_entry_index, c, resume_offset) =
+        restart_checkpoint(old, edit.start).ok_or("no_restart_checkpoint")?;
+    let old_marker_c = u32::from(old.checkpoints[c_entry_index].checkpoint.diagnostic_marker);
     if old_marker_c as usize > old.lexed.diagnostics.len() {
         return Err("diagnostic_marker_out_of_bounds");
     }
-    let state_slice = old.state_bytes(c).ok_or("state_out_of_bounds")?;
+    let state_slice = old
+        .state_bytes(c_entry_index)
+        .ok_or("state_out_of_bounds")?;
     let Some(mut lexer) = L::resume(new_source, resume_offset, state_slice) else {
         return Err("state_resume_failed");
     };
 
     let mut fresh_tokens: Vec<LosslessToken> = Vec::new();
-    let mut fresh_checkpoints: Vec<LexCheckpoint> = Vec::new();
+    let mut fresh_checkpoints: Vec<CheckpointEntry> = Vec::new();
     let mut fresh_states = StateStore::default();
     let mut fresh_diagnostics: Vec<CoreDiagnostic> = Vec::new();
-    let mut tail_diagnostics: Vec<CoreDiagnostic> = Vec::new();
     let mut state_buf: Vec<u8> = Vec::with_capacity(state_slice.len().max(64).saturating_add(16));
     let mut previous_end = if c > 0 {
         old.lexed.tokens[c - 1].span.end
@@ -144,48 +115,22 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                             .zip(old_source.get(oldoff as usize..))
                             .is_some_and(|(new_tail, old_tail)| new_tail == old_tail);
                         if suffix_equal {
-                            let range_start = old
+                            let old_index = old
                                 .lexed
                                 .tokens
                                 .partition_point(|token| token.span.start < oldoff);
-                            let mut range_end = old
-                                .lexed
-                                .tokens
-                                .partition_point(|token| token.span.start <= oldoff);
-                            let old_eof = old
-                                .checkpoint_byte_offset(old_token_count)
-                                .ok_or("checkpoint_offset_unavailable")?;
-                            if oldoff == old_eof {
-                                range_end += 1;
-                            }
-                            for old_index in range_start..range_end {
-                                if old_index < c || old_index > old_token_count {
-                                    continue;
-                                }
-                                let Some(old_checkpoint) = old.checkpoints.get(old_index) else {
-                                    continue;
-                                };
-                                let Some(old_checkpoint_offset) =
-                                    old.checkpoint_byte_offset(old_index)
-                                else {
-                                    continue;
-                                };
-                                if !old_checkpoint.is_restartable_at(old_checkpoint_offset) {
-                                    continue;
-                                }
-                                if old_index < old_token_count
-                                    && old.lexed.tokens[old_index].span.start != oldoff
-                                {
-                                    continue;
-                                }
-                                let Some(old_state) = old.state_bytes(old_index) else {
-                                    continue;
-                                };
-                                if old_state != state_buf.as_slice() {
-                                    continue;
-                                }
+                            if old_index >= c
+                                && old.checkpoint_byte_offset(old_index) == Some(oldoff)
+                                && let Some((old_entry_index, old_checkpoint)) =
+                                    old.checkpoint_at_token(old_index)
+                                && old_checkpoint.is_restartable_at(oldoff)
+                                && old.state_bytes(old_entry_index) == Some(state_buf.as_slice())
+                            {
+                                let new_tail_start =
+                                    c.checked_add(fresh_tokens.len()).ok_or("index_overflow")?;
                                 append_checkpoint(
                                     &mut fresh_checkpoints,
+                                    new_tail_start,
                                     &mut fresh_states,
                                     step.horizon,
                                     &state_buf,
@@ -195,13 +140,36 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                                 if old_tail_marker > old.lexed.diagnostics.len() {
                                     return Err("tail_diagnostic_marker_out_of_bounds");
                                 }
-                                let first_tail_cp = old_index + 1;
-                                if first_tail_cp <= old_token_count {
-                                    for cp in &old.checkpoints[first_tail_cp..=old_token_count] {
-                                        let _ = shifted_offset(cp.horizon, delta)
-                                            .ok_or("checkpoint_shift_overflow")?;
+                                // Validate all shifted tail state entries and diagnostics
+                                // before mutating the owned document.
+                                for entry in &old.checkpoints {
+                                    let old_token_index = entry.token_index as usize;
+                                    if old_token_index <= old_index {
+                                        continue;
                                     }
+                                    let new_token_index = i64::try_from(new_tail_start)
+                                        .ok()
+                                        .and_then(|start| {
+                                            start.checked_add(
+                                                i64::try_from(old_token_index - old_index).ok()?,
+                                            )
+                                        })
+                                        .and_then(|value| u32::try_from(value).ok())
+                                        .ok_or("checkpoint_index_overflow")?;
+                                    let _ = new_token_index;
+                                    let _ = shifted_offset(entry.checkpoint.horizon, delta)
+                                        .ok_or("checkpoint_shift_overflow")?;
+                                    let marker_delta =
+                                        usize::from(entry.checkpoint.diagnostic_marker)
+                                            .checked_sub(old_tail_marker)
+                                            .ok_or("tail_diagnostic_marker_out_of_order")?;
+                                    let new_marker = (marker_before_token as usize)
+                                        .checked_add(marker_delta)
+                                        .ok_or("diagnostic_overflow")?;
+                                    let _ = u16::try_from(new_marker)
+                                        .map_err(|_| "diagnostic_overflow")?;
                                 }
+                                let mut tail_diagnostics = Vec::new();
                                 for diagnostic in &old.lexed.diagnostics[old_tail_marker..] {
                                     let start = shifted_offset(diagnostic.span.start, delta)
                                         .ok_or("shift_overflow")?;
@@ -218,7 +186,8 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                                     old_index,
                                     old_tail_marker,
                                     new_tail_marker: marker_before_token,
-                                    first_tail_cp,
+                                    new_tail_start,
+                                    tail_diagnostics,
                                 });
                                 converged = true;
                                 break;
@@ -229,13 +198,17 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                 if converged {
                     break;
                 }
-                append_checkpoint(
-                    &mut fresh_checkpoints,
-                    &mut fresh_states,
-                    step.horizon,
-                    &state_buf,
-                    marker_before_token,
-                )?;
+                let token_index = c.checked_add(fresh_tokens.len()).ok_or("index_overflow")?;
+                if should_store_checkpoint(token_index, token_index == c) {
+                    append_checkpoint(
+                        &mut fresh_checkpoints,
+                        token_index,
+                        &mut fresh_states,
+                        step.horizon,
+                        &state_buf,
+                        marker_before_token,
+                    )?;
+                }
                 fresh_tokens.push(step.token);
                 lexer.drain_diagnostics(&mut fresh_diagnostics);
                 previous_end = step.token.span.end;
@@ -255,8 +228,10 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                 if previous_end != eof_offset || (!has_tokens && eof_offset != 0) {
                     return Err("checkpoint_boundary_mismatch");
                 }
+                let token_index = c.checked_add(fresh_tokens.len()).ok_or("index_overflow")?;
                 append_checkpoint(
                     &mut fresh_checkpoints,
+                    token_index,
                     &mut fresh_states,
                     horizon,
                     &state_buf,
@@ -270,10 +245,13 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
     drop(lexer);
 
     let fresh_len = fresh_tokens.len();
-    let tail_count = tail
-        .as_ref()
-        .map_or(0usize, |info| old_token_count - info.old_index);
-    let final_tokens_len = c + fresh_len + tail_count;
+    let tail_count = tail.as_ref().map_or(0usize, |info| {
+        old_token_count.saturating_sub(info.old_index)
+    });
+    let final_tokens_len = c
+        .checked_add(fresh_len)
+        .and_then(|value| value.checked_add(tail_count))
+        .ok_or("index_overflow")?;
 
     // ---- tokens (prefix stays; fresh inserted; old tail moved/shifted) ----
     let placeholder = if old_token_count > 0 {
@@ -329,98 +307,67 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
             .map_err(|_| "invalid_incremental_tokens")?;
     }
 
-    // ---- states/checkpoints: release replaced old refs, merge fresh state ids ----
-    let dropped_old_end = tail.as_ref().map_or(old_token_count, |info| {
-        if info.first_tail_cp <= old_token_count {
-            info.old_index
-        } else {
-            old_token_count
+    // ---- states/checkpoints: release replaced old refs, merge fresh states ----
+    let dropped_old_end = tail.as_ref().map_or(old_token_count, |info| info.old_index);
+    for entry in &old.checkpoints {
+        let token_index = entry.token_index as usize;
+        if token_index >= c && token_index <= dropped_old_end {
+            old.states.release(u32::from(entry.checkpoint.state_id))?;
         }
-    });
-    for checkpoint in &old.checkpoints[c..=dropped_old_end] {
-        old.states.release(u32::from(checkpoint.state_id))?;
     }
-    for checkpoint in &mut fresh_checkpoints {
+    for entry in &mut fresh_checkpoints {
         let bytes = fresh_states
-            .state_bytes(u32::from(checkpoint.state_id))
+            .state_bytes(u32::from(entry.checkpoint.state_id))
             .ok_or("state_out_of_bounds")?;
-        checkpoint.state_id =
+        entry.checkpoint.state_id =
             u16::try_from(old.states.intern_acquire(bytes)?).map_err(|_| "state_id_overflow")?;
     }
-
-    let fresh_cp_len = fresh_checkpoints.len();
-    let tail_cp_count = tail.as_ref().map_or(0usize, |info| {
-        if info.first_tail_cp <= old_token_count {
-            old_checkpoint_count - info.first_tail_cp
-        } else {
-            0
+    let mut checkpoints: Vec<CheckpointEntry> = Vec::new();
+    for entry in &old.checkpoints {
+        if (entry.token_index as usize) >= c {
+            break;
         }
-    });
-    let final_cp_len = c + fresh_cp_len + tail_cp_count;
-    if final_cp_len != final_tokens_len + 1 {
-        return Err("checkpoint_count_mismatch");
+        checkpoints.push(*entry);
     }
-    let cp_placeholder = if old_checkpoint_count > 0 {
-        old.checkpoints[old_checkpoint_count - 1]
-    } else {
-        LexCheckpoint {
-            horizon: 0,
-            state_id: 0,
-            diagnostic_marker: 0,
-        }
-    };
-    if final_cp_len > old_checkpoint_count {
-        old.checkpoints.resize(final_cp_len, cp_placeholder);
-    }
-    if let Some(info) = tail.as_ref()
-        && tail_cp_count > 0
-    {
-        let source_tail_cp = info.first_tail_cp;
-        let dest_tail_cp = c + fresh_cp_len;
-        let old_tail_marker_u32 =
-            u32::try_from(info.old_tail_marker).map_err(|_| "diagnostic_overflow")?;
-        let marker_shift = info.new_tail_marker.wrapping_sub(old_tail_marker_u32);
-        let horizon_shift = delta;
-        let first = old.checkpoints[source_tail_cp];
-        let last = old.checkpoints[old_checkpoint_count - 1];
-        if u32::from(first.diagnostic_marker) < old_tail_marker_u32
-            || usize::from(last.diagnostic_marker) > old.lexed.diagnostics.len()
-        {
-            return Err("state_range_overflow");
-        }
-        if horizon_shift == 0 && marker_shift == 0 {
-            if dest_tail_cp != source_tail_cp {
-                old.checkpoints
-                    .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
+    checkpoints.extend_from_slice(&fresh_checkpoints);
+    if let Some(info) = tail.as_ref() {
+        for entry in &old.checkpoints {
+            let old_token_index = entry.token_index as usize;
+            if old_token_index <= info.old_index {
+                continue;
             }
-        } else {
-            if dest_tail_cp != source_tail_cp {
-                old.checkpoints
-                    .copy_within(source_tail_cp..source_tail_cp + tail_cp_count, dest_tail_cp);
-            }
-            for checkpoint in &mut old.checkpoints[dest_tail_cp..dest_tail_cp + tail_cp_count] {
-                checkpoint.horizon = (i64::from(checkpoint.horizon) + horizon_shift) as u32;
-                checkpoint.diagnostic_marker = u16::try_from(
-                    u32::from(checkpoint.diagnostic_marker).wrapping_add(marker_shift),
-                )
-                .map_err(|_| "diagnostic_overflow")?;
-            }
+            let new_token_index = i64::try_from(info.new_tail_start)
+                .ok()
+                .and_then(|start| {
+                    start.checked_add(i64::try_from(old_token_index - info.old_index).ok()?)
+                })
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or("checkpoint_index_overflow")?;
+            let mut shifted = *entry;
+            shifted.token_index = new_token_index;
+            shifted.checkpoint.horizon = shifted_offset(entry.checkpoint.horizon, delta)
+                .ok_or("checkpoint_shift_overflow")?;
+            let marker_delta = usize::from(entry.checkpoint.diagnostic_marker)
+                .saturating_sub(info.old_tail_marker);
+            let new_marker = (info.new_tail_marker as usize)
+                .checked_add(marker_delta)
+                .ok_or("diagnostic_overflow")?;
+            shifted.checkpoint.diagnostic_marker =
+                u16::try_from(new_marker).map_err(|_| "diagnostic_overflow")?;
+            checkpoints.push(shifted);
         }
     }
-    for (offset, checkpoint) in fresh_checkpoints.into_iter().enumerate() {
-        old.checkpoints[c + offset] = checkpoint;
-    }
-    if final_cp_len < old_checkpoint_count {
-        old.checkpoints.truncate(final_cp_len);
-    }
-    if old.checkpoints.len() != old.lexed.tokens.len() + 1 {
-        return Err("checkpoint_count_mismatch");
-    }
+    old.checkpoints = checkpoints;
+    validate_sparse_checkpoints(old)?;
 
     // ---- diagnostics ----
     old.lexed.diagnostics.truncate(old_marker_c as usize);
     old.lexed.diagnostics.extend_from_slice(&fresh_diagnostics);
-    old.lexed.diagnostics.extend_from_slice(&tail_diagnostics);
+    if let Some(info) = tail.as_ref() {
+        old.lexed
+            .diagnostics
+            .extend_from_slice(&info.tail_diagnostics);
+    }
 
     let reused_tail_tokens = if tail.is_some() { tail_count as u64 } else { 0 };
     let mut reused_segments = Vec::new();
@@ -438,8 +385,8 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
         reused_segments.push(ReusedTokenSegment {
             old_start: info.old_index,
             old_end: old_token_count,
-            new_start: c + fresh_len,
-            new_end: c + fresh_len + tail_count,
+            new_start: info.new_tail_start,
+            new_end: info.new_tail_start + tail_count,
             span_delta: delta,
         });
     }

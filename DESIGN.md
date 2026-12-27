@@ -97,12 +97,17 @@ block.
 - Incremental `IncrementalSession` validates `Edit` values against the current
   revision, returns a new snapshot/session state and must be structurally
   equivalent to a fresh parse; uncertainty widens/falls back rather than reusing
-  unsafely. Syntax reuse does not imply semantic reuse. Lexical checkpoints keep
-  one 8-byte record per token boundary (`u32` horizon + `u16` state id +
-  `u16` diagnostic marker; overflow falls back to checkpoint-free fresh lex)
-  with normalized states interned by id and reclaimed when checkpoints are
-  replaced; public `state_bytes`/offset accessors preserve token-boundary
-  semantics.
+  unsafely. Syntax reuse does not imply semantic reuse. Lexical checkpoints
+  are sparse token-boundary entries (`token_index: u32` + 8-byte checkpoint:
+  `u32` horizon + `u16` state id + `u16` diagnostic marker; overflow falls back
+  to checkpoint-free fresh lex) persisted at token 0, every 16 tokens, EOF and
+  edit convergence/restart boundaries, so fresh and edited documents retain
+  O(tokens/16) state instead of one record per token; edits relex at most the
+  nearest sparse checkpoint gap (bounded extra work, reflected in work
+  counters) while tokens/diagnostics/structures match fresh. Normalized states
+  are interned by id and reclaimed when checkpoints are replaced; public
+  accessors resolve token boundaries, exact/nearest checkpoint entries and
+  entry-indexed state bytes.
 - Selective materialization: `DiagnosticSession` returns full-syntax status/
   diagnostics/work for clean documents using retained lex tokens/checkpoints
   and top-level item token ranges without retaining `CoreTree`; edits reparse

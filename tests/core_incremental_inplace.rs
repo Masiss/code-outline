@@ -24,14 +24,19 @@ fn assert_documents_equal(left: &LexDocument, right: &LexDocument, label: &str) 
         right.checkpoints.len(),
         "{label}: checkpoint count"
     );
-    for (index, (left_cp, right_cp)) in left.checkpoints.iter().zip(&right.checkpoints).enumerate()
-    {
+    for index in 0..left.checkpoints.len() {
+        let left_entry = left.checkpoints[index];
+        let right_entry = right.checkpoints[index];
         assert_eq!(
-            left_cp.horizon, right_cp.horizon,
+            left_entry.token_index, right_entry.token_index,
+            "{label}: checkpoint {index} token index"
+        );
+        assert_eq!(
+            left_entry.checkpoint.horizon, right_entry.checkpoint.horizon,
             "{label}: checkpoint {index} horizon"
         );
         assert_eq!(
-            left_cp.diagnostic_marker, right_cp.diagnostic_marker,
+            left_entry.checkpoint.diagnostic_marker, right_entry.checkpoint.diagnostic_marker,
             "{label}: checkpoint {index} marker"
         );
         assert_eq!(

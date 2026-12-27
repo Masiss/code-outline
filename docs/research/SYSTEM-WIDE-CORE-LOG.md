@@ -2970,3 +2970,75 @@ intermediate state (stage probe ~9 MiB live).
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 90.68 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 61 — Sparse lexical checkpoints cut runtime session state by one-third (2026-12-27)
+
+### Problem / representation
+Dense per-token lexical checkpoints cost 8 bytes for every token boundary:
+2,198,574 runtime tokens on frozen large-5m retained 17,588,600 B of
+checkpoints (plus normalized states), 31.9% of `DiagnosticSession` retained
+bytes. Incremental edits only need restart checkpoints near the edited region;
+the dense table stored state at every token boundary even though a sparse
+stride bounds relex work to a handful of tokens.
+
+### Change
+- `LexDocument.checkpoints` is now `Vec<CheckpointEntry>` where
+  `CheckpointEntry { token_index: u32, checkpoint: LexCheckpoint }` (12 bytes);
+  `LexCheckpoint` stays 8 bytes. Persisted checkpoints are written at token 0,
+  every `CHECKPOINT_STRIDE = 16` tokens, EOF, and edit restart/convergence
+  boundaries; shifted tail entries preserve order/density.
+- Fresh lexing, out-of-place incremental lex, in-place splice and
+  prefix-preserving append/comment paths were rewritten over sparse entries:
+  restart search scans stored entries backwards, convergence matches old
+  sparse checkpoint token boundaries (continuing relex up to the next stored
+  boundary), state-table refcounts release only replaced token ranges, and
+  tail token indices/horizons/markers shift with edits. Prefix-preserving
+  comments still validate every stored old checkpoint state/horizon/marker and
+  return the untouched document; appends rewrite only the suffix checkpoint
+  entries.
+- Public checkpoint accessors updated: `checkpoint_byte_offset(token_index)`
+  derives any valid token/EOF boundary; `checkpoint_at_token` /
+  `checkpoint_at_or_before_token` resolve sparse entries;
+  `checkpoint_is_restartable(entry_index)`, `state_bytes(entry_index)` and
+  `state_at_token(token_index)` preserve token-boundary state access.
+  Memory stats account `CheckpointEntry` bytes. Tests updated to sparse
+  density/state parity invariants (tokens/diagnostics/structures remain exact
+  against fresh parses).
+
+### Parity and measurements (release)
+- Frozen full relationship snapshot oracle: **13,714/13,714 files exact**
+  (`snapshot_c63.tsv` diff against `snapshot_scanner.tsv`).
+- Core incremental lex suite: `core_incremental_lex` 15/15,
+  `core_incremental_inplace` 2/2, `core_diagnostic_session` 9/9,
+  `core_research_regressions` 10/10, default lib 127/127.
+- `DiagnosticSession` large-5m memory stats:
+  - checkpoint bytes **17,588,600 → 1,648,944 B** (−15,939,656 B, −90.6%;
+    2,198,574 tokens → 137,412 sparse entries);
+  - estimated retained **50,264,048 → 34,323,973 B** (−15,940,075 B, −31.7%).
+- Stage probe (large-5m):
+  - `runtime_open` retained delta **45,023,713 → 29,083,638 B** (−15.94 MB);
+    allocation peak delta **83,887,489 → 53,478,366 B** (−36.3%);
+    stage HWM **66,688 → 45,344 KiB**;
+  - final context stage HWM **88,688 → 72,288 KiB** (−16,400 KiB).
+- Helper `context` release large-5m:
+  - HWM **105,912 → 73,404 KiB** (−32,508 KiB, −30.7% vs c57;
+    −15,284 KiB, −17.2% vs c62);
+  - RSS **87,480 → 61,348 KiB** (−26,132 KiB, −29.9% vs c57;
+    −15,248 KiB vs c62);
+  - latency **471.6 → 406.5 ms** (single-run noisy; ~−13.8%).
+- Helper initial `sync` stream: initial latency **468.6 → 402.3 ms**, HWM
+  **106,224 → 73,224 KiB**; edit-19 HWM **111,592 → 107,008 KiB**.
+  Context + 4-edit stream HWM **107,232 → 87,708 KiB**.
+- Response semantics: `context` JSON SHA-256 unchanged. After edits, only
+  `snapshot.work` counters differ (sparse restart relexes up to stride tokens;
+  e.g., one large-5m edit reports nodes/steps/tokens 12/15/27 → 33/40/69);
+  all declarations/usages/relationships/diagnostics/checks/status and edit
+  deltas are byte-identical.
+- Helper protocol **47/47 PASS**; quick nextest gate **191/191 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; core incremental/diagnostic/
+  research suites PASS; helper protocol 47/47; quick nextest gate 191/191;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 100.41 s, package-list hygiene). M32 remains OPEN.

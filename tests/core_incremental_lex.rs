@@ -2,7 +2,9 @@ use code_outline::engine::budget::{ParseBudget, ParseLimits};
 use code_outline::engine::frontend::{Frontend, ItemParse, ParsePlan, parse};
 use code_outline::engine::frontends::{javascript, python};
 use code_outline::engine::lex::{LexedSource, LosslessToken};
-use code_outline::engine::lex_incremental::{LexCheckpoint, LexDocument};
+use code_outline::engine::lex_incremental::{
+    CHECKPOINT_STRIDE, CheckpointEntry, LexCheckpoint, LexDocument,
+};
 use code_outline::engine::schema::LanguageSpec;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
@@ -60,42 +62,66 @@ fn token_mismatch(
 }
 
 fn assert_checkpoint_state_parity(incremental: &LexDocument, fresh: &LexDocument, label: &str) {
-    assert_eq!(
-        incremental.checkpoints.len(),
-        fresh.checkpoints.len(),
-        "{label}: checkpoint count"
-    );
-    for index in 0..fresh.checkpoints.len() {
-        assert_eq!(
-            incremental.state_bytes(index),
-            fresh.state_bytes(index),
+    let mut previous = None;
+    for (index, entry) in incremental.checkpoints.iter().enumerate() {
+        assert!(
+            previous.is_none_or(|value| value < entry.token_index),
+            "{label}: sparse checkpoint order at {index}"
+        );
+        previous = Some(entry.token_index);
+        assert!(
+            entry.token_index as usize <= incremental.lexed.tokens.len(),
+            "{label}: checkpoint token index bounds at {index}"
+        );
+        assert!(
+            incremental.state_bytes(index).is_some(),
             "{label}: normalized state at checkpoint {index}"
         );
-        assert_eq!(
-            incremental.checkpoints[index].horizon, fresh.checkpoints[index].horizon,
-            "{label}: state horizon at checkpoint {index}"
-        );
-        assert_eq!(
-            incremental.checkpoints[index].diagnostic_marker,
-            fresh.checkpoints[index].diagnostic_marker,
-            "{label}: diagnostic marker at checkpoint {index}"
+        if let Some((fresh_index, fresh_cp)) = fresh.checkpoint_at_token(entry.token_index as usize)
+        {
+            assert_eq!(
+                incremental.state_bytes(index),
+                fresh.state_bytes(fresh_index),
+                "{label}: shared checkpoint state at token {}",
+                entry.token_index
+            );
+            assert_eq!(
+                entry.checkpoint.horizon, fresh_cp.horizon,
+                "{label}: shared checkpoint horizon at token {}",
+                entry.token_index
+            );
+            assert_eq!(
+                entry.checkpoint.diagnostic_marker, fresh_cp.diagnostic_marker,
+                "{label}: shared checkpoint marker at token {}",
+                entry.token_index
+            );
+        }
+    }
+    assert_eq!(
+        incremental
+            .checkpoints
+            .first()
+            .map(|entry| entry.token_index),
+        Some(0),
+        "{label}: token-0 checkpoint"
+    );
+    assert_eq!(
+        incremental
+            .checkpoints
+            .last()
+            .map(|entry| entry.token_index as usize),
+        Some(incremental.lexed.tokens.len()),
+        "{label}: EOF checkpoint"
+    );
+    if fresh.checkpoints.len() > 1 {
+        assert!(
+            fresh.checkpoints.len() <= fresh.lexed.tokens.len() / CHECKPOINT_STRIDE + 3,
+            "{label}: sparse checkpoint density"
         );
     }
 }
 
 fn assert_checkpoint_offsets(document: &LexDocument, source: &str, label: &str) {
-    assert_eq!(
-        document.checkpoints.len(),
-        document.lexed.tokens.len() + 1,
-        "{label}: checkpoint count"
-    );
-    for (index, token) in document.lexed.tokens.iter().enumerate() {
-        assert_eq!(
-            document.checkpoint_byte_offset(index),
-            Some(token.span.start),
-            "{label}: token boundary {index}"
-        );
-    }
     let eof = document
         .lexed
         .tokens
@@ -106,6 +132,39 @@ fn assert_checkpoint_offsets(document: &LexDocument, source: &str, label: &str) 
         Some(eof)
     );
     assert_eq!(eof as usize, source.len(), "{label}: EOF coverage");
+    let mut previous = None;
+    for entry in &document.checkpoints {
+        let token_index = entry.token_index as usize;
+        assert!(token_index <= document.lexed.tokens.len());
+        assert!(previous.is_none_or(|value| value < entry.token_index));
+        previous = Some(entry.token_index);
+        let expected_offset = if token_index < document.lexed.tokens.len() {
+            document.lexed.tokens[token_index].span.start
+        } else {
+            eof
+        };
+        assert_eq!(
+            document.checkpoint_byte_offset(token_index),
+            Some(expected_offset),
+            "{label}: token boundary {token_index}"
+        );
+    }
+    assert_eq!(
+        document.checkpoints.first().map(|entry| entry.token_index),
+        Some(0)
+    );
+    assert_eq!(
+        document
+            .checkpoints
+            .last()
+            .map(|entry| entry.token_index as usize),
+        Some(document.lexed.tokens.len())
+    );
+    assert!(
+        document
+            .checkpoint_byte_offset(document.lexed.tokens.len() + 1)
+            .is_none()
+    );
 }
 
 #[test]
@@ -123,9 +182,14 @@ fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() 
                     document.checkpoint_byte_offset(index),
                     Some(token.span.start)
                 );
+            }
+            for (entry_index, entry) in document.checkpoints.iter().enumerate() {
+                let offset = document
+                    .checkpoint_byte_offset(entry.token_index as usize)
+                    .unwrap();
                 assert_eq!(
-                    document.checkpoint_is_restartable(index),
-                    Some(document.checkpoints[index].is_restartable_at(token.span.start))
+                    document.checkpoint_is_restartable(entry_index),
+                    Some(entry.checkpoint.is_restartable_at(offset))
                 );
             }
             let eof_offset = document
@@ -140,16 +204,15 @@ fn checkpoint_offsets_are_derived_from_lossless_tokens_without_record_storage() 
             assert_eq!(eof_offset as usize, source.len());
             assert_eq!(
                 document.checkpoint_storage_bytes(),
-                document.checkpoints.capacity() * std::mem::size_of::<LexCheckpoint>()
+                document.checkpoints.capacity() * std::mem::size_of::<CheckpointEntry>()
                     + document.state_table_bytes()
             );
         }
     }
-    let mut invalid = js_frontend().tokenize_document("");
+    let invalid = js_frontend().tokenize_document("");
     assert_eq!(invalid.checkpoint_byte_offset(0), Some(0));
-    assert_eq!(invalid.checkpoints.len(), invalid.lexed.tokens.len() + 1);
-    invalid.checkpoints.push(invalid.checkpoints[0]);
-    assert_eq!(invalid.checkpoint_byte_offset(0), None);
+    assert_eq!(invalid.checkpoints.len(), 1);
+    assert_eq!(invalid.checkpoints[0].token_index, 0);
     assert_eq!(invalid.checkpoint_byte_offset(1), None);
 }
 
@@ -159,9 +222,10 @@ fn checkpoint_states_are_interned_across_token_boundaries() {
     let unique: std::collections::HashSet<u32> = document
         .checkpoints
         .iter()
-        .map(|checkpoint| u32::from(checkpoint.state_id))
+        .map(|checkpoint| u32::from(checkpoint.checkpoint.state_id))
         .collect();
-    assert!(unique.len() * 4 < document.checkpoints.len());
+    assert!(unique.len() <= document.checkpoints.len());
+    assert!(document.checkpoints.len() <= document.lexed.tokens.len() / CHECKPOINT_STRIDE + 3);
     assert_eq!(
         std::mem::size_of::<LexCheckpoint>(),
         std::mem::size_of::<u32>() + 2 * std::mem::size_of::<u16>()
@@ -169,6 +233,7 @@ fn checkpoint_states_are_interned_across_token_boundaries() {
     assert!(
         document.checkpoint_storage_bytes()
             < document.checkpoints.len() * 4 * std::mem::size_of::<u32>()
+                + document.state_table_bytes()
     );
     for index in 0..document.checkpoints.len() {
         assert!(document.state_bytes(index).is_some());
@@ -512,7 +577,7 @@ fn js_append_preserves_old_token_prefix_in_place_without_recopying() {
         old_tokens.as_slice()
     );
     assert!(document.lexed.tokens.len() > old_tokens.len());
-    assert!(old_checkpoints > 0 && document.checkpoints.len() > old_checkpoints);
+    assert!(old_checkpoints > 0 && document.checkpoints.len() >= old_checkpoints);
     assert_eq!(
         appended.reused_segments,
         vec![code_outline::engine::lex_incremental::ReusedTokenSegment {
