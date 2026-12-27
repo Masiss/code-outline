@@ -1978,3 +1978,97 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   PASS after final code/docs edits (rustfmt, architecture rules, clippy matrix
   through application-serde, default/analysis/application tests, grammar-dev
   qualification 939.28s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 44 — Duplicate lexical ownership experiment: Core tokens vs relationship token stream (2026-12-27)
+
+### Problem / hypothesis
+- The helper/runtime pipeline lexes JS/TS/Python twice per file revision:
+  `DiagnosticSession` (engine frontends) builds lossless Core tokens for
+  diagnostics/parsing, while `relationship` owns a separate lightweight scanner
+  producing coarse `TokenStream` tokens for declaration/usage/import/flow
+  analysis. Hypothesis: eliminate that duplicated language knowledge/compute by
+  projecting existing Core lexical output into the relationship token stream,
+  and potentially share runtime-owned tokens instead of scanning again.
+
+### Prototypes (temporary, removed)
+- **A — Core `Frontend::tokenize` projection**: map `LosslessToken` plus
+  `LanguageSpec::token_kinds` names to relationship `TokenKind` (ident/keyword →
+  Ident, number → Number, string/template/regex/jsx → String, punct → Punct with
+  legacy pair normalization, JS private `#name` split to `#`+`name`, line-break
+  flags accumulated from skipped trivia) for JS/TS/Python.
+- **B — canonical `engine::js_lex::Scanner` projection**: consume the existing
+  canonical JS/TS lexer directly (`LexemeKind`/spans/line-break flags) instead of
+  the duplicated relationship JS scanner; same normalization.
+- Both prototypes were compared against the existing relationship scanner and
+  full relationship snapshots over 13,714 JS/TS/Python files
+  (fixtures + frozen corpus-50k), plus release timing and helper HWM runs.
+
+### Parity results (13,714 files)
+- Raw Core projection token streams differed on 59/13,714 files (408 issues);
+  after legacy punct-pair and private-identifier normalization, 26/13,714 files
+  (155 issues) still differed. Remaining differences were real lexical-edge
+  classes, not storage details:
+  - JS regex with escaped slash and regex-vs-division lookahead (scanner had
+    mis-tokenized regex bodies as punctuation/identifiers).
+  - JS nested template literals (`\`outer ${\`inner ${x}\`} end\``): Core spans
+    the complete outer template; scanner stops at the inner backtick and emits
+    spurious `$`/`inner` etc.
+  - JS JSX elements: Core emits one opaque JSX token; scanner emits tag/attribute
+    identifiers. Core projection therefore **dropped existing usages** such as
+    `Widget`/attribute names in `<Widget label="x" />` (regression for JSX
+    cross-file candidates).
+  - Python f-strings with nested same-quote strings (scanner accidentally emits
+    identifiers from interpolation; Core spans whole string; both miss simple
+    f-string interpolation), Python line-continuation backslash differences
+    (e.g. changed `decode` usage form `Call`→`QualifiedCall` in
+    `async-io/server.py`), and `::`-vs-`:` tokenization.
+- Full relationship snapshot parity: **17/13,714 snapshots differed** (JS regex/
+  nested-template spurious usages removed, JSX usages lost, Python f-string/
+  line-continuation fact/evidence changes). Existing application relationship
+  tests (14+6) and helper protocol tests still passed with the Core projection,
+  but the unqualified snapshot semantic changes mean a direct swap is not a
+  behavior-preserving refactor.
+
+### Comparative cost (release, noisy host, single runs; not a formal gate)
+- large-5m JS (5,242,607 B, 104,694 declarations):
+  - Core `Frontend::tokenize` 54.3–65.9 ms; `tokenize_document` 131.6–152.4 ms.
+  - relationship snapshot with existing scanner **119.55 ms**.
+  - prototype A (independent Core tokenize + projection + analysis)
+    **168.50–177.21 ms** (+41–48%); prototype B (`js_lex` direct projection)
+    **124.70–136.08 ms** (+4–14%). Projection still must allocate the coarse
+    `Vec<Token>`; trivial tokenization is small relative to ~100+ ms analysis
+    (inferred scanner tokenization ~5–6 ms).
+  - Python fixture (94,478 B): scanner 5.53 ms vs Core projection 5.83–5.85 ms.
+- Integrated helper `--scale` 5m initial sync (same lazy-index baseline binary
+  from checkpoint 43):
+  - baseline: initial sync 761.47 ms, VmHWM after initial 121,776 KiB.
+  - Core projection helper: initial sync 773.38 ms, VmHWM **124,096 KiB**
+    (+2,320 KiB, +1.9%) because independent Core `tokenize` transiently
+    duplicates the runtime's token allocation; edit-0 HWM same 124,096 KiB,
+    edit-19 HWM 128,856 vs 128,768 KiB.
+- Sharing runtime session tokens instead of independently tokenizing could
+  remove the duplicate 54–66 ms Core lex pass only if runtime exposes borrowed
+  tokens; projection still allocates the coarse token vector, the edit path is
+  currently parallelized with runtime apply (serialization cost), and the
+  semantic JSX/regex/template/f-string differences remain.
+
+### Decision / next direction
+- Not integrated: keep the relationship scanner for now; direct Core/js_lex
+  token projection trades duplicate language rules for slower standalone
+  extraction, added transient memory, and unqualified fact changes (including
+  JSX usage regressions).
+- Foundational requirement identified: a **language-owned relationship
+  lexical projection contract** — coarse token categories plus explicit embedded
+  regions/expressions (template `${}`, JSX expressions/tags, Python f-string
+  interpolation) — with one canonical lexical document per source revision
+  exposed by the runtime session and consumed by both parser and relationship
+  analyzers. Qualification must freeze snapshot parity or explicitly approve
+  lexical corrections (escaped-slash regex, nested templates) and define JSX/
+  interpolation usage semantics before sharing computation.
+
+### Verification
+- Prototype changes reverted; working tree has only this research log change.
+- `cargo test --features application --test application_relationships --test application_relationship_scenarios -- --test-threads=1` PASS (14 + 6).
+- `cargo test --manifest-path integrations/pi-helper/Cargo.toml --test protocol -- --test-threads=1` PASS (47/47).
+- `git diff --check` PASS. Canonical `tools/check.sh` last PASS on `65a17cb`
+  (checkpoint 43); not rerun per AGENTS docs-only rule. M32 remains OPEN.
