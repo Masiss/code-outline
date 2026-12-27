@@ -198,6 +198,22 @@ pub mod api {
             crate::engine::session::DiagnosticSession::open_shared(frontend, plan, source, limits)
         }
 
+        /// Open a shared-source diagnostic session that also captures
+        /// frontend-owned declaration facts while parsing clean items.
+        pub fn open_diagnostic_session_shared_collecting_declarations(
+            &self,
+            language_id: &'static str,
+            plan: ParsePlan,
+            source: std::sync::Arc<str>,
+            limits: ParseLimits,
+        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+            let frontend = find(language_id)
+                .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
+            crate::engine::session::DiagnosticSession::open_shared_collecting_declarations(
+                frontend, plan, source, limits,
+            )
+        }
+
         fn parse_physical_ranges(
             &self,
             frontend: &'static dyn Frontend,
