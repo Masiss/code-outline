@@ -1677,5 +1677,8 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   `ActiveSnapshot` retained_bytes accounting, and workspace/relationship
   metadata ownership.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 38 source)
+- `tools/check.sh` PASS on `dc4cc38` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 622.15s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
