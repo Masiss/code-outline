@@ -308,9 +308,11 @@ compiler fallback.
   declaration names/signature shapes and digests are not materialized, and the
   compact declaration vector moves directly into the active snapshot; bindings
   and declaration-scope parameter ranges avoid owned name strings (flat scope
-  arena plus sparse runtime additions), and import/export ranges are collected
-  without cloning owned records; full snapshots keep owned names for their
-  public contract.
+  arena plus sparse runtime additions and reusable parameter scratch), the
+  token-skip table is a bitset, the resolver stores unique candidate indices in
+  a compact `u32` map instead of candidate vectors, and import/export ranges
+  are collected without cloning owned records; full snapshots keep owned names
+  for their public contract.
   The active snapshot is accounted in the relationship index's retained-byte
   limit (dropped if it would exceed the limit, and cleared by passive
   replacement of the same path). Cached dependent check reports are keyed by a file-level

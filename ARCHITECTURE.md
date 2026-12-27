@@ -790,8 +790,11 @@ analyzer/usage resolver consume compact `ActiveDeclaration` facts directly
 signature shapes/digests, and the compact declaration vector is moved straight
 into the snapshot), binding facts validate lengths/sort without an owned name
 field, declaration-scope parameter ranges use one flat span arena with sparse
-runtime additions, and import/export ranges are collected directly instead of
-cloning full owned import/export records. Helper `context`/`outline` open and
+runtime additions and reusable parameter-extraction scratch, the token-skip
+table is a bitset, the resolver stores unique candidate indices in a compact
+`u32` map (multiple sentinel) instead of per-name candidate vectors, and
+import/export ranges are collected directly instead of cloning full owned
+import/export records. Helper `context`/`outline` open and
 update the live
 runtime/revision first so this active path owns relationship state; workspace
 indexing and the passive relationship snapshot fallback run after it (passive

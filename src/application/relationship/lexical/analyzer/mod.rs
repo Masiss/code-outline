@@ -11,9 +11,47 @@ use super::imports::scan_imports;
 use super::syntax::{
     BindingToken, c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
     is_brace_language, is_js_like, is_keyword, is_primitive_type, js_declarator_names,
-    parameter_names_for_declaration, python_assignment_names, python_for_names, rust_pattern_names,
+    parameter_names_for_declaration_into, python_assignment_names, python_for_names,
+    rust_pattern_names,
 };
 use super::token::{TokenKind, TokenSlice, TokenStream};
+
+/// Compact token-skip mask (one bit per relationship token) replacing a
+/// byte-per-token `Vec<bool>`.
+pub(super) struct SkippedMask {
+    bits: Vec<u64>,
+    len: usize,
+}
+
+impl SkippedMask {
+    pub(super) fn new(len: usize) -> Self {
+        Self {
+            bits: vec![0; len.div_ceil(64)],
+            len,
+        }
+    }
+
+    pub(super) fn get(&self, index: usize) -> bool {
+        self.bits
+            .get(index / 64)
+            .is_some_and(|word| word & (1u64 << (index % 64)) != 0)
+    }
+
+    pub(super) fn set(&mut self, index: usize) {
+        if index < self.len
+            && let Some(word) = self.bits.get_mut(index / 64)
+        {
+            *word |= 1u64 << (index % 64);
+        }
+    }
+
+    pub(super) fn set_range(&mut self, start: usize, end: usize) {
+        let end = end.min(self.len);
+        for index in start.min(end)..end {
+            self.set(index);
+        }
+    }
+}
 
 /// Span-derived declaration-scope name ranges. Keeps one flat range arena and
 /// fixed per-declaration offsets instead of a heap allocation per declaration.
@@ -75,7 +113,7 @@ struct Analyzer<'s, 't, 'c> {
     source: &'s str,
     language: Language,
     tokens: TokenSlice<'t>,
-    skipped: Vec<bool>,
+    skipped: SkippedMask,
     import_bindings: HashMap<String, ()>,
     decl_scopes: DeclScopeRanges,
     root_bindings: HashMap<String, ()>,
@@ -131,7 +169,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             }
             let token = tokens.at(index);
             self.advance_declarations(token.start);
-            if self.skipped[index] {
+            if self.skipped.get(index) {
                 chain.clear();
                 expect_member = false;
                 index += 1;
@@ -223,13 +261,13 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 while cursor < tokens.len() {
                     let current = tokens.at(cursor);
                     if current.kind == TokenKind::Punct && current.text(source) == ";" {
-                        self.skipped[cursor] = true;
+                        self.skipped.set(cursor);
                         break;
                     }
                     if cursor > index + 1 && current.has_line_break_before() {
                         break;
                     }
-                    self.skipped[cursor] = true;
+                    self.skipped.set(cursor);
                     cursor += 1;
                 }
                 chain.clear();

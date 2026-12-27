@@ -3,7 +3,7 @@
 
 use super::super::syntax::{is_keyword, parameter_names_from_tokens};
 use super::super::token::{TokenKind, TokenSlice};
-use super::RawBinding;
+use super::{RawBinding, SkippedMask};
 use crate::application::relationship::types::BindingKind;
 use crate::application::types::ByteRange;
 use crate::engine::cancel::CancelToken;
@@ -150,7 +150,7 @@ pub(super) fn collect_nested_bindings(
     source: &str,
     language: Language,
     tokens: TokenSlice<'_>,
-    skipped: &mut [bool],
+    skipped: &mut SkippedMask,
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
     max_bindings: usize,
@@ -272,9 +272,7 @@ pub(super) fn collect_nested_bindings(
                         bindings,
                         bindings_truncated,
                     );
-                    if let Some(slot) = skipped.get_mut(index + 1) {
-                        *slot = true;
-                    }
+                    skipped.set(index + 1);
                     add_params(
                         source,
                         language,
@@ -343,7 +341,7 @@ pub(super) fn collect_nested_bindings(
                 );
             } else if let Some((param_index, name)) = param_indices
                 && let Some(param_token) = tokens.get(param_index)
-                && !skipped.get(param_index).copied().unwrap_or(false)
+                && !skipped.get(param_index)
             {
                 push(
                     name,
@@ -356,9 +354,7 @@ pub(super) fn collect_nested_bindings(
                     bindings,
                     bindings_truncated,
                 );
-                if let Some(slot) = skipped.get_mut(param_index) {
-                    *slot = true;
-                }
+                skipped.set(param_index);
             }
             index += 1;
             continue;
@@ -374,7 +370,7 @@ fn add_params(
     tokens: TokenSlice<'_>,
     open: usize,
     close: usize,
-    skipped: &mut [bool],
+    skipped: &mut SkippedMask,
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
     push: &mut impl FnMut(&str, BindingKind, ByteRange, ByteRange, &mut Vec<RawBinding>, &mut bool),
@@ -412,7 +408,7 @@ fn add_params(
         }) else {
             continue;
         };
-        if skipped.get(token_index).copied().unwrap_or(false) {
+        if skipped.get(token_index) {
             continue;
         }
         let Some(name) = source.get(start as usize..end as usize) else {
@@ -426,9 +422,7 @@ fn add_params(
             bindings,
             bindings_truncated,
         );
-        if let Some(slot) = skipped.get_mut(token_index) {
-            *slot = true;
-        }
+        skipped.set(token_index);
     }
 }
 

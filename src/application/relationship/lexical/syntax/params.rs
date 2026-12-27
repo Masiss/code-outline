@@ -233,18 +233,20 @@ fn declaration_parameter_bounds<D: DeclarationRef + ?Sized>(
     )
 }
 
-pub(in crate::application::relationship) fn parameter_names_for_declaration<
+pub(in crate::application::relationship) fn parameter_names_for_declaration_into<
     D: DeclarationRef + ?Sized,
 >(
     source: &str,
     language: Language,
     tokens: TokenSlice<'_>,
     declaration: &D,
-) -> Vec<(u32, u32)> {
+    names: &mut Vec<(u32, u32)>,
+) {
+    names.clear();
     let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
-        return Vec::new();
+        return;
     };
-    parameter_names_from_tokens(source, language, tokens, open, close)
+    parameter_names_from_tokens_into(source, language, tokens, open, close, names);
 }
 
 pub(in crate::application::relationship) fn parameter_shape_from_tokens(
@@ -434,15 +436,28 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
     open: usize,
     close: usize,
 ) -> Vec<(u32, u32)> {
+    let mut names = Vec::new();
+    parameter_names_from_tokens_into(source, language, tokens, open, close, &mut names);
+    names
+}
+
+pub(in crate::application::relationship) fn parameter_names_from_tokens_into(
+    source: &str,
+    language: Language,
+    tokens: TokenSlice<'_>,
+    open: usize,
+    close: usize,
+    names: &mut Vec<(u32, u32)>,
+) {
+    names.clear();
     if open >= close || close >= tokens.len() {
-        return Vec::new();
+        return;
     }
     let profile = match language {
         Language::Vue | Language::Svelte => Language::TypeScript,
         other => other,
     };
     let inside = tokens.slice(open + 1..close);
-    let mut names = Vec::new();
     let mut segment_start = 0usize;
     let mut round = 0usize;
     let mut square = 0usize;
@@ -474,7 +489,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
                         0,
                         profile,
                         inside.slice(segment_start..index),
-                        &mut names,
+                        names,
                     );
                     segment_start = index + 1;
                 }
@@ -483,15 +498,8 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
         }
     }
     if segment_start < inside.len() {
-        collect_param_names(
-            source,
-            0,
-            profile,
-            inside.slice(segment_start..),
-            &mut names,
-        );
+        collect_param_names(source, 0, profile, inside.slice(segment_start..), names);
     }
     names.sort_by_key(|(start, _)| *start);
     names.dedup_by_key(|(start, _)| *start);
-    names
 }

@@ -10,7 +10,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
         language: Language,
         tokens: TokenSlice<'t>,
         declarations: &[D],
-        mut skipped: Vec<bool>,
+        mut skipped: SkippedMask,
         import_bindings: HashMap<String, ()>,
         limits: RelationshipLimits,
         compute_argument_shape: bool,
@@ -37,14 +37,19 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             .collect();
         decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
         let mut decl_scopes = DeclScopeRanges::with_declarations(declarations.len());
-        let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
+        let mut parameter_scratch: Vec<(u32, u32)> = Vec::new();
         let mut bindings = Vec::new();
         let mut bindings_truncated = false;
         let mut nested_ranges = Vec::new();
         for (index, declaration) in declarations.iter().enumerate() {
-            for (start, end) in
-                parameter_names_for_declaration(source, language, tokens, declaration)
-            {
+            parameter_names_for_declaration_into(
+                source,
+                language,
+                tokens,
+                declaration,
+                &mut parameter_scratch,
+            );
+            for &(start, end) in &parameter_scratch {
                 let Some(name) = source.get(start as usize..end as usize) else {
                     bindings_truncated = true;
                     continue;
@@ -64,21 +69,32 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                     bindings_truncated = true;
                 }
                 decl_scopes.push_initial(index, ByteRange { start, end });
-                parameter_ranges.push((start, end));
             }
         }
-        parameter_ranges.sort_unstable();
-        if !parameter_ranges.is_empty() {
+        if !decl_scopes.ranges.is_empty() {
+            let sorted_copy;
+            let parameter_ranges: &[ByteRange] =
+                if decl_scopes.ranges.is_sorted_by_key(|range| range.start) {
+                    &decl_scopes.ranges
+                } else {
+                    sorted_copy = {
+                        let mut ranges = decl_scopes.ranges.clone();
+                        ranges.sort_unstable_by_key(|range| range.start);
+                        ranges
+                    };
+                    &sorted_copy
+                };
             let mut cursor = 0usize;
             for (token_index, token) in tokens.iter().enumerate() {
-                while cursor < parameter_ranges.len() && parameter_ranges[cursor].1 <= token.start {
+                while cursor < parameter_ranges.len() && parameter_ranges[cursor].end <= token.start
+                {
                     cursor += 1;
                 }
-                if let Some(&(start, end)) = parameter_ranges.get(cursor)
-                    && token.start < end
-                    && token.end > start
+                if let Some(range) = parameter_ranges.get(cursor)
+                    && token.start < range.end
+                    && token.end > range.start
                 {
-                    skipped[token_index] = true;
+                    skipped.set(token_index);
                 }
             }
         }

@@ -3042,3 +3042,52 @@ stride bounds relex work to a handful of tokens.
   canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 100.41 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 62 — Compact analyzer scratch state for active relationship extraction (2026-12-27)
+
+### Problem / structure
+After checkpoints 59–61 the remaining active-extraction transient peak on
+large-5m was ~24–28 MB, dominated by analyzer/resolver work tables: a
+`Vec<bool>` token-skip table (2.2 MB), a `HashMap<&str, Candidates>` whose
+`Candidates` enum carried a `Vec<usize>` for every declaration name (~10 MB
+resolver build RSS), a duplicated sorted parameter-range vector, and per-
+declaration parameter-name `Vec` allocations during setup.
+
+### Change
+- `parameter_names_for_declaration_into` fills a reusable setup scratch vector
+  per declaration instead of allocating a tiny `Vec` for each of 104,694
+  declarations; declaration-scope parameter ranges reuse the flat scope arena
+  directly for the skipped-token sweep when already sorted (copy-sort fallback
+  preserves ordering guarantees).
+- `UsageResolver::by_name` now stores `u32` declaration indices with a
+  `MULTIPLE_CANDIDATES` sentinel instead of `Candidates` (unique/many enum with
+  `Vec`); resolution only needs unique target vs ambiguous vs unresolved.
+  Qualified candidates and `declaration_order` use compact `u32` indices; the
+  now-unused `Candidates` helper was removed.
+- Token skipping in the lexical analyzer uses a bitset (`SkippedMask`) instead
+  of `Vec<bool>`, preserving get/set/range semantics across setup, nested
+  bindings and the analyzer loop.
+
+### Parity and measurements (release, frozen corpora)
+- Full relationship snapshot oracle: **13,714/13,714 exact** vs
+  `/tmp/opencode/snapshot_scanner.tsv`.
+- Large-5m stage probe (checkpoint 61 baseline vs final):
+  - `rel_active` transient peak **28,438,377 → 24,777,350 B** (−3,661,027 B,
+    −12.9%);
+  - stage HWM **72,288 → 68,268 KiB** (−4,020 KiB, −5.6%).
+- Helper `context` release large-5m:
+  - HWM **73,144 → 69,520 KiB** (−3,624 KiB, −5.0%);
+  - RSS ~61.2 MB unchanged (transient peak reduction; retained snapshot
+    unchanged);
+  - single-run latency noisy under host load (no latency claim).
+- Helper `context` + 4 alternating edits: HWM **91,960 → 92,144 KiB**
+  (effectively unchanged/noise within run); all context+edit response JSON
+  SHA-256 exact matches (4/4) including work counters.
+- Helper protocol **47/47 PASS**.
+
+### Verification
+- Frozen 13,714-file relationship oracle exact; helper protocol 47/47;
+  context/edit response hashes exact; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 107.40 s,
+  package-list hygiene). M32 remains OPEN.

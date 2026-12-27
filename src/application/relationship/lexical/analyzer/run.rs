@@ -84,13 +84,9 @@ pub(in crate::application::relationship) fn analyze<'a, 'c, D: DeclarationRef>(
             exports.push(export.clone());
         }
     }
-    let mut skipped = vec![false; tokens.len()];
+    let mut skipped = SkippedMask::new(tokens.len());
     for (start, end) in &import_scan.skipped {
-        let start = (*start).min(skipped.len());
-        let end = (*end).min(skipped.len());
-        for slot in &mut skipped[start..end] {
-            *slot = true;
-        }
+        skipped.set_range(*start, *end);
     }
     let site_usages = setup::site_usages(source, &site_name_ranges, limits);
     let usage_capacity = if usage_consumer.is_some() {
@@ -98,9 +94,9 @@ pub(in crate::application::relationship) fn analyze<'a, 'c, D: DeclarationRef>(
     } else {
         tokens
             .iter()
-            .zip(&skipped)
-            .filter(|(token, skipped)| {
-                !**skipped
+            .enumerate()
+            .filter(|(index, token)| {
+                !skipped.get(*index)
                     && token.kind == super::super::token::TokenKind::Ident
                     && !is_keyword(language, token.text(source))
             })

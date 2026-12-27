@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::super::decl_ref::DeclarationRef;
 use super::super::lexical::{RawHint, RawUsage};
 use super::super::types::{RelationshipEvidence, RelationshipLimits, RelationshipUsage, UsageForm};
-use super::helpers::{Candidates, chain_key};
+use super::helpers::chain_key;
 use crate::application::types::ByteRange;
 
 pub(super) trait UsageSink {
@@ -72,16 +72,18 @@ impl UsageSink for FullUsageSink {
     }
 }
 
+const MULTIPLE_CANDIDATES: u32 = u32::MAX;
+
 pub(super) struct UsageResolver<'d, D: DeclarationRef> {
     source: &'d str,
     declarations: &'d [D],
-    by_name: HashMap<&'d str, Candidates>,
-    qualified: Option<HashMap<String, Vec<usize>>>,
+    by_name: HashMap<&'d str, u32>,
+    qualified: Option<HashMap<String, Vec<u32>>>,
     name_ranges: Vec<ByteRange>,
-    declaration_order: Vec<usize>,
+    declaration_order: Vec<u32>,
     declaration_cursor: usize,
     name_range_cursor: usize,
-    active_declarations: Vec<usize>,
+    active_declarations: Vec<u32>,
     total_usages: usize,
     usages_truncated: bool,
     names_only: bool,
@@ -95,13 +97,14 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
         names_only: bool,
         remote_only: bool,
     ) -> Self {
-        let mut by_name: HashMap<&'d str, Candidates> = HashMap::new();
+        let mut by_name: HashMap<&'d str, u32> = HashMap::new();
         for (index, declaration) in declarations.iter().enumerate() {
             let name = declaration.name(source);
+            let encoded = u32::try_from(index).unwrap_or(MULTIPLE_CANDIDATES);
             by_name
                 .entry(name)
-                .and_modify(|candidates| candidates.push(index))
-                .or_insert(Candidates::One(index));
+                .and_modify(|candidate| *candidate = MULTIPLE_CANDIDATES)
+                .or_insert(encoded);
         }
         let mut name_ranges: Vec<ByteRange> = declarations
             .iter()
@@ -110,12 +113,12 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
         if !name_ranges.is_sorted_by_key(|range| range.start) {
             name_ranges.sort_by_key(|range| range.start);
         }
-        let mut declaration_order: Vec<usize> = Vec::new();
+        let mut declaration_order: Vec<u32> = Vec::new();
         if !names_only {
-            declaration_order.extend(0..declarations.len());
-            let ordered = declaration_order.is_sorted_by(|&left, &right| {
-                let left = &declarations[left];
-                let right = &declarations[right];
+            declaration_order.extend((0..declarations.len()).map(|index| index as u32));
+            let ordered = declaration_order.iter().is_sorted_by(|&&left, &&right| {
+                let left = &declarations[left as usize];
+                let right = &declarations[right as usize];
                 let left_range = left.range();
                 let right_range = right.range();
                 left_range.start < right_range.start
@@ -123,8 +126,8 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
             });
             if !ordered {
                 declaration_order.sort_by(|&left, &right| {
-                    let left_range = declarations[left].range();
-                    let right_range = declarations[right].range();
+                    let left_range = declarations[left as usize].range();
+                    let right_range = declarations[right as usize].range();
                     left_range
                         .start
                         .cmp(&right_range.start)
@@ -191,27 +194,25 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
         let enclosing = if names_only {
             None
         } else {
-            while self
-                .active_declarations
-                .last()
-                .is_some_and(|&declaration| declarations[declaration].range().end <= raw_start)
-            {
+            while self.active_declarations.last().is_some_and(|&declaration| {
+                declarations[declaration as usize].range().end <= raw_start
+            }) {
                 self.active_declarations.pop();
             }
             while self.declaration_cursor < self.declaration_order.len()
-                && declarations[self.declaration_order[self.declaration_cursor]]
+                && declarations[self.declaration_order[self.declaration_cursor] as usize]
                     .range()
                     .start
                     <= raw_start
             {
                 let declaration_index = self.declaration_order[self.declaration_cursor];
                 self.declaration_cursor += 1;
-                if declarations[declaration_index].range().end <= raw_start {
+                if declarations[declaration_index as usize].range().end <= raw_start {
                     continue;
                 }
                 while self.active_declarations.last().is_some_and(|&active| {
-                    declarations[active].range().end
-                        <= declarations[declaration_index].range().start
+                    declarations[active as usize].range().end
+                        <= declarations[declaration_index as usize].range().start
                 }) {
                     self.active_declarations.pop();
                 }
@@ -221,10 +222,10 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
                 .iter()
                 .rev()
                 .find(|&&declaration| {
-                    declarations[declaration].range().start <= raw_start
-                        && raw.end <= declarations[declaration].range().end
+                    let range = declarations[declaration as usize].range();
+                    range.start <= raw_start && raw.end <= range.end
                 })
-                .map(|&declaration| declaration as u32)
+                .copied()
         };
         match raw.hint {
             RawHint::LocalBinding => {
@@ -270,21 +271,23 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
             } else {
                 self.by_name
                     .get(raw.name)
-                    .is_none_or(|candidates| candidates.as_slice().len() != 1)
+                    .is_none_or(|&candidate| candidate == MULTIPLE_CANDIDATES)
             };
             if remote_eligible {
                 sink.push_remote_name(raw.name);
             }
             return true;
         }
-        let candidates = if raw.qualified {
+        let (evidence, target) = if raw.hint == RawHint::ImportedCandidate {
+            (RelationshipEvidence::ImportedCandidate, None)
+        } else if raw.qualified {
             let map = self.qualified.get_or_insert_with(|| {
-                let mut built: HashMap<String, Vec<usize>> = HashMap::new();
+                let mut built: HashMap<String, Vec<u32>> = HashMap::new();
                 for declaration_index in 0..declarations.len() {
                     built
                         .entry(chain_key(source, declarations, declaration_index))
                         .or_default()
-                        .push(declaration_index);
+                        .push(declaration_index as u32);
                 }
                 built
             });
@@ -298,26 +301,19 @@ impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
                     found = map.get(&stripped).map(Vec::as_slice).unwrap_or(&[]);
                 }
             }
-            found
-        } else {
-            self.by_name
-                .get(raw.name)
-                .map(Candidates::as_slice)
-                .unwrap_or(&[])
-        };
-        let (evidence, target) = if raw.hint == RawHint::ImportedCandidate {
-            (RelationshipEvidence::ImportedCandidate, None)
-        } else if candidates.len() == 1 {
-            let evidence = if raw.qualified {
-                RelationshipEvidence::QualifiedCandidate
+            if found.len() == 1 {
+                (RelationshipEvidence::QualifiedCandidate, Some(found[0]))
+            } else if found.len() > 1 {
+                (RelationshipEvidence::Ambiguous, None)
             } else {
-                RelationshipEvidence::LexicalCandidate
-            };
-            (evidence, Some(candidates[0] as u32))
-        } else if candidates.len() > 1 {
-            (RelationshipEvidence::Ambiguous, None)
+                (RelationshipEvidence::Unresolved, None)
+            }
         } else {
-            (RelationshipEvidence::Unresolved, None)
+            match self.by_name.get(raw.name).copied() {
+                Some(MULTIPLE_CANDIDATES) => (RelationshipEvidence::Ambiguous, None),
+                Some(index) => (RelationshipEvidence::LexicalCandidate, Some(index)),
+                None => (RelationshipEvidence::Unresolved, None),
+            }
         };
         let form = form_of(raw);
         self.total_usages = self.total_usages.saturating_add(1);

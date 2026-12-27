@@ -109,9 +109,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 self.bindings_truncated = true;
             }
         }
-        if let Some(skip) = self.skipped.get_mut(binding.index) {
-            *skip = true;
-        }
+        self.skipped.set(binding.index);
     }
 
     pub(super) fn is_locally_bound(&self, name: &str, _offset: u32) -> bool {

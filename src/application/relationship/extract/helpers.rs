@@ -7,31 +7,6 @@ use crate::outline::ParseResult;
 use super::super::decl_ref::DeclarationRef;
 use super::super::types::SymbolVisibility;
 
-#[derive(Clone, Debug)]
-pub(super) enum Candidates {
-    One(usize),
-    Many(Vec<usize>),
-}
-
-impl Candidates {
-    pub(super) fn push(&mut self, index: usize) {
-        match self {
-            Self::One(existing) => {
-                let existing = *existing;
-                *self = Self::Many(vec![existing, index]);
-            }
-            Self::Many(indices) => indices.push(index),
-        }
-    }
-
-    pub(super) fn as_slice(&self) -> &[usize] {
-        match self {
-            Self::One(index) => std::slice::from_ref(index),
-            Self::Many(indices) => indices,
-        }
-    }
-}
-
 pub(super) fn chain_key<D: DeclarationRef>(
     source: &str,
     declarations: &[D],
