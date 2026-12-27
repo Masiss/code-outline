@@ -1355,6 +1355,8 @@ has identical kind/range/signature/scope structure.
   representation levers. No production encoding change retained from this probe
   beyond the source ownership improvement.
 
-### Canonical verification
-- To rerun after commit; previous checkpoint 31 canonical gate PASS on `b31f6c9`
-  (617.63s grammar-dev qualification, package hygiene).
+### Canonical verification (checkpoint 32 source)
+- `tools/check.sh` PASS on `d9e7f23` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 615.78s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
