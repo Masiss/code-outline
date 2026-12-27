@@ -4696,3 +4696,40 @@ two state models are unnecessary synchronization/duplication boundaries.
   (rustfmt, architecture rules, full clippy matrix, default/analysis/
   application suites, release grammar qualification 7 tests in 87.20 s,
   package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 93 — Selective overlap of Core validation and relationship preparation on large JS/TS open (2026-12-27)
+
+### Hypothesis / architecture question
+For newly opened large JS/TS documents the helper serializes Core summary
+validation/lowering (~180–200 ms) before active relationship extraction
+(~80–100 ms), although the relationship path only needs parsed declarations
+and tokens and can run concurrently. Prototype selective execution: for new
+JS/TS docs >=512 KiB, run Core summary open/lowering on the main thread while a
+worker runs streaming declaration projection (`parse_outline`) and compact
+relationship snapshot preparation (`RelationshipIndex::upsert_active_parsed_verified`
+with scanner fallback); reuse worker parsed artifact only if Core lowering
+falls back. Small files keep the sequential path to avoid thread/duplicate
+projection overhead.
+
+### Result / evidence
+- Large 5 MB corpus helper `context` open (paired runs, both orders):
+  - Baseline c106: **348–391 ms** (median ~356.7 ms), HWM **~66.4 MB**,
+    RSS after open ~62 MB.
+  - Overlapped c107: **250–280 ms** (median ~258–264 ms), ~**27% lower wall
+    latency**; HWM **~80.0 MB** (+~13.4 MB transient), RSS ~69 MB.
+  - Tradeoff recorded: +~13 MB transient duplicate worker tokens/parsed and
+    extra CPU work are bounded to this large-open fast path; threshold 512 KiB.
+- Response parity: large `context` + 3 rename edits **4/4 JSON SHA-256 exact**
+  (`73171f6e052b`, `1b7273640029`, `503448429524`, `85fc8a5c1984`); small
+  numeric-edit fixture exact; 9,000 corpus 0 diffs
+  (`2938e90394f9b615`); 48 JS/TS fixture 0 diffs (`b250967a5aaa3e00`);
+  Python 500 corpus 0 diffs (`5ee47fbf0acf94ac`).
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper protocol tests 47/47 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper protocol 47/47;
+  default/scale helper parity exact; canonical `tools/check.sh` PASS (rustfmt,
+  architecture rules, full clippy matrix, default/analysis/application
+  suites, release grammar qualification 7 tests in 97.99 s, package-list
+  hygiene). M32 remains OPEN.

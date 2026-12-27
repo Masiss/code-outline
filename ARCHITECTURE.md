@@ -782,7 +782,12 @@ index behind a validated filesystem provider (symlink/excluded-path/root
 checks) with a 16 MiB cache in both default and `--scale` modes, paired with
 the compact `RelationshipIndex` active/passive store, so the helper no longer
 maintains eager `WorkspaceIndex` or bounded `RelationshipWorkspace` state
-duplicates; those APIs remain available to library consumers.
+duplicates; those APIs remain available to library consumers. For newly
+opened large (>=512 KiB) JavaScript/TypeScript documents, helper open overlaps
+Core summary validation/lowering with a worker's streaming declaration parse
+and compact relationship snapshot preparation, bounded to that threshold so
+small-file opens avoid thread/duplicate-projection overhead; the worker parsed
+artifact is reused only if Core lowering falls back.
 Helper scale live-check target snapshots reuse that verified source+parsed cache
 when present and seed it on the first parse, so repeated checks avoid repeated
 legacy parsing while still reading/validating source identity and retaining no

@@ -1035,16 +1035,65 @@ impl Service {
             .flatten();
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
-            let opened = match parsed.as_ref() {
-                Some(parsed) => self.runtime.open_with_bound_parsed_shared(
-                    language,
-                    Arc::clone(&source),
-                    Arc::clone(parsed),
-                ),
-                None if core_lowering_allowed(language, source.len()) => self
-                    .runtime
-                    .open_shared_with_declaration_lowering(language, Arc::clone(&source)),
-                None => self.runtime.open_shared(language, Arc::clone(&source)),
+            let parallel_open = parsed.is_none()
+                && core_lowering_allowed(language, source.len())
+                && matches!(language, Language::JavaScript | Language::TypeScript)
+                && source.len() >= 512 * 1024;
+            let (opened, worker_parsed, parallel_relationship) = if parallel_open {
+                let runtime = &mut self.runtime;
+                let relationship = &mut self.relationship;
+                let root = &self.root;
+                let worker_source = Arc::clone(&source);
+                std::thread::scope(|scope| {
+                    let worker = scope.spawn(move || {
+                        let parsed_worker =
+                            parse_outline(&worker_source, language).ok().map(Arc::new);
+                        let relationship_update = match parsed_worker.as_deref() {
+                            Some(parsed_worker) => {
+                                let provider = |path: &str| {
+                                    std::fs::read_to_string(root.join(path)).ok()
+                                };
+                                relationship
+                                    .upsert_active_parsed_verified(
+                                        relative,
+                                        language,
+                                        1,
+                                        verified,
+                                        None,
+                                        parsed_worker,
+                                        None,
+                                        RelationshipUpdateContext {
+                                            before: None,
+                                            source_provider: &provider,
+                                        },
+                                    )
+                                    .ok()
+                            }
+                            None => None,
+                        };
+                        (parsed_worker, relationship_update)
+                    });
+                    let opened = runtime.open_shared_with_declaration_lowering(
+                        language,
+                        Arc::clone(&source),
+                    );
+                    let (worker_parsed, relationship_update) =
+                        worker.join().unwrap_or((None, None));
+                    (opened, worker_parsed, Some(relationship_update))
+                })
+            } else {
+                let opened = match parsed.as_ref() {
+                    Some(parsed) => self.runtime.open_with_bound_parsed_shared(
+                        language,
+                        Arc::clone(&source),
+                        Arc::clone(parsed),
+                    ),
+                    None if core_lowering_allowed(language, source.len()) => self
+                        .runtime
+                        .open_shared_with_declaration_lowering(language, Arc::clone(&source)),
+                    None => self.runtime.open_shared(language, Arc::clone(&source)),
+                };
+                (opened, None, None)
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
@@ -1058,9 +1107,9 @@ impl Service {
                     .flatten()
                 {
                     effective_parsed = Some(lowered);
-                } else if let Some(legacy) =
+                } else if let Some(legacy) = worker_parsed.or_else(|| {
                     parse_outline(&source, language).ok().map(Arc::new)
-                {
+                }) {
                     let _ = self.runtime.cache_outline_artifact_shared(
                         snapshot.document_id,
                         snapshot.revision,
@@ -1069,49 +1118,55 @@ impl Service {
                     effective_parsed = Some(legacy);
                 }
             }
-            let runtime_tokens = self
-                .runtime
-                .core_lexed_tokens(snapshot.document_id, snapshot.revision)
-                .ok()
-                .flatten();
-            let relationship = match effective_parsed.as_deref() {
-                Some(parsed) => {
-                    let root = &self.root;
-                    let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
-                    self.relationship
-                        .upsert_active_parsed_verified(
+            let relationship = match parallel_relationship {
+                Some(Some(update)) => Some(update),
+                _ => {
+                    let runtime_tokens = self
+                        .runtime
+                        .core_lexed_tokens(snapshot.document_id, snapshot.revision)
+                        .ok()
+                        .flatten();
+                    match effective_parsed.as_deref() {
+                        Some(parsed) => {
+                            let root = &self.root;
+                            let provider =
+                                |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                            self.relationship
+                                .upsert_active_parsed_verified(
+                                    relative,
+                                    language,
+                                    snapshot.revision.0,
+                                    verified,
+                                    None,
+                                    parsed,
+                                    runtime_tokens,
+                                    RelationshipUpdateContext {
+                                        before: None,
+                                        source_provider: &provider,
+                                    },
+                                )
+                                .ok()
+                        }
+                        None => match self.relationship.index_snapshot_verified(
                             relative,
                             language,
                             snapshot.revision.0,
                             verified,
-                            None,
-                            parsed,
-                            runtime_tokens,
-                            RelationshipUpdateContext {
-                                before: None,
-                                source_provider: &provider,
-                            },
-                        )
-                        .ok()
+                        ) {
+                            Ok(()) => Some(code_outline::application::RelationshipUpdate {
+                                path: relative.to_owned(),
+                                revision: snapshot.revision.0,
+                                changed: false,
+                                recomputed: true,
+                                delta: RelationshipDelta::default(),
+                                cross_file_affected: Vec::new(),
+                                cross_file_truncated: false,
+                                cached_other_files: 0,
+                            }),
+                            Err(_) => None,
+                        },
+                    }
                 }
-                None => match self.relationship.index_snapshot_verified(
-                    relative,
-                    language,
-                    snapshot.revision.0,
-                    verified,
-                ) {
-                    Ok(()) => Some(code_outline::application::RelationshipUpdate {
-                        path: relative.to_owned(),
-                        revision: snapshot.revision.0,
-                        changed: false,
-                        recomputed: true,
-                        delta: RelationshipDelta::default(),
-                        cross_file_affected: Vec::new(),
-                        cross_file_truncated: false,
-                        cached_other_files: 0,
-                    }),
-                    Err(_) => None,
-                },
             };
             let identity = verified.identity();
             let evidence_revision = snapshot.revision.0;
