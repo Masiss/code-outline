@@ -2374,3 +2374,69 @@ JS slice with 6,276 declarations; 20 alternating rename edits; noisy host)
   rules, full clippy matrix, default/analysis/application suites, release
   grammar qualification 7 tests in 111.25s, package-list hygiene). M32 remains
   OPEN.
+
+## Checkpoint 50 — JSX tag/attribute projection and runtime lexical-document sharing cost model (2026-12-27)
+
+### Prototype extension (temporary; removed after measurement)
+- Extended the checkpoint-48 engine-owned coarse lexical projection prototype:
+  - canonical JSX tokens now include opening/closing delimiters, tag-name
+    identifiers (including member `.` punctuation), attribute-name identifiers,
+    `=`/quote punctuation and quoted attribute string tokens, while child text
+    remains String content and `{...}` expressions are recorded as
+    `JsxExpression` embedded spans and recursively projected;
+  - template `${...}` and Python f-string `{...}` semantics remain recursive
+    projection with explicit `TemplateExpression`/`FormatExpression` spans.
+- Re-ran the frozen snapshot parity oracle over the same 13,714 JS/TS/Python
+  fixture + corpus-50k files with a measurement-only relationship token adapter.
+
+### Frozen snapshot parity results
+- **28 snapshots differed (was 29 in checkpoint 48)**:
+  - JSX tag/attribute projection restored parity for the prior JSX regression:
+    `javascript_remaining_gap.js` returned to matching the frozen oracle
+    (2 usages) and dropped out of the diff set; closing/opening tag and
+    attribute identifiers now match the legacy lexical view.
+  - 24 files have positive usage deltas from embedded template/f-string
+    expressions (e.g. `javascript_templates.js` +9, `python_fstrings.py` +8,
+    `config.js` +41, `tar.js` +56, `verify-signatures.js` +53; two files also
+    gain a local binding from an embedded expression).
+  - 4 files have negative deltas from canonical regex lexing removing spurious
+    identifiers (`entry.js` −6, `cmd-list.js` −5, `javascript_modern.js` −3,
+    `javascript_supported.js` −3).
+  - Declarations changed 0 everywhere; no new JSX regression remains.
+
+### Runtime lexical-document sharing prototype measurements (release, large-5m)
+- Existing `DiagnosticSession` on frozen 5,242,607 B JS:
+  - `lex_tokens=2,198,574`, token capacity **26,382,888 B**, checkpoint bytes
+    **26,382,900 B**, state bytes 1,377 B, item_ranges 104,694, estimated
+    retained **59,058,348 B**.
+  - Core `Frontend::tokenize`: 2,198,574 tokens, p50 **59.15 ms** (includes
+    trivia).
+- Projection on same source: 1,308,675 tokens (no embedded spans), p50
+  **23.63 ms**, projected token Vec **15,704,100 B**; relationship `Token` Vec
+  estimate also ~15.70 MB (12 B/token).
+- Sharing implication: runtime already owns one canonical lossless token
+  document per revision, so a relationship analyzer consuming a borrowed view
+  could avoid the separate 23.6 ms projection build and the ~15.7 MB coarse
+  token vector (currently both stale scanner and projection allocate a
+  relationship token Vec). Merely mapping runtime tokens into another owned
+  `Vec<Token>` would keep the ~15.7 MB allocation; checkpoint-44 mapping costs
+  suggest it is not a clear latency win unless the analyzer reads the borrowed
+  runtime view directly.
+
+### Decision / next direction
+- Prototype not integrated; all temporary engine/relationship changes reverted.
+- The contract now addresses the JSX ownership gap: remaining frozen-oracle
+  deltas are exclusively intended embedded-expression discovery + canonical
+  regex corrections. These still need explicit product qualification/acceptance
+  before changing relationship facts.
+- Next: prototype a borrowed relationship token view over one runtime
+  `DiagnosticSession` lexical document (no second token Vec), measure helper
+  initial-open/context HWM/latency and 13,714-file frozen oracle parity, then
+  decide whether to qualify the 28 semantic corrections and integrate.
+
+### Verification
+- Temporary prototype changes reverted; working tree contains only this log.
+- `cargo fmt --all -- --check`, `cargo check --features application`,
+  `git diff --check` PASS after revert.
+- Canonical `tools/check.sh` last PASS on `4acdb7a` (checkpoint 49); not rerun
+  per AGENTS docs-only rule. M32 remains OPEN.
