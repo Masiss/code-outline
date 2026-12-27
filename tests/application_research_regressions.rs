@@ -425,3 +425,25 @@ function assigned(x) { x = "s"; call(x); }
         ]
     );
 }
+
+#[test]
+fn outline_line_insertion_inside_block_comment_falls_back() {
+    let before_text = "/* comment\n*/\nfunction real() { return 1; }\n";
+    let insert_at = before_text.find('\n').unwrap() as u32 + 1;
+    let edit = Edit::new(insert_at, insert_at, "const fake = 1;\n");
+    let after_text = edit.apply(before_text).unwrap();
+    let before = parse_outline(before_text, Language::JavaScript).unwrap();
+    let fresh = parse_outline(&after_text, Language::JavaScript).unwrap();
+    assert_eq!(fresh.declarations.len(), 1);
+    let reused = incremental_outline_parse(
+        Language::JavaScript,
+        before_text,
+        &before,
+        &edit,
+        &after_text,
+    );
+    assert!(
+        reused.is_none(),
+        "line insertion inside a comment must not publish a declaration absent from fresh parse"
+    );
+}

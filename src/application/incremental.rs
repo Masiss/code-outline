@@ -46,7 +46,12 @@ pub fn incremental_outline_parse(
         return None;
     }
     if edit.start == edit.end {
-        return insert_declaration_line(language, before_source, before, edit, after_source);
+        // Line insertion cannot be certified from declaration facts alone: the
+        // insertion point may lie inside a comment, string or expression, so
+        // application-level reuse would publish declarations absent from fresh
+        // parsing. Require a fresh parse until the language frontend owns a
+        // contextual certificate.
+        return None;
     }
     if edit.replacement.is_empty() {
         return delete_declaration_line(language, before_source, before, edit, after_source);
@@ -117,109 +122,6 @@ fn standalone_declarations(
     }
     declarations.sort_by_key(|declaration| declaration.range.start());
     Some(declarations)
-}
-
-fn insert_declaration_line(
-    language: Language,
-    before_source: &str,
-    before: &ParseResult,
-    edit: &Edit,
-    after_source: &str,
-) -> Option<ParseResult> {
-    if !before.diagnostics.is_empty() {
-        return None;
-    }
-    let pos = edit.start as usize;
-    if pos > 0 && before_source.as_bytes().get(pos - 1) != Some(&b'\n') {
-        return None;
-    }
-    let replacement = edit.replacement.as_str();
-    if !replacement.ends_with('\n') || replacement[..replacement.len() - 1].contains('\n') {
-        return None;
-    }
-    for declaration in &before.declarations {
-        if declaration.range.start() < edit.start && edit.start < declaration.range.end() {
-            return None;
-        }
-    }
-    for documentation in &before.documentation_fragments {
-        if documentation.range.start() < edit.start && edit.start < documentation.range.end() {
-            return None;
-        }
-    }
-    let insert_index = before
-        .declarations
-        .iter()
-        .take_while(|declaration| declaration.range.start() < edit.start)
-        .count();
-    if before.declarations[insert_index..]
-        .iter()
-        .any(|declaration| declaration.range.start() < edit.start)
-    {
-        return None;
-    }
-    let inserted = standalone_declarations(language, replacement, edit.start, insert_index as u32)?;
-    let line_end = edit.start + u32::try_from(replacement.len()).ok()?;
-    if inserted
-        .iter()
-        .any(|declaration| declaration.range.end() > line_end)
-    {
-        return None;
-    }
-    let inserted_len = inserted.len() as u32;
-    let delta = replacement.len() as i64;
-    let new_len = before.declarations.len() as u32 + inserted_len;
-    let shift_scope = |scope: Option<ScopeId>| {
-        map_scope(scope, |index| {
-            if index >= insert_index as u32 {
-                index.checked_add(inserted_len)
-            } else {
-                Some(index)
-            }
-        })
-    };
-    let mut output = Vec::with_capacity(new_len as usize);
-    for declaration in &before.declarations {
-        let range_delta = if declaration.range.start() >= edit.start {
-            delta
-        } else {
-            0
-        };
-        let mapped = Declaration {
-            kind: declaration.kind,
-            name: shifted_range(declaration.name, range_delta)?,
-            range: shifted_range(declaration.range, range_delta)?,
-            signature: shifted_range(declaration.signature, range_delta)?,
-            parent_scope: shift_scope(declaration.parent_scope)?,
-            own_scope: shift_scope(declaration.own_scope)?,
-            documentation: match declaration.documentation {
-                Some(range) => Some(shifted_range(range, range_delta)?),
-                None => None,
-            },
-        };
-        output.push(mapped);
-    }
-    for (offset, declaration) in inserted.into_iter().enumerate() {
-        output.insert(insert_index + offset, declaration);
-    }
-    let mut documentation = before.documentation_fragments.clone();
-    for fragment in &mut documentation {
-        if fragment.range.start() >= edit.start {
-            fragment.range = shifted_range(fragment.range, delta)?;
-        }
-        if let Some(index) = &mut fragment.declaration_index
-            && *index >= insert_index
-        {
-            *index += inserted_len as usize;
-        }
-    }
-    let _ = after_source;
-    let _ = new_len;
-    Some(ParseResult {
-        declarations: output,
-        documentation_fragments: documentation,
-        diagnostics: Vec::new(),
-    })
 }
 
 fn delete_declaration_line(

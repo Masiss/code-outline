@@ -787,3 +787,46 @@ replacement.
   runtime/workspace/adapter/mixed/serde suites, grammar-dev qualification
   (7 tests, ~652s), package hygiene. No source changes after this gate except
   this log record.
+
+
+## Checkpoint 21 — re-verification audit: uncertified outline line-insertion reuse removed (2026-12-27)
+
+Inputs re-read: canonical docs, Astra independent review, research log. The Luna
+independent audit reports referenced by the task were not present in the
+workspace at session start (no matching files under repository, home, or temp
+research paths); findings below were independently re-verified against current
+source and recorded as non-normative evidence when available.
+
+### Finding (verified defect, not a hypothesis)
+`application::incremental_outline_parse` accepted line insertion based only on
+declaration overlap and parsing the inserted line standalone. Counterexample:
+source `"/* comment\n*/\nfunction real() { return 1; }\n"`, insert
+`"const fake = 1;\n"` after the first newline (inside the block comment). The
+reuse path returned declarations `[fake, real]` while fresh `parse_outline`
+returned only `[real]`. Root cause: application declaration facts cannot certify
+lexical/comment/string/expression context; this is language-frontend knowledge.
+
+### Change
+- Removed `insert_declaration_line` reuse from `incremental_outline_parse`;
+  line insertion now returns `None` and callers fresh-parse until a
+  frontend-owned contextual certificate exists. Kept numeric same-length reuse
+  (digits outside declaration signatures, verified against fresh parse) and
+  declaration-line deletion (requires existing declarations exactly matching
+  standalone parsed line).
+- Added regression `outline_line_insertion_inside_block_comment_falls_back`
+  (`application_research_regressions` now 10).
+
+### Independent probes (temporary examples removed)
+- RelationshipWorkspace active incremental fuzz: 3,200 deterministic random
+  edits across JS/TS/Python/Rust sources; compared updated snapshot against
+  fresh workspace snapshot; 0 mismatches (patch/reject fallback conservative).
+- Core-derived Python declaration prototype vs legacy `parse_outline` on 31
+  fixture files: 21/31 files exact on declarations; remaining differences were
+  mostly legacy trailing-comment range behavior and one legacy class-body bound
+  quirk, not missing Core declaration structure. This supports a future
+  language-owned Core declaration lowering experiment, but exact legacy parity
+  requires resolving legacy quirks/compatibility rather than copying them.
+
+### Verification
+- 119 unit tests and `application_research_regressions` 10 pass; application
+  clippy and architecture rules to recheck before commit.

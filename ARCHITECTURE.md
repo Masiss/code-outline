@@ -611,6 +611,9 @@ analysis); helper compact snapshots include the same fields.
 
 Application outline fast paths may reuse spans only with frontend/language-owned
 certification; application code must not maintain copied keyword/syntax lists.
+Line insertion/deletion reuse requires lexical certification that the edit
+boundary is not inside a comment/string/expression; uncertified insertion falls
+back to fresh parsing.
 Workspace/relationship incremental updates must validate reused declaration
 facts against the fresh frontend parse and recompute name-dependent semantic
 attributes (for example Python/Go visibility/export) before publishing.
