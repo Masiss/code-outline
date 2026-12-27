@@ -10,6 +10,7 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
     limits: RelationshipLimits,
     annotate_semantics: bool,
     names_only: bool,
+    compact_ranges: bool,
     cancel: Option<&CancelToken>,
     usage_consumer: Option<&'c mut dyn FnMut(RawUsage<'a>)>,
 ) -> Result<Analysis<'a>, RelationshipError> {
@@ -22,6 +23,8 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
         }
     }
     let mut imports = Vec::new();
+    let mut import_ranges = Vec::new();
+    let mut site_name_ranges = Vec::new();
     let mut imports_truncated = false;
     for import in &import_scan.imports {
         if imports.len() >= limits.max_imports_per_file {
@@ -44,9 +47,17 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
         if import.kind == RelationshipImportKind::SideEffect || import.local_name.is_none() {
             // Still retained as a side-effect/include fact below.
         }
-        imports.push(import.clone());
+        if compact_ranges {
+            import_ranges.push(import.range);
+        } else {
+            imports.push(import.clone());
+        }
+        if let Some(range) = import.name_range {
+            site_name_ranges.push(range);
+        }
     }
     let mut exports = Vec::new();
+    let mut export_ranges = Vec::new();
     let mut exports_truncated = false;
     for export in &import_scan.exports {
         if exports.len() >= limits.max_exports_per_file {
@@ -66,7 +77,11 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
             exports_truncated = true;
             continue;
         }
-        exports.push(export.clone());
+        if compact_ranges {
+            export_ranges.push(export.range);
+        } else {
+            exports.push(export.clone());
+        }
     }
     let mut skipped = vec![false; tokens.len()];
     for (start, end) in &import_scan.skipped {
@@ -76,7 +91,7 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
             *slot = true;
         }
     }
-    let site_usages = setup::site_usages(source, &imports, limits);
+    let site_usages = setup::site_usages(source, &site_name_ranges, limits);
     let usage_capacity = if usage_consumer.is_some() {
         0
     } else {
@@ -198,6 +213,8 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
         usages,
         imports,
         exports,
+        import_ranges,
+        export_ranges,
         bindings,
         returns,
         return_expressions,

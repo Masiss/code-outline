@@ -23,6 +23,7 @@ pub(super) fn build_declarations(
     limits: RelationshipLimits,
     remote_only: bool,
     names_only: bool,
+    compact_active: bool,
     tokens: Option<TokenSlice<'_>>,
     cancel: Option<&CancelToken>,
 ) -> Result<(Vec<RelationshipDeclaration>, bool), RelationshipError> {
@@ -37,11 +38,11 @@ pub(super) fn build_declarations(
         if original & 511 == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
             return Err(RelationshipError::Cancelled);
         }
-        let Some(name) = declaration.name.text(source) else {
+        let Some(name_text) = declaration.name.text(source) else {
             declarations_truncated = true;
             continue;
         };
-        if name.len() > limits.max_name_bytes {
+        if name_text.len() > limits.max_name_bytes {
             declarations_truncated = true;
             continue;
         }
@@ -64,7 +65,7 @@ pub(super) fn build_declarations(
         let exported = declaration_exported(
             source,
             language,
-            name,
+            name_text,
             range.start,
             name_range.start,
             top_level,
@@ -72,7 +73,7 @@ pub(super) fn build_declarations(
         let visibility = declaration_visibility(
             source,
             language,
-            name,
+            name_text,
             top_level,
             exported,
             name_range.start,
@@ -89,36 +90,42 @@ pub(super) fn build_declarations(
                     )
                 })
         });
-        let signature = if remote_only || names_only || kind != AppSymbolKind::Function {
-            None
-        } else if let Some(tokens) = tokens {
-            parameter_bounds_in_signature(
-                source,
-                tokens,
-                declaration.signature.start(),
-                declaration.signature.end(),
-                declaration.name.end(),
-            )
-            .and_then(|(open, close)| {
-                parameter_shape_from_tokens(source, language, tokens, open, close, method_like)
-            })
-        } else {
-            parameter_shape(
-                source,
-                language,
-                kind,
-                name_range,
-                signature_range,
-                method_like,
-            )
-        };
-        let (signature_fingerprint, signature_len) = if remote_only || names_only {
+        let signature =
+            if compact_active || remote_only || names_only || kind != AppSymbolKind::Function {
+                None
+            } else if let Some(tokens) = tokens {
+                parameter_bounds_in_signature(
+                    source,
+                    tokens,
+                    declaration.signature.start(),
+                    declaration.signature.end(),
+                    declaration.name.end(),
+                )
+                .and_then(|(open, close)| {
+                    parameter_shape_from_tokens(source, language, tokens, open, close, method_like)
+                })
+            } else {
+                parameter_shape(
+                    source,
+                    language,
+                    kind,
+                    name_range,
+                    signature_range,
+                    method_like,
+                )
+            };
+        let (signature_fingerprint, signature_len) = if compact_active || remote_only || names_only
+        {
             (0, 0)
         } else {
             signature_digest(source, signature_range, name_range)
         };
         declarations.push(RelationshipDeclaration {
-            name: name.to_owned(),
+            name: if compact_active {
+                String::new()
+            } else {
+                name_text.to_owned()
+            },
             kind,
             name_range,
             range,

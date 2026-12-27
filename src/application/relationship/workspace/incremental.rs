@@ -104,7 +104,7 @@ pub(in crate::application::relationship) trait TokenEditSnapshot {
     fn set_usage_evidence(&mut self, index: usize, evidence: RelationshipEvidence);
 
     fn bindings_len(&self) -> usize;
-    fn binding_name(&self, index: usize) -> Option<&str>;
+    fn binding_name<'a>(&'a self, index: usize, source: &'a str) -> Option<&'a str>;
     fn binding_range(&self, index: usize) -> ByteRange;
 
     fn imports_len(&self) -> usize;
@@ -183,7 +183,7 @@ impl TokenEditSnapshot for RelationshipSnapshot {
     fn bindings_len(&self) -> usize {
         self.bindings.len()
     }
-    fn binding_name(&self, index: usize) -> Option<&str> {
+    fn binding_name<'a>(&'a self, index: usize, _source: &'a str) -> Option<&'a str> {
         self.bindings
             .get(index)
             .map(|binding| binding.name.as_str())
@@ -287,7 +287,7 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             }
         }
         for binding in 0..snapshot.bindings_len() {
-            if let Some(name) = snapshot.binding_name(binding)
+            if let Some(name) = snapshot.binding_name(binding, before_source)
                 && (name == old_name || name == new_name)
             {
                 return None;
@@ -393,7 +393,7 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             }
         }
         for binding in 0..snapshot.bindings_len() {
-            if let Some(name) = snapshot.binding_name(binding)
+            if let Some(name) = snapshot.binding_name(binding, before_source)
                 && (name == old_name || name == new_name)
             {
                 return None;

@@ -1338,7 +1338,7 @@ fn compact_scale_index_accounts_active_snapshot_and_bounds_retention() {
         .unwrap();
     let active_bytes = active.retained_bytes();
     assert!(active_bytes > passive_bytes);
-    assert!(active_bytes - passive_bytes >= 256);
+    assert!(active_bytes - passive_bytes >= 64);
     assert!(active_bytes <= limits.max_retained_bytes);
 
     let tight_limits = RelationshipLimits {

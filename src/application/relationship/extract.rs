@@ -47,6 +47,7 @@ pub(super) fn snapshot_impl(
         limits,
         remote_only,
         names_only,
+        false,
         stream.as_ref().map(|stream| stream.view()),
         cancel,
     )?;
@@ -82,6 +83,7 @@ pub(super) fn snapshot_impl(
             limits,
             annotate_semantics,
             names_only,
+            false,
             cancel,
             None,
         )?;
@@ -89,6 +91,7 @@ pub(super) fn snapshot_impl(
         let exports_truncated = analysis.exports_truncated;
         let mut sink = usages::FullUsageSink::new();
         let (truncated, total) = usages::extract_usages(
+            source,
             &declarations,
             &analysis.usages,
             limits,
@@ -120,6 +123,7 @@ pub(super) fn snapshot_impl(
             declarations.clear();
         }
         let (bindings, bindings_truncated) = finish::finalize_bindings(
+            source,
             analysis.bindings,
             analysis.bindings_truncated,
             remote_only,
@@ -194,7 +198,7 @@ pub(super) fn snapshot_impl(
         return Err(super::types::RelationshipError::Cancelled);
     }
     let semantics = if !remote_only && !names_only {
-        finish::apply_binding_evidence(&bindings, &mut usages);
+        finish::apply_binding_evidence(source, &bindings, &mut usages);
         if annotate_semantics {
             semantics::build_semantics(
                 source,

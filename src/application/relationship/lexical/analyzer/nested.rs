@@ -162,7 +162,7 @@ pub(super) fn collect_nested_bindings(
 ) {
     let source_len = u32::try_from(source.len()).unwrap_or(u32::MAX);
     let range_index = RangeIndex::new(decl_ranges);
-    let mut push = |name: String,
+    let mut push = |name: &str,
                     kind: BindingKind,
                     range: ByteRange,
                     scope_range: ByteRange,
@@ -173,7 +173,6 @@ pub(super) fn collect_nested_bindings(
             return;
         }
         bindings.push(RawBinding {
-            name,
             kind,
             range,
             scope_range,
@@ -266,7 +265,7 @@ pub(super) fn collect_nested_bindings(
                         });
                     }
                     push(
-                        name_token.text(source).to_owned(),
+                        name_token.text(source),
                         BindingKind::Local,
                         name_range,
                         scope,
@@ -309,7 +308,7 @@ pub(super) fn collect_nested_bindings(
                     }
                 }
                 Some(token) if token.kind == TokenKind::Ident => {
-                    (None, Some((previous, token.text(source).to_owned())))
+                    (None, Some((previous, token.text(source))))
                 }
                 _ => (None, None),
             };
@@ -378,7 +377,7 @@ fn add_params(
     skipped: &mut [bool],
     bindings: &mut Vec<RawBinding>,
     bindings_truncated: &mut bool,
-    push: &mut impl FnMut(String, BindingKind, ByteRange, ByteRange, &mut Vec<RawBinding>, &mut bool),
+    push: &mut impl FnMut(&str, BindingKind, ByteRange, ByteRange, &mut Vec<RawBinding>, &mut bool),
     range_index: &RangeIndex,
     source_len: u32,
 ) {
@@ -405,7 +404,7 @@ fn add_params(
                 source_len,
             )
         });
-    for (name, start, end) in params {
+    for (start, end) in params {
         let Some(token_index) = (open + 1..close).find(|&index| {
             tokens.get(index).is_some_and(|token| {
                 token.start == start && token.end == end && token.kind == TokenKind::Ident
@@ -416,6 +415,9 @@ fn add_params(
         if skipped.get(token_index).copied().unwrap_or(false) {
             continue;
         }
+        let Some(name) = source.get(start as usize..end as usize) else {
+            continue;
+        };
         push(
             name,
             BindingKind::Parameter,

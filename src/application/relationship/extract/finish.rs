@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use super::super::lexical::RawBinding;
 
 pub(super) fn finalize_bindings(
+    source: &str,
     raw_bindings: Vec<RawBinding>,
     mut truncated: bool,
     remote_only: bool,
@@ -27,12 +28,16 @@ pub(super) fn finalize_bindings(
                 truncated = true;
                 break;
             }
-            if raw.name.len() > limits.max_name_bytes {
+            let Some(name) = source.get(raw.range.start as usize..raw.range.end as usize) else {
+                truncated = true;
+                continue;
+            };
+            if name.len() > limits.max_name_bytes {
                 truncated = true;
                 continue;
             }
             bindings.push(RelationshipBinding {
-                name: raw.name,
+                name: name.to_owned(),
                 kind: raw.kind,
                 range: raw.range,
                 scope_range: raw.scope_range,
@@ -50,14 +55,19 @@ pub(super) fn finalize_bindings(
 /// to max(start) <= usage.start, and the prefix maximum of scope ends answers
 /// the containment query in O(log n) per usage instead of scanning every
 /// binding.
-pub(super) fn binding_scope_index(
+pub(super) fn binding_scope_index<'a>(
+    source: &'a str,
     bindings: &[RelationshipBinding],
-) -> HashMap<&str, Vec<(u32, u32)>> {
-    let mut by_name: HashMap<&str, Vec<(u32, u32)>> = HashMap::new();
+) -> HashMap<&'a str, Vec<(u32, u32)>> {
+    let mut by_name: HashMap<&'a str, Vec<(u32, u32)>> = HashMap::new();
     for binding in bindings {
+        let Some(name) = source.get(binding.range.start as usize..binding.range.end as usize)
+        else {
+            continue;
+        };
         let start = binding.range.start.max(binding.scope_range.start);
         by_name
-            .entry(binding.name.as_str())
+            .entry(name)
             .or_default()
             .push((start, binding.scope_range.end));
     }
@@ -78,10 +88,11 @@ pub(super) fn binding_scope_contains(entries: &[(u32, u32)], start: u32, end: u3
 }
 
 pub(super) fn apply_binding_evidence(
+    source: &str,
     bindings: &[RelationshipBinding],
     usages: &mut [RelationshipUsage],
 ) {
-    let by_name = binding_scope_index(bindings);
+    let by_name = binding_scope_index(source, bindings);
     for usage in usages.iter_mut() {
         if usage.form.is_qualified()
             || matches!(

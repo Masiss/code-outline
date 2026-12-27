@@ -11,15 +11,13 @@ pub(crate) fn collect_param_names(
     base: u32,
     language: Language,
     tokens: TokenSlice<'_>,
-    names: &mut Vec<(String, u32, u32)>,
+    names: &mut Vec<(u32, u32)>,
 ) {
     if tokens.is_empty() {
         return;
     }
-    let push_token = |token: Token, names: &mut Vec<(String, u32, u32)>| {
-        let name = token.text(signature).to_owned();
+    let push_token = |token: Token, names: &mut Vec<(u32, u32)>| {
         names.push((
-            name,
             base.saturating_add(token.start),
             base.saturating_add(token.end),
         ));
@@ -240,7 +238,7 @@ pub(in crate::application::relationship) fn parameter_names_for_declaration(
     language: Language,
     tokens: TokenSlice<'_>,
     declaration: &RelationshipDeclaration,
-) -> Vec<(String, u32, u32)> {
+) -> Vec<(u32, u32)> {
     let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
         return Vec::new();
     };
@@ -433,7 +431,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
     tokens: TokenSlice<'_>,
     open: usize,
     close: usize,
-) -> Vec<(String, u32, u32)> {
+) -> Vec<(u32, u32)> {
     if open >= close || close >= tokens.len() {
         return Vec::new();
     }
@@ -491,7 +489,7 @@ pub(in crate::application::relationship) fn parameter_names_from_tokens(
             &mut names,
         );
     }
-    names.sort_by_key(|(_, start, _)| *start);
-    names.dedup_by_key(|(_, start, _)| *start);
+    names.sort_by_key(|(start, _)| *start);
+    names.dedup_by_key(|(start, _)| *start);
     names
 }

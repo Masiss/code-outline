@@ -11,8 +11,8 @@ use crate::outline::ParseResult;
 
 use super::extract::{declaration_exported, declaration_member, declaration_visibility};
 use super::types::{
-    RelationshipBinding, RelationshipCoverage, RelationshipDeclaration, RelationshipDelta,
-    RelationshipEvidence, RelationshipLimits, RelationshipSnapshot, SymbolVisibility, UsageForm,
+    RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipEvidence,
+    RelationshipLimits, RelationshipSnapshot, SymbolVisibility, UsageForm,
 };
 use super::workspace::incremental::TokenEditSnapshot;
 
@@ -48,9 +48,8 @@ pub(in crate::application::relationship) struct ActiveUsage {
     has_qualifier: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(in crate::application::relationship) struct ActiveBinding {
-    name: Box<str>,
     range: ByteRange,
 }
 
@@ -70,9 +69,7 @@ impl ActiveDeclaration {
         source: &str,
         declaration: &RelationshipDeclaration,
     ) -> Option<Self> {
-        if source_text(source, declaration.name_range) != Some(declaration.name.as_str()) {
-            return None;
-        }
+        source_text(source, declaration.name_range)?;
         Some(Self {
             kind: declaration.kind,
             name_range: declaration.name_range,
@@ -124,11 +121,8 @@ impl ActiveUsage {
 }
 
 impl ActiveBinding {
-    pub(in crate::application::relationship) fn from_full(binding: RelationshipBinding) -> Self {
-        Self {
-            name: binding.name.into_boxed_str(),
-            range: binding.range,
-        }
+    pub(in crate::application::relationship) fn from_range(range: ByteRange) -> Self {
+        Self { range }
     }
 }
 
@@ -178,12 +172,6 @@ impl ActiveSnapshot {
                 self.bindings
                     .capacity()
                     .saturating_mul(std::mem::size_of::<ActiveBinding>()),
-            )
-            .saturating_add(
-                self.bindings
-                    .iter()
-                    .map(|binding| binding.name.len().saturating_add(16))
-                    .sum::<usize>(),
             )
             .saturating_add(
                 self.imports
@@ -258,7 +246,6 @@ impl ActiveSnapshot {
         let active_bindings = bindings
             .into_iter()
             .map(|binding| ActiveBinding {
-                name: binding.name.into_boxed_str(),
                 range: binding.range,
             })
             .collect();
@@ -432,7 +419,9 @@ impl ActiveSnapshot {
             }
         }
         for (compact, full) in self.bindings.iter().zip(&full.bindings) {
-            if compact.name.as_ref() != full.name.as_str() || compact.range != full.range {
+            if source_text(source, compact.range) != Some(full.name.as_str())
+                || compact.range != full.range
+            {
                 return false;
             }
         }
@@ -516,10 +505,9 @@ impl TokenEditSnapshot for ActiveSnapshot {
     fn bindings_len(&self) -> usize {
         self.bindings.len()
     }
-    fn binding_name(&self, index: usize) -> Option<&str> {
-        self.bindings
-            .get(index)
-            .map(|binding| binding.name.as_ref())
+    fn binding_name<'a>(&'a self, index: usize, source: &'a str) -> Option<&'a str> {
+        let binding = self.bindings.get(index)?;
+        source_text(source, binding.range)
     }
     fn binding_range(&self, index: usize) -> ByteRange {
         self.bindings[index].range

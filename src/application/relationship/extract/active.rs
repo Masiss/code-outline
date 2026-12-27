@@ -56,10 +56,30 @@ impl UsageSink for CompactUsageSink {
 
 fn apply_binding_evidence_compact(
     source: &str,
-    bindings: &[super::super::types::RelationshipBinding],
+    bindings: &[super::super::lexical::RawBinding],
     usages: &mut [ActiveUsage],
 ) {
-    let by_name = finish::binding_scope_index(bindings);
+    let mut by_name: std::collections::HashMap<&str, Vec<(u32, u32)>> =
+        std::collections::HashMap::new();
+    for binding in bindings {
+        let Some(name) = source.get(binding.range.start as usize..binding.range.end as usize)
+        else {
+            continue;
+        };
+        let start = binding.range.start.max(binding.scope_range.start);
+        by_name
+            .entry(name)
+            .or_default()
+            .push((start, binding.scope_range.end));
+    }
+    for entries in by_name.values_mut() {
+        entries.sort_unstable_by_key(|entry| entry.0);
+        let mut max_end = 0u32;
+        for entry in entries.iter_mut() {
+            max_end = max_end.max(entry.1);
+            entry.1 = max_end;
+        }
+    }
     for usage in usages.iter_mut() {
         if usage.form().is_qualified()
             || matches!(
@@ -131,6 +151,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
         limits,
         false,
         false,
+        true,
         stream.as_ref().map(|stream| stream.view()),
         None,
     )
@@ -152,7 +173,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
             usages: Vec::new(),
             remote_names: BTreeSet::new(),
         };
-        let mut resolver = UsageResolver::new(&declarations, false, false);
+        let mut resolver = UsageResolver::new(source, &declarations, false, false);
         let analysis = {
             let mut consumer = |raw: RawUsage<'_>| {
                 resolver.resolve(&raw, limits, &mut sink);
@@ -167,6 +188,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
                 limits,
                 false,
                 false,
+                true,
                 None,
                 Some(&mut consumer),
             )
@@ -176,6 +198,8 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
         let Analysis {
             imports,
             exports,
+            import_ranges: analysis_import_ranges,
+            export_ranges: analysis_export_ranges,
             bindings: raw_bindings,
             imports_truncated: import_truncated,
             exports_truncated: export_truncated,
@@ -190,15 +214,31 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
         imports_truncated = import_truncated;
         exports_truncated = export_truncated;
         semantics_truncated = semantics_truncated_flag;
-        import_ranges = imports.into_iter().map(|import| import.range).collect();
-        export_ranges = exports.into_iter().map(|export| export.range).collect();
-        let (full_bindings, truncated_bindings) =
-            finish::finalize_bindings(raw_bindings, binding_truncated, false, false, limits);
-        bindings_truncated = truncated_bindings;
-        apply_binding_evidence_compact(source, &full_bindings, &mut compact_usages);
-        compact_bindings = full_bindings
+        debug_assert!(imports.is_empty() && exports.is_empty());
+        import_ranges = analysis_import_ranges;
+        export_ranges = analysis_export_ranges;
+        let mut kept_raw: Vec<super::super::lexical::RawBinding> = Vec::new();
+        let mut bindings_truncated_compact = binding_truncated;
+        for raw in raw_bindings {
+            if kept_raw.len() >= limits.max_bindings_per_file {
+                bindings_truncated_compact = true;
+                break;
+            }
+            let Some(name) = source.get(raw.range.start as usize..raw.range.end as usize) else {
+                bindings_truncated_compact = true;
+                continue;
+            };
+            if name.len() > limits.max_name_bytes {
+                bindings_truncated_compact = true;
+                continue;
+            }
+            kept_raw.push(raw);
+        }
+        bindings_truncated = bindings_truncated_compact;
+        apply_binding_evidence_compact(source, &kept_raw, &mut compact_usages);
+        compact_bindings = kept_raw
             .into_iter()
-            .map(ActiveBinding::from_full)
+            .map(|raw| ActiveBinding::from_range(raw.range))
             .collect();
     }
 

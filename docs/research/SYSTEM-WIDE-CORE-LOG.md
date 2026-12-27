@@ -2852,3 +2852,68 @@ preserving full-snapshot parity. Checkpoint source is clean relative to `5f69780
 - `core_incremental_lex` 15/15 and `core_incremental_inplace` 2/2 passed during
   the temporary chunk-build prototype; source reverted.
 - Docs-only record; `git diff --check` clean. M32 remains OPEN.
+
+## Checkpoint 59 — Span-derived compact active extraction removes owned fact names and intermediate columns (2026-12-27)
+
+### Problem / structure
+Checkpoint 58 identified borrowed active relationship extraction as the helper
+open-path HWM limiter. The scale helper is configured with the default
+`max_bindings_per_file=2048`, yet the analyzer allocated and retained owned
+`String` parameter names for all 104,694 declarations in a `Vec<Vec<String>>`
+(declaration scopes), cloned names into binding facts, materialized owned
+`RelationshipDeclaration` names, callable signature shapes/fingerprints that
+the compact active view immediately discarded, and cloned full owned
+import/export records only to reduce them to ranges. These were duplicated
+knowledge/representation columns, not just allocator overhead.
+
+### Change
+- Active extraction (`build_declarations` compact mode) validates declaration
+  name/span limits but leaves `RelationshipDeclaration.name` unallocated and
+  skips callable signature shape/fingerprint work; `ActiveDeclaration` is
+  converted from validated spans instead of comparing owned names. Full
+  snapshots keep owned names/signatures for their public contract.
+- Declaration scope parameter extraction returns `(start, end)` byte ranges
+  instead of `(String, start, end)`; analyzer declaration scopes use one flat
+  `ByteRange` arena + fixed per-declaration `(offset, len)` + sparse runtime
+  additions (Python assignment bindings) instead of a `String` vector allocated
+  per declaration.
+- `RawBinding` no longer owns `name` (range already is the name token span).
+  Full `finalize_bindings` allocates the public name once from source; active
+  extraction validates/truncates raw bindings in place, applies binding
+  evidence from source spans, and retains only `ActiveBinding { range }`.
+  `TokenEditSnapshot::binding_name` takes source text; semantic consumers
+  derive binding/usage names from spans.
+- `UsageResolver` derives declaration lookup keys from declaration name spans
+  (shared by full/active paths); `active` declaration names need no owned
+  string. `analyze` gained a compact-range mode: active extraction collects
+  import/export ranges directly without cloning owned `RelationshipImport`/
+  `RelationshipExport` records; full snapshots retain cloned facts.
+- Updated the active-retained-bytes test threshold from `>= 256` to `>= 64`
+  bytes because span-derived bindings are intentionally smaller; accounting
+  and drop-at-limit behavior unchanged.
+
+### Parity and measurements (release, frozen corpora)
+- Full relationship snapshot oracle: **13,714/13,714 files exact** vs
+  `/tmp/opencode/snapshot_scanner.tsv` (full snapshot hash lines unchanged).
+- Large-5m stage probe (`context_stage_probe`, old order vs final):
+  - `rel_active` transient peak **43,714,317 → 36,622,505 B** (−7,091,812 B,
+    −16.2%);
+  - `rel_active` elapsed **222.2 → 142.0 ms** (−36.1%);
+  - retained active relationship bytes **7,737,092 → 7,554,836 B**
+    (bindings truncated at 2048 in scale profile).
+  - Helper open HWM now **93,764 KiB** in stage probe (from ~105 MB baseline);
+    runtime_open build peak (80 MiB) is now the largest remaining transient.
+- Helper `context` c57→final: HWM **105,844 → 94,796 KiB** (−11,048 KiB,
+  −10.4%), RSS **87,392 → 77,076 KiB** (−10,316 KiB, −11.8%), latency ~484 →
+  ~475 ms (noisy).
+- Helper `context` + 4 alternating edits: HWM **109,332 → 104,084 KiB**;
+  edit responses byte-identical between c57 and final (4/4 SHA-256 matches).
+  `outline` response hash unchanged; helper protocol **47/47 PASS**.
+- Quick nextest gate **191/191 PASS**; canonical `tools/check.sh` pending.
+
+### Verification
+- Frozen 13,714-file snapshot diff exact; unit relationship tests PASS;
+  helper protocol 47/47; `tools/check.sh --quick --features application`
+  PASS (191/191); canonical `tools/check.sh` PASS (rustfmt, architecture rules,
+  full clippy matrix, default/analysis/application suites, release grammar
+  qualification 7 tests in 87.92 s, package-list hygiene). M32 remains OPEN.

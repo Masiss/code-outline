@@ -296,7 +296,13 @@ compiler fallback.
   the runtime `DiagnosticSession` lossless token document (direct coarse index,
   no second owned token Vec) for eligible sources, falling back to the
   lightweight scanner for template/JSX/regex/formatted-string edge syntax so
-  relationship snapshots stay exact.
+  relationship snapshots stay exact. Scale active extraction builds compact
+  span-derived views directly: declaration names/signature shapes and digests
+  are not materialized when only spans/kinds/flags are retained, bindings and
+  declaration-scope parameter ranges avoid owned name strings (flat scope
+  arena plus sparse runtime additions), and import/export ranges are collected
+  without cloning owned records; full snapshots keep owned names for their
+  public contract.
   The active snapshot is accounted in the relationship index's retained-byte
   limit (dropped if it would exceed the limit, and cleared by passive
   replacement of the same path). Cached dependent check reports are keyed by a file-level

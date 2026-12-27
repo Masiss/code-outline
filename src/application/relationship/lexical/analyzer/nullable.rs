@@ -11,10 +11,15 @@ use super::{RawBinding, RawUsage};
 
 const MAX_NULLABLE_ACCESSES: usize = 512;
 
-fn binding_for_receiver(bindings: &[RawBinding], name: &str, position: u32) -> Option<usize> {
+fn binding_for_receiver(
+    source: &str,
+    bindings: &[RawBinding],
+    name: &str,
+    position: u32,
+) -> Option<usize> {
     let mut best: Option<(usize, u32)> = None;
     for (index, binding) in bindings.iter().enumerate() {
-        if binding.name != name
+        if source.get(binding.range.start as usize..binding.range.end as usize) != Some(name)
             || binding.range.start > position
             || binding.scope_range.start > position
             || binding.scope_range.end < position
@@ -150,7 +155,7 @@ pub(super) fn collect_nullable_accesses(
             }
         }
         let name = receiver.text(source);
-        let Some(binding) = binding_for_receiver(bindings, name, receiver.start) else {
+        let Some(binding) = binding_for_receiver(source, bindings, name, receiver.start) else {
             continue;
         };
         let binding_id = u32::try_from(binding).unwrap_or(u32::MAX);

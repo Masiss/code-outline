@@ -15,13 +15,69 @@ use super::syntax::{
 };
 use super::token::{TokenKind, TokenSlice, TokenStream};
 
+/// Span-derived declaration-scope name ranges. Keeps one flat range arena and
+/// fixed per-declaration offsets instead of a heap allocation per declaration.
+/// Runtime-discovered names (Python assignment bindings) go to a small sparse
+/// side map so the initial contiguous layout is never rebuilt.
+#[derive(Default)]
+struct DeclScopeRanges {
+    ranges: Vec<ByteRange>,
+    decls: Vec<(u32, u32)>,
+    extra: HashMap<usize, Vec<ByteRange>>,
+}
+
+impl DeclScopeRanges {
+    fn with_declarations(count: usize) -> Self {
+        Self {
+            ranges: Vec::new(),
+            decls: vec![(0, 0); count],
+            extra: HashMap::new(),
+        }
+    }
+
+    fn push_initial(&mut self, declaration: usize, range: ByteRange) {
+        let start = u32::try_from(self.ranges.len()).unwrap_or(u32::MAX);
+        self.ranges.push(range);
+        if let Some(slot) = self.decls.get_mut(declaration) {
+            if slot.1 == 0 {
+                slot.0 = start;
+            }
+            slot.1 = slot.1.saturating_add(1);
+        }
+    }
+
+    fn contains_in_decl_slice(&self, declaration: usize, source: &str, name: &str) -> bool {
+        let Some(&(start, len)) = self.decls.get(declaration) else {
+            return false;
+        };
+        let start = start as usize;
+        let end = start.saturating_add(len as usize).min(self.ranges.len());
+        self.ranges[start..end]
+            .iter()
+            .any(|range| source.get(range.start as usize..range.end as usize) == Some(name))
+    }
+
+    fn contains(&self, declaration: usize, source: &str, name: &str) -> bool {
+        self.contains_in_decl_slice(declaration, source, name)
+            || self.extra.get(&declaration).is_some_and(|ranges| {
+                ranges
+                    .iter()
+                    .any(|range| source.get(range.start as usize..range.end as usize) == Some(name))
+            })
+    }
+
+    fn push_runtime(&mut self, declaration: usize, range: ByteRange) {
+        self.extra.entry(declaration).or_default().push(range);
+    }
+}
+
 struct Analyzer<'s, 't, 'c> {
     source: &'s str,
     language: Language,
     tokens: TokenSlice<'t>,
     skipped: Vec<bool>,
     import_bindings: HashMap<String, ()>,
-    decl_scopes: Vec<Vec<String>>,
+    decl_scopes: DeclScopeRanges,
     root_bindings: HashMap<String, ()>,
     brace_scopes: Vec<HashMap<String, ()>>,
     brace_scope_starts: Vec<u32>,

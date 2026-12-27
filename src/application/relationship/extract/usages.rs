@@ -71,9 +71,9 @@ impl UsageSink for FullUsageSink {
     }
 }
 
-pub(super) struct UsageResolver<'d> {
+pub(super) struct UsageResolver<'d, 's> {
     declarations: &'d [super::super::types::RelationshipDeclaration],
-    by_name: HashMap<&'d str, Candidates>,
+    by_name: HashMap<&'s str, Candidates>,
     qualified: Option<HashMap<String, Vec<usize>>>,
     name_ranges: Vec<ByteRange>,
     declaration_order: Vec<usize>,
@@ -86,16 +86,20 @@ pub(super) struct UsageResolver<'d> {
     remote_only: bool,
 }
 
-impl<'d> UsageResolver<'d> {
+impl<'d, 's> UsageResolver<'d, 's> {
     pub(super) fn new(
+        source: &'s str,
         declarations: &'d [super::super::types::RelationshipDeclaration],
         names_only: bool,
         remote_only: bool,
     ) -> Self {
-        let mut by_name: HashMap<&str, Candidates> = HashMap::new();
+        let mut by_name: HashMap<&'s str, Candidates> = HashMap::new();
         for (index, declaration) in declarations.iter().enumerate() {
+            let name = source
+                .get(declaration.name_range.start as usize..declaration.name_range.end as usize)
+                .unwrap_or("");
             by_name
-                .entry(declaration.name.as_str())
+                .entry(name)
                 .and_modify(|candidates| candidates.push(index))
                 .or_insert(Candidates::One(index));
         }
@@ -337,6 +341,7 @@ impl<'d> UsageResolver<'d> {
 }
 
 pub(super) fn extract_usages<S: UsageSink>(
+    source: &str,
     declarations: &[super::super::types::RelationshipDeclaration],
     analysis_usages: &[RawUsage<'_>],
     limits: RelationshipLimits,
@@ -344,7 +349,7 @@ pub(super) fn extract_usages<S: UsageSink>(
     remote_only: bool,
     sink: &mut S,
 ) -> (bool, usize) {
-    let mut resolver = UsageResolver::new(declarations, names_only, remote_only);
+    let mut resolver = UsageResolver::new(source, declarations, names_only, remote_only);
     for raw in analysis_usages {
         if !resolver.resolve(raw, limits, sink) {
             break;

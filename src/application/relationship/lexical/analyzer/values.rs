@@ -127,8 +127,11 @@ pub(super) fn collect_assignments(
         std::collections::HashMap::new();
     for (binding_index, binding) in bindings.iter().enumerate() {
         by_token.insert((binding.range.start, binding.range.end), binding_index);
+        let name = source
+            .get(binding.range.start as usize..binding.range.end as usize)
+            .unwrap_or("");
         bindings_by_name
-            .entry(binding.name.as_str())
+            .entry(name)
             .or_default()
             .push(binding_index);
     }
@@ -177,17 +180,20 @@ pub(super) fn collect_assignments(
         // same-scope case as an assignment to the earlier binding.
         if let Some(&own_index) = by_token.get(&(token.start, token.end)) {
             let own = &bindings[own_index];
-            let reassigns_existing =
-                bindings_by_name
-                    .get(own.name.as_str())
-                    .is_some_and(|indices| {
-                        indices.iter().any(|&binding_index| {
-                            let binding = &bindings[binding_index];
-                            binding.name == own.name
-                                && binding.range.start < token.start
-                                && binding.scope_range == own.scope_range
-                        })
-                    });
+            let own_name = source
+                .get(own.range.start as usize..own.range.end as usize)
+                .unwrap_or("");
+            let reassigns_existing = bindings_by_name.get(own_name).is_some_and(|indices| {
+                indices.iter().any(|&binding_index| {
+                    let binding = &bindings[binding_index];
+                    let binding_name = source
+                        .get(binding.range.start as usize..binding.range.end as usize)
+                        .unwrap_or("");
+                    binding_name == own_name
+                        && binding.range.start < token.start
+                        && binding.scope_range == own.scope_range
+                })
+            });
             if !reassigns_existing {
                 continue;
             }
@@ -434,8 +440,11 @@ pub(super) fn infer_argument_types(
                 .scope_range
                 .end
                 .saturating_sub(binding.scope_range.start);
+            let binding_name = source
+                .get(binding.range.start as usize..binding.range.end as usize)
+                .unwrap_or("");
             active
-                .entry(binding.name.as_str())
+                .entry(binding_name)
                 .or_default()
                 .insert((span, std::cmp::Reverse(binding_index)));
             expiry.push(std::cmp::Reverse((binding.scope_range.end, binding_index)));
@@ -450,7 +459,10 @@ pub(super) fn infer_argument_types(
                 .scope_range
                 .end
                 .saturating_sub(binding.scope_range.start);
-            if let Some(set) = active.get_mut(binding.name.as_str()) {
+            let binding_name = source
+                .get(binding.range.start as usize..binding.range.end as usize)
+                .unwrap_or("");
+            if let Some(set) = active.get_mut(binding_name) {
                 set.remove(&(span, std::cmp::Reverse(binding_index)));
             }
         }

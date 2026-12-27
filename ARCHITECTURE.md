@@ -775,7 +775,14 @@ coarse-to-runtime index plus line-break bitset; no second owned token Vec);
 helper scale initial/open active extraction uses runtime tokens when the source
 is eligible and falls back to the lightweight scanner for template/JSX/regex,
 formatted/continued-string and related edge constructs so legacy snapshot
-semantics remain exact. Helper `context`/`outline` open and update the live
+semantics remain exact. Active extraction builds compact snapshots from source
+spans without owned fact-name strings: declaration names and callable signature
+shapes/digests are skipped when the compact active view retains only
+spans/kinds/flags, binding facts validate lengths/sort without an owned name
+field, declaration-scope parameter ranges use one flat span arena with sparse
+runtime additions, and import/export ranges are collected directly instead of
+cloning full owned import/export records. Helper `context`/`outline` open and
+update the live
 runtime/revision first so this active path owns relationship state; workspace
 indexing and the passive relationship snapshot fallback run after it (passive
 refresh only when the active path did not match the source identity), avoiding

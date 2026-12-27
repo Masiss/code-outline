@@ -33,7 +33,6 @@ pub(in crate::application::relationship) struct RawUsage<'a> {
 
 #[derive(Clone, Debug)]
 pub(in crate::application::relationship) struct RawBinding {
-    pub name: String,
     pub kind: BindingKind,
     pub range: ByteRange,
     pub scope_range: ByteRange,
@@ -45,6 +44,8 @@ pub(in crate::application::relationship) struct Analysis<'a> {
     pub usages: Vec<RawUsage<'a>>,
     pub imports: Vec<RelationshipImport>,
     pub exports: Vec<RelationshipExport>,
+    pub import_ranges: Vec<ByteRange>,
+    pub export_ranges: Vec<ByteRange>,
     pub bindings: Vec<RawBinding>,
     pub returns: Vec<ReturnFact>,
     pub return_expressions: Vec<ReturnExprFact>,

@@ -320,10 +320,15 @@ pub(in crate::application::relationship) fn collect_variable_facts(
         {
             continue;
         }
+        let Some(binding_name) =
+            source.get(binding.range.start as usize..binding.range.end as usize)
+        else {
+            continue;
+        };
         facts.push(VariableFact {
             declaration: None,
             binding: Some(u32::try_from(binding_index).unwrap_or(u32::MAX)),
-            name: binding.name.clone(),
+            name: binding_name.to_owned(),
             declared_type,
             initializer_range,
             initializer_kind,

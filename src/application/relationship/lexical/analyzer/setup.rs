@@ -36,18 +36,21 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             .map(|(index, declaration)| (declaration.range.start, declaration.range.end, index))
             .collect();
         decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
-        let mut decl_scopes: Vec<Vec<String>> = vec![Vec::new(); declarations.len()];
+        let mut decl_scopes = DeclScopeRanges::with_declarations(declarations.len());
         let mut parameter_ranges: Vec<(u32, u32)> = Vec::new();
         let mut bindings = Vec::new();
         let mut bindings_truncated = false;
         let mut nested_ranges = Vec::new();
         for (index, declaration) in declarations.iter().enumerate() {
-            for (name, start, end) in
+            for (start, end) in
                 parameter_names_for_declaration(source, language, tokens, declaration)
             {
+                let Some(name) = source.get(start as usize..end as usize) else {
+                    bindings_truncated = true;
+                    continue;
+                };
                 if bindings.len() < max_bindings && name.len() <= max_name_bytes {
                     bindings.push(RawBinding {
-                        name: name.clone(),
                         kind: BindingKind::Parameter,
                         range: ByteRange { start, end },
                         scope_range: ByteRange {
@@ -60,7 +63,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 } else {
                     bindings_truncated = true;
                 }
-                decl_scopes[index].push(name);
+                decl_scopes.push_initial(index, ByteRange { start, end });
                 parameter_ranges.push((start, end));
             }
         }
@@ -129,13 +132,12 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
 
 pub(super) fn site_usages<'s>(
     source: &'s str,
-    imports: &[crate::application::relationship::types::RelationshipImport],
+    name_ranges: &[ByteRange],
     limits: RelationshipLimits,
 ) -> Vec<RawUsage<'s>> {
     let mut site_usages = Vec::new();
-    for import in imports {
-        if let Some(range) = import.name_range
-            && let Some(name) = source.get(range.start as usize..range.end as usize)
+    for range in name_ranges {
+        if let Some(name) = source.get(range.start as usize..range.end as usize)
             && !name.is_empty()
             && name.len() <= limits.max_name_bytes
         {
