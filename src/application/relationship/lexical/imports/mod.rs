@@ -21,6 +21,8 @@ use rust::scan_rust;
 
 use super::token::{Token, TokenKind, TokenSlice, TokenStream};
 
+type ImportScanner = fn(&str, TokenSlice<'_>, usize, &mut ImportScan) -> usize;
+
 struct PendingJsImport {
     kind: RelationshipImportKind,
     imported_name: Option<String>,
@@ -118,10 +120,18 @@ pub(super) fn scan_imports(source: &str, language: Language, stream: &TokenStrea
     let mut scan = ImportScan::new();
     let mut index = 0usize;
     let component = matches!(language, Language::Vue | Language::Svelte);
-    let js_like = matches!(
-        language,
-        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte
-    );
+    let scanner: Option<ImportScanner> = match language {
+        Language::JavaScript | Language::TypeScript | Language::Vue | Language::Svelte => {
+            Some(scan_js)
+        }
+        Language::Python if !component => Some(scan_python),
+        Language::Rust => Some(scan_rust),
+        Language::Go => Some(scan_go),
+        Language::Java => Some(scan_java),
+        Language::CSharp => Some(scan_csharp),
+        Language::C | Language::Cpp => Some(scan_cpp_using),
+        Language::Python => None,
+    };
     while index < tokens.len() {
         let token = tokens.at(index);
         if token.kind == TokenKind::Directive && matches!(language, Language::C | Language::Cpp) {
@@ -129,57 +139,16 @@ pub(super) fn scan_imports(source: &str, language: Language, stream: &TokenStrea
             index += 1;
             continue;
         }
-        if js_like {
-            let next = scan_js(source, tokens, index, &mut scan);
+        if token.kind != TokenKind::Ident {
+            index += 1;
+            continue;
+        }
+        if let Some(scanner) = scanner {
+            let next = scanner(source, tokens, index, &mut scan);
             if next != index + 1 {
                 index = next;
                 continue;
             }
-        }
-        if language == Language::Python && !component {
-            let next = scan_python(source, tokens, index, &mut scan);
-            if next != index + 1 {
-                index = next;
-                continue;
-            }
-        }
-        match language {
-            Language::Rust => {
-                let next = scan_rust(source, tokens, index, &mut scan);
-                if next != index + 1 {
-                    index = next;
-                    continue;
-                }
-            }
-            Language::Go => {
-                let next = scan_go(source, tokens, index, &mut scan);
-                if next != index + 1 {
-                    index = next;
-                    continue;
-                }
-            }
-            Language::Java => {
-                let next = scan_java(source, tokens, index, &mut scan);
-                if next != index + 1 {
-                    index = next;
-                    continue;
-                }
-            }
-            Language::CSharp => {
-                let next = scan_csharp(source, tokens, index, &mut scan);
-                if next != index + 1 {
-                    index = next;
-                    continue;
-                }
-            }
-            Language::C | Language::Cpp => {
-                let next = scan_cpp_using(source, tokens, index, &mut scan);
-                if next != index + 1 {
-                    index = next;
-                    continue;
-                }
-            }
-            _ => {}
         }
         index += 1;
     }

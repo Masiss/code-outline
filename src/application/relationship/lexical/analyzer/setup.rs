@@ -24,7 +24,9 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             .iter()
             .map(|declaration| (declaration.name_range().start, declaration.name_range().end))
             .collect();
-        declaration_names.sort_unstable();
+        if !declaration_names.windows(2).all(|pair| pair[0] <= pair[1]) {
+            declaration_names.sort_unstable();
+        }
         declaration_names.dedup();
         let decl_ranges: Vec<(u32, u32)> = declarations
             .iter()
@@ -35,7 +37,11 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             .enumerate()
             .map(|(index, declaration)| (declaration.range().start, declaration.range().end, index))
             .collect();
-        decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+        if !decl_order.windows(2).all(|pair| {
+            (pair[0].0, std::cmp::Reverse(pair[0].1)) <= (pair[1].0, std::cmp::Reverse(pair[1].1))
+        }) {
+            decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+        }
         let mut decl_scopes = DeclScopeRanges::with_declarations(declarations.len());
         let mut parameter_scratch: Vec<(u32, u32)> = Vec::new();
         let mut bindings = Vec::new();

@@ -43,7 +43,11 @@ pub(super) fn scan_js(
     scan: &mut ImportScan,
 ) -> usize {
     let token = tokens.at(index);
-    if is_ident(token, source, "import") {
+    let word = text(token, source);
+    if word != "import" && word != "export" {
+        return index + 1;
+    }
+    if word == "import" {
         let mut cursor = index + 1;
         if cursor >= tokens.len()
             || is_punct(tokens.at(cursor), source, "(")
@@ -176,7 +180,7 @@ pub(super) fn scan_js(
         scan.skip(index, cursor);
         return cursor;
     }
-    if is_ident(token, source, "export") {
+    if word == "export" {
         let statement_start = token.start;
         let mut cursor = index + 1;
         if cursor >= tokens.len() {

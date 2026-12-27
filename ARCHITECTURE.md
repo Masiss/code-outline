@@ -820,7 +820,10 @@ signature has no `(` byte before forming token slices instead of
 binary-searching the full token stream per declaration. Nested JS/TS binding
 setup builds its enclosing-range index lazily on the first nested binding and
 uses a monotonic cursor over declaration name ranges for top-level function
-membership instead of binary-searching per function keyword. Borrowed
+membership instead of binary-searching per function keyword. Import/export
+directive scanning dispatches only on identifier tokens through one
+language-selected scanner function pointer, and analyzer setup skips sorting
+declaration-name/range metadata that is already source-ordered. Borrowed
 runtime-token views precompute per-language token class/embedded-syntax
 tables once and validate/map in one pass instead of rescanning token specs per
 token, keeping active relationship extraction cheap while passive extraction

@@ -4466,3 +4466,49 @@ non-core languages.
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 99.30 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 88 — Validating-sink feasibility measurement and active analyzer scan gating (2026-12-27)
+
+### Parser frontier experiment — GreenNode-free direct expression nodes
+To measure the remaining opportunity inside JS full-syntax summary parsing,
+prototype-dropped child storage from direct-built nodes in
+`finish_direct_node_inner` (keeping kind/width/token_count/flags so parsing,
+diagnostics and item ranges still worked). On the 5 MB corpus plain summary
+dropped from ~200 ms to ~183.5–184.8 ms (~16 ms saved), but declaration-fact
+lowering cannot consume these nodes (it requires normalized child trees/header
+tokens). Direct parser paths still allocate an Arc per node and pass
+`Arc<GreenNode>` through `BuiltNode`/`EventBuffer::ReuseNode`; a real
+validating summary sink therefore requires changing the parser child
+representation across ~189 `GreenChild`/`BuiltNode`/`make_node` references in
+the JS frontend and emitting neutral declaration facts without a GreenNode
+tree. Prototype reverted; recorded as requiring a larger parser representation
+change rather than a local summary optimization.
+
+### Retained incremental change — relationship active extraction
+- `scan_imports` now checks token kind once (identifier/directive) and selects
+  the language scanner function pointer once per file instead of running
+  per-token language dispatch; `scan_js` rejects identifiers whose word is
+  neither `import` nor `export` before entering its two statement scanners.
+- `Analyzer::new` checks whether declaration-name and declaration-range tables
+  are already source-ordered and skips unstable sorting in that case.
+
+### Result / evidence
+- `RelationshipIndex::upsert_active_parsed_verified` probe on 5 MB corpus
+  (paired interleaved runs): baseline medians **~99.5–105.5 ms** (min ~92.5 ms)
+  → optimized **~94.5–98.5 ms** (min ~89.1 ms), ~4–7% lower active extraction
+  latency. Integrated helper first-open medians were within host-load noise
+  (348.6 vs 357.6 ms under drifting load) as this path is a small slice of
+  open; no integrated speedup is claimed from that noisy sample.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper c102 parity: 9,000 corpus hash `2938e90394f9b615`; 48 JS/TS fixture
+  `b250967a5aaa3e00`; Python 500 corpus hash `5ee47fbf0acf94ac`; rename edit
+  4/4 JSON SHA-256 exact; small numeric-edit fixture exact.
+- Helper protocol 47/47 PASS; relationship unit tests 7/7 and application
+  relationship tests 14/14 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper parity suites
+  exact; protocol 47/47; relationship/application tests PASS; canonical
+  `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
+  default/analysis/application suites, release grammar qualification 7 tests
+  in 100.87 s, package-list hygiene). M32 remains OPEN.
