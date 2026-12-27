@@ -805,7 +805,12 @@ runtime/revision first so this active path owns relationship state; workspace
 indexing and the passive relationship snapshot fallback run after it (passive
 refresh only when the active path did not match the source identity), avoiding
 redundant passive extraction and populating the active snapshot for the first
-edit. Unsupported edits fall back to full
+edit. Open-path live checks computed by `update_document` are reused by
+`context`/`outline` when the relationship source matches (no duplicate check
+pass), and `SourceBackedWorkspaceIndex::cached_parsed_verified` lets helper
+document refresh reuse a source-identity-verified parsed `Arc` already cached
+by workspace lookup/search instead of parsing the same legacy outline again.
+Unsupported edits fall back to full
 lexical extraction, and the compact snapshot is dropped if source-span name
 derivation or fresh parsed-declaration validation is uncertain.
 
