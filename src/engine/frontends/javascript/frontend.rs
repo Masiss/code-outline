@@ -130,7 +130,36 @@ impl Frontend for JsFrontend {
         plan: ParsePlan,
         budget: &mut ParseBudget,
     ) -> Result<ItemParse, &'static str> {
-        parse_frontend_top_item(source, tokens, start, plan, budget, self._typescript, None)
+        parse_frontend_top_item(
+            source,
+            tokens,
+            start,
+            plan,
+            budget,
+            self._typescript,
+            None,
+            false,
+        )
+    }
+
+    fn parse_top_item_summary(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        parse_frontend_top_item(
+            source,
+            tokens,
+            start,
+            plan,
+            budget,
+            self._typescript,
+            None,
+            !self._typescript,
+        )
     }
 
     fn parse_top_item_with_reuse<'a>(
@@ -150,6 +179,7 @@ impl Frontend for JsFrontend {
             budget,
             self._typescript,
             Some(reuse),
+            false,
         )
     }
 
@@ -162,6 +192,7 @@ impl Frontend for JsFrontend {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_frontend_top_item<'a>(
     source: &'a str,
     tokens: &'a [LosslessToken],
@@ -170,6 +201,7 @@ fn parse_frontend_top_item<'a>(
     budget: &mut ParseBudget,
     typescript: bool,
     reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
+    summary: bool,
 ) -> Result<ItemParse, &'static str> {
     let mut parser = JsParser {
         cursor: TokenCursor::new(source, tokens, start),
@@ -177,6 +209,8 @@ fn parse_frontend_top_item<'a>(
         pending_diagnostics: Vec::new(),
         pending_recovered: false,
         full_syntax: matches!(plan, ParsePlan::FullSyntax),
+        summary,
+        summary_trim_suppressed: false,
         typescript,
         reuse,
     };

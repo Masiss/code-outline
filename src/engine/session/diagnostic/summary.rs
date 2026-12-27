@@ -72,7 +72,7 @@ fn clean_item(
         tokens[index - 1].span.end
     };
     let parsed = frontend
-        .parse_top_item(source, tokens, index, plan, budget)
+        .parse_top_item_summary(source, tokens, index, plan, budget)
         .map_err(|_| Reject::NotClean)?;
     let next = parsed.next_token;
     if next <= index || next > tokens.len() {

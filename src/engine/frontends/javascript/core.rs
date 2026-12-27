@@ -6,6 +6,8 @@ pub(super) struct JsParser<'a> {
     pub(super) pending_diagnostics: Vec<CoreDiagnostic>,
     pub(super) pending_recovered: bool,
     pub(super) full_syntax: bool,
+    pub(super) summary: bool,
+    pub(super) summary_trim_suppressed: bool,
     pub(super) typescript: bool,
     pub(super) reuse: Option<&'a mut crate::engine::frontend::ReuseCandidates>,
 }
@@ -156,9 +158,26 @@ impl<'a> JsParser<'a> {
         children: C,
     ) -> BuiltNode {
         let _ = budget.node();
-        crate::engine::frontends::common::finish_direct_node_with_budget(
-            kind, flags, children, budget,
-        )
+        let trim = self.summary
+            && !self.summary_trim_suppressed
+            && !matches!(
+                kind,
+                super::ARROW_FUNCTION
+                    | super::FUNCTION_EXPRESSION
+                    | super::CLASS_EXPRESSION
+                    | super::OBJECT_PATTERN
+                    | super::ARRAY_PATTERN
+                    | super::SPREAD_ELEMENT
+            );
+        if trim {
+            crate::engine::frontends::common::finish_direct_node_summary_with_budget(
+                kind, flags, children, budget,
+            )
+        } else {
+            crate::engine::frontends::common::finish_direct_node_with_budget(
+                kind, flags, children, budget,
+            )
+        }
     }
     pub(super) fn token_child(token: LosslessToken) -> GreenChild {
         let mut flags = token.flags;

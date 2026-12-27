@@ -535,6 +535,13 @@ full-syntax parser can only expose opaque regions through opaque lexer tokens
 (template/JSX) certify absence from the item token range, letting the summary
 path skip the full-tree opaque walk while preserving diagnostics and explicit
 opaque fallback, and summary item parsing reuses the scoped event-buffer pool.
+`Frontend::parse_top_item_summary` defaults to `parse_top_item`; the procedural
+JS summary path keeps leaf-ordered trivia tokens, declaration-relevant
+expression nodes (arrow/function/class expressions and destructuring patterns)
+and top-level expression statements intact while omitting child storage from
+other multi-child direct expression nodes, so diagnostics, item ranges and
+Core-tree declaration lowering remain exact with less transient tree memory.
+TypeScript keeps full-node storage.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
 session from committed source and releases it after the query. When declaration

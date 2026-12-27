@@ -4512,3 +4512,50 @@ change rather than a local summary optimization.
   `tools/check.sh` PASS (rustfmt, architecture rules, full clippy matrix,
   default/analysis/application suites, release grammar qualification 7 tests
   in 100.87 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 89 — Engine summary-mode trimmed direct-node child storage (2026-12-27)
+
+### Prototype — validating summary sink representation step
+Added `Frontend::parse_top_item_summary` (default delegates to
+`parse_top_item`). The procedural JS frontend overrides it for JavaScript
+(TypeScript keeps full-node storage) and routes `make_node` through
+`finish_direct_node_summary_with_budget`, which omits child storage for
+multi-child direct expression nodes that declaration lowering does not read.
+The summary mode preserves:
+- leaf/single-token nodes and the shared leaf cache (avoids trimming cached
+  leaf tokens needed by later items);
+- arrow/function/class expressions and destructuring pattern nodes (used by
+  declaration fact lowering);
+- top-level expression statements (so `module`/`namespace` lowering sees the
+  complete token stream and preserves conservative fallback);
+- all event-buffer tokens, diagnostics, item ranges and opaque-contract checks.
+
+Critically, this is an engine-owned summary representation change rather than
+dropping nodes globally: full-syntax tree parsing, module driver and
+TypeScript remain byte-for-byte on the full-node path.
+
+### Result / evidence
+- On 5 MB / 104,694-declaration corpus, paired summary probes:
+  - Plain summary medians **209.5 → 204.2 ms** (~2.5% lower; another paired run
+    showed 207.3 → 198.8 ms); collecting summary **217.0 → 213.3 ms** (~1.7%
+    lower; earlier paired run 224.3 → 210.3 ms).
+  - Collecting summary still yields exactly **104,694** declaration facts.
+  - Malformed-body diagnostics preserved: 5 probes still report Core
+    diagnostics (2, 2, 1, 2, 1) with no zero-diagnostic regressions; module
+    fallback and class/interface/type-alias lowering tests pass.
+- Integrated helper first-open medians were within noise (388.9 vs 390.0 ms
+  under host load); summary savings are a small slice of open latency.
+- Frozen 13,714-file relationship snapshot oracle: **exact**.
+- Helper c103 parity: 9,000 corpus 0 diffs (hash `2938e90394f9b615`); 48 JS/TS
+  fixture 0 diffs (`b250967a5aaa3e00`); Python 500 corpus hash
+  `5ee47fbf0acf94ac`; rename edit 4/4 JSON SHA-256 exact; small numeric-edit
+  fixture exact.
+- Helper protocol 47/47 PASS; application research regressions 25/25 and
+  diagnostic session tests 9/9 PASS.
+
+### Verification
+- Frozen 13,714-file relationship snapshot oracle exact; helper c103 parity
+  suites exact; helper protocol 47/47; application/diagnostic tests PASS;
+  canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
+  matrix, default/analysis/application suites, release grammar qualification
+  7 tests in 86.54 s, package-list hygiene). M32 remains OPEN.

@@ -77,6 +77,19 @@ pub trait Frontend: Send + Sync {
         budget: &mut ParseBudget,
     ) -> Result<ItemParse, &'static str>;
 
+    /// Summary-session variant of `parse_top_item`; frontends may omit
+    /// tree-only child storage while preserving diagnostics/facts metadata.
+    fn parse_top_item_summary(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+    ) -> Result<ItemParse, &'static str> {
+        self.parse_top_item(source, tokens, start, plan, budget)
+    }
+
     /// Optional whole-document parser. Returning `None` asks the shared
     /// module driver to use the canonical per-top-item path. Frontends that
     /// implement this must return a complete, clean, lossless module-root

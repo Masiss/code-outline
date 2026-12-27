@@ -58,6 +58,10 @@ impl<'a> JsParser<'a> {
         budget: &mut ParseBudget,
         flags: NodeFlags,
     ) {
+        let suppressed = self.summary_trim_suppressed;
+        if flags.contains(NodeFlags::TOP_ITEM) {
+            self.summary_trim_suppressed = true;
+        }
         self.open(buffer, budget, EXPRESSION_STATEMENT, 0, flags);
         let before = self.cursor.source_pos();
         let expr = self.build_expression(budget, 0);
@@ -71,6 +75,7 @@ impl<'a> JsParser<'a> {
             self.consume_error_node(buffer, budget);
         }
         self.close(buffer);
+        self.summary_trim_suppressed = suppressed;
     }
     pub(in crate::engine::frontends::javascript) fn parse_return(
         &mut self,
