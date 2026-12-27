@@ -145,22 +145,23 @@ pub(super) fn parse_clean_items(
 
 pub(super) fn build_summary(
     frontend: &'static dyn Frontend,
-    source: &str,
+    source: Arc<str>,
     plan: ParsePlan,
     limits: ParseLimits,
     cancel: Option<&CancelToken>,
 ) -> Result<SummaryState, Reject> {
-    if !frontend.document_regions(source).is_empty() {
+    let source_text = source.as_ref();
+    if !frontend.document_regions(source_text).is_empty() {
         return Err(Reject::NotClean);
     }
-    let lex = frontend.tokenize_document(source);
-    validate_lossless_tokens(source, &lex.lexed.tokens).map_err(|_| Reject::NotClean)?;
+    let lex = frontend.tokenize_document(source_text);
+    validate_lossless_tokens(source_text, &lex.lexed.tokens).map_err(|_| Reject::NotClean)?;
     if !lex.lexed.diagnostics.is_empty() {
         return Err(Reject::NotClean);
     }
     let (items, work) = parse_clean_items(
         frontend,
-        source,
+        source_text,
         &lex.lexed.tokens,
         0,
         lex.lexed.tokens.len(),
@@ -169,7 +170,7 @@ pub(super) fn build_summary(
         cancel,
     )?;
     Ok(SummaryState {
-        source: Arc::from(source),
+        source,
         lex,
         items,
         work,

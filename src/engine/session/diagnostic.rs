@@ -80,7 +80,26 @@ impl DiagnosticSession {
         limits: ParseLimits,
         cancel: Option<&CancelToken>,
     ) -> Result<Self, EngineError> {
-        let source = source.into();
+        let source = Arc::from(source.into().into_boxed_str());
+        Self::open_shared_with_cancel(frontend, plan, source, limits, cancel)
+    }
+
+    pub fn open_shared(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: Arc<str>,
+        limits: ParseLimits,
+    ) -> Result<Self, EngineError> {
+        Self::open_shared_with_cancel(frontend, plan, source, limits, None)
+    }
+
+    fn open_shared_with_cancel(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: Arc<str>,
+        limits: ParseLimits,
+        cancel: Option<&CancelToken>,
+    ) -> Result<Self, EngineError> {
         if !frontend.supports_plan(plan) {
             return Err(EngineError::UnsupportedPlan(plan.name()));
         }
@@ -89,7 +108,7 @@ impl DiagnosticSession {
         }
         if plan == ParsePlan::FullSyntax
             && !cancel.is_some_and(CancelToken::is_cancelled)
-            && let Ok(summary) = build_summary(frontend, &source, plan, limits, cancel)
+            && let Ok(summary) = build_summary(frontend, Arc::clone(&source), plan, limits, cancel)
         {
             return Ok(Self {
                 frontend,
@@ -99,7 +118,7 @@ impl DiagnosticSession {
                 state: State::Summary(Box::new(summary)),
             });
         }
-        let session = IncrementalSession::open(frontend, plan, source, limits)?;
+        let session = IncrementalSession::open_shared(frontend, plan, source, limits)?;
         Ok(Self {
             frontend,
             plan,

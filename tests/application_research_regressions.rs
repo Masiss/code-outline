@@ -816,3 +816,36 @@ fn local_declaration_slice_never_publishes_stale_keyword_changes() {
         }
     }
 }
+
+#[test]
+fn runtime_shared_source_open_reuses_allocation_and_tracks_revision() {
+    use std::sync::Arc;
+    for mut runtime in [
+        ApplicationRuntime::with_defaults(),
+        ApplicationRuntime::diagnostics_only(RuntimeLimits::default()),
+    ] {
+        let source: Arc<str> = Arc::from("function shared() { return 1; }\n");
+        let opened = runtime
+            .open_shared(Language::JavaScript, Arc::clone(&source))
+            .unwrap();
+        let borrowed = runtime.source(opened.document_id, opened.revision).unwrap();
+        assert!(Arc::ptr_eq(&source, &borrowed));
+        let edit = Edit::new(
+            source.find("shared").unwrap() as u32,
+            source.find("shared").unwrap() as u32 + 6,
+            "renamed",
+        );
+        let updated = runtime
+            .apply_edit(opened.document_id, opened.revision, edit)
+            .unwrap();
+        assert_eq!(updated.revision.0, 2);
+        let new_source = runtime
+            .source(updated.document_id, updated.revision)
+            .unwrap();
+        assert_eq!(new_source.as_ref(), "function renamed() { return 1; }\n");
+        assert!(matches!(
+            runtime.source(updated.document_id, opened.revision),
+            Err(code_outline::application::ApplicationError::StaleRevision { .. })
+        ));
+    }
+}

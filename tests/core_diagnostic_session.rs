@@ -431,3 +431,25 @@ fn randomized_python_edits_match_fresh() {
         assert_eq!(snapshot.opaque_regions, fresh.snapshot().opaque_regions);
     }
 }
+
+#[test]
+fn shared_source_open_preserves_caller_allocation() {
+    use std::sync::Arc;
+    let source: Arc<str> = Arc::from("function shared() { return 1; }\n");
+    let diagnostic = DiagnosticSession::open_shared(
+        js(),
+        ParsePlan::FullSyntax,
+        Arc::clone(&source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(Arc::ptr_eq(&source, &diagnostic.source()));
+    let incremental = IncrementalSession::open_shared(
+        js(),
+        ParsePlan::FullSyntax,
+        Arc::clone(&source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(Arc::ptr_eq(&source, &incremental.source()));
+}

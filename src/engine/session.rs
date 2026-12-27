@@ -129,7 +129,26 @@ impl IncrementalSession {
         source: impl Into<String>,
         limits: ParseLimits,
     ) -> Result<Self, EngineError> {
-        let source = source.into();
+        let source = Arc::from(source.into().into_boxed_str());
+        Self::open_arc(frontend, plan, source, limits)
+    }
+
+    /// Open while sharing the caller's immutable source allocation.
+    pub fn open_shared(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: Arc<str>,
+        limits: ParseLimits,
+    ) -> Result<Self, EngineError> {
+        Self::open_arc(frontend, plan, source, limits)
+    }
+
+    fn open_arc(
+        frontend: &'static dyn Frontend,
+        plan: ParsePlan,
+        source: Arc<str>,
+        limits: ParseLimits,
+    ) -> Result<Self, EngineError> {
         if !frontend.supports_plan(plan) {
             return Err(EngineError::UnsupportedPlan(plan.name()));
         }
@@ -157,7 +176,7 @@ impl IncrementalSession {
             frontend,
             plan,
             limits,
-            source: Arc::from(source.into_boxed_str()),
+            source,
             revision: 1,
             tree: result.tree,
             diagnostics: result.diagnostics,

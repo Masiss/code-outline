@@ -957,10 +957,13 @@ impl Service {
             let opened = match parsed.as_deref() {
                 Some(parsed) => {
                     let bound = SourceBoundOutline::new(language, &source, parsed);
-                    self.runtime
-                        .open_with_bound_outline(language, source.to_string(), bound)
+                    self.runtime.open_with_bound_outline_shared(
+                        language,
+                        Arc::clone(&source),
+                        bound,
+                    )
                 }
-                None => self.runtime.open(language, source.to_string()),
+                None => self.runtime.open_shared(language, Arc::clone(&source)),
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
@@ -1146,6 +1149,10 @@ impl Service {
         }
         let after = applied
             .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
+        let runtime_source = self
+            .runtime
+            .source(id, after.revision)
+            .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
         if matches!(
             after.status,
             code_outline::application::AppParseStatus::ResourceExceeded(_)
@@ -1253,7 +1260,7 @@ impl Service {
             .get_mut(relative)
             .expect("document checked above");
         state.revision = after.revision;
-        state.source = source;
+        state.source = runtime_source;
         state.parsed = new_parse;
         self.source_evidence.insert(
             relative.to_owned(),

@@ -622,6 +622,14 @@ compiler semantics; optional JS/TS analysis adapter returns existing analysis
 result without upgrading `Syntactic`/`Unresolved` references or inventing
 undefined-variable diagnostics.
 
+Core/application/helper source ownership can share one immutable `Arc<str>`:
+`IncrementalSession::open_shared` and `DiagnosticSession::open_shared` retain
+the caller's allocation, `ApplicationRuntime::open_shared`/
+`open_with_bound_outline_shared` and `ApplicationRuntime::source` expose the
+same allocation, and helper document state uses the runtime-owned source Arc
+after edits instead of duplicating persistent source bytes. Outline-only
+parsed artifacts remain trusted caller/runtime artifacts; core summary mode
+does not retain a runtime copy of the helper's legacy outline artifact.
 Source-integrity verification/tracking is independent of parser-cache eviction:
 evicting a cached analysis session must not be reported or used as evidence that
 the source changed. Observed-source identity can be revalidated from source

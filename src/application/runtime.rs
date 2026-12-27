@@ -64,7 +64,8 @@ impl ApplicationRuntime {
         language: Language,
         source: impl Into<String>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal(language, source.into(), None)
+        let source = Arc::from(source.into().into_boxed_str());
+        self.open_internal_arc(language, source, None)
     }
 
     /// Open a document using an already parsed outline for outline-only
@@ -75,13 +76,14 @@ impl ApplicationRuntime {
         source: impl Into<String>,
         parsed: &crate::outline::ParseResult,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        self.open_internal(language, source.into(), Some(parsed))
+        let source = Arc::from(source.into().into_boxed_str());
+        self.open_internal_arc(language, source, Some(parsed))
     }
 
-    fn open_internal(
+    fn open_internal_arc(
         &mut self,
         language: Language,
-        source: String,
+        source: Arc<str>,
         parsed: Option<&crate::outline::ParseResult>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
         if self.documents.len() >= self.limits.max_open_documents {
@@ -134,6 +136,7 @@ impl ApplicationRuntime {
                 limit: self.limits.max_total_source_bytes,
             });
         }
+        let source = Arc::from(source.into_boxed_str());
         let backend = open_backend(entry.language, source, self.limits, None, self.retain_trees)?;
         let new_len = backend_source_len(&backend);
         let entry = self.documents.get_mut(&id).expect("entry checked above");

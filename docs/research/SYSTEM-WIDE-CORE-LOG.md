@@ -1309,3 +1309,53 @@ has identical kind/range/signature/scope structure.
   feature matrix, default/analysis tests, application runtime/workspace/adapter/
   mixed/serde suites, grammar-dev qualification 7 tests 617.63s, package
   hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
+
+## Checkpoint 32 — Shared source ownership and 50k name/metadata representation probe (2026-12-27)
+
+### Change
+- Added shared-source APIs: `IncrementalSession::open_shared`,
+  `DiagnosticSession::open_shared`, `Engine::open_session_shared` /
+  `open_diagnostic_session_shared`, `ApplicationRuntime::open_shared` /
+  `open_with_bound_outline_shared`, and `ApplicationRuntime::source(id,
+  expected_revision)`. Session/runtime state keeps the caller's `Arc<str>`
+  allocation instead of reallocating the source on open.
+- Pi helper opens documents with the shared source and, after a committed edit,
+  replaces its `DocumentState.source` with the runtime-owned source Arc; the
+  temporary disk-read Arc is dropped after sync. This removes duplicated
+  persistent source bytes/state between helper, index/relationship consumers
+  and the summary/full runtime while keeping source identity and snapshot
+  contracts unchanged.
+- Tests: `core_diagnostic_session` shared Arc retention (8 tests),
+  `application_research_regressions` shared-source runtime test for both full
+  and diagnostics-only modes with revision/stale checks (18 tests), full
+  application suite, clippy `-D warnings`, architecture rules, helper protocol
+  47 + process tests pass.
+
+### Comparative measurement (release, noisy host; not a formal gate)
+- Helper `--scale` 5 MiB 20-rename stream: p50 33.9ms → 32.7ms, p95 87.3? (prior
+  checkpoint 31 35.7ms) → 38.3ms on this run; HWM 221,364 KiB → 212,876 KiB
+  (−8,488 KiB).
+- Helper numeric-literal stream: HWM 178,640 KiB → 173,188 KiB (−5,452 KiB);
+  p50 19.3 → 19.6ms; p95 24.1 → 22.9ms. Transient edit peak still includes the
+  disk-read source plus the session's `Edit::apply` source allocation; only the
+  persistent duplicate is eliminated. Outline-only languages still retain
+  helper- and runtime-owned `ParseResult` copies (next legacy artifact ownership
+  cleanup); Core summary mode never stores a runtime copy of the helper outline.
+
+### 50k workspace/relationship name/metadata probe (frozen corpus-50k)
+- Parsed 50,000 corpus files (3,827,252 declarations, max 120 names/file):
+  declaration name bytes 35,415,402; 3,827,252 per-file distinct names; global
+  distinct names 3,281,852 (3,281,732 occurring once; top repeated names occur
+  4,546 times each). Sorted per-file front-coded estimate 12,181,747 bytes;
+  global front-coded estimate 10,002,065 bytes. Thus simple global name
+  interning removes only ~545k duplicate occurrences, while prefix/front-coded
+  name storage could cut the raw name payload by ~23MB (before lookup/update
+  overhead, restart indexes and CPU trade-offs). Shared file/path metadata
+  between workspace/relationship indexes is only a few MB on this corpus;
+  workspace declaration/name encoding and lazy/cold metadata are the larger
+  representation levers. No production encoding change retained from this probe
+  beyond the source ownership improvement.
+
+### Canonical verification
+- To rerun after commit; previous checkpoint 31 canonical gate PASS on `b31f6c9`
+  (617.63s grammar-dev qualification, package hygiene).

@@ -13,10 +13,30 @@ impl ApplicationRuntime {
         source: impl Into<String>,
         bound: SourceBoundOutline<'_>,
     ) -> Result<ApplicationSnapshot, ApplicationError> {
-        let source = source.into();
+        let source = Arc::from(source.into().into_boxed_str());
+        self.open_with_bound_outline_shared_internal(language, source, bound)
+    }
+
+    /// Open with a bound parsed outline while sharing the caller's immutable
+    /// source allocation.
+    pub fn open_with_bound_outline_shared(
+        &mut self,
+        language: Language,
+        source: Arc<str>,
+        bound: SourceBoundOutline<'_>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
+        self.open_with_bound_outline_shared_internal(language, source, bound)
+    }
+
+    fn open_with_bound_outline_shared_internal(
+        &mut self,
+        language: Language,
+        source: Arc<str>,
+        bound: SourceBoundOutline<'_>,
+    ) -> Result<ApplicationSnapshot, ApplicationError> {
         if !bound.matches(language, &source) {
             return Err(ApplicationError::SourceBindingMismatch);
         }
-        self.open_internal(language, source, Some(bound.parsed()))
+        self.open_internal_arc(language, source, Some(bound.parsed()))
     }
 }
