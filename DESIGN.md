@@ -297,9 +297,12 @@ compiler fallback.
   no second owned token Vec) for eligible sources, falling back to the
   lightweight scanner for template/JSX/regex/formatted-string edge syntax so
   relationship snapshots stay exact. Scale active extraction builds compact
-  span-derived views directly: declaration names/signature shapes and digests
-  are not materialized when only spans/kinds/flags are retained, bindings and
-  declaration-scope parameter ranges avoid owned name strings (flat scope
+  span-derived views directly: the shared lexical analyzer/usage resolver
+  consumes compact `ActiveDeclaration` facts through a declaration-view
+  abstraction, so no full owned `RelationshipDeclaration` vector is allocated,
+  declaration names/signature shapes and digests are not materialized, and the
+  compact declaration vector moves directly into the active snapshot; bindings
+  and declaration-scope parameter ranges avoid owned name strings (flat scope
   arena plus sparse runtime additions), and import/export ranges are collected
   without cloning owned records; full snapshots keep owned names for their
   public contract.

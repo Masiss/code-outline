@@ -1,6 +1,6 @@
 //! Parameter-list extraction from declaration signatures.
 
-use crate::application::relationship::types::RelationshipDeclaration;
+use crate::application::relationship::decl_ref::DeclarationRef;
 use crate::language::Language;
 
 use super::super::token::{Token, TokenKind, TokenSlice, tokenize};
@@ -219,25 +219,27 @@ pub(in crate::application::relationship) fn parameter_bounds_in_signature(
     Some((start + open, start + close))
 }
 
-fn declaration_parameter_bounds(
+fn declaration_parameter_bounds<D: DeclarationRef + ?Sized>(
     source: &str,
     tokens: TokenSlice<'_>,
-    declaration: &RelationshipDeclaration,
+    declaration: &D,
 ) -> Option<(usize, usize)> {
     parameter_bounds_in_signature(
         source,
         tokens,
-        declaration.signature_range.start,
-        declaration.signature_range.end,
-        declaration.name_range.end,
+        declaration.signature_range().start,
+        declaration.signature_range().end,
+        declaration.name_range().end,
     )
 }
 
-pub(in crate::application::relationship) fn parameter_names_for_declaration(
+pub(in crate::application::relationship) fn parameter_names_for_declaration<
+    D: DeclarationRef + ?Sized,
+>(
     source: &str,
     language: Language,
     tokens: TokenSlice<'_>,
-    declaration: &RelationshipDeclaration,
+    declaration: &D,
 ) -> Vec<(u32, u32)> {
     let Some((open, close)) = declaration_parameter_bounds(source, tokens, declaration) else {
         return Vec::new();

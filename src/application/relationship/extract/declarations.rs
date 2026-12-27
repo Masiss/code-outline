@@ -15,8 +15,64 @@ use crate::engine::cancel::CancelToken;
 use crate::language::Language;
 use crate::outline::ParseResult;
 
+use super::super::active_snapshot::ActiveDeclaration;
+use super::super::decl_ref::DeclarationRef;
+
+struct BuiltDeclaration<'a> {
+    name_text: &'a str,
+    kind: AppSymbolKind,
+    name_range: ByteRange,
+    range: ByteRange,
+    signature_range: ByteRange,
+    signature_fingerprint: u64,
+    signature_len: u32,
+    member: bool,
+    exported: bool,
+    visibility: super::super::types::SymbolVisibility,
+    signature: Option<super::super::types::CallableSignature>,
+}
+
+trait BuildDeclaration: DeclarationRef {
+    fn from_built(built: BuiltDeclaration<'_>) -> Self;
+}
+
+impl BuildDeclaration for RelationshipDeclaration {
+    fn from_built(built: BuiltDeclaration<'_>) -> Self {
+        RelationshipDeclaration {
+            name: built.name_text.to_owned(),
+            kind: built.kind,
+            name_range: built.name_range,
+            range: built.range,
+            signature_range: built.signature_range,
+            signature_fingerprint: built.signature_fingerprint,
+            signature_len: built.signature_len,
+            parent: None,
+            member: built.member,
+            exported: built.exported,
+            visibility: built.visibility,
+            signature: built.signature,
+            evidence: RelationshipEvidence::SyntaxFact,
+        }
+    }
+}
+
+impl BuildDeclaration for ActiveDeclaration {
+    fn from_built(built: BuiltDeclaration<'_>) -> Self {
+        ActiveDeclaration::new(
+            built.kind,
+            built.name_range,
+            built.range,
+            built.signature_range,
+            None,
+            built.member,
+            built.exported,
+            built.visibility,
+        )
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(super) fn build_declarations(
+fn build_declarations_for<T: BuildDeclaration>(
     source: &str,
     language: Language,
     parsed: &ParseResult,
@@ -26,14 +82,14 @@ pub(super) fn build_declarations(
     compact_active: bool,
     tokens: Option<TokenSlice<'_>>,
     cancel: Option<&CancelToken>,
-) -> Result<(Vec<RelationshipDeclaration>, bool), RelationshipError> {
+) -> Result<(Vec<T>, bool), RelationshipError> {
     let mut declarations_truncated = parsed.declarations.len() > limits.max_declarations_per_file;
     let mut original_to_public = vec![None; parsed.declarations.len()];
-    let mut declarations = Vec::new();
     let take = parsed
         .declarations
         .len()
         .min(limits.max_declarations_per_file);
+    let mut declarations = Vec::with_capacity(take);
     for (original, declaration) in parsed.declarations.iter().take(take).enumerate() {
         if original & 511 == 0 && cancel.is_some_and(CancelToken::is_cancelled) {
             return Err(RelationshipError::Cancelled);
@@ -120,25 +176,19 @@ pub(super) fn build_declarations(
         } else {
             signature_digest(source, signature_range, name_range)
         };
-        declarations.push(RelationshipDeclaration {
-            name: if compact_active {
-                String::new()
-            } else {
-                name_text.to_owned()
-            },
+        declarations.push(T::from_built(BuiltDeclaration {
+            name_text,
             kind,
             name_range,
             range,
             signature_range,
             signature_fingerprint,
             signature_len,
-            parent: None,
             member,
             exported,
             visibility,
             signature,
-            evidence: RelationshipEvidence::SyntaxFact,
-        });
+        }));
     }
     // Parent/contains edges are remapped to public declaration indices.
     if !remote_only {
@@ -155,7 +205,7 @@ pub(super) fn build_declarations(
                 continue;
             };
             if let Some(entry) = declarations.get_mut(public as usize) {
-                entry.parent = Some(parent_public);
+                entry.set_parent(Some(parent_public));
             }
         }
         if language == Language::Python {
@@ -166,7 +216,7 @@ pub(super) fn build_declarations(
                 let Some(entry) = declarations.get_mut(public as usize) else {
                     continue;
                 };
-                if entry.parent.is_some() || !entry.member {
+                if entry.parent().is_some() || !entry.member() {
                     continue;
                 }
                 let Some(class_line) = python_class_line_start(source, declaration.name.start())
@@ -181,12 +231,48 @@ pub(super) fn build_declarations(
                 }) && let Some(Some(class_public)) =
                     original_to_public.get(class_original).copied()
                 {
-                    entry.parent = Some(class_public);
+                    entry.set_parent(Some(class_public));
                 }
             }
         }
     }
     Ok((declarations, declarations_truncated))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(in crate::application::relationship) fn build_declarations(
+    source: &str,
+    language: Language,
+    parsed: &ParseResult,
+    limits: RelationshipLimits,
+    remote_only: bool,
+    names_only: bool,
+    tokens: Option<TokenSlice<'_>>,
+    cancel: Option<&CancelToken>,
+) -> Result<(Vec<RelationshipDeclaration>, bool), RelationshipError> {
+    build_declarations_for::<RelationshipDeclaration>(
+        source,
+        language,
+        parsed,
+        limits,
+        remote_only,
+        names_only,
+        false,
+        tokens,
+        cancel,
+    )
+}
+
+pub(in crate::application::relationship) fn build_active_declarations(
+    source: &str,
+    language: Language,
+    parsed: &ParseResult,
+    limits: RelationshipLimits,
+    cancel: Option<&CancelToken>,
+) -> Result<(Vec<ActiveDeclaration>, bool), RelationshipError> {
+    build_declarations_for::<ActiveDeclaration>(
+        source, language, parsed, limits, false, false, true, None, cancel,
+    )
 }
 
 /// Validate cached declaration facts against a fresh outline parse, including

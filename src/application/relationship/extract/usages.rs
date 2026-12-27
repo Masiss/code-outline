@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use super::super::decl_ref::DeclarationRef;
 use super::super::lexical::{RawHint, RawUsage};
 use super::super::types::{RelationshipEvidence, RelationshipLimits, RelationshipUsage, UsageForm};
 use super::helpers::{Candidates, chain_key};
@@ -71,9 +72,10 @@ impl UsageSink for FullUsageSink {
     }
 }
 
-pub(super) struct UsageResolver<'d, 's> {
-    declarations: &'d [super::super::types::RelationshipDeclaration],
-    by_name: HashMap<&'s str, Candidates>,
+pub(super) struct UsageResolver<'d, D: DeclarationRef> {
+    source: &'d str,
+    declarations: &'d [D],
+    by_name: HashMap<&'d str, Candidates>,
     qualified: Option<HashMap<String, Vec<usize>>>,
     name_ranges: Vec<ByteRange>,
     declaration_order: Vec<usize>,
@@ -86,18 +88,16 @@ pub(super) struct UsageResolver<'d, 's> {
     remote_only: bool,
 }
 
-impl<'d, 's> UsageResolver<'d, 's> {
+impl<'d, D: DeclarationRef> UsageResolver<'d, D> {
     pub(super) fn new(
-        source: &'s str,
-        declarations: &'d [super::super::types::RelationshipDeclaration],
+        source: &'d str,
+        declarations: &'d [D],
         names_only: bool,
         remote_only: bool,
     ) -> Self {
-        let mut by_name: HashMap<&'s str, Candidates> = HashMap::new();
+        let mut by_name: HashMap<&'d str, Candidates> = HashMap::new();
         for (index, declaration) in declarations.iter().enumerate() {
-            let name = source
-                .get(declaration.name_range.start as usize..declaration.name_range.end as usize)
-                .unwrap_or("");
+            let name = declaration.name(source);
             by_name
                 .entry(name)
                 .and_modify(|candidates| candidates.push(index))
@@ -105,7 +105,7 @@ impl<'d, 's> UsageResolver<'d, 's> {
         }
         let mut name_ranges: Vec<ByteRange> = declarations
             .iter()
-            .map(|declaration| declaration.name_range)
+            .map(DeclarationRef::name_range)
             .collect();
         if !name_ranges.is_sorted_by_key(|range| range.start) {
             name_ranges.sort_by_key(|range| range.start);
@@ -116,25 +116,24 @@ impl<'d, 's> UsageResolver<'d, 's> {
             let ordered = declaration_order.is_sorted_by(|&left, &right| {
                 let left = &declarations[left];
                 let right = &declarations[right];
-                left.range.start < right.range.start
-                    || (left.range.start == right.range.start && left.range.end >= right.range.end)
+                let left_range = left.range();
+                let right_range = right.range();
+                left_range.start < right_range.start
+                    || (left_range.start == right_range.start && left_range.end >= right_range.end)
             });
             if !ordered {
                 declaration_order.sort_by(|&left, &right| {
-                    declarations[left]
-                        .range
+                    let left_range = declarations[left].range();
+                    let right_range = declarations[right].range();
+                    left_range
                         .start
-                        .cmp(&declarations[right].range.start)
-                        .then_with(|| {
-                            declarations[right]
-                                .range
-                                .end
-                                .cmp(&declarations[left].range.end)
-                        })
+                        .cmp(&right_range.start)
+                        .then_with(|| right_range.end.cmp(&left_range.end))
                 });
             }
         }
         Self {
+            source,
             declarations,
             by_name,
             qualified: None,
@@ -173,6 +172,7 @@ impl<'d, 's> UsageResolver<'d, 's> {
         if raw.name.len() > limits.max_name_bytes {
             return true;
         }
+        let source = self.source;
         let declarations = self.declarations;
         let names_only = self.names_only;
         let remote_only = self.remote_only;
@@ -194,23 +194,24 @@ impl<'d, 's> UsageResolver<'d, 's> {
             while self
                 .active_declarations
                 .last()
-                .is_some_and(|&declaration| declarations[declaration].range.end <= raw_start)
+                .is_some_and(|&declaration| declarations[declaration].range().end <= raw_start)
             {
                 self.active_declarations.pop();
             }
             while self.declaration_cursor < self.declaration_order.len()
                 && declarations[self.declaration_order[self.declaration_cursor]]
-                    .range
+                    .range()
                     .start
                     <= raw_start
             {
                 let declaration_index = self.declaration_order[self.declaration_cursor];
                 self.declaration_cursor += 1;
-                if declarations[declaration_index].range.end <= raw_start {
+                if declarations[declaration_index].range().end <= raw_start {
                     continue;
                 }
                 while self.active_declarations.last().is_some_and(|&active| {
-                    declarations[active].range.end <= declarations[declaration_index].range.start
+                    declarations[active].range().end
+                        <= declarations[declaration_index].range().start
                 }) {
                     self.active_declarations.pop();
                 }
@@ -220,8 +221,8 @@ impl<'d, 's> UsageResolver<'d, 's> {
                 .iter()
                 .rev()
                 .find(|&&declaration| {
-                    declarations[declaration].range.start <= raw_start
-                        && raw.end <= declarations[declaration].range.end
+                    declarations[declaration].range().start <= raw_start
+                        && raw.end <= declarations[declaration].range().end
                 })
                 .map(|&declaration| declaration as u32)
         };
@@ -281,7 +282,7 @@ impl<'d, 's> UsageResolver<'d, 's> {
                 let mut built: HashMap<String, Vec<usize>> = HashMap::new();
                 for declaration_index in 0..declarations.len() {
                     built
-                        .entry(chain_key(declarations, declaration_index))
+                        .entry(chain_key(source, declarations, declaration_index))
                         .or_default()
                         .push(declaration_index);
                 }
@@ -340,9 +341,9 @@ impl<'d, 's> UsageResolver<'d, 's> {
     }
 }
 
-pub(super) fn extract_usages<S: UsageSink>(
-    source: &str,
-    declarations: &[super::super::types::RelationshipDeclaration],
+pub(super) fn extract_usages<'a, D: DeclarationRef, S: UsageSink>(
+    source: &'a str,
+    declarations: &'a [D],
     analysis_usages: &[RawUsage<'_>],
     limits: RelationshipLimits,
     names_only: bool,

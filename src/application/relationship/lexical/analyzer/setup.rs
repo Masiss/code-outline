@@ -1,15 +1,15 @@
 //! Analyzer construction and initial parameter binding setup.
 
+use super::super::super::decl_ref::DeclarationRef;
 use super::*;
 
 impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
     #[allow(clippy::too_many_arguments)]
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn new(
+    pub(super) fn new<D: DeclarationRef>(
         source: &'s str,
         language: Language,
         tokens: TokenSlice<'t>,
-        declarations: &[RelationshipDeclaration],
+        declarations: &[D],
         mut skipped: Vec<bool>,
         import_bindings: HashMap<String, ()>,
         limits: RelationshipLimits,
@@ -22,18 +22,18 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
         let max_name_bytes = limits.max_name_bytes;
         let mut declaration_names: Vec<(u32, u32)> = declarations
             .iter()
-            .map(|declaration| (declaration.name_range.start, declaration.name_range.end))
+            .map(|declaration| (declaration.name_range().start, declaration.name_range().end))
             .collect();
         declaration_names.sort_unstable();
         declaration_names.dedup();
         let decl_ranges: Vec<(u32, u32)> = declarations
             .iter()
-            .map(|declaration| (declaration.range.start, declaration.range.end))
+            .map(|declaration| (declaration.range().start, declaration.range().end))
             .collect();
         let mut decl_order: Vec<(u32, u32, usize)> = declarations
             .iter()
             .enumerate()
-            .map(|(index, declaration)| (declaration.range.start, declaration.range.end, index))
+            .map(|(index, declaration)| (declaration.range().start, declaration.range().end, index))
             .collect();
         decl_order.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
         let mut decl_scopes = DeclScopeRanges::with_declarations(declarations.len());
@@ -54,8 +54,8 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                         kind: BindingKind::Parameter,
                         range: ByteRange { start, end },
                         scope_range: ByteRange {
-                            start: declaration.range.start,
-                            end: declaration.range.end,
+                            start: declaration.range().start,
+                            end: declaration.range().end,
                         },
                         type_name: None,
                         callable: None,

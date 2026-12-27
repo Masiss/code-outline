@@ -776,9 +776,12 @@ helper scale initial/open active extraction uses runtime tokens when the source
 is eligible and falls back to the lightweight scanner for template/JSX/regex,
 formatted/continued-string and related edge constructs so legacy snapshot
 semantics remain exact. Active extraction builds compact snapshots from source
-spans without owned fact-name strings: declaration names and callable signature
-shapes/digests are skipped when the compact active view retains only
-spans/kinds/flags, binding facts validate lengths/sort without an owned name
+spans without owned fact-name strings or full declaration records: a shared
+`DeclarationRef` view over full and compact declarations lets the same lexical
+analyzer/usage resolver consume compact `ActiveDeclaration` facts directly
+(no `RelationshipDeclaration` vector allocated, no owned names, no callable
+signature shapes/digests, and the compact declaration vector is moved straight
+into the snapshot), binding facts validate lengths/sort without an owned name
 field, declaration-scope parameter ranges use one flat span arena with sparse
 runtime additions, and import/export ranges are collected directly instead of
 cloning full owned import/export records. Helper `context`/`outline` open and

@@ -47,7 +47,6 @@ pub(super) fn snapshot_impl(
         limits,
         remote_only,
         names_only,
-        false,
         stream.as_ref().map(|stream| stream.view()),
         cancel,
     )?;

@@ -11,8 +11,8 @@ use crate::outline::ParseResult;
 
 use super::extract::{declaration_exported, declaration_member, declaration_visibility};
 use super::types::{
-    RelationshipCoverage, RelationshipDeclaration, RelationshipDelta, RelationshipEvidence,
-    RelationshipLimits, RelationshipSnapshot, SymbolVisibility, UsageForm,
+    RelationshipCoverage, RelationshipDelta, RelationshipEvidence, RelationshipLimits,
+    RelationshipSnapshot, SymbolVisibility, UsageForm,
 };
 use super::workspace::incremental::TokenEditSnapshot;
 
@@ -65,21 +65,51 @@ pub(super) struct ActiveSnapshot {
 }
 
 impl ActiveDeclaration {
-    pub(in crate::application::relationship) fn from_full(
-        source: &str,
-        declaration: &RelationshipDeclaration,
-    ) -> Option<Self> {
-        source_text(source, declaration.name_range)?;
-        Some(Self {
-            kind: declaration.kind,
-            name_range: declaration.name_range,
-            range: declaration.range,
-            signature_range: declaration.signature_range,
-            parent: declaration.parent.unwrap_or(NONE),
-            member: declaration.member,
-            exported: declaration.exported,
-            visibility: declaration.visibility,
-        })
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::application::relationship) fn new(
+        kind: AppSymbolKind,
+        name_range: ByteRange,
+        range: ByteRange,
+        signature_range: ByteRange,
+        parent: Option<u32>,
+        member: bool,
+        exported: bool,
+        visibility: SymbolVisibility,
+    ) -> Self {
+        Self {
+            kind,
+            name_range,
+            range,
+            signature_range,
+            parent: parent.unwrap_or(NONE),
+            member,
+            exported,
+            visibility,
+        }
+    }
+}
+
+impl super::decl_ref::DeclarationRef for ActiveDeclaration {
+    fn name_range(&self) -> ByteRange {
+        self.name_range
+    }
+    fn range(&self) -> ByteRange {
+        self.range
+    }
+    fn signature_range(&self) -> ByteRange {
+        self.signature_range
+    }
+    fn parent(&self) -> Option<u32> {
+        option_u32(self.parent)
+    }
+    fn member(&self) -> bool {
+        self.member
+    }
+    fn set_parent(&mut self, parent: Option<u32>) {
+        self.parent = parent.unwrap_or(NONE);
+    }
+    fn name<'a>(&'a self, source: &'a str) -> &'a str {
+        source_text(source, self.name_range).unwrap_or("")
     }
 }
 

@@ -1,12 +1,13 @@
+use super::super::super::decl_ref::DeclarationRef;
 use super::super::super::types::{RelationshipError, RelationshipImportKind};
 use super::*;
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::application::relationship) fn analyze<'a, 'c>(
+pub(in crate::application::relationship) fn analyze<'a, 'c, D: DeclarationRef>(
     source: &'a str,
     language: Language,
     stream: &TokenStream,
-    declarations: &[RelationshipDeclaration],
+    declarations: &[D],
     limits: RelationshipLimits,
     annotate_semantics: bool,
     names_only: bool,
@@ -129,7 +130,9 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
         return Err(RelationshipError::Cancelled);
     }
     let mut nested_ranges = std::mem::take(&mut analyzer.nested_ranges);
+    let full_declarations = D::full_declarations(declarations);
     let (returns, return_expressions, returns_truncated) = if annotate_semantics {
+        let declarations = full_declarations.expect("semantic analysis requires full declarations");
         nested::collect_closure_ranges(source, language, tokens, declarations, &mut nested_ranges);
         returns::collect_returns(source, language, tokens, declarations, &nested_ranges)
     } else {
@@ -142,6 +145,7 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
     // annotations, declaration types and variable facts; computing them only
     // for full snapshots avoids duplicate semantic work on scale indexing.
     let (declaration_types, variables) = if annotate_semantics {
+        let declarations = full_declarations.expect("semantic analysis requires full declarations");
         annotations::annotate_bindings(source, language, tokens, &mut bindings);
         (
             annotations::annotate_declarations(source, language, tokens, declarations),
@@ -155,6 +159,8 @@ pub(in crate::application::relationship) fn analyze<'a, 'c>(
     }
     let (flow, unreachable, assignments, heritage, nullable_accesses, semantics_truncated) =
         if annotate_semantics {
+            let declarations =
+                full_declarations.expect("semantic analysis requires full declarations");
             let (assignments, assignments_truncated) = values::collect_assignments(
                 source,
                 language,

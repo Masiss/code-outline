@@ -6,9 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use super::super::active_snapshot::{
-    ActiveBinding, ActiveDeclaration, ActiveSnapshot, ActiveUsage,
-};
+use super::super::active_snapshot::{ActiveBinding, ActiveSnapshot, ActiveUsage};
 use super::super::lexical::{Analysis, RawUsage, analyze, tokenize_with_runtime_tokens};
 use super::super::types::{
     RelationshipCoverage, RelationshipEvidence, RelationshipLimits, UsageForm,
@@ -144,18 +142,9 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
     let lexical_usages = lexical_supported(language);
     let stream =
         lexical_usages.then(|| tokenize_with_runtime_tokens(source, language, runtime_tokens));
-    let (declarations, declarations_truncated) = declarations::build_declarations(
-        source,
-        language,
-        parsed,
-        limits,
-        false,
-        false,
-        true,
-        stream.as_ref().map(|stream| stream.view()),
-        None,
-    )
-    .expect("non-cancellable active extraction cannot be cancelled");
+    let (declarations, declarations_truncated) =
+        declarations::build_active_declarations(source, language, parsed, limits, None)
+            .expect("non-cancellable active extraction cannot be cancelled");
 
     let mut compact_usages = Vec::new();
     let mut remote_names = Vec::new();
@@ -242,13 +231,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
             .collect();
     }
 
-    let mut active_declarations = Vec::with_capacity(declarations.len());
-    for declaration in declarations {
-        active_declarations.push(
-            ActiveDeclaration::from_full(source, &declaration)
-                .expect("declaration name matches source span"),
-        );
-    }
+    let active_declarations = declarations;
     let coverage = RelationshipCoverage {
         lexical_usages,
         declarations_truncated,

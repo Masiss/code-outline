@@ -2917,3 +2917,56 @@ knowledge/representation columns, not just allocator overhead.
   PASS (191/191); canonical `tools/check.sh` PASS (rustfmt, architecture rules,
   full clippy matrix, default/analysis/application suites, release grammar
   qualification 7 tests in 87.92 s, package-list hygiene). M32 remains OPEN.
+
+## Checkpoint 60 — Shared declaration view removes full declaration materialization from active extraction (2026-12-27)
+
+### Problem / structure
+After checkpoint 59, `active_snapshot_with_identity_and_tokens` still built a
+temporary `Vec<RelationshipDeclaration>` (104,694 records on large-5m, including
+empty name/signature/capacity columns) solely so the generic analyzer and usage
+resolver could read spans/kinds/flags, then converted that vector into
+`Vec<ActiveDeclaration>` and dropped the original. The compact active snapshot
+is the only retained artifact; the full declaration records were pure
+intermediate state (stage probe ~9 MiB live).
+
+### Change
+- Added internal `DeclarationRef` trait (`decl_ref.rs`) over `RelationshipDeclaration`
+  and `ActiveDeclaration` exposing name/range/signature ranges, parent/member
+  and source-span name lookup; full-declaration downcast is available only for
+  semantic analysis (active extraction never requests it).
+- `UsageResolver`, analyzer declaration setup, syntax parameter extraction and
+  `chain_key`/`declaration_chain` are generic over `DeclarationRef`; shared
+  logic is unchanged for full snapshots while active extraction uses the same
+  resolver/analyzer over compact declarations.
+- Refactored declaration projection into one generic builder with a
+  `BuildDeclaration` target: full snapshots construct owned
+  `RelationshipDeclaration` with names/signatures/digests; active extraction
+  constructs `ActiveDeclaration` directly (no owned name/signature/fingerprint)
+  with exact `Vec::with_capacity(take)` capacity and moves that vector into
+  `ActiveSnapshot` without a second conversion vector.
+- `ActiveDeclaration::new` is the single compact constructor; unused
+  `from_full` conversion removed.
+
+### Parity and measurements (release)
+- Frozen full snapshot oracle: **13,714/13,714 files exact** vs
+  `/tmp/opencode/snapshot_scanner.tsv`.
+- Large-5m stage probe (c61 baseline vs final):
+  - `rel_active` transient peak **36,622,505 → 28,438,377 B** (−8,184,128 B,
+    −22.3%);
+  - `rel_active` elapsed ~142.0 → 139.6 ms;
+  - retained active relationship bytes unchanged **7,554,836 B** after exact
+    declaration capacity preallocation;
+  - stage HWM **93,764 → 87,424 KiB**.
+- Helper `context` c57 baseline vs final: HWM **106,020 → 88,688 KiB**
+  (−17,332 KiB, −16.3%); RSS **87,472 → 76,596 KiB** (−10,876 KiB, −12.4%);
+  versus c61 HWM 94,796 → 88,688 KiB; latency ~492 → ~478 ms (noisy).
+- Helper `context` + 4 alternating edits: HWM c62 **101,772 KiB** (c57
+  109,332 KiB, c61 104,084 KiB); all context+edit response JSON SHA-256 exact
+  matches (4/4).
+- Helper protocol **47/47 PASS**; unit relationship tests PASS.
+
+### Verification
+- Frozen oracle exact; helper protocol 47/47; canonical `tools/check.sh` PASS
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application suites, release grammar qualification 7 tests in 90.68 s,
+  package-list hygiene). M32 remains OPEN.

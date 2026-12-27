@@ -4,7 +4,8 @@ use crate::application::types::{AppSymbolKind, ByteRange};
 use crate::language::Language;
 use crate::outline::ParseResult;
 
-use super::super::types::{RelationshipDeclaration, SymbolVisibility};
+use super::super::decl_ref::DeclarationRef;
+use super::super::types::SymbolVisibility;
 
 #[derive(Clone, Debug)]
 pub(super) enum Candidates {
@@ -31,11 +32,15 @@ impl Candidates {
     }
 }
 
-pub(super) fn chain_key(declarations: &[RelationshipDeclaration], index: usize) -> String {
+pub(super) fn chain_key<D: DeclarationRef>(
+    source: &str,
+    declarations: &[D],
+    index: usize,
+) -> String {
     format!(
         "{}\u{1e}{}",
-        declaration_chain(declarations, index).join("\u{1f}"),
-        declarations[index].name
+        declaration_chain(source, declarations, index).join("\u{1f}"),
+        declarations[index].name(source)
     )
 }
 
@@ -283,20 +288,19 @@ pub(super) fn signature_digest(source: &str, signature: ByteRange, name: ByteRan
     (hash, u32::try_from(len).unwrap_or(u32::MAX))
 }
 
-pub(super) fn declaration_chain(
-    declarations: &[RelationshipDeclaration],
+pub(super) fn declaration_chain<D: DeclarationRef>(
+    source: &str,
+    declarations: &[D],
     index: usize,
 ) -> Vec<String> {
     let mut chain = Vec::new();
-    let mut current = declarations
-        .get(index)
-        .and_then(|declaration| declaration.parent);
+    let mut current = declarations.get(index).and_then(DeclarationRef::parent);
     while let Some(parent) = current {
         let Some(declaration) = declarations.get(parent as usize) else {
             break;
         };
-        chain.push(declaration.name.clone());
-        current = declaration.parent;
+        chain.push(declaration.name(source).to_owned());
+        current = declaration.parent();
     }
     chain.reverse();
     chain
