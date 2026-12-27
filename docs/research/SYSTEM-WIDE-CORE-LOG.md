@@ -1624,5 +1624,8 @@ declarations, 209,388 lexical usages; counting allocator, release probe)
   analyzer (1.31M tokens per 5 MiB file); `ActiveSnapshot` retained_bytes
   accounting; transient `Edit::apply` runtime source.
 
-### Canonical verification
-- To rerun after commit.
+### Canonical verification (checkpoint 37 source)
+- `tools/check.sh` PASS on `8537fa1` (rustfmt, architecture rules, full clippy
+  feature matrix, default/analysis tests, application runtime/workspace/adapter/
+  mixed/serde suites, grammar-dev qualification 7 tests 611.61s, package
+  hygiene). M32 remains OPEN; no product gates/historical verdicts changed.
