@@ -145,7 +145,7 @@ def oracle_rust(paths: list[str]) -> dict[str, dict]:
     rustfmt = shutil.which("rustfmt") or "rustfmt"
     result = {}
     for path in paths:
-        rc, out, err = _run([rustfmt, "--emit", "stdout", "--edition", "2024", path])
+        rc, out, err = _run([rustfmt, "--emit", "stdout", "--edition", "2024", "--config", "skip_children=true", path])
         if rc == 0:
             result[path] = _result("valid", [])
         else:
@@ -171,14 +171,33 @@ def oracle_c_family(language: str, paths: list[str]) -> dict[str, dict]:
             result[path] = _result("valid", [])
         else:
             lines = [line for line in err.splitlines() if "error:" in line]
-            non_missing = [
+            syntax_markers = (
+                "expected",
+                "unexpected",
+                "invalid",
+                "missing terminating",
+                "unterminated",
+                "extraneous",
+                "stray",
+                "unclosed",
+                "empty character",
+                "character too large",
+                "hex escape",
+                "octal escape",
+                "unicode escape",
+            )
+            syntax = [
                 line for line in lines
-                if "file not found" not in line and "No such file" not in line
+                if any(marker in line.lower() for marker in syntax_markers)
+                and "file not found" not in line
+                and "No such file" not in line
             ]
-            if non_missing:
-                result[path] = _result("invalid", non_missing[:20])
+            if syntax:
+                result[path] = _result("invalid", syntax[:20])
             elif lines:
-                result[path] = _result("abstain", lines[:20], reason="missing_include")
+                result[path] = _result(
+                    "abstain", lines[:20], reason="missing_include_or_semantic"
+                )
             else:
                 result[path] = _result("abstain", [f"exit:{rc}"])
     return result

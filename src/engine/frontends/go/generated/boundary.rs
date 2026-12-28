@@ -98,10 +98,6 @@ pub(super) fn scan_item_structure(
     ItemStructure { end, cuts }
 }
 
-pub(super) fn raw_item_end_at(source: &str, tokens: &[LosslessToken], start: usize) -> usize {
-    scan_item_structure(source, tokens, start, false).end
-}
-
 pub(super) fn cut_ranges(source: &str, tokens: &[LosslessToken]) -> Vec<(usize, usize)> {
     let mut cuts = Vec::new();
     let mut brace_depth = 0i32;

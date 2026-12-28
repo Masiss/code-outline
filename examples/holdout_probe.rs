@@ -133,7 +133,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
             if s {
                 schema += 1;
             }
-            if !clean && failures.len() < 20 {
+            if !clean && failures.len() < 100 {
                 let first_diag = result.diagnostics.first().map(|d| {
                     let start = d.span.start as usize;
                     let end = (d.span.end as usize).min(source.len());
@@ -235,7 +235,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 detected += 1;
             } else {
                 complete_clean += 1;
-                if failures.len() < 20 {
+                if failures.len() < 100 {
                     failures.push(json!({"path": rel, "group": entry["group"]}));
                 }
             }
@@ -343,7 +343,7 @@ fn probe_incremental(
                 let equal = status_eq && diag_eq && tree_eq && opaque_eq && map_eq;
                 if equal {
                     matched += 1;
-                } else if failures.len() < 20 {
+                } else if failures.len() < 100 {
                     failures.push(json!({
                         "sequence": seq["sequence"],
                         "step": step_index,

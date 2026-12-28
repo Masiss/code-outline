@@ -5047,3 +5047,12 @@ and Python f-string single-brace rejection. Frozen malformed manifest regenerate
 (sha256 `c54af9f6c8bf4f72496b7826c72318d45cd38c292a7d563abb8489c4fe60598e`); malformed detection is 60/60 all 11 languages (660/660),
 lossless/schema 100%. Valid coverage remains below 99% for 10/11 languages
 (Vue/Svelte mixed style regions unqualified; TS 79/120). No B/C/D/E/G PASS.
+
+### Wave 8 holdout manifest refresh and selected-state cleanup (2026-12-28)
+
+Valid holdout selection now rejects oracle-invalid fixtures (except C/C++ standalone
+include-config abstain); malformed/incremental manifests regenerated. Go stateful
+session checkpoints removed as unproven; incremental holdout again 600/600 all 11.
+Malformed detection 659/660 (remaining TS truncation miss), valid coverage remains
+below 99% for 10/11 languages (Vue/Svelte mixed style unqualified; TS 80/120).
+No B/C/D/E/G PASS.

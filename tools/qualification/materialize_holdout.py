@@ -254,6 +254,7 @@ def materialize_valid() -> dict:
             pool_index = 0
             batch_size = 60
             checked_out = []
+            rejected_keys = set()
             while len(accepted) < PER_PROJECT and pool_index < len(candidates):
                 batch = candidates[pool_index : pool_index + batch_size]
                 pool_index += batch_size
@@ -263,10 +264,49 @@ def materialize_valid() -> dict:
                     if data is None:
                         continue
                     checked_out.append({**item, "data": data})
-                selected = select_stratified([dict(item) for item in checked_out], excluded, seen_hashes)
+                eligible = [
+                    dict(item)
+                    for item in checked_out
+                    if item["key"] not in rejected_keys
+                ]
+                selected = select_stratified(eligible, excluded, seen_hashes)
                 if len(selected) == PER_PROJECT:
-                    accepted = selected
-                    break
+                    # Validate selected "valid" files with the pinned independent
+                    # oracle; reject oracle-invalid fixtures and continue pool.
+                    temp_dir = OUT / "tmp-valid" / language / source["project"]
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+                    temp_dir.mkdir(parents=True, exist_ok=True)
+                    temp_paths = []
+                    for index, item in enumerate(selected):
+                        suffix = pathlib.Path(item["path"]).suffix or ".txt"
+                        path = temp_dir / f"{index:02d}{suffix}"
+                        path.write_bytes(item["data"])
+                        temp_paths.append(str(path))
+                    if language in ("c", "cpp"):
+                        # Standalone clang lacks project include/compile config
+                        # (headers/macros), so valid-file rejection is deferred
+                        # to project-configured oracle runs; record abstention.
+                        for item in selected:
+                            item["oracle"] = {
+                                "status": "abstain",
+                                "diagnostics": ["project_include_configuration_required"],
+                                "reason": "not_configured",
+                            }
+                        all_ok = True
+                    else:
+                        oracle_results = oracles.check(language, temp_paths)
+                        all_ok = True
+                        for index, item in enumerate(selected):
+                            status = oracle_results[temp_paths[index]]
+                            if status["status"] == "invalid":
+                                rejected_keys.add(item["key"])
+                                all_ok = False
+                            else:
+                                item["oracle"] = status
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+                    if all_ok:
+                        accepted = selected
+                        break
             if len(accepted) != PER_PROJECT:
                 raise RuntimeError(
                     f"{language}/{source['project']}: accepted {len(accepted)}/{PER_PROJECT} unique files"
@@ -288,6 +328,7 @@ def materialize_valid() -> dict:
                     "bytes": item["bytes"],
                     "sha256": item["sha256"],
                     "stratum": item["stratum"],
+                    "oracle": item.get("oracle", {"status": "abstain", "diagnostics": []}),
                 })
         if len(entries) != VALID_PER_LANGUAGE:
             raise RuntimeError(f"{language}: got {len(entries)} valid files")

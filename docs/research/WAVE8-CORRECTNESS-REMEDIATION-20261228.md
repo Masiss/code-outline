@@ -197,31 +197,32 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `602bc63095c12d59b3b95bdc132c0ba1bf46346e441b67923faf58e437fc44e7`,
-`b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `36c6597abca89379361e3f4ea60749892d318498c9bd89f186aa0309489a18c6`.
+`b-valid.json` sha256 `d30f27129fa66c77e05c652367ad8075519b9f8949244e0f274d2e784e9ec0b9`,
+`b-malformed.json` sha256 `300c26ffa2a620d8697f77c1732933f87432a42ff504db24e7b66910bcfec17d`,
+`b-incremental.json` sha256 `624f772a129a52c38238e368a09c36542d0d239caf1ce5329ecdcaaf6521290d`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
-### Valid coverage/lossless/schema (120 files/language, mixed-aware for Vue/Svelte)
-- c: clean 108/120 (90.0%), recovered 12, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- cpp: clean 94/120 (78.3%), recovered 26, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- csharp: clean 85/120 (70.8%), recovered 35, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- go: clean 107/120 (89.2%), recovered 13, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- java: clean 112/120 (93.3%), recovered 8, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- javascript: clean 107/120 (89.2%), recovered 13, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- rust: clean 115/120 (95.8%), recovered 5, partial 0, opaque/unqualified files 0, lossless/schema 120/120 120/120
-- svelte: clean 0/120 (0.0%), recovered 7, partial 0, opaque/unqualified files 120, lossless/schema 120/120 120/120
-- typescript: clean 79/120 (65.8%), recovered 25, partial 16, opaque/unqualified files 14, lossless/schema 120/120 120/120
-- vue: clean 1/120 (0.8%), recovered 5, partial 0, opaque/unqualified files 119, lossless/schema 120/120 120/120
+### Valid coverage/lossless/schema (120 files/language, oracle-filtered, mixed-aware Vue/Svelte)
+- c: clean 108/120 (90.0%), recovered 12, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- cpp: clean 94/120 (78.3%), recovered 26, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- csharp: clean 85/120 (70.8%), recovered 35, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- go: clean 99/120 (82.5%), recovered 21, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- java: clean 112/120 (93.3%), recovered 8, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- javascript: clean 110/120 (91.7%), recovered 10, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- rust: clean 115/120 (95.8%), recovered 5, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- svelte: clean 0/120 (0.0%), recovered 7, partial 0, opaque/unqualified 120, lossless/schema 120/120 120/120
+- typescript: clean 80/120 (66.7%), recovered 24, partial 16, opaque/unqualified 14, lossless/schema 120/120 120/120
+- vue: clean 1/120 (0.8%), recovered 5, partial 0, opaque/unqualified 119, lossless/schema 120/120 120/120
 
-All languages are lossless and schema-valid 120/120; clean coverage is below the
-99% target for every language except Python. Vue/Svelte mixed qualification
-currently marks style/unsupported regions as opaque/unqualified (0 and 1 clean),
-which is a real mixed-region gap, not a PASS. TypeScript has 16 partial and 14
-opaque files; other languages have recovered files from grammar/recovery gaps.
-This is exposed holdout evidence and the next development frontier, not PASS.
+Valid selection now invokes the pinned independent oracle and rejects oracle-invalid
+fixtures (C/C++ standalone clang abstains because project include configuration is
+required; recorded as abstain, not invalid). All languages are lossless/schema
+120/120. Clean coverage remains below 99% except Python: TypeScript 80/120 with
+16 partial/14 opaque; Vue/Svelte mixed style regions remain unqualified/opaque
+(1/120 and 0/120 clean); C/C++/C#/Java/Go/Rust still have recovered constructs.
+This is exposed holdout evidence and remains OPEN, not PASS.
 
 ### Malformed detection/recovery (60/oracle-confirmed files/language)
 - c: detected 60/60 (100.0%), lossless/schema 60/60 60/60
@@ -233,16 +234,12 @@ This is exposed holdout evidence and the next development frontier, not PASS.
 - python: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 - rust: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 - svelte: detected 60/60 (100.0%), lossless/schema 60/60 60/60
-- typescript: detected 60/60 (100.0%), lossless/schema 60/60 60/60
+- typescript: detected 59/60 (98.3%), lossless/schema 60/60 60/60
 - vue: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 
-All 660/660 malformed files are independently oracle-confirmed invalid,
-lossless and schema-valid; detection is 60/60 for all 11 languages after
-C/C++ standalone `@` and invalid preprocessor directive validation, Go missing
-`package` validation, Python single-brace f-string rejection, and mixed-aware
-Vue/Svelte probing. Earlier preflight numbers were invalidated by a broken Vue
-oracle package path and full-document-only Vue/Svelte probing; the malformed
-manifest was regenerated after fixing the pinned Vue oracle and recorded above.
+All 660 malformed files are oracle-confirmed invalid and lossless/schema-valid.
+C/C++/Go/Python validation fixes closed previous gaps; remaining miss: TypeScript
+truncation 59/60 (`deep-partial.ts`, DS accepts truncated conditional type).
 
 ### Incremental/fresh equivalence (600 edits/language)
 - c: 600/600 edits equal fresh, lossless/schema 600/600 600/600
@@ -257,10 +254,10 @@ manifest was regenerated after fixing the pinned Vue oracle and recorded above.
 - typescript: 600/600 edits equal fresh, lossless/schema 600/600 600/600
 - vue: 600/600 edits equal fresh, lossless/schema 600/600 600/600
 
-All 11 languages are 600/600 fresh-equivalent and 600/600 lossless/schema-valid
-after whole-document validation hooks, canonical fresh fallback for recovered/
-diagnostic results, and disabling unproven stateful checkpoints for shared
-generated frontends.
+All 11 languages are 600/600 fresh-equivalent and lossless/schema-valid after
+whole-document validation hooks, canonical fresh fallback for recovered/diagnostic
+results, and removing unproven stateful checkpoints from shared generated and Go
+frontends.
 
 ### Not yet run
 Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F

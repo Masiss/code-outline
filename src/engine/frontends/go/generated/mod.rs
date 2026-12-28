@@ -9,7 +9,7 @@ mod recovery;
 mod tokens;
 
 use self::binding::{GeneratedArtifacts, artifacts};
-use self::boundary::{raw_item_end_at, scan_item_structure};
+use self::boundary::scan_item_structure;
 use super::*;
 use crate::engine::budget::ParseBudget;
 use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind, ParseStatus};
@@ -18,12 +18,6 @@ use crate::engine::document::{
 };
 use crate::engine::frontend::{DocumentParse, Frontend, ItemParse};
 use crate::engine::frontends::go::lexer::GoLexer;
-use crate::engine::grammar::lr::ParseTable;
-use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
-use crate::engine::grammar::semantics::coretree_binding::GrammarSchemaBinding;
-use crate::engine::grammar::semantics::coretree_checkpoint_session::{
-    GeneratedEntryAdapter, GeneratedEntrySessionState,
-};
 use crate::engine::grammar::semantics::coretree_parser::{
     BoundAmbiguityResolver, BoundEntryOutcome, BoundInputToken,
     parse_bound_entry_fused_validated_with_resolver, recover_unmapped_entry,
@@ -34,7 +28,6 @@ use crate::engine::lex_incremental::{
 };
 use crate::engine::parse_plan::ParsePlan;
 use crate::engine::schema::{LanguageSpec, NodeFlags, TokenKindId};
-use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
 use crate::engine::tree::{AmbiguityForest, GreenChild, GreenNode};
 use crate::span::Span;
@@ -123,82 +116,7 @@ fn pointer_callee_calls(node: &GreenNode, call: u16, pointer: u16) -> usize {
     score
 }
 
-pub(super) struct GeneratedGoEntryAdapter;
-
 static GO_CONVERSION_PREFERENCE: GoConversionPreference = GoConversionPreference;
-
-impl GeneratedEntryAdapter for GeneratedGoEntryAdapter {
-    fn ambiguity_resolver(&self) -> Option<&'static dyn BoundAmbiguityResolver> {
-        Some(&GO_CONVERSION_PREFERENCE)
-    }
-
-    fn table(&self) -> &ParseTable {
-        &artifacts().table
-    }
-
-    fn fused_tables(&self) -> Option<&FusedSemanticTables> {
-        Some(&artifacts().fused)
-    }
-
-    fn binding(&self) -> &GrammarSchemaBinding {
-        &artifacts().binding
-    }
-
-    fn artifacts_already_validated(&self) -> bool {
-        true
-    }
-
-    fn spec(&self) -> &'static LanguageSpec {
-        artifacts().spec
-    }
-
-    fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
-        raw_item_end_at(source, tokens, start)
-    }
-
-    fn map_tokens(
-        &self,
-        source: &str,
-        tokens: &[LosslessToken],
-    ) -> Result<Vec<BoundInputToken>, ()> {
-        map_tokens_with(source, tokens)
-    }
-
-    fn finalize_item(
-        &self,
-        plan: ParsePlan,
-        outcome: BoundEntryOutcome,
-    ) -> Result<BoundEntryOutcome, &'static str> {
-        finalize_item(plan, outcome)
-    }
-
-    fn finalize_item_with_raw(
-        &self,
-        plan: ParsePlan,
-        source: &str,
-        raw: &[LosslessToken],
-        budget: &mut ParseBudget,
-        outcome: BoundEntryOutcome,
-    ) -> Result<BoundEntryOutcome, &'static str> {
-        recovery::finalize_with_recovery(plan, source, raw, budget, outcome)
-    }
-
-    fn parse_item_plan(
-        &self,
-        plan: ParsePlan,
-        source: &str,
-        tokens: &[LosslessToken],
-        start: usize,
-        budget: &mut ParseBudget,
-    ) -> Result<Option<ItemParse>, &'static str> {
-        if plan == ParsePlan::FullSyntax {
-            return Ok(None);
-        }
-        GENERATED_GO_FRONTEND
-            .parse_item(source, tokens, start, plan, budget)
-            .map(Some)
-    }
-}
 
 impl GeneratedGoFrontend {
     fn parse_item(
@@ -374,12 +292,6 @@ impl Frontend for GeneratedGoFrontend {
             artifacts: artifacts(),
         };
         language.validation_diagnostics(source, tokens)
-    }
-
-    fn open_session_state(&self) -> Option<Box<dyn SessionParseState>> {
-        Some(Box::new(GeneratedEntrySessionState::new(Arc::new(
-            GeneratedGoEntryAdapter,
-        ))))
     }
 
     fn tokenize_document(&self, source: &str) -> LexDocument {
