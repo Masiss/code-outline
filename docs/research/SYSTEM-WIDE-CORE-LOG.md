@@ -4984,3 +4984,21 @@ metrics pass. Gate B frozen regression remains 100% lossless/schema/incremental
 (C# incremental 112/112, 336/336). Gate E development ratios remain <1. No
 formal gate PASS; M32 OPEN. Details:
 [WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md).
+
+
+## Wave 7 — Gate G resource fix and integrated qualification (2026-12-28)
+
+Profile of 5 MiB helper sync spikes traced stale path to rejected line
+insert/delete/token edits on the compact scale index: restored a sound
+top-level-boundary line insertion/deletion certificate, added compact active
+snapshot line patching, preserved NONE sentinel indices, restored active state
+on unsupported patch, and adopted consistent repeated-name usage rename state.
+Gate G resource remeasurement now PASSES on current source: 5 MiB helper p95
+31.80 ms ≤50 (HWM 193,900 KiB), 50k helper/app HWM 87,244/115,732 KiB, 10k
+edit/cross 0.69/6.02 ms, idle/1k/10k memory and 100k growth pass. Full serial
+release grammar-dev and application+grammar-dev suites exit 0 complete;
+pi-helper tests exit 0, pi extension tests 17/17 pass; canonical
+`tools/check.sh` exit 0. Gate G **PASS on current measured source**; M32 remains
+OPEN for Gate B error-recovery formal rubric and owner-frozen Gate C/D/E/F
+contracts. Details:
+[WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md](WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md).

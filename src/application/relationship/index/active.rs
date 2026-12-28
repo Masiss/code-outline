@@ -128,8 +128,20 @@ impl RelationshipIndex {
         };
         let (delta, recomputed, changed_names, coverage_uncertain, changed_eligible) =
             if let Some(snapshot) = active_snapshot.as_mut() {
-                let outcome =
-                    snapshot.patch_token_edit(language, old_source, &edit, source, self.limits)?;
+                let outcome = super::super::active_snapshot::patch_edit(
+                    snapshot,
+                    language,
+                    old_source,
+                    &edit,
+                    source,
+                    self.limits,
+                );
+                let Some(outcome) = outcome else {
+                    self.active = active_snapshot
+                        .take()
+                        .map(|snapshot| (path.to_owned(), cached_revision, snapshot));
+                    return None;
+                };
                 if !expected_matches
                     && (!snapshot.declarations_match_parsed(source, language, parsed)
                         || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())

@@ -56,7 +56,7 @@ fn cancelled_session_edit_preserves_committed_state_and_retry_recovers() {
     let original_revision = session.revision();
     let pos = source.find("helper_15000").expect("anchor") as u32;
     let edit = Edit::new(pos, pos + 1, "H");
-    let cancel = CancelToken::new_after_polls(4);
+    let cancel = CancelToken::new_after_polls(1);
     let cancelled = session
         .apply_edit_cancellable(edit.clone(), &cancel)
         .expect("cancellable apply");
@@ -92,7 +92,7 @@ fn cancelled_application_edit_preserves_revision_and_source() {
         .expect("open");
     let pos = source.find("helper_9000").expect("anchor") as u32;
     let edit = Edit::new(pos, pos + 1, "H");
-    let cancel = CancelToken::new_after_polls(4);
+    let cancel = CancelToken::new_after_polls(1);
     let cancelled = runtime
         .apply_edit_cancellable(
             snapshot.document_id,

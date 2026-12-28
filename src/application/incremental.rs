@@ -1,5 +1,6 @@
 //! Conservative incremental outline updates for strictly local edits.
 
+use super::incremental_lines::{delete_declaration_line, insert_declaration_line};
 use crate::engine::source::Edit;
 use crate::language::Language;
 use crate::outline::{Declaration, ParseResult, ScopeId, TextRange};
@@ -8,7 +9,7 @@ fn is_identifier_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
 }
 
-fn shifted_range(range: TextRange, delta: i64) -> Option<TextRange> {
+pub(super) fn shifted_range(range: TextRange, delta: i64) -> Option<TextRange> {
     let map = |value: u32| -> Option<u32> {
         let mapped = i64::from(value) + delta;
         if mapped < 0 || mapped > i64::from(u32::MAX - 1) {
@@ -22,7 +23,10 @@ fn shifted_range(range: TextRange, delta: i64) -> Option<TextRange> {
     Some(TextRange::from_usize(start, end))
 }
 
-fn map_scope(scope: Option<ScopeId>, map: impl Fn(u32) -> Option<u32>) -> Option<Option<ScopeId>> {
+pub(super) fn map_scope(
+    scope: Option<ScopeId>,
+    map: impl Fn(u32) -> Option<u32>,
+) -> Option<Option<ScopeId>> {
     match scope {
         None => Some(None),
         Some(id) => Some(Some(ScopeId(map(id.index())?))),
@@ -46,12 +50,7 @@ pub fn incremental_outline_parse(
         return None;
     }
     if edit.start == edit.end {
-        // Line insertion cannot be certified from declaration facts alone: the
-        // insertion point may lie inside a comment, string or expression, so
-        // application-level reuse would publish declarations absent from fresh
-        // parsing. Require a fresh parse until the language frontend owns a
-        // contextual certificate.
-        return None;
+        return insert_declaration_line(language, before_source, before, edit, after_source);
     }
     if edit.replacement.is_empty() {
         return delete_declaration_line(language, before_source, before, edit, after_source);
@@ -98,7 +97,8 @@ pub fn incremental_outline_matches(
         return false;
     }
     if edit.start == edit.end {
-        return false;
+        return insert_declaration_line(language, before_source, before, edit, after_source)
+            .is_some_and(|expected| &expected == after);
     }
     if edit.replacement.is_empty() {
         return delete_declaration_line(language, before_source, before, edit, after_source)
@@ -297,158 +297,6 @@ fn local_declaration_slice_replacement(
         });
     }
     Some((outer_index, block.len(), replacement))
-}
-
-fn standalone_declarations(
-    language: Language,
-    line: &str,
-    offset: u32,
-    base_index: u32,
-) -> Option<Vec<Declaration>> {
-    let parsed = crate::parse_outline(line, language).ok()?;
-    if !parsed.diagnostics.is_empty()
-        || !parsed.documentation_fragments.is_empty()
-        || parsed.declarations.is_empty()
-    {
-        return None;
-    }
-    let mut declarations = Vec::with_capacity(parsed.declarations.len());
-    for declaration in parsed.declarations {
-        let offset_range = |range: TextRange| shifted_range(range, i64::from(offset));
-        let scope =
-            |scope: Option<ScopeId>| map_scope(scope, |index| base_index.checked_add(index));
-        declarations.push(Declaration {
-            kind: declaration.kind,
-            name: offset_range(declaration.name)?,
-            range: offset_range(declaration.range)?,
-            signature: offset_range(declaration.signature)?,
-            parent_scope: scope(declaration.parent_scope)?,
-            own_scope: scope(declaration.own_scope)?,
-            documentation: None,
-        });
-    }
-    declarations.sort_by_key(|declaration| declaration.range.start());
-    Some(declarations)
-}
-
-fn delete_declaration_line(
-    language: Language,
-    before_source: &str,
-    before: &ParseResult,
-    edit: &Edit,
-    after_source: &str,
-) -> Option<ParseResult> {
-    if !before.diagnostics.is_empty() {
-        return None;
-    }
-    let start = edit.start as usize;
-    let end = edit.end as usize;
-    if start > 0 && before_source.as_bytes().get(start - 1) != Some(&b'\n') {
-        return None;
-    }
-    let removed = before_source.get(start..end)?;
-    if !removed.ends_with('\n') || removed[..removed.len() - 1].contains('\n') {
-        return None;
-    }
-    for declaration in &before.declarations {
-        let inside = declaration.range.start() >= edit.start && declaration.range.end() <= edit.end;
-        let overlaps = declaration.range.start() < edit.end && declaration.range.end() > edit.start;
-        if overlaps && !inside {
-            return None;
-        }
-    }
-    let mut first = None;
-    let mut removed_count = 0usize;
-    for (index, declaration) in before.declarations.iter().enumerate() {
-        if declaration.range.start() >= edit.start && declaration.range.end() <= edit.end {
-            if first.is_none() {
-                first = Some(index);
-            }
-            if index != first.unwrap() + removed_count {
-                return None;
-            }
-            removed_count += 1;
-        }
-    }
-    let first = first?;
-    let standalone = standalone_declarations(language, removed, edit.start, 0)?;
-    if standalone.len() != removed_count {
-        return None;
-    }
-    for (new, old) in standalone
-        .iter()
-        .zip(&before.declarations[first..first + removed_count])
-    {
-        if new.range != old.range || new.kind != old.kind {
-            return None;
-        }
-    }
-    for (index, declaration) in before.declarations.iter().enumerate() {
-        if index >= first && index < first + removed_count {
-            continue;
-        }
-        for scope in [declaration.parent_scope, declaration.own_scope]
-            .into_iter()
-            .flatten()
-        {
-            if scope.index() >= first as u32 && scope.index() < (first + removed_count) as u32 {
-                return None;
-            }
-        }
-    }
-    let delta = -((end - start) as i64);
-    let shift_scope = |scope: Option<ScopeId>| {
-        map_scope(scope, |index| {
-            if index >= (first + removed_count) as u32 {
-                index.checked_sub(removed_count as u32)
-            } else {
-                Some(index)
-            }
-        })
-    };
-    let new_len = before.declarations.len() - removed_count;
-    let mut output = Vec::with_capacity(new_len);
-    for (index, declaration) in before.declarations.iter().enumerate() {
-        if index >= first && index < first + removed_count {
-            continue;
-        }
-        let range_delta = if declaration.range.start() >= edit.end {
-            delta
-        } else {
-            0
-        };
-        output.push(Declaration {
-            kind: declaration.kind,
-            name: shifted_range(declaration.name, range_delta)?,
-            range: shifted_range(declaration.range, range_delta)?,
-            signature: shifted_range(declaration.signature, range_delta)?,
-            parent_scope: shift_scope(declaration.parent_scope)?,
-            own_scope: shift_scope(declaration.own_scope)?,
-            documentation: match declaration.documentation {
-                Some(range) => Some(shifted_range(range, range_delta)?),
-                None => None,
-            },
-        });
-    }
-    let mut documentation = before.documentation_fragments.clone();
-    for fragment in &mut documentation {
-        if fragment.range.start() >= edit.end {
-            fragment.range = shifted_range(fragment.range, delta)?;
-        }
-        if let Some(index) = &mut fragment.declaration_index {
-            if *index >= first + removed_count {
-                *index -= removed_count;
-            } else if *index >= first {
-                return None;
-            }
-        }
-    }
-    let _ = after_source;
-    Some(ParseResult {
-        declarations: output,
-        documentation_fragments: documentation,
-        diagnostics: Vec::new(),
-    })
 }
 
 #[cfg(test)]

@@ -28,40 +28,40 @@ fn option_u32(value: u32) -> Option<u32> {
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::application::relationship) struct ActiveDeclaration {
-    kind: AppSymbolKind,
-    name_range: ByteRange,
-    range: ByteRange,
-    signature_range: ByteRange,
-    parent: u32,
-    member: bool,
-    exported: bool,
-    visibility: SymbolVisibility,
+    pub(super) kind: AppSymbolKind,
+    pub(super) name_range: ByteRange,
+    pub(super) range: ByteRange,
+    pub(super) signature_range: ByteRange,
+    pub(super) parent: u32,
+    pub(super) member: bool,
+    pub(super) exported: bool,
+    pub(super) visibility: SymbolVisibility,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::application::relationship) struct ActiveUsage {
-    range: ByteRange,
-    target: u32,
-    enclosing: u32,
-    form: UsageForm,
-    evidence: RelationshipEvidence,
-    has_qualifier: bool,
+    pub(super) range: ByteRange,
+    pub(super) target: u32,
+    pub(super) enclosing: u32,
+    pub(super) form: UsageForm,
+    pub(super) evidence: RelationshipEvidence,
+    pub(super) has_qualifier: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::application::relationship) struct ActiveBinding {
-    range: ByteRange,
+    pub(super) range: ByteRange,
 }
 
 pub(super) struct ActiveSnapshot {
     pub(super) source_bytes: u32,
     pub(super) source_fingerprint: u64,
     pub(super) coverage: RelationshipCoverage,
-    declarations: Vec<ActiveDeclaration>,
-    usages: Vec<ActiveUsage>,
-    bindings: Vec<ActiveBinding>,
-    imports: Vec<ByteRange>,
-    exports: Vec<ByteRange>,
+    pub(super) declarations: Vec<ActiveDeclaration>,
+    pub(super) usages: Vec<ActiveUsage>,
+    pub(super) bindings: Vec<ActiveBinding>,
+    pub(super) imports: Vec<ByteRange>,
+    pub(super) exports: Vec<ByteRange>,
 }
 
 impl ActiveDeclaration {
@@ -399,6 +399,28 @@ impl ActiveSnapshot {
             after_source,
             limits,
         )
+    }
+}
+
+pub(super) fn patch_edit(
+    snapshot: &mut ActiveSnapshot,
+    language: Language,
+    before_source: &str,
+    edit: &Edit,
+    after_source: &str,
+    limits: RelationshipLimits,
+) -> Option<(RelationshipDelta, bool, Vec<String>)> {
+    if edit.start == edit.end || edit.replacement.is_empty() {
+        super::active_snapshot_lines::patch_line_edit(
+            snapshot,
+            language,
+            before_source,
+            edit,
+            after_source,
+            limits,
+        )
+    } else {
+        snapshot.patch_token_edit(language, before_source, edit, after_source, limits)
     }
 }
 

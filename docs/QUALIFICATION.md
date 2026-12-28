@@ -1393,3 +1393,23 @@ See [research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](research/WAVE6-CONSOLI
 - Gate E dev remeasurement remains <1 with zero query capture mismatches;
   formal Gate E not claimed. Canonical `tools/check.sh` exit 0
   (`tools-check-wave6.log` sha256 `1c7f146adc42ac8ed0402668ac83a12fef25ea6991f2a8432efd692ede1f4569`).
+
+
+### Wave 7 — Gate G resource fix and integrated qualification (2026-12-28)
+
+Development/integrated verification record; **Gate G PASS on current measured
+source**, M32 remains **OPEN** for Gate B error-recovery formal rubric and
+owner-frozen Gate C/D/E/F contracts. See
+[research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md](research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md).
+
+- Fixed helper 5 MiB insert/delete/rename spikes via sound certified line
+  insertion/deletion outline updates, compact active-snapshot line patching,
+  repeated-name usage rename adoption, and active-snapshot restoration; new
+  scale-index regression test added.
+- Gate G resource remeasurement all PASS: 5 MiB helper p95 **31.80 ms ≤50**
+  (p50 23.71; HWM 193,900 KiB), 50k helper/app HWM 87,244/115,732 KiB, 10k
+  edit/cross 0.69/6.02 ms, idle/1k/10k HWM pass, 100k growth 0 B.
+- Full serial release grammar-dev exit 0 complete; full serial release
+  application+grammar-dev exit 0 complete; pi-helper tests exit 0; pi extension
+  tests 17/17 pass. Canonical `tools/check.sh` exit 0
+  (`tools-check-wave7.log` sha256 `3e4ad5955d8e4e7629cfc6c961c5fd82585cfc482c51dc6fbffc84102634cbd6`).

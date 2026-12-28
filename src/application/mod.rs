@@ -7,6 +7,7 @@
 mod checks;
 mod feedback;
 mod incremental;
+mod incremental_lines;
 mod relationship;
 mod runtime;
 mod source_identity;

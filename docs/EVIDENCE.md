@@ -1723,3 +1723,31 @@ identical); reverted, no source effect. Receipt
   sha256 `1c7f146adc42ac8ed0402668ac83a12fef25ea6991f2a8432efd692ede1f4569`.
 - Record: [research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md).
   Formal Gate C/D/E/F/G remain NOT MEASURED/OPEN; M32 OPEN.
+
+
+## Wave 7 Gate G resource fix and integrated qualification (2026-12-28)
+
+- Fixed 5 MiB helper sync latency spikes via sound top-level line insertion
+  certificate (`incremental_lines.rs`), compact active-snapshot line patch
+  (`active_snapshot_lines.rs`), conservative repeated-name usage rename
+  adoption, and active-snapshot restoration on unsupported patch. New test
+  `compact_scale_index_patches_line_insert_delete_and_usage_rename` passes;
+  relationship suites pass.
+- Gate G resource remeasurement on current source: **5 MiB helper p95 31.80 ms
+  PASS ≤50** (p50 23.71, max cold 224.18; HWM 193,900 KiB); core/app 14.79/15.59
+  ms; 50k helper/app HWM 87,244/115,732 KiB PASS; 10k edit/cross 0.69/6.02 ms
+  PASS; idle/1k/10k HWM 3,432/7,628/21,780 KiB PASS; 100k growth 0 B PASS;
+  5 MiB components 24.35/56.68/122.63 ms, 104,694 declarations, 0 findings.
+  Key hashes recorded in the Wave 7 record.
+- Full serial release grammar-dev: exit 0 complete (`.cache/wave3/full-grammar-dev-release-wave7.log`
+  sha256 `0956a87b107ced05baf54fb97f6b16a9fee20800fdc653ddc1d9d15313e06530`);
+  full serial release application+grammar-dev: exit 0 complete
+  (`.cache/wave3/full-application-grammar-release-wave7.log` sha256
+  `c2e15160101bab76cc01de5a2f7e98796c6ec15c3c4437a7ed8c404637dc85fb`);
+  pi-helper tests exit 0 (`f3d88c5335e3a75be3e5fa028419767552527454e0f45ff2adbbced4b0a64ea2`);
+  pi extension tests 17/17 pass.
+- Canonical `tools/check.sh` exit 0 receipt `.cache/wave3/tools-check-wave7.log`
+  sha256 `3e4ad5955d8e4e7629cfc6c961c5fd82585cfc482c51dc6fbffc84102634cbd6`.
+- Record: [research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md](research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md).
+  Gate G PASS on current measured source; M32 remains OPEN for Gate B
+  error-recovery formal rubric and owner-frozen Gate C/D/E/F contracts.

@@ -402,22 +402,32 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
         if snapshot.imports_len() != 0 || snapshot.exports_len() != 0 {
             return None;
         }
-        for other in 0..snapshot.usages_len() {
-            if other != index
-                && let Some(name) = snapshot.usage_name(other, before_source)
-                && (name == old_name || name == new_name)
-                && (snapshot.usage_target(other).is_some()
-                    || snapshot.usage_evidence(other) != RelationshipEvidence::Unresolved)
-            {
-                return None;
-            }
-        }
         if snapshot.usage_target(index).is_some()
             || snapshot.usage_evidence(index) != RelationshipEvidence::Unresolved
         {
             return None;
         }
+        let mut adopted = None;
+        for other in 0..snapshot.usages_len() {
+            if other == index {
+                continue;
+            }
+            let Some(name) = snapshot.usage_name(other, before_source) else {
+                continue;
+            };
+            if name == new_name {
+                let state = (snapshot.usage_target(other), snapshot.usage_evidence(other));
+                if adopted.is_some_and(|previous| previous != state) {
+                    return None;
+                }
+                adopted = Some(state);
+            }
+        }
         snapshot.set_usage_name(index, new_name);
+        if let Some((target, evidence)) = adopted {
+            snapshot.set_usage_target(index, target);
+            snapshot.set_usage_evidence(index, evidence);
+        }
         return Some((
             base_delta_coverage(snapshot.coverage()),
             true,

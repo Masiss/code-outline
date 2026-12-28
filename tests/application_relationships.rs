@@ -932,6 +932,95 @@ fn scaled_relationship_limits() -> RelationshipLimits {
 }
 
 #[test]
+fn compact_scale_index_patches_line_insert_delete_and_usage_rename() {
+    use std::collections::HashMap;
+
+    let limits = scaled_relationship_limits();
+    let source = "export function plain() { return shared_0 + shared_0; }\nexport function other() { return shared_1; }\n";
+    let inserted_line = "const extra = 1;\n";
+    let inserted = format!("{inserted_line}{source}");
+    let renamed = source.replacen("shared_0 + shared_0", "shared_0 + shared_1", 1);
+    let renamed_twice = source.replacen("shared_0 + shared_0", "shared_1 + shared_1", 1);
+    let parsed = parse_outline(source, Language::JavaScript).unwrap();
+    let parsed_inserted = parse_outline(&inserted, Language::JavaScript).unwrap();
+    let parsed_renamed = parse_outline(&renamed, Language::JavaScript).unwrap();
+    let parsed_twice = parse_outline(&renamed_twice, Language::JavaScript).unwrap();
+    let mut index = RelationshipIndex::new(limits);
+    index
+        .index_snapshot_parsed("src/a.js", Language::JavaScript, 1, source, &parsed)
+        .unwrap();
+    let provider_map = HashMap::<String, String>::new();
+    let provider = |path: &str| provider_map.get(path).cloned();
+
+    let insert_update = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            2,
+            &inserted,
+            &parsed_inserted,
+            RelationshipUpdateContext {
+                before: Some((source, &parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert!(
+        insert_update.delta.changes.iter().any(|change| {
+            change.kind == RelationshipChangeKind::Added && change.name == "extra"
+        })
+    );
+    assert!(insert_update.recomputed);
+
+    let delete_update = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            3,
+            source,
+            &parsed,
+            RelationshipUpdateContext {
+                before: Some((&inserted, &parsed_inserted)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert!(delete_update.delta.changes.iter().any(|change| {
+        change.kind == RelationshipChangeKind::Removed && change.name == "extra"
+    }));
+
+    let rename_update = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            4,
+            &renamed,
+            &parsed_renamed,
+            RelationshipUpdateContext {
+                before: Some((source, &parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert!(rename_update.changed);
+    let rename_back = index
+        .upsert_active_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            5,
+            &renamed_twice,
+            &parsed_twice,
+            RelationshipUpdateContext {
+                before: Some((&renamed, &parsed_renamed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert!(rename_back.changed);
+    assert!(rename_back.recomputed);
+}
+
+#[test]
 fn compact_scale_index_matches_full_delta_and_lazy_cross_file_semantics() {
     use std::collections::HashMap;
 

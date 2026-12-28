@@ -6,6 +6,7 @@
 //! resolution.
 
 mod active_snapshot;
+mod active_snapshot_lines;
 mod decl_ref;
 mod delta;
 mod extract;
