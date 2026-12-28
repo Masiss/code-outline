@@ -195,3 +195,74 @@ fn js_generated_truncated_nested_function_recovers_declarations() {
     let captures = capture_count(frontend, source, &result, "(function_declaration) @fn");
     assert!(captures >= 2, "captures={captures}");
 }
+
+#[test]
+fn go_truncated_function_header_with_incomplete_expression_keeps_declaration() {
+    let frontend = find("go-generated").expect("go frontend");
+    let source = "package sample\nfunc compute() {\n\tvalues := make([]int";
+    let result = parse_recovered(frontend, source);
+    let captures = capture_count(frontend, source, &result, "(function_declaration) @fn");
+    assert!(captures >= 1, "captures={captures}");
+}
+
+#[test]
+fn python_generated_truncated_class_recovers_outer_and_complete_methods() {
+    let frontend = find("python-generated").expect("generated python frontend");
+    let source = concat!(
+        "class Sample:\n",
+        "    def first(self):\n",
+        "        return 1\n",
+        "    def broken(self):\n",
+        "        if True:\n",
+    );
+    let result = parse_recovered(frontend, source);
+    let captures = capture_count(frontend, source, &result, "(function_definition) @fn");
+    assert!(captures >= 2, "captures={captures}");
+}
+
+#[test]
+fn legacy_js_and_ts_full_syntax_include_nested_function_declarations() {
+    let source = "const api = () => {\n  function nested() { return 1; }\n  return nested();\n};\n";
+    for id in ["javascript", "typescript"] {
+        let frontend = find(id).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            result.status,
+            ParseStatus::Complete,
+            "{id}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        let captures = capture_count(frontend, source, &result, "(function_declaration) @fn");
+        assert_eq!(captures, 1, "{id}: captures={captures}");
+    }
+}
+
+#[test]
+fn ts_type_only_export_lists_are_clean_full_syntax() {
+    let frontend = find("typescript").expect("typescript frontend");
+    let source = "export type { output as infer };\nexport type * from \"./types.js\";\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        result.status,
+        ParseStatus::Complete,
+        "{:?}",
+        result.diagnostics
+    );
+    assert!(result.diagnostics.is_empty());
+    result.tree.validate_lossless(source).unwrap();
+    result.tree.validate_schema(frontend.spec()).unwrap();
+}

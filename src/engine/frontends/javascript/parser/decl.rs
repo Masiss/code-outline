@@ -127,6 +127,7 @@ impl<'a> JsParser<'a> {
                 "type" if self.is_type_alias_start() => {
                     self.parse_type_alias(buffer, budget, NodeFlags::NONE)
                 }
+                "type" => self.parse_export_type_only(buffer, budget),
                 "enum" => self.parse_enum(buffer, budget, NodeFlags::NONE),
                 "default" => {
                     self.consume(buffer, budget);

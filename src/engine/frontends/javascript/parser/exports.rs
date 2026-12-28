@@ -42,3 +42,18 @@ impl<'a> JsParser<'a> {
         self.consume_until_statement_end(buffer, budget);
     }
 }
+
+impl<'a> JsParser<'a> {
+    pub(super) fn parse_export_type_only(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+    ) {
+        self.consume(buffer, budget);
+        if self.at("*") {
+            self.parse_export_star(buffer, budget);
+        } else {
+            self.consume_until_statement_end(buffer, budget);
+        }
+    }
+}

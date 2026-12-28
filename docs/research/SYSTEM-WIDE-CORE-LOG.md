@@ -4952,3 +4952,19 @@ development ratios all <1 with query capture equality. Canonical
 `tools/check.sh` exit 0. Formal Gate B error recovery and Gate E remain
 OPEN/NOT PASS; M32 OPEN. Details:
 [WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md).
+
+
+## Wave 5 — Residual recovery closure (2026-12-28)
+
+Closed remaining development recovery comparator deficits: legacy JS/TS
+full-syntax method/arrow/function-expression bodies now structurally parse
+nested declarations (summary/projected compact path retained), TypeScript
+type-only exports parse cleanly, Go failed functions retain recovered
+declaration envelopes, and generated Python recursively salvages suite members
+with declaration envelopes. Frozen malformed corpus lossless/schema/coverage
+60/60 all 13 entries and all frontend capture totals ≥ baseline; Gate B frozen
+corpus valid/lossless/schema/incremental 100% (C# 111/112 unchanged). Gate E
+development remeasurement remains all ratios <1. Canonical `tools/check.sh`
+exit 0. Formal Gate B error recovery and Gate E remain OPEN/NOT PASS; formal
+Gate C/D remain owner-contract blocked; M32 OPEN. Details:
+[WAVE5-RECOVERY-CLOSURE-20261228.md](WAVE5-RECOVERY-CLOSURE-20261228.md).

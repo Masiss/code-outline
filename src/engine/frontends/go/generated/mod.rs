@@ -295,6 +295,29 @@ impl GeneratedGoFrontend {
             }
         }
         if plan == ParsePlan::FullSyntax
+            && outcome.status != ParseStatus::Complete
+            && outcome.node.kind == artifacts.binding.recovery.error_node_kind
+        {
+            let mut syntax = raw
+                .iter()
+                .filter(|token| !token.is_trivia())
+                .map(|token| token.text(source));
+            if syntax.next() == Some("func") {
+                let kind = if syntax.next() == Some("(") {
+                    artifacts.node_kind("method_declaration")
+                } else {
+                    artifacts.node_kind("function_declaration")
+                };
+                let flags = outcome.node.flags | NodeFlags::RECOVERED;
+                outcome.node = Arc::new(GreenNode::new(
+                    kind,
+                    outcome.node.width,
+                    flags,
+                    outcome.node.children.clone(),
+                ));
+            }
+        }
+        if plan == ParsePlan::FullSyntax
             && outcome.status == ParseStatus::Complete
             && outcome.ambiguity.is_none()
         {

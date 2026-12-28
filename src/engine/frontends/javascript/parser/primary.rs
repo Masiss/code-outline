@@ -175,7 +175,9 @@ impl<'a> JsParser<'a> {
                     trivia.append_to(&mut children);
                     children.push(Self::token_child(arrow));
                     if self.at("{") {
-                        if let Some(body) = self.build_raw_block_node(budget, FIELD_BODY) {
+                        if let Some(body) =
+                            self.build_function_body_block(buffer, budget, FIELD_BODY)
+                        {
                             body.push_to(&mut children, FIELD_BODY);
                         }
                     } else if let Some(body) = self.build_precedence(buffer, budget, 0) {
@@ -309,7 +311,8 @@ impl<'a> JsParser<'a> {
                         params.push_to(&mut prop_children, FIELD_PARAMETERS);
                     }
                     if self.at("{")
-                        && let Some(body) = self.build_raw_block_node(budget, FIELD_BODY)
+                        && let Some(body) =
+                            self.build_function_body_block(buffer, budget, FIELD_BODY)
                     {
                         body.push_to(&mut prop_children, FIELD_BODY);
                     }
@@ -363,7 +366,8 @@ impl<'a> JsParser<'a> {
                         params.push_to(&mut prop_children, FIELD_PARAMETERS);
                     }
                     if self.at("{")
-                        && let Some(body) = self.build_raw_block_node(budget, FIELD_BODY)
+                        && let Some(body) =
+                            self.build_function_body_block(buffer, budget, FIELD_BODY)
                     {
                         body.push_to(&mut prop_children, FIELD_BODY);
                     }
@@ -458,7 +462,7 @@ impl<'a> JsParser<'a> {
                 .push_to(&mut children, FIELD_TYPE);
         }
         if self.at("{")
-            && let Some(body) = self.build_raw_block_node(budget, FIELD_BODY)
+            && let Some(body) = self.build_function_body_block(buffer, budget, FIELD_BODY)
         {
             body.push_to(&mut children, FIELD_BODY);
         }

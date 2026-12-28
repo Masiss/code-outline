@@ -7,6 +7,7 @@ mod binding;
 mod layout;
 mod nested;
 mod projection;
+mod recovery;
 mod structure;
 mod tokens;
 
@@ -200,6 +201,13 @@ impl GeneratedPyFrontend {
             )?
         };
         outcome = finalize_item(plan, outcome)?;
+        if plan == ParsePlan::FullSyntax
+            && outcome.status != crate::engine::diagnostics::ParseStatus::Complete
+            && outcome.node.kind == artifacts.binding.recovery.error_node_kind
+            && let Some(salvaged) = self.salvage_failed_item(source, raw, budget)?
+        {
+            outcome = salvaged;
+        }
         outcome.node = projection::apply_projection(plan, outcome.node, raw, &cut_tokens)?;
         Ok(ItemParse {
             node: outcome.node,

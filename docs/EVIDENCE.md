@@ -1663,3 +1663,31 @@ identical); reverted, no source effect. Receipt
   `tools-check-wave4.log` sha256 `0fdedc4886b20fc1975e9fc43ed6b20051137552ebe31a04d787f96707e4cbc9`.
 - Record: [research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md).
   Development evidence only; formal PRODUCT/M32 gates unchanged; M32 OPEN.
+
+
+## Wave 5 residual recovery closure (2026-12-28)
+
+- Legacy JS/TS full-syntax structural bodies (arrow/method/function-expression
+  bodies visible to queries/facts, summary/projected compact path retained),
+  TypeScript type-only export handling, Go failed-function recovered declaration
+  envelope, and Python-generated suite salvage/declaration envelope; 13
+  `core_recovery_qualification` tests pass.
+- Frozen malformed comparator result `.cache/wave3/gate_e/recovery_results.json`
+  sha256 `bc06525fbca3ab28ca2f3aaec4495b8cb906093c12264c40232a2fd6c9baf325`:
+  lossless/schema/full coverage 60/60 all 13 entries; every frontend total
+  captures meets/exceeds baseline (Go 1.055, legacy JS 1.211, generated JS
+  1.141, Python legacy 1.013, Python-generated 1.002, TypeScript 1.105; Vue
+  baseline yields 0 malformed captures vs ours 56).
+- Gate B frozen corpus regression receipt `.cache/wave3/gate-b-wave5.json`
+  sha256 `0081f8af6df728665db5eb1c18ae26d12f2d41b34f27a161ce959f64f66d292b`:
+  all valid Complete 108/108 except unchanged C# 111/112; lossless/schema
+  100%, malformed lossless/schema 60/60, incremental 100% (C# 111/112).
+- Gate E development updates: latency sha256
+  `9fe20bfe96faa8328ef8181940e6f915cd33ceb9d681759d7ce385986711009f`
+  (worst full 0.708/0.682, incremental 0.080/0.134, query 0.327/0.351; 0 query
+  capture mismatches); memory sha256
+  `ff6c34ac37b6d76d95211a6cc0318dfe0b031862d0cb52d165cc4785df2efdc8`.
+- Canonical `tools/check.sh` exit 0 receipt `.cache/wave3/tools-check-wave5.log`
+  sha256 `f164f1175127d409c2801fe880ed59fc37184ae3a7ea791a91b71c747dbf6947`.
+- Record: [research/WAVE5-RECOVERY-CLOSURE-20261228.md](research/WAVE5-RECOVERY-CLOSURE-20261228.md).
+  Development evidence only; M32 OPEN.

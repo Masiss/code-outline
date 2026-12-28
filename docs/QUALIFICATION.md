@@ -1351,3 +1351,24 @@ unchanged, M32 remains **OPEN**. See
   Gate E remains NOT MEASURED/NOT PASS without an owner-confirmed contract.
 - Canonical `tools/check.sh` exit 0 (`tools-check-wave4.log` sha256
   `0fdedc4886b20fc1975e9fc43ed6b20051137552ebe31a04d787f96707e4cbc9`).
+
+
+### Wave 5 — Residual recovery closure (2026-12-28)
+
+Development record, **not** formal PRODUCT qualification; M32 remains **OPEN**.
+See [research/WAVE5-RECOVERY-CLOSURE-20261228.md](research/WAVE5-RECOVERY-CLOSURE-20261228.md).
+
+- Legacy JS/TS full-syntax bodies now structurally expose nested declarations
+  while summary/projected paths stay compact; TS type-only exports parse clean;
+  Go/Python-generated truncated declarations recover outer declaration envelopes
+  and salvaged members; `tests/core_recovery_qualification.rs` 13 passed.
+- Frozen malformed comparator: lossless/schema/coverage 60/60 all 13 entries;
+  all frontend capture totals ≥ baseline (Go 1.055, legacy JS 1.211, generated
+  JS 1.141, Python-generated 1.002, TS 1.105; Vue 56 vs baseline 0).
+- Frozen Gate B regression receipt `.cache/wave3/gate-b-wave5.json` retains
+  valid 108/108 Complete (C# 111/112), lossless/schema 100%, malformed
+  lossless/schema 60/60, incremental 108/108 (C# 111/112).
+- Gate E development update: worst full 0.708/0.682, incremental 0.080/0.134,
+  query 0.327/0.351; memory total/delta all <1. Formal Gate E not claimed.
+- Canonical `tools/check.sh` exit 0 (`tools-check-wave5.log` sha256
+  `f164f1175127d409c2801fe880ed59fc37184ae3a7ea791a91b71c747dbf6947`).
