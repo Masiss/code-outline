@@ -527,9 +527,13 @@ contracts below and in tests are their current enforcement points.
   grammars with shared `shared/decl_tokens.rs` helpers (validated across the
   four declaration-header grammar families), widening ranges over same-line
   modifier trivia and preserving template/annotation boundaries without forcing
-  a uniform grammar representation. Vue/Svelte document lowering delegates
-  embedded `<script>` regions to the existing JS/TS Core frontends and remaps
-  spans into document coordinates. `javascript-generated`/`python-generated`
+  a uniform grammar representation. Language-owned lowering may finalize
+  cross-item fact ownership over the flattened fact list (Go receiver methods
+  link to declared receiver types; C# file-scoped namespace members attach to
+  the namespace module) without moving language policy into application layers.
+  Vue/Svelte document lowering delegates embedded `<script>` regions to the
+  existing JS/TS Core frontends and remaps spans into document coordinates.
+  `javascript-generated`/`python-generated`
   remain opt-in grammar-dev alternatives (no runtime selection and no
   declaration-lowering parity investment in Wave 1). The Go generated grammar
   exposes declaration names as identifier field nodes and uses a
@@ -987,7 +991,9 @@ until independent qualification (see gap matrix and owner decision).
   Language-breadth campaign evidence is in
   [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);
   Wave 1 Core L1/L2 conformance and remaining gaps are in
-  [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md).
+  [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md);
+  Wave 2 vertical role validation and remaining representation gaps are in
+  [docs/research/WAVE2-VERTICAL-ROLES-20261228.md](docs/research/WAVE2-VERTICAL-ROLES-20261228.md).
 - Resolution is bounded lexical/import-candidate based: unbound identifiers,
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro

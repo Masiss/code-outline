@@ -261,7 +261,7 @@ pub(super) fn build_summary(
     let lowering = (collect_facts && plan == ParsePlan::FullSyntax)
         .then(|| frontend.declaration_lowering())
         .flatten();
-    let (items, work, declaration_facts, item_fact_counts) = parse_clean_items(
+    let (items, work, mut declaration_facts, item_fact_counts) = parse_clean_items(
         frontend,
         source_text,
         &lex.lexed.tokens,
@@ -272,6 +272,9 @@ pub(super) fn build_summary(
         cancel,
         lowering,
     )?;
+    if let (Some(lowering), Some(facts)) = (lowering, declaration_facts.as_mut()) {
+        lowering.finalize_facts(frontend.spec(), source_text, facts);
+    }
     let has_facts = declaration_facts.is_some();
     Ok(SummaryState {
         source,
@@ -363,11 +366,16 @@ pub(super) fn merge_edit_declaration_facts(
         return (None, None);
     };
     let mut new_facts = Vec::with_capacity(old_facts.len().saturating_add(middle_facts.len()));
-    new_facts.extend_from_slice(&old_facts[..prefix_fact_end]);
     let prefix_fact_u32 = match u32::try_from(prefix_fact_end) {
         Ok(value) => value,
         Err(_) => return (None, None),
     };
+    for fact in &old_facts[..prefix_fact_end] {
+        if fact.parent.is_some_and(|parent| parent >= prefix_fact_u32) {
+            return (None, None);
+        }
+    }
+    new_facts.extend_from_slice(&old_facts[..prefix_fact_end]);
     for mut fact in middle_facts {
         if let Some(parent) = fact.parent {
             let Some(shifted) = prefix_fact_u32.checked_add(parent) else {
@@ -389,12 +397,16 @@ pub(super) fn merge_edit_declaration_facts(
     for fact in &old_facts[old_suffix_fact_start..] {
         let parent = if let Some(parent) = fact.parent {
             if parent < old_suffix_base {
-                return (None, None);
+                if parent >= prefix_fact_u32 {
+                    return (None, None);
+                }
+                Some(parent)
+            } else {
+                let Some(shifted) = new_suffix_base.checked_add(parent - old_suffix_base) else {
+                    return (None, None);
+                };
+                Some(shifted)
             }
-            let Some(shifted) = new_suffix_base.checked_add(parent - old_suffix_base) else {
-                return (None, None);
-            };
-            Some(shifted)
         } else {
             None
         };

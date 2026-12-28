@@ -4,8 +4,8 @@ use super::lexer::MODIFIERS;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    SyntaxToken, callable_name, last_identifier_before, name_after_keyword, signature_end,
-    syntax_tokens,
+    SyntaxToken, callable_name, declaration_fact, last_identifier_before, name_after_keyword,
+    signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -24,22 +24,7 @@ fn push(
     signature: Span,
     parent: Option<u32>,
 ) {
-    out.push(DeclarationFact {
-        kind,
-        name,
-        range,
-        signature,
-        parent,
-        opens_scope: matches!(
-            kind,
-            DeclarationFactKind::Function
-                | DeclarationFactKind::Class
-                | DeclarationFactKind::Interface
-                | DeclarationFactKind::Enum
-                | DeclarationFactKind::Module
-        ),
-        documentation: None,
-    });
+    out.push(declaration_fact(kind, name, range, signature, parent));
 }
 
 fn header_tokens<'a>(tokens: &'a [SyntaxToken<'a>]) -> &'a [SyntaxToken<'a>] {
@@ -202,5 +187,27 @@ impl DeclarationLowering for CSharpDeclarationLowering {
         let mut out = Vec::new();
         walk(spec, source, node, base, None, &mut out)?;
         Some(out)
+    }
+
+    fn finalize_facts(&self, _spec: &LanguageSpec, source: &str, facts: &mut [DeclarationFact]) {
+        for module_index in 0..facts.len() {
+            if facts[module_index].kind != DeclarationFactKind::Module {
+                continue;
+            }
+            let module_range = facts[module_index].range;
+            let Some(range_text) =
+                source.get(module_range.start as usize..module_range.end as usize)
+            else {
+                continue;
+            };
+            if !range_text.trim_end().ends_with(';') || range_text.contains('{') {
+                continue;
+            }
+            for fact in facts.iter_mut().skip(module_index + 1) {
+                if fact.parent.is_none() && fact.range.start >= module_range.end {
+                    fact.parent = Some(module_index as u32);
+                }
+            }
+        }
     }
 }

@@ -275,7 +275,7 @@ fn go_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Value, "verbose", None),
             (K::Alias, "Alias", None),
             (K::Function, "add", None),
-            (K::Function, "Start", None),
+            (K::Function, "Start", Some(1)),
         ],
     );
     assert_exact_span(
@@ -287,7 +287,7 @@ fn go_l2_declaration_facts_match_expected_inventory_and_spans() {
     assert_exact_span(
         &parsed,
         9,
-        "func add(a int, b int) int {\n\treturn a + b\n}\n",
+        "func add(a int, b int) int {\n\treturn a + b\n}",
         "func add(a int, b int) int",
     );
     assert_exact_name_span(&parsed, 10, "Start");
@@ -482,18 +482,18 @@ fn csharp_l2_declaration_facts_match_expected_inventory_and_spans() {
         "tests/fixtures/m7/conformance/csharp/representative.cs",
         &[
             (K::Module, "Demo.Inventory", None),
-            (K::Class, "AuditedAttribute", None),
+            (K::Class, "AuditedAttribute", Some(0)),
             (K::Value, "Name", Some(1)),
             (K::Function, "AuditedAttribute", Some(1)),
-            (K::Class, "Store", None),
+            (K::Class, "Store", Some(0)),
             (K::Value, "_items", Some(4)),
             (K::Value, "Count", Some(4)),
             (K::Value, "this", Some(4)),
             (K::Function, "TryGet", Some(4)),
             (K::Function, "CountAsync", Some(4)),
-            (K::Enum, "Status", None),
-            (K::Class, "Item", None),
-            (K::Interface, "IRepository", None),
+            (K::Enum, "Status", Some(0)),
+            (K::Class, "Item", Some(0)),
+            (K::Interface, "IRepository", Some(0)),
             (K::Function, "Find", Some(12)),
         ],
     );

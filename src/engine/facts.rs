@@ -46,6 +46,19 @@ pub trait DeclarationLowering: Send + Sync {
         base: u32,
         leading_documentation: Option<Span>,
     ) -> Option<Vec<DeclarationFact>>;
+
+    /// Optional language-owned cross-item finalization over the complete
+    /// flattened fact list (for example linking Go receiver methods to their
+    /// declared receiver type or attaching C# file-scoped namespace members).
+    /// Default is a no-op; language lowering keeps this knowledge instead of
+    /// forcing application/relationship layers to re-recognize it.
+    fn finalize_facts(
+        &self,
+        _spec: &crate::engine::schema::LanguageSpec,
+        _source: &str,
+        _facts: &mut [DeclarationFact],
+    ) {
+    }
 }
 
 /// Lower declaration facts from an already-materialized validated Core tree
@@ -115,6 +128,7 @@ pub fn declaration_facts_from_tree(
             }
         }
     }
+    lowering.finalize_facts(spec, source, &mut out);
     Some(out)
 }
 

@@ -5,6 +5,7 @@
 //! filtered) with absolute spans so language-owned lowerings can locate
 //! declaration names without duplicating tree traversal or trivia rules.
 
+use crate::engine::facts::{DeclarationFact, DeclarationFactKind};
 use crate::engine::schema::{LanguageSpec, TokenKindId};
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
@@ -256,4 +257,70 @@ pub(crate) fn header_signature_end(
         }
     }
     signature_end(header_before_body(tokens), range_end)
+}
+
+/// Build a neutral declaration fact with the shared scope-opening rule.
+pub(crate) fn declaration_fact(
+    kind: DeclarationFactKind,
+    name: Span,
+    range: Span,
+    signature: Span,
+    parent: Option<u32>,
+) -> DeclarationFact {
+    DeclarationFact {
+        kind,
+        name,
+        range,
+        signature,
+        parent,
+        opens_scope: matches!(
+            kind,
+            DeclarationFactKind::Function
+                | DeclarationFactKind::Class
+                | DeclarationFactKind::Interface
+                | DeclarationFactKind::Enum
+                | DeclarationFactKind::Module
+        ),
+        documentation: None,
+    }
+}
+
+/// Last identifier naming each top-level declarator in a declaration header
+/// (comma-separated, respecting angle/bracket/paren nesting).
+pub(crate) fn declarator_names<'a>(header: &[SyntaxToken<'a>]) -> Vec<SyntaxToken<'a>> {
+    let mut names = Vec::new();
+    let mut start = 0usize;
+    let mut angle = 0i32;
+    let mut bracket = 0i32;
+    let mut paren = 0i32;
+    for (index, token) in header.iter().enumerate() {
+        match token.text {
+            "<" => angle += 1,
+            ">" => angle = (angle - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "," if angle == 0 && bracket == 0 && paren == 0 => {
+                if let Some(name) = last_identifier_before(&header[start..index], &[]) {
+                    names.push(name);
+                }
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    if let Some(name) = last_identifier_before(&header[start..], &[]) {
+        names.push(name);
+    }
+    names
+}
+
+/// Trim trailing ASCII whitespace from a declaration range end.
+pub(crate) fn trim_range_end(source: &str, start: u32, mut end: u32) -> u32 {
+    let bytes = source.as_bytes();
+    while end > start && bytes[(end - 1) as usize].is_ascii_whitespace() {
+        end -= 1;
+    }
+    end
 }

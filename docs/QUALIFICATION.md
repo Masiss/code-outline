@@ -1284,3 +1284,27 @@ gates unchanged, M32 remains **OPEN**. See
   C/C++/Java/C# type names, Vue/Svelte duplicate script parse, diagnostics-only
   summary lowering for TS generic functions, formal L1–L4 qualification still
   NOT MEASURED.
+
+### Wave 2 — Vertical role validation (2026-12-28)
+
+Development/regression record, **not** formal PRODUCT qualification; product
+gates unchanged, M32 remains **OPEN**. See
+[research/WAVE2-VERTICAL-ROLES-20261228.md](research/WAVE2-VERTICAL-ROLES-20261228.md).
+
+- Added `tests/wave2_vertical_roles.rs` (11 passed): Core artifact facts match
+  full-tree facts for all 11 primary frontends and survive into relationship
+  roles/bindings/usages/imports/exports and cross-file update. Evidence shows
+  Core generic-constrained TS/Vue/Svelte parameter bindings resolve where
+  legacy loses them; Go receiver parent/trimmed range yields exact legacy
+  relationship parity; Java/C/C++ token-header roles survive; Rust facts avoid
+  generic-token leaks.
+- Targeted fixes from evidence: language-owned cross-item finalization for Go
+  receiver methods and C# file-scoped namespace members; shared declaration-
+  fact/declarator/trim helpers in `shared/decl_tokens.rs`; summary build/edit
+  finalization and cross-item merge parent safety.
+- Verification: canonical `tools/check.sh` exit 0 (including new suite); all 16
+  `application_*` targets under `application,grammar-dev` 120 passed, 0 failed;
+  release `core_grammar_qualification` 7/7. Remaining gaps (Rust impl
+  ownership/fields/variants, C/C++/Java/C# enum and Java record members,
+  generated incremental summary edits) remain unqualified/unresolved; no new
+  PRODUCT L1–L4 gate PASS.

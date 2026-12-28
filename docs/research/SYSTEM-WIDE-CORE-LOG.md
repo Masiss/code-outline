@@ -4906,3 +4906,19 @@ tests, and canonical gate coverage of existing grammar-dev frontend suites.
 Details, conformance delta, trade-offs, remaining gaps and verification:
 [WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](WAVE1-CORE-L1-L2-FOUNDATION-20261228.md).
 Alternatives assessed; no product gate/milestone change; M32 OPEN.
+
+## Wave 2 — Vertical role validation and targeted ownership fixes (2026-12-28)
+
+Validated L2 declaration facts through Core artifact → L3 scopes/bindings/usages
+→ L4 import/export/cross-file relationships across the primary frontends and
+compared with the legacy outline path. Committed vertical conformance coverage
+(`tests/wave2_vertical_roles.rs`, 11 tests) plus targeted fixes from evidence:
+language-owned cross-item finalization for Go receiver methods (plus trailing
+range trim) and C# file-scoped namespace members; shared declaration-fact and
+declarator helpers in `shared/decl_tokens.rs`; summary finalization/merge
+parent safety. TS/Vue/Svelte retain generic-constrained parameter bindings under
+Core; Go relationship roles match legacy; Java/C/C++ token-header roles survive
+to relationships. Remaining representation gaps (Rust impl ownership/fields/
+variants, C/C++/Java/C# enum and Java record members, generated incremental
+summary edits) are recorded; no product gate or milestone change, M32 OPEN.
+Details: [WAVE2-VERTICAL-ROLES-20261228.md](WAVE2-VERTICAL-ROLES-20261228.md).

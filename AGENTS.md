@@ -81,7 +81,7 @@ env-gated tests explicitly as not run.
   `-D warnings` in default/analysis/grammar-dev/application/application+analysis/
   application+grammar-dev/application-serde, default/analysis tests, application
   runtime/workspace/adapter/mixed/serde suites, grammar-dev frontend/declaration
-  conformance suites, application+grammar-dev Core runtime conformance suites,
+  conformance suites, application+grammar-dev Core runtime and vertical-role conformance suites,
   grammar qualification (release profile) and package-list hygiene. Required
   before reporting completion for production code changes.
 - Clippy matrix (all `-D warnings`): default, `--features analysis`,

@@ -71,6 +71,7 @@ echo "== tests (application + grammar-dev Core runtime) =="
 cargo test --features application,grammar-dev \
     --test application_runtime \
     --test wave1_core_runtime \
+    --test wave2_vertical_roles \
     --test application_research_regressions \
     -- --test-threads=1
 

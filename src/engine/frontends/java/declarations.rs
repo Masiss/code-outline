@@ -7,8 +7,8 @@ use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowe
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    SyntaxToken, callable_name, header_before_body, last_identifier_before, name_after_keyword,
-    signature_end, syntax_tokens,
+    SyntaxToken, callable_name, declaration_fact, header_before_body, last_identifier_before,
+    name_after_keyword, signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -26,22 +26,7 @@ fn push(
     signature: Span,
     parent: Option<u32>,
 ) {
-    out.push(DeclarationFact {
-        kind,
-        name,
-        range,
-        signature,
-        parent,
-        opens_scope: matches!(
-            kind,
-            DeclarationFactKind::Function
-                | DeclarationFactKind::Class
-                | DeclarationFactKind::Interface
-                | DeclarationFactKind::Enum
-                | DeclarationFactKind::Module
-        ),
-        documentation: None,
-    });
+    out.push(declaration_fact(kind, name, range, signature, parent));
 }
 
 fn scope_signature<'a>(

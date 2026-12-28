@@ -421,7 +421,7 @@ impl DiagnosticSession {
                 return self.fallback_full_edit(new_source, cancel);
             }
         };
-        let (new_facts, new_counts) = if lowering.is_some() {
+        let (mut new_facts, new_counts) = if lowering.is_some() {
             summary::merge_edit_declaration_facts(
                 summary.declaration_facts.as_deref(),
                 summary.item_fact_counts.as_deref(),
@@ -437,6 +437,9 @@ impl DiagnosticSession {
         } else {
             (None, None)
         };
+        if let (Some(lowering), Some(facts)) = (lowering, new_facts.as_mut()) {
+            lowering.finalize_facts(self.frontend.spec(), &new_source, facts);
+        }
         let has_new_facts = new_facts.is_some();
         // Commit only after every check succeeded.
         let mut work = work;

@@ -1586,3 +1586,21 @@ identical); reverted, no source effect. Receipt
 - Expected-facts conformance tests: `tests/wave1_l2_conformance.rs` (10 passed),
   `tests/wave1_core_runtime.rs` (1 passed). Development evidence only; formal
   PRODUCT qualification unchanged; M32 OPEN.
+
+## Wave 2 vertical role validation evidence (2026-12-28)
+
+- New expected-role suite `tests/wave2_vertical_roles.rs` (11 passed) covers
+  Core artifact fact parity for all 11 primary frontends and vertical
+  L2→L3/L4 roles (TypeScript generic-parameter bindings and cross-file rename
+  impact; Vue/Svelte script bindings; Go receiver parent/range relationship
+  parity with legacy; Java/C/C++ token-header member/visibility/import/param
+  roles; Rust no generic-token declaration leaks; diagnostics-summary initial
+  Go/C# cross-item ownership).
+- Receipts under ignored `.cache/wave2/`: `tools-check.log` sha256
+  `f3a049bc16ebea95949b581ae4f5530c35ff1a08c40e8423ec8d7554c994f51a` (canonical
+  gate exit 0, including new vertical suite); `application-all.log` sha256
+  `9af4c0bd6ef2fd5468a07acc4989261d479a65d6214a50dc8fbc3c04f76d6d1b`
+  (all 16 `application_*` targets under `application,grammar-dev`: 120 passed).
+- Remaining role losses/representation gaps recorded in
+  [research/WAVE2-VERTICAL-ROLES-20261228.md](research/WAVE2-VERTICAL-ROLES-20261228.md);
+  formal PRODUCT qualification unchanged; M32 OPEN.

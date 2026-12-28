@@ -5,8 +5,8 @@ use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowe
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    SyntaxToken, callable_name, header_before_body, header_signature_end, last_identifier_before,
-    name_after_keyword, syntax_tokens,
+    SyntaxToken, callable_name, declaration_fact, declarator_names as shared_declarator_names,
+    header_before_body, header_signature_end, name_after_keyword, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -25,51 +25,13 @@ fn push(
     signature_end_offset: u32,
     parent: Option<u32>,
 ) {
-    out.push(DeclarationFact {
+    out.push(declaration_fact(
         kind,
         name,
-        range: Span::new(start, range_end),
-        signature: Span::new(start, signature_end_offset.max(start)),
+        Span::new(start, range_end),
+        Span::new(start, signature_end_offset.max(start)),
         parent,
-        opens_scope: matches!(
-            kind,
-            DeclarationFactKind::Function
-                | DeclarationFactKind::Class
-                | DeclarationFactKind::Interface
-                | DeclarationFactKind::Enum
-                | DeclarationFactKind::Module
-        ),
-        documentation: None,
-    });
-}
-
-fn declarator_names<'a>(header: &[SyntaxToken<'a>]) -> Vec<SyntaxToken<'a>> {
-    let mut names = Vec::new();
-    let mut start = 0usize;
-    let mut angle = 0i32;
-    let mut bracket = 0i32;
-    let mut paren = 0i32;
-    for (index, token) in header.iter().enumerate() {
-        match token.text {
-            "<" => angle += 1,
-            ">" => angle = (angle - 1).max(0),
-            "[" => bracket += 1,
-            "]" => bracket = (bracket - 1).max(0),
-            "(" => paren += 1,
-            ")" => paren = (paren - 1).max(0),
-            "," if angle == 0 && bracket == 0 && paren == 0 => {
-                if let Some(name) = last_identifier_before(&header[start..index], &[]) {
-                    names.push(name);
-                }
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    if let Some(name) = last_identifier_before(&header[start..], &[]) {
-        names.push(name);
-    }
-    names
+    ));
 }
 
 fn namespace_name(header: &[SyntaxToken<'_>]) -> Option<Span> {
@@ -193,7 +155,7 @@ fn walk(
                 .iter()
                 .position(|token| matches!(token.text, "=" | ";"));
             let names_header = stop.map_or(tokens.as_slice(), |end| &tokens[..end]);
-            for name in declarator_names(names_header) {
+            for name in shared_declarator_names(names_header) {
                 push(
                     out,
                     DeclarationFactKind::Value,

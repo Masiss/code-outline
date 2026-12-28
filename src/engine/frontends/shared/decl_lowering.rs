@@ -29,6 +29,16 @@ pub(crate) trait SchemaDeclarationRules: Send + Sync {
         false
     }
 
+    /// Optional language-specific declaration range end (exclusive). Defaults
+    /// to the node end; languages whose item nodes retain trailing layout
+    /// trivia override this to keep ranges equal to syntax ownership.
+    fn declaration_range_end(&self, _source: &str, node: &GreenNode, base: u32) -> u32 {
+        base.saturating_add(node.width)
+    }
+
+    /// Optional language-owned cross-item fact finalization.
+    fn finalize_facts(&self, _spec: &LanguageSpec, _source: &str, _facts: &mut [DeclarationFact]) {}
+
     /// Optional language-specific signature end (exclusive). Returning
     /// `None` keeps the shared body-field/range fallback.
     fn scope_signature_end(
@@ -80,6 +90,10 @@ impl<R: SchemaDeclarationRules> DeclarationLowering for SchemaDeclarationLowerin
             &mut out,
         );
         Some(out)
+    }
+
+    fn finalize_facts(&self, spec: &LanguageSpec, source: &str, facts: &mut [DeclarationFact]) {
+        self.rules.finalize_facts(spec, source, facts);
     }
 }
 
@@ -174,7 +188,7 @@ fn walk<R: SchemaDeclarationRules>(
     let body_field = field_id(spec, "body");
     if let Some(kind) = rules.classify(spec, source, node, base) {
         let names = name_spans(spec, source, node, base, name_field);
-        let range = Span::new(base, base.saturating_add(node.width));
+        let range = Span::new(base, rules.declaration_range_end(source, node, base));
         let opens_scope = matches!(
             kind,
             DeclarationFactKind::Function
