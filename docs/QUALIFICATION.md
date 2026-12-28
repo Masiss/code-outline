@@ -1372,3 +1372,24 @@ See [research/WAVE5-RECOVERY-CLOSURE-20261228.md](research/WAVE5-RECOVERY-CLOSUR
   query 0.327/0.351; memory total/delta all <1. Formal Gate E not claimed.
 - Canonical `tools/check.sh` exit 0 (`tools-check-wave5.log` sha256
   `f164f1175127d409c2801fe880ed59fc37184ae3a7ea791a91b71c747dbf6947`).
+
+
+### Wave 6 — Gate F consolidation and Gate G regression/resource check (2026-12-28)
+
+Development record, **not** formal qualification; M32 remains **OPEN**.
+See [research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md).
+
+- Shared raw-aware session recovery finalization restores Go/Python-generated
+  session-vs-fresh parity; snapshot/incremental tests updated for intentional
+  same-token tree reuse; external registry validation test added; targeted
+  grammar-dev regression batches pass.
+- Gate B frozen regression receipt retains valid/lossless/schema/incremental
+  100% (C# incremental improved to 112/112 and 336/336; valid unchanged
+  111/112).
+- Gate G resource remeasurement on noisy host: 5 MiB helper p95 **554.37 ms
+  FAIL >50 ms**; all other measured memory/edit/component metrics pass. Full
+  serial grammar-dev single-run remains incomplete due debug table-build cost
+  after fixing exposed tests. Gate G remains OPEN/NOT PASS.
+- Gate E dev remeasurement remains <1 with zero query capture mismatches;
+  formal Gate E not claimed. Canonical `tools/check.sh` exit 0
+  (`tools-check-wave6.log` sha256 `1c7f146adc42ac8ed0402668ac83a12fef25ea6991f2a8432efd692ede1f4569`).

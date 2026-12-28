@@ -382,3 +382,25 @@ pub(super) fn try_synthetic_closes<L: SimpleGeneratedLanguage>(
     }
     Ok(Some(outcome))
 }
+
+/// Shared finalization + recovery for fresh frontend and session item paths.
+pub(super) fn finalize_with_recovery<L: SimpleGeneratedLanguage>(
+    plan: ParsePlan,
+    source: &str,
+    raw: &[LosslessToken],
+    budget: &mut ParseBudget,
+    outcome: BoundEntryOutcome,
+) -> Result<BoundEntryOutcome, &'static str> {
+    let mut outcome = super::simple_generated::finalize_item::<L>(plan, outcome)?;
+    if plan == ParsePlan::FullSyntax
+        && outcome.status != ParseStatus::Complete
+        && outcome.node.kind == L::artifacts().binding.recovery.error_node_kind
+    {
+        if let Some(closed) = try_synthetic_closes::<L>(source, raw, budget)? {
+            outcome = super::simple_generated::finalize_item::<L>(plan, closed)?;
+        } else if let Some(salvaged) = salvage_failed_item::<L>(source, raw, plan, budget)? {
+            outcome = salvaged;
+        }
+    }
+    Ok(outcome)
+}

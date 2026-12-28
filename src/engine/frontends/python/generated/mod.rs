@@ -129,6 +129,17 @@ impl GeneratedEntryAdapter for GeneratedPyEntryAdapter {
         finalize_item(plan, outcome)
     }
 
+    fn finalize_item_with_raw(
+        &self,
+        plan: ParsePlan,
+        source: &str,
+        raw: &[LosslessToken],
+        budget: &mut ParseBudget,
+        outcome: BoundEntryOutcome,
+    ) -> Result<BoundEntryOutcome, &'static str> {
+        recovery::finalize_with_recovery(plan, source, raw, budget, outcome)
+    }
+
     fn parse_item_plan(
         &self,
         plan: ParsePlan,
@@ -147,7 +158,7 @@ impl GeneratedEntryAdapter for GeneratedPyEntryAdapter {
 }
 
 impl GeneratedPyFrontend {
-    fn parse_item(
+    pub(super) fn parse_item(
         &self,
         source: &str,
         tokens: &[LosslessToken],
@@ -200,14 +211,7 @@ impl GeneratedPyFrontend {
                 &artifacts.fused,
             )?
         };
-        outcome = finalize_item(plan, outcome)?;
-        if plan == ParsePlan::FullSyntax
-            && outcome.status != crate::engine::diagnostics::ParseStatus::Complete
-            && outcome.node.kind == artifacts.binding.recovery.error_node_kind
-            && let Some(salvaged) = self.salvage_failed_item(source, raw, budget)?
-        {
-            outcome = salvaged;
-        }
+        outcome = recovery::finalize_with_recovery(plan, source, raw, budget, outcome)?;
         outcome.node = projection::apply_projection(plan, outcome.node, raw, &cut_tokens)?;
         Ok(ItemParse {
             node: outcome.node,

@@ -4968,3 +4968,19 @@ development remeasurement remains all ratios <1. Canonical `tools/check.sh`
 exit 0. Formal Gate B error recovery and Gate E remain OPEN/NOT PASS; formal
 Gate C/D remain owner-contract blocked; M32 OPEN. Details:
 [WAVE5-RECOVERY-CLOSURE-20261228.md](WAVE5-RECOVERY-CLOSURE-20261228.md).
+
+
+## Wave 6 — Gate F consolidation, Gate G regression and resource check (2026-12-28)
+
+Shared recovery finalization now covers fresh/session paths for Go and
+generated Python; external out-of-tree frontend registration/validation tested;
+snapshot/reparse tests aligned with structural tree reuse. Full serial
+grammar-dev surfaced and fixed two session parity bugs and two test contract
+mismatches; targeted serial batches pass, but one complete full serial run
+remains incomplete due >30 min debug table-build cost. Current-source Gate G
+resource remeasurement still **FAILS** the 5 MiB helper general-edit p95 gate
+(554.37 ms >50; noisy host load 8.22) while all other memory/edit/component
+metrics pass. Gate B frozen regression remains 100% lossless/schema/incremental
+(C# incremental 112/112, 336/336). Gate E development ratios remain <1. No
+formal gate PASS; M32 OPEN. Details:
+[WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md).

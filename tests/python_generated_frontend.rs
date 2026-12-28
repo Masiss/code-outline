@@ -496,6 +496,8 @@ fn python_generated_incremental_layout_resume_matches_fresh_across_edits() {
         let replacement = replacements[next() % replacements.len()];
         let edit = Edit::new(start as u32, (start + delete) as u32, replacement);
         let expected = edit.apply(session.source().as_ref()).unwrap();
+        let previous_conservative =
+            session.status() != ParseStatus::Complete || !session.diagnostics().is_empty();
         let updated = session
             .apply_edit(edit)
             .unwrap_or_else(|error| panic!("step {step} edit failed: {error:?}"));
@@ -521,11 +523,19 @@ fn python_generated_incremental_layout_resume_matches_fresh_across_edits() {
             "step {step} source={new_source:?}"
         );
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
-        assert_eq!(
-            session.last_fallback_reason(),
-            None,
-            "step {step} source={new_source:?}"
-        );
+        if previous_conservative {
+            assert_eq!(
+                session.last_fallback_reason(),
+                Some("recovered_state_conservative"),
+                "step {step} source={new_source:?}"
+            );
+        } else {
+            assert_eq!(
+                session.last_fallback_reason(),
+                None,
+                "step {step} source={new_source:?}"
+            );
+        }
         assert!(
             updated.work.bytes_lexed <= new_source.len() as u64,
             "step {step}"

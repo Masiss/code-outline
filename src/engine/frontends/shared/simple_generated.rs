@@ -7,7 +7,6 @@
 use super::decl_scan::ScanItemConfig;
 use super::simple_scan::scan_brace_item;
 use crate::engine::budget::ParseBudget;
-use crate::engine::diagnostics::ParseStatus;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
 };
@@ -117,7 +116,7 @@ fn map_terminal(artifacts: &GeneratedArtifacts, source: &str, token: LosslessTok
     token_mapping::map_token_with(artifacts, token, source, |_, _| None)
 }
 
-fn finalize_item<L: SimpleGeneratedLanguage>(
+pub(super) fn finalize_item<L: SimpleGeneratedLanguage>(
     _plan: ParsePlan,
     mut outcome: BoundEntryOutcome,
 ) -> Result<BoundEntryOutcome, &'static str> {
@@ -214,21 +213,8 @@ pub(super) fn parse_item<L: SimpleGeneratedLanguage>(
             &artifacts.fused,
         )?
     };
-    outcome = finalize_item::<L>(plan, outcome)?;
-    if plan == ParsePlan::FullSyntax
-        && outcome.status != ParseStatus::Complete
-        && outcome.node.kind == artifacts.binding.recovery.error_node_kind
-    {
-        if let Some(closed) =
-            super::simple_recovery::try_synthetic_closes::<L>(source, raw, budget)?
-        {
-            outcome = finalize_item::<L>(plan, closed)?;
-        } else if let Some(salvaged) =
-            super::simple_recovery::salvage_failed_item::<L>(source, raw, plan, budget)?
-        {
-            outcome = salvaged;
-        }
-    }
+    outcome =
+        super::simple_recovery::finalize_with_recovery::<L>(plan, source, raw, budget, outcome)?;
     if plan != ParsePlan::FullSyntax {
         let base = raw.first().map_or(0, |token| token.span.start);
         outcome.node = project_cut_fields_with_token_ranges(
@@ -296,6 +282,16 @@ impl<L: SimpleGeneratedLanguage> GeneratedEntryAdapter for SimpleEntryAdapter<L>
         outcome: BoundEntryOutcome,
     ) -> Result<BoundEntryOutcome, &'static str> {
         finalize_item::<L>(plan, outcome)
+    }
+    fn finalize_item_with_raw(
+        &self,
+        plan: ParsePlan,
+        source: &str,
+        raw: &[LosslessToken],
+        budget: &mut ParseBudget,
+        outcome: BoundEntryOutcome,
+    ) -> Result<BoundEntryOutcome, &'static str> {
+        super::simple_recovery::finalize_with_recovery::<L>(plan, source, raw, budget, outcome)
     }
     fn parse_item_plan(
         &self,

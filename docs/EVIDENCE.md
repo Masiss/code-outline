@@ -1691,3 +1691,35 @@ identical); reverted, no source effect. Receipt
   sha256 `f164f1175127d409c2801fe880ed59fc37184ae3a7ea791a91b71c747dbf6947`.
 - Record: [research/WAVE5-RECOVERY-CLOSURE-20261228.md](research/WAVE5-RECOVERY-CLOSURE-20261228.md).
   Development evidence only; M32 OPEN.
+
+
+## Wave 6 Gate F consolidation and Gate G regression/resource evidence (2026-12-28)
+
+- External frontend registry test added (`runtime_generality_second_language` 2
+  passed); shared raw-aware recovery finalization added so session/fresh
+  recovery trees match for Go and generated Python; snapshot-reclamation and
+  incremental-reparse tests updated to reflect intentional same-token tree
+  sharing; four targeted regression batches pass.
+- Gate B frozen corpus regression `.cache/wave3/gate-b-wave6.json` sha256
+  `94d1037ce441022bf0ade46b4af220e02300bb1b0996d0fda0e31e340f3b3134`: valid
+  108/108 Complete except unchanged C# 111/112; lossless/schema 100% valid and
+  malformed; incremental 108/108 sequences and 324/324 edits (C# now 112/112,
+  336/336; C++ 135/135, 405/405).
+- Gate G resource remeasurement (current source, noisy host load 8.22; receipts
+  `.cache/m32/receipts/gate-g-resource/`): **5 MiB helper general-edit p95
+  554.37 ms FAIL >50 ms** (p50 26.13; direct rerun p95 631.63; HWM 372,488 KiB);
+  core/app 5m p95 14.73/15.02 ms; 50k helper/app HWM 87,364/115,680 KiB PASS;
+  10k edit/cross p95 0.63/5.22 ms PASS; idle/1k/10k HWM 3,436/7,540/21,992 KiB
+  PASS; 100k growth 0 B PASS. Full serial grammar-dev exposed/fixed two test
+  contract mismatches and two session recovery parity bugs; targeted reruns
+  pass, but a single-command full serial run remains incomplete due >30 min
+  debug table-build cost.
+- Gate E current-source development update: latency `.cache/wave3/gate_e/latency_results.json`
+  sha256 `5e0ed97872b191caaccd3bfb07223f23f39b464f9bf2368a93e454a61b60861f`
+  (worst full 0.685/0.682, incremental 0.081/0.081, query 0.368/0.370; zero
+  query mismatches); memory `.cache/wave3/gate_e/memory_results.json` sha256
+  `d03cf2009828a9ceb668275ef016438c7fbb5cc2e246e71fb51e2c59c3459653`.
+- Canonical `tools/check.sh` exit 0 receipt `.cache/wave3/tools-check-wave6.log`
+  sha256 `1c7f146adc42ac8ed0402668ac83a12fef25ea6991f2a8432efd692ede1f4569`.
+- Record: [research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md](research/WAVE6-CONSOLIDATION-AND-GATE-G-20261228.md).
+  Formal Gate C/D/E/F/G remain NOT MEASURED/OPEN; M32 OPEN.

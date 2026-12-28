@@ -1,18 +1,5 @@
 //! Session-native generated parser state backed by exact prefix checkpoints.
-//!
-//! The state lives inside one [`IncrementalSession`](crate::engine::session::IncrementalSession),
-//! never in the stateless frontend. Checkpoints are keyed by their current
-//! item-start token and source byte; on each edit the session supplies the
-//! incremental lexer's reused token segments. A checkpoint survives only when
-//! (a) the edit does not touch its source prefix and (b) one reused segment
-//! maps its entire raw-token prefix unchanged (with consistent spans and
-//! translation). That is an exact structural proof: no prefix hash is trusted,
-//! and resume performs no full-prefix source/token scan or copy.
-//!
-//! Retention is explicitly bounded per session. Shared evidence allocations are
-//! counted once; eviction removes whole evidence groups oldest-first, and
-//! checkpoints also account for branch stack heap and reachable semantic tree
-//! nodes so a small checkpoint cannot retain unbounded history.
+//! Retention is explicitly bounded per session.
 
 use super::coretree_binding::{GrammarSchemaBinding, ValidatedEntry};
 use super::coretree_checkpoint::{
@@ -87,6 +74,21 @@ pub trait GeneratedEntryAdapter: Send + Sync {
         outcome: BoundEntryOutcome,
     ) -> Result<BoundEntryOutcome, &'static str> {
         Ok(outcome)
+    }
+
+    /// Raw-token-aware finalization for recovery hooks that depend on the
+    /// failed item's header text (for example Go function vs method kind).
+    /// Shared by fresh and resumed session item parsing so session trees match
+    /// stateless frontend parsing.
+    fn finalize_item_with_raw(
+        &self,
+        plan: ParsePlan,
+        _source: &str,
+        _raw: &[LosslessToken],
+        _budget: &mut ParseBudget,
+        outcome: BoundEntryOutcome,
+    ) -> Result<BoundEntryOutcome, &'static str> {
+        self.finalize_item(plan, outcome)
     }
 
     /// Optional stateless plan-specific item parse (for example selective
@@ -318,9 +320,11 @@ impl GeneratedEntrySessionState {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn recover_item(
         &self,
         plan: ParsePlan,
+        source: &str,
         tokens: &[LosslessToken],
         start: usize,
         end: usize,
@@ -336,7 +340,13 @@ impl GeneratedEntrySessionState {
             .collect();
         let outcome =
             recover_unmapped_entry(self.adapter.binding(), self.adapter.spec(), &input, budget)?;
-        let outcome = self.adapter.finalize_item(plan, outcome)?;
+        let outcome = self.adapter.finalize_item_with_raw(
+            plan,
+            source,
+            &tokens[start..end],
+            budget,
+            outcome,
+        )?;
         Ok(Self::item_parse(outcome, end))
     }
 }
@@ -417,7 +427,13 @@ impl SessionParseState for GeneratedEntrySessionState {
                             .resumed_actions
                             .saturating_add(result.actions_executed);
                         let new_checkpoints = result.checkpoints;
-                        let outcome = adapter.finalize_item(plan, result.outcome)?;
+                        let outcome = adapter.finalize_item_with_raw(
+                            plan,
+                            source,
+                            raw,
+                            budget,
+                            result.outcome,
+                        )?;
                         let item = Self::item_parse(outcome, raw_end);
                         let first_span_start = raw
                             .first()
@@ -440,7 +456,7 @@ impl SessionParseState for GeneratedEntrySessionState {
             Ok(_) => return Err("generated_adapter_token_alignment"),
             Err(()) => {
                 self.discard_item_checkpoints(start);
-                let item = self.recover_item(plan, tokens, start, raw_end, budget)?;
+                let item = self.recover_item(plan, source, tokens, start, raw_end, budget)?;
                 self.refresh_stats();
                 return Ok(item);
             }
@@ -461,7 +477,7 @@ impl SessionParseState for GeneratedEntrySessionState {
             .stats
             .fresh_actions
             .saturating_add(result.actions_executed);
-        let outcome = adapter.finalize_item(plan, result.outcome)?;
+        let outcome = adapter.finalize_item_with_raw(plan, source, raw, budget, result.outcome)?;
         let item = Self::item_parse(outcome, raw_end);
         let first_span_start = raw.first().map_or(0, |token| token.span.start);
         self.store_checkpoints(result.checkpoints, start, first_span_start);

@@ -553,18 +553,26 @@ fn generated_frontend_long_edit_history_reclaims_old_snapshots() {
     )
     .unwrap();
     let marker = format!("value{} + 0", item_count - 1);
-    let number_at =
-        session.source().as_ref().find(&marker).unwrap() as u32 + marker.len() as u32 - 1;
     let mut old_roots = Vec::new();
     let mut old_sources = Vec::new();
 
-    for step in 0..64 {
+    for _ in 0..64 {
         let snapshot = session.snapshot();
         old_roots.push(std::sync::Arc::downgrade(&snapshot.tree.root));
         old_sources.push(std::sync::Arc::downgrade(&snapshot.source));
-        let replacement = if step % 2 == 0 { "1" } else { "0" };
+        let current = session.source().as_ref().to_owned();
+        let plain = format!("{marker};");
+        let (edit_start, edit_end, replacement) = if let Some(at) = current.find(&plain) {
+            let pos = at + marker.len();
+            (pos as u32, pos as u32, " + 0")
+        } else {
+            let extended = format!("{marker} + 0;");
+            let at = current.find(&extended).expect("extended trailing marker");
+            let pos = at + marker.len();
+            (pos as u32, (pos + 4) as u32, "")
+        };
         let result = session
-            .apply_edit(Edit::new(number_at, number_at + 1, replacement))
+            .apply_edit(Edit::new(edit_start, edit_end, replacement))
             .expect("generated incremental edit");
         assert_eq!(result.status, ParseStatus::Complete);
         assert!(result.work.reused_nodes >= (item_count - 1) as u64);

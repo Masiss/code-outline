@@ -122,3 +122,35 @@ legacy/generated ownership) require evidence and consolidation decisions.
   test now mutates `extra-node 62` to reserved id 0; `package_validation` 5/5
   passes.
 
+
+## 6. Wave 4–5 consolidation update (2026-12-28)
+
+- Shared recovery machinery consolidated under `frontends/shared`:
+  `recovery_tokens.rs` owns unmatched synthetic-closing-token completion;
+  `simple_recovery.rs` owns structural block salvage, synthetic close retry,
+  member-wrapper recovery and mapping-safe fallbacks for C/C++/C#/Java/Rust;
+  `simple_scan.rs` owns shared brace/semicolon item scanning; and
+  `document/generated_validation.rs` owns all-trivia validation recovery.
+  Go/JS generated frontends reuse `recovery_tokens`; Python generated uses a
+  language-owned indentation-aware salvage module (`python/generated/recovery.rs`).
+- Legacy JS/TS full-syntax arrow/method/function-expression bodies now parse
+  structurally through `javascript/parser/body.rs` with a scratch event buffer,
+  while summary/projected plans retain the compact raw-block optimization. This
+  removes the nested-declaration query blind spot for legacy JS/TS without
+  changing projection behavior.
+- Out-of-tree registration/validation evidence added in
+  `tests/runtime_generality_second_language.rs`: an independent external
+  `TinyFrontend` registers in `FrontendRegistry`, participates in directory
+  lookup and shared-driver parsing, duplicate ids are rejected, an external
+  invalid spec is rejected while existing entries remain intact, and builtins
+  are not mutated by a separate registry instance. Generated-package codegen
+  artifacts remain crate-internal (`build_package_artifacts` is
+  `pub(crate)`), and no runtime package loader/distribution format exists yet.
+- Residual Gate F blockers unchanged in substance: precise structured Go
+  grammar/error recovery (improved envelopes do not replace precise grammar),
+  dual legacy/generated JS/TS/Python ownership, unqualified component style
+  embedding, generated-table package monolith/test cost, and out-of-tree
+  generated package distribution/validation API. The latter requires an owner
+  decision on package format/loading/version contract and cannot be invented
+  locally without changing the product packaging scope. Gate F remains
+  **OPEN / NOT PASS**.

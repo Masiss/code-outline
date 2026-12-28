@@ -276,7 +276,7 @@ fn real_js_incremental_edit_reparses_changed_item_and_reuses_others() {
     let old_total_tokens = session.work().tokens;
     let edit_at = session.source().as_ref().find("40").unwrap() as u32;
     let edited = session
-        .apply_edit(Edit::new(edit_at, edit_at + 2, "41"))
+        .apply_edit(Edit::new(edit_at, edit_at + 2, "100"))
         .expect("incremental source edit");
     assert_eq!(edited.status, ParseStatus::Complete);
     assert!(session.last_lex_converged());

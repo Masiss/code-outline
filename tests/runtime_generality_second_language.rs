@@ -12,6 +12,9 @@ mod tiny_language;
 use code_outline::engine::budget::{ParseBudget, ParseLimits};
 use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
+use code_outline::engine::lex::LexedSource;
+use code_outline::engine::registry::FrontendRegistry;
+use code_outline::engine::schema::{Capabilities, LanguageSpec};
 use tiny_language::{CanonicalTiny, SPEC, TinyFrontend, green_trees_equal, lex};
 
 #[test]
@@ -85,4 +88,91 @@ fn second_language_inherits_clean_and_recovered_document_fast_path() {
             );
         }
     }
+}
+
+static EXTERNAL_TINY: TinyFrontend = TinyFrontend;
+
+static INVALID_SPEC: LanguageSpec = LanguageSpec {
+    id: "",
+    name: "invalid",
+    schema_version: 1,
+    grammar_schema_version: 1,
+    node_schema_version: 1,
+    outline_projection_version: 0,
+    facts_schema_version: 0,
+    frontend_contract_version: 1,
+    root_kind: 1,
+    error_kind: 2,
+    node_kinds: &[],
+    fields: &[],
+    token_kinds: &[],
+    projection_cuts: &[],
+    capabilities: Capabilities {
+        full_syntax: false,
+        surface_syntax: false,
+        incremental: false,
+        queries: false,
+        recovery: false,
+        outline_projection: false,
+        facts_projection: false,
+    },
+    unsupported: &[],
+};
+
+struct InvalidExternalFrontend;
+
+static INVALID_FRONTEND: InvalidExternalFrontend = InvalidExternalFrontend;
+
+impl Frontend for InvalidExternalFrontend {
+    fn spec(&self) -> &'static LanguageSpec {
+        &INVALID_SPEC
+    }
+    fn tokenize(&self, _source: &str) -> LexedSource {
+        LexedSource {
+            tokens: Vec::new(),
+            diagnostics: Vec::new(),
+        }
+    }
+    fn parse_top_item(
+        &self,
+        _source: &str,
+        _tokens: &[code_outline::engine::lex::LosslessToken],
+        _start: usize,
+        _plan: ParsePlan,
+        _budget: &mut ParseBudget,
+    ) -> Result<code_outline::engine::frontend::ItemParse, &'static str> {
+        Err("invalid external frontend should never parse")
+    }
+}
+
+#[test]
+fn independent_external_frontend_registers_validates_and_keeps_builtins_intact() {
+    let mut registry = FrontendRegistry::default();
+    registry
+        .register(&EXTERNAL_TINY)
+        .expect("independent out-of-tree frontend registers");
+    assert!(registry.find("tiny-calc").is_some());
+    assert!(registry.ids().contains(&"tiny-calc"));
+    assert!(registry.register(&EXTERNAL_TINY).is_err());
+    assert!(FrontendRegistry::builtins().find("tiny-calc").is_none());
+
+    let error = registry
+        .register(&INVALID_FRONTEND)
+        .expect_err("invalid package spec must be rejected");
+    assert!(
+        error.contains("must not be empty") || error.contains("invalid frontend spec"),
+        "{error}"
+    );
+    assert!(registry.find("tiny-calc").is_some());
+
+    let result = parse(
+        &EXTERNAL_TINY,
+        "a + 1;\n",
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("registered frontend parses through shared driver");
+    assert_eq!(result.status, ParseStatus::Complete);
+    result.tree.validate_lossless("a + 1;\n").unwrap();
+    result.tree.validate_schema(&SPEC).unwrap();
 }
