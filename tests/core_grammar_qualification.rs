@@ -129,7 +129,15 @@ fn valid_corpora_parse_completely_with_both_lr_tables_and_procedural_parser() {
                 outcome.skipped_tokens,
                 outcome.used_productions.len()
             );
-            assert!(outcome.diagnostics.is_empty());
+            assert!(
+                outcome.diagnostics.is_empty(),
+                "{} {:?} diagnostics={:?} recovered={} skipped={}",
+                language.name(),
+                algorithm,
+                outcome.diagnostics,
+                outcome.recovery_attempts,
+                outcome.skipped_tokens
+            );
         }
         let procedural = parse_procedural(language, &grammar, &tokens, limits);
         assert_eq!(

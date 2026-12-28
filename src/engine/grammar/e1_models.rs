@@ -354,6 +354,19 @@ type Alias2[T] = dict[str, T]
 /// Extended generated-grammar coverage corpus for M5 and bounded follow-on
 /// frontend additions. The baseline `valid_corpus` remains the E1
 /// procedural-parity corpus.
+const PYTHON_20261228_COVERAGE_EXTRA: &str = r#"
+@deco
+async def decorated_async0():
+    return gen0()
+for tuple_iter_a, tuple_iter_b in iter_a0, iter_b0:
+    pass
+match pat_target0:
+    case Kind.VALUE:
+        pass
+    case guarded0 if guarded0:
+        pass
+"#;
+
 const PYTHON_M7_COVERAGE_EXTRA: &str = r#"
 del del_target0
 chain_a0 = chain_b0 = chain_c0
@@ -532,6 +545,7 @@ pub fn coverage_corpus(language: E1Language, units: usize) -> String {
         E1Language::PythonSubset => {
             source.push_str(PYTHON_M5_COVERAGE_EXTRA);
             source.push_str(PYTHON_M7_COVERAGE_EXTRA);
+            source.push_str(PYTHON_20261228_COVERAGE_EXTRA);
         }
     }
     source

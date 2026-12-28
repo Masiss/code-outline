@@ -9,6 +9,7 @@ use crate::engine::budget::ParseBudget;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
 };
+use crate::engine::facts::DeclarationLowering;
 use crate::engine::frontend::{DocumentParse, Frontend, ItemParse};
 use crate::engine::frontends::generated as token_mapping;
 use crate::engine::grammar::lr::ParseTable;
@@ -64,12 +65,14 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
     fn item_ends_after_macro_call() -> bool {
         false
     }
-}
 
+    fn declaration_lowering() -> Option<&'static dyn DeclarationLowering> {
+        None
+    }
+}
 pub(crate) struct SimpleGeneratedFrontend<L: SimpleGeneratedLanguage> {
     marker: PhantomData<fn() -> L>,
 }
-
 impl<L: SimpleGeneratedLanguage> SimpleGeneratedFrontend<L> {
     pub(crate) const fn new() -> Self {
         Self {
@@ -247,7 +250,6 @@ pub(crate) fn scan_brace_item(
     }
     SimpleItemStructure { end, cuts }
 }
-
 fn is_cut<L: SimpleGeneratedLanguage>(
     artifacts: &GeneratedArtifacts,
     parent: NodeKindId,
@@ -451,13 +453,15 @@ impl<L: SimpleGeneratedLanguage> GeneratedEntryAdapter for SimpleEntryAdapter<L>
         parse_item::<L>(source, tokens, start, plan, budget).map(Some)
     }
 }
-
 impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
     fn spec(&self) -> &'static LanguageSpec {
         L::artifacts().spec
     }
     fn guarantees_tree_invariants(&self) -> bool {
         true
+    }
+    fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
+        L::declaration_lowering()
     }
     fn may_produce_opaque_regions(&self, plan: ParsePlan) -> bool {
         plan != ParsePlan::FullSyntax

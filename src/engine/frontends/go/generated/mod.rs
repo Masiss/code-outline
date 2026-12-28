@@ -24,7 +24,8 @@ use crate::engine::grammar::semantics::coretree_checkpoint_session::{
     GeneratedEntryAdapter, GeneratedEntrySessionState,
 };
 use crate::engine::grammar::semantics::coretree_parser::{
-    BoundEntryOutcome, BoundInputToken, parse_bound_entry_fused_validated, recover_unmapped_entry,
+    BoundAmbiguityResolver, BoundEntryOutcome, BoundInputToken,
+    parse_bound_entry_fused_validated_with_resolver, recover_unmapped_entry,
 };
 use crate::engine::lex::{LexedSource, LosslessToken};
 use crate::engine::lex_incremental::{
@@ -34,7 +35,7 @@ use crate::engine::parse_plan::ParsePlan;
 use crate::engine::schema::{LanguageSpec, NodeFlags, TokenKindId};
 use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
-use crate::engine::tree::{GreenChild, GreenNode};
+use crate::engine::tree::{AmbiguityForest, GreenChild, GreenNode};
 use crate::span::Span;
 use std::sync::Arc;
 
@@ -78,6 +79,47 @@ pub(super) fn map_tokens_with(
     tokens: &[LosslessToken],
 ) -> Result<Vec<BoundInputToken>, ()> {
     tokens::map_tokens_with(artifacts(), source, tokens)
+}
+
+/// Deterministic syntax-only ambiguity policy for Go: when `(*T)(args)` can
+/// parse both as a call of a parenthesized pointer expression and as an
+/// explicit pointer-type conversion/call, prefer the branch that carries a
+/// pointer-type callee. Both branches are lossless and valid Go syntax; this
+/// policy keeps output deterministic without claiming semantic type identity.
+struct GoConversionPreference;
+
+impl BoundAmbiguityResolver for GoConversionPreference {
+    fn select(&self, forest: &AmbiguityForest) -> Option<usize> {
+        let call = artifacts().node_kind("call_expression");
+        let pointer = artifacts().node_kind("pointer_type");
+        let mut best = None;
+        let mut best_score = 0usize;
+        for (index, alternative) in forest.alternatives.iter().enumerate() {
+            let score = pointer_callee_calls(alternative, call, pointer);
+            if score > best_score {
+                best_score = score;
+                best = Some(index);
+            }
+        }
+        best
+    }
+}
+
+fn pointer_callee_calls(node: &GreenNode, call: u16, pointer: u16) -> usize {
+    let mut score = 0;
+    for child in node.children.as_slice() {
+        if let GreenChild::Node { node: child, .. } = child {
+            if node.kind == call
+                && node.children.iter().any(|grandchild| {
+                    matches!(grandchild, GreenChild::Node { node, .. } if node.kind == pointer)
+                })
+            {
+                score += 1;
+            }
+            score += pointer_callee_calls(child, call, pointer);
+        }
+    }
+    score
 }
 
 pub(super) struct GeneratedGoEntryAdapter;
@@ -159,12 +201,13 @@ impl GeneratedGoFrontend {
         let mut cut_tokens = Vec::new();
         let mut outcome = if plan == ParsePlan::FullSyntax {
             match map_tokens_with(source, raw) {
-                Ok(mapped) => parse_bound_entry_fused_validated(
+                Ok(mapped) => parse_bound_entry_fused_validated_with_resolver(
                     artifacts.validated_entry(),
                     source,
                     &mapped,
                     budget,
                     &artifacts.fused,
+                    Some(&GoConversionPreference),
                 )?,
                 Err(()) => {
                     let unmapped = raw
@@ -187,12 +230,13 @@ impl GeneratedGoFrontend {
             let (projected, cuts) =
                 projection::projected_input(artifacts, source, raw, &relative_cuts)?;
             cut_tokens = cuts;
-            parse_bound_entry_fused_validated(
+            parse_bound_entry_fused_validated_with_resolver(
                 artifacts.validated_entry(),
                 source,
                 &projected,
                 budget,
                 &artifacts.fused,
+                Some(&GoConversionPreference),
             )?
         };
         outcome = finalize_item(plan, outcome)?;
@@ -243,6 +287,12 @@ impl Frontend for GeneratedGoFrontend {
 
     fn guarantees_tree_invariants(&self) -> bool {
         true
+    }
+
+    fn declaration_lowering(
+        &self,
+    ) -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
+        Some(super::declarations::lowering())
     }
 
     fn may_produce_opaque_regions(&self, plan: ParsePlan) -> bool {

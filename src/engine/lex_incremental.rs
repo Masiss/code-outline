@@ -22,6 +22,8 @@ pub(super) mod state_store;
 pub use checkpoint::{CHECKPOINT_STRIDE, CheckpointEntry, LexCheckpoint, LexDocument};
 pub use prefix::{PrefixPreservingLex, incremental_lex_document_prefix_in_place};
 pub use splice::{IncrementalLexInPlace, incremental_lex_document_in_place};
+mod reconstruct;
+use reconstruct::reconstructed_state_at_token;
 use state_store::StateStore;
 
 #[derive(Clone, Debug)]
@@ -253,7 +255,7 @@ fn shifted_offset(offset: u32, delta: i64) -> Option<u32> {
 /// checkpointed document. Returns an error reason on any invariant
 /// failure/fallback need.
 pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
-    old_source: &str,
+    old_source: &'a str,
     old: &LexDocument,
     edit: &Edit,
     new_source: &'a str,
@@ -353,83 +355,118 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                                 .partition_point(|token| token.span.start < oldoff);
                             if old_index >= c
                                 && old.checkpoint_byte_offset(old_index) == Some(oldoff)
-                                && let Some((old_entry_index, old_checkpoint)) =
-                                    old.checkpoint_at_token(old_index)
-                                && old_checkpoint.is_restartable_at(oldoff)
-                                && old.state_bytes(old_entry_index) == Some(state_buf.as_slice())
                             {
-                                let tail_start_new = tokens.len();
-                                append_checkpoint(
-                                    &mut checkpoints,
-                                    tail_start_new,
-                                    &mut states,
-                                    step.horizon,
-                                    &state_buf,
-                                    marker_before_token,
-                                )?;
-                                let old_tail_marker = usize::from(old_checkpoint.diagnostic_marker);
-                                if old_tail_marker > old.lexed.diagnostics.len() {
-                                    return Err("tail_diagnostic_marker_out_of_bounds");
-                                }
-                                for entry in &old.checkpoints {
-                                    let old_token_index = entry.token_index as usize;
-                                    if old_token_index <= old_index {
-                                        continue;
-                                    }
-                                    let mut shifted = *entry;
-                                    let new_token_index = tail_start_new
-                                        .checked_add(old_token_index - old_index)
-                                        .ok_or("checkpoint_index_overflow")?;
-                                    shifted.token_index = u32::try_from(new_token_index)
-                                        .map_err(|_| "checkpoint_index_overflow")?;
-                                    shifted.checkpoint.horizon =
-                                        shifted_offset(entry.checkpoint.horizon, delta)
-                                            .ok_or("checkpoint_shift_overflow")?;
-                                    let marker_delta =
-                                        usize::from(entry.checkpoint.diagnostic_marker)
-                                            .checked_sub(old_tail_marker)
-                                            .ok_or("tail_diagnostic_marker_out_of_order")?;
-                                    let new_marker = (marker_before_token as usize)
-                                        .checked_add(marker_delta)
-                                        .ok_or("diagnostic_overflow")?;
-                                    shifted.checkpoint.diagnostic_marker =
-                                        u16::try_from(new_marker)
-                                            .map_err(|_| "diagnostic_overflow")?;
-                                    checkpoints.push(shifted);
-                                }
-                                if delta == 0 {
-                                    tokens.extend_from_slice(&old.lexed.tokens[old_index..]);
+                                let exact = old.checkpoint_at_token(old_index).and_then(
+                                    |(entry_index, checkpoint)| {
+                                        let state = old.state_bytes(entry_index)?;
+                                        checkpoint
+                                            .is_restartable_at(oldoff)
+                                            .then_some((checkpoint, state.to_vec()))
+                                    },
+                                );
+                                let reconstructed = if exact.is_none()
+                                    && old.lexed.tokens.len() < CHECKPOINT_STRIDE
+                                    && old.lexed.diagnostics.is_empty()
+                                {
+                                    reconstructed_state_at_token::<L>(old_source, old, old_index)
+                                        .filter(|(horizon, _)| *horizon == oldoff)
                                 } else {
-                                    for old_token_index in old_index..old.lexed.tokens.len() {
-                                        let mut token = old.lexed.tokens[old_token_index];
-                                        let start = shifted_offset(token.span.start, delta)
+                                    None
+                                };
+                                let chosen = exact
+                                    .as_ref()
+                                    .map(|(checkpoint, state)| (*checkpoint, state.as_slice()))
+                                    .or_else(|| {
+                                        reconstructed.as_ref().map(|(_, state)| {
+                                            (
+                                                LexCheckpoint {
+                                                    horizon: oldoff,
+                                                    state_id: 0,
+                                                    diagnostic_marker: 0,
+                                                },
+                                                state.as_slice(),
+                                            )
+                                        })
+                                    });
+                                if !chosen.is_some_and(|(_, state)| state == state_buf.as_slice()) {
+                                    // No matching checkpoint state at this boundary.
+                                } else {
+                                    let (old_checkpoint, _) =
+                                        chosen.expect("checked matching state");
+                                    let tail_start_new = tokens.len();
+                                    append_checkpoint(
+                                        &mut checkpoints,
+                                        tail_start_new,
+                                        &mut states,
+                                        step.horizon,
+                                        &state_buf,
+                                        marker_before_token,
+                                    )?;
+                                    let old_tail_marker =
+                                        usize::from(old_checkpoint.diagnostic_marker);
+                                    if old_tail_marker > old.lexed.diagnostics.len() {
+                                        return Err("tail_diagnostic_marker_out_of_bounds");
+                                    }
+                                    for entry in &old.checkpoints {
+                                        let old_token_index = entry.token_index as usize;
+                                        if old_token_index <= old_index {
+                                            continue;
+                                        }
+                                        let mut shifted = *entry;
+                                        let new_token_index = tail_start_new
+                                            .checked_add(old_token_index - old_index)
+                                            .ok_or("checkpoint_index_overflow")?;
+                                        shifted.token_index = u32::try_from(new_token_index)
+                                            .map_err(|_| "checkpoint_index_overflow")?;
+                                        shifted.checkpoint.horizon =
+                                            shifted_offset(entry.checkpoint.horizon, delta)
+                                                .ok_or("checkpoint_shift_overflow")?;
+                                        let marker_delta =
+                                            usize::from(entry.checkpoint.diagnostic_marker)
+                                                .checked_sub(old_tail_marker)
+                                                .ok_or("tail_diagnostic_marker_out_of_order")?;
+                                        let new_marker = (marker_before_token as usize)
+                                            .checked_add(marker_delta)
+                                            .ok_or("diagnostic_overflow")?;
+                                        shifted.checkpoint.diagnostic_marker =
+                                            u16::try_from(new_marker)
+                                                .map_err(|_| "diagnostic_overflow")?;
+                                        checkpoints.push(shifted);
+                                    }
+                                    if delta == 0 {
+                                        tokens.extend_from_slice(&old.lexed.tokens[old_index..]);
+                                    } else {
+                                        for old_token_index in old_index..old.lexed.tokens.len() {
+                                            let mut token = old.lexed.tokens[old_token_index];
+                                            let start = shifted_offset(token.span.start, delta)
+                                                .ok_or("shift_overflow")?;
+                                            let end = shifted_offset(token.span.end, delta)
+                                                .ok_or("shift_overflow")?;
+                                            if start > end || end as usize > new_source.len() {
+                                                return Err("shifted_token_out_of_bounds");
+                                            }
+                                            token.span = Span::new(start, end);
+                                            tokens.push(token);
+                                        }
+                                    }
+                                    for diagnostic in &old.lexed.diagnostics[old_tail_marker..] {
+                                        let start = shifted_offset(diagnostic.span.start, delta)
                                             .ok_or("shift_overflow")?;
-                                        let end = shifted_offset(token.span.end, delta)
+                                        let end = shifted_offset(diagnostic.span.end, delta)
                                             .ok_or("shift_overflow")?;
                                         if start > end || end as usize > new_source.len() {
-                                            return Err("shifted_token_out_of_bounds");
+                                            return Err("shifted_diagnostic_out_of_bounds");
                                         }
-                                        token.span = Span::new(start, end);
-                                        tokens.push(token);
+                                        let mut shifted = *diagnostic;
+                                        shifted.span = Span::new(start, end);
+                                        tail_diagnostics.push(shifted);
                                     }
+                                    dropped_old_checkpoint_end = old_index;
+                                    reused_tail_start_old = old_index;
+                                    reused_tail_start_new = tail_start_new;
+                                    converged = true;
+                                    break;
                                 }
-                                for diagnostic in &old.lexed.diagnostics[old_tail_marker..] {
-                                    let start = shifted_offset(diagnostic.span.start, delta)
-                                        .ok_or("shift_overflow")?;
-                                    let end = shifted_offset(diagnostic.span.end, delta)
-                                        .ok_or("shift_overflow")?;
-                                    if start > end || end as usize > new_source.len() {
-                                        return Err("shifted_diagnostic_out_of_bounds");
-                                    }
-                                    let mut shifted = *diagnostic;
-                                    shifted.span = Span::new(start, end);
-                                    tail_diagnostics.push(shifted);
-                                }
-                                dropped_old_checkpoint_end = old_index;
-                                reused_tail_start_old = old_index;
-                                reused_tail_start_new = tail_start_new;
-                                converged = true;
-                                break;
                             }
                         }
                     }

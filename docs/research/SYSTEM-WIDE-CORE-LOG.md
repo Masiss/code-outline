@@ -4866,3 +4866,16 @@ and diagnostics while allocating no expression GreenNodes/Arc events?
 - Canonical `tools/check.sh` PASS (rustfmt, architecture rules, full clippy
   matrix, default/analysis/application suites, release grammar qualification
   7 tests in 115.16 s, package-list hygiene). M32 remains OPEN.
+
+## Development campaign — language breadth (2026-12-28, post-checkpoint 96)
+
+New development session rather than continuation of the optimization frontier.
+Global reassessment found evidence concentrated in JS/TS/Python despite
+cross-language generated subsets; campaign scope targeted grammar correctness
+across Go/Python/C++ and shared schema-driven declaration lowering for Go/Rust
+plus Core runtime, plus baseline incremental-lex convergence correctness.
+Detailed changes, hypotheses, baseline discrepancies and evidence:
+[CAMPAIGN-LANGUAGE-BREADTH-20261228.md](CAMPAIGN-LANGUAGE-BREADTH-20261228.md).
+Frozen corpus completeness: Go 20/20, Python-generated 20/20, C++ 12/12; all
+temporary probe artifacts removed; canonical `tools/check.sh` exit 0. No
+product gate or historical qualification verdict changed; M32 OPEN.

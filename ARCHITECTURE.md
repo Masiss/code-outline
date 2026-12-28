@@ -7,7 +7,9 @@ goals/gates are in [PRODUCT.md](PRODUCT.md); behavior/interfaces/UX are in
 Evidence, decisions and dated reports are records, not parallel guidance.
 
 **Current checkpoint:** implementation through M32 (`a5cb006`), docs close
-`f9f7551`, default feature `outline`. This document describes current source,
+`f9f7551`, plus post-checkpoint-96 language-breadth development campaign
+(2026-12-28; see [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md));
+default feature `outline`. This document describes current source,
 not the 0.1 target. M31 mandatory gates passed on their audited checkpoint;
 M32 remains OPEN/NOT PASS and historical campaign verdicts are unchanged. The
 gap audit against PRODUCT 0.1 is recorded in
@@ -115,7 +117,7 @@ library source.
 | Language | Default `outline` | `application` runtime | `grammar-dev` engine |
 |---|---|---|---|
 | JavaScript, TypeScript, Python | Legacy outline + procedural engine frontend (`javascript`, `typescript`, `python`) | Incremental Core | Procedural + opt-in generated JS/Python frontends |
-| Rust, C, C++, Java, C#, Go | Legacy outline only | Legacy outline backend (`OutlineOnly`) | Opt-in generated subset frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) |
+| Rust, C, C++, Java, C#, Go | Legacy outline only | `ApplicationRuntime` Core backend for Rust and Go under `grammar-dev`; legacy outline (`OutlineOnly`) for C/C++/Java/C# | Opt-in generated frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) with frontend-owned schema-driven declaration lowering for Go/Rust |
 | Vue, Svelte | Legacy component outline | Legacy outline backend | Component frontends with shared parsed template markup, explicit opaque style regions and embedded JS/TS routing |
 
 Generated frontends are bounded subsets, not full-language or Tree-sitter
@@ -211,7 +213,12 @@ lexing reserves bounded edit-derived headroom and projection collapse
 precomputes synthetic-span output length. Current optimizations include
 prefix-preserving in-place lex for eligible JS/TS appends/unchanged-suffix edits
 and direct immutable-tree reuse for document-invariant trivia/literal edits
-(JS/TS); all other cases use the general incremental/fresh path.
+(JS/TS); all other cases use the general incremental/fresh path. For small
+clean documents with fewer than `CHECKPOINT_STRIDE` tokens (no interior sparse
+checkpoint), tail convergence at an old token boundary is validated by replaying
+the old lexer from token 0 for at most one stride and comparing the
+reconstructed normalized state/horizon; checkpoint layout stays sparse and the
+larger-document in-place prefix path is unchanged.
 
 ### 3.4 Recovery, projection and mixed regions
 
@@ -349,7 +356,10 @@ contracts below and in tests are their current enforcement points.
   them; incremental splice/prefix paths preserve sparse ordering, token-0 and
   EOF entries and refcounted state release. Restart states use bounded
   variable-length encoding; decoders reject truncated/overflowing/invalid
-  states and never trust persisted bytes.
+  states and never trust persisted bytes. Small clean documents without an
+  interior stride checkpoint may reconstruct an old token-boundary state by
+  replaying at most one stride from token 0 to validate tail convergence; this
+  does not add persisted checkpoints or relax state/horizon comparison.
 - Lexical lookahead that fails and backtracks to a shorter token (for example
   JavaScript regex-start `/` falling back to division, or `<` falling back from
   a failed JSX element scan) records the examined horizon in scanner
@@ -507,7 +517,13 @@ contracts below and in tests are their current enforcement points.
 - In-tree grammars/manifests are the authoritative language-package source;
   adding a language must reuse shared orchestration rather than fork generic
   core. Generated frontends share token mapping, document protocol, recovery,
-  projection, checkpoint and session paths.
+  projection, checkpoint and session paths. Shared schema-driven declaration
+  lowering (`shared/decl_lowering.rs`) extracts names only from schema `name`
+  field nodes, derives signatures/ranges/parents and refuses to descend into
+  function bodies; language modules supply only classification (`go/` and
+  `rust/` currently opt in). The Go generated grammar exposes declaration names
+  as identifier field nodes and uses a frontend-owned deterministic ambiguity
+  resolver for `(*T)(args)` conversion/call syntax.
 - Two real independent frontend pilots and conformance/oracle harnesses exist;
   multi-agent package isolation and a public plugin ABI are not implemented and
   must not be claimed. Frontend onboarding evidence cannot rely on toy adapters.
@@ -942,10 +958,16 @@ until independent qualification (see gap matrix and owner decision).
 
 ## 6. Known architecture limits and change map
 
-- Generated frontends are bounded subsets; Python remaining gaps include match
-  guards and parenthesized context managers; JS/TS remaining gaps include labels/
-  JSX/TS/tagged templates; Go/C++/Java/C#/C/Rust remain bounded subsets. Vue/
-  Svelte template/style are opaque regions.
+- Generated frontends are bounded subsets; Python remaining gaps include
+  parenthesized context managers and some statement forms; JS/TS remaining gaps
+  include labels/JSX/TS/tagged templates; Go is complete on its frozen corpus
+  but channels/select/generics remain explicitly bounded, and C/C++/Java/C#
+  bodies/headers remain balanced-token subsets without schema-field declaration
+  names. Vue/Svelte template/style are opaque regions. Language-breadth
+  campaign evidence (Go/Python-generated/C++ corpus completeness, Go/Rust
+  declaration lowering and Core runtime, small-document lex convergence) is
+  recorded in
+  [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md).
 - Resolution is bounded lexical/import-candidate based: unbound identifiers,
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro

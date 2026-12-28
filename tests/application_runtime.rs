@@ -109,7 +109,7 @@ fn revisioned_runtime_opens_core_and_outline_backends_and_rejects_stale_requests
     ));
 
     let fallback = runtime
-        .open(Language::Go, "package main\nfunc work() {}\n")
+        .open(Language::C, "int work(void) { return 0; }\n")
         .unwrap();
     assert_eq!(fallback.backend, SessionBackend::LegacyOutline);
     assert_eq!(fallback.status, AppParseStatus::OutlineOnly);
@@ -286,7 +286,8 @@ fn all_eleven_language_modes_keep_expected_backends_and_candidate_ranges() {
         let uses_core = matches!(
             language,
             Language::JavaScript | Language::TypeScript | Language::Python
-        ) || (cfg!(feature = "grammar-dev") && language == Language::Rust);
+        ) || (cfg!(feature = "grammar-dev")
+            && matches!(language, Language::Rust | Language::Go));
         if uses_core {
             assert_eq!(opened.backend, SessionBackend::IncrementalCore);
         } else {
@@ -526,6 +527,45 @@ fn rust_uses_generated_core_only_when_grammar_dev_is_enabled() {
     assert_eq!(snapshot.backend, SessionBackend::IncrementalCore);
     #[cfg(not(feature = "grammar-dev"))]
     assert_eq!(snapshot.backend, SessionBackend::LegacyOutline);
+}
+
+#[test]
+fn go_uses_generated_core_and_lowers_declarations_only_with_grammar_dev() {
+    let mut runtime = ApplicationRuntime::with_defaults();
+    let source =
+        "package demo\ntype Server struct { Addr string }\nfunc Run(s *Server) int { return 1 }\n";
+    let snapshot = runtime.open(Language::Go, source).unwrap();
+    #[cfg(feature = "grammar-dev")]
+    {
+        assert_eq!(snapshot.backend, SessionBackend::IncrementalCore);
+        let declarations = runtime
+            .declarations(snapshot.document_id, snapshot.revision)
+            .unwrap();
+        let names: Vec<&str> = declarations.iter().map(|d| d.name.as_str()).collect();
+        assert!(names.contains(&"Server"), "{names:?}");
+        assert!(names.contains(&"Run"), "{names:?}");
+        let edited = runtime
+            .apply_edit(
+                snapshot.document_id,
+                snapshot.revision,
+                Edit::new(
+                    source.find("Run").unwrap() as u32,
+                    source.find("Run").unwrap() as u32 + 3,
+                    "Start",
+                ),
+            )
+            .unwrap();
+        let declarations = runtime
+            .declarations(edited.document_id, edited.revision)
+            .unwrap();
+        assert!(declarations.iter().any(|d| d.name == "Start"));
+        assert!(!declarations.iter().any(|d| d.name == "Run"));
+    }
+    #[cfg(not(feature = "grammar-dev"))]
+    {
+        assert_eq!(snapshot.backend, SessionBackend::LegacyOutline);
+        assert_eq!(snapshot.status, AppParseStatus::OutlineOnly);
+    }
 }
 
 #[test]

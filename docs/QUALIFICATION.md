@@ -1203,3 +1203,25 @@ in [EVIDENCE.md](EVIDENCE.md).
 M32 remains **IN PROGRESS / NOT MEASURED** against its independent frozen
 Gate B–G contracts; M31 work is not M32 qualification evidence. See
 [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md).
+
+### Language-breadth development campaign (2026-12-28, post-checkpoint 96)
+
+Development/regression record, **not** a PRODUCT qualification or milestone
+closure; M32 remains **IN PROGRESS / NOT MEASURED**, M31 and earlier verdicts
+unchanged. See
+[research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md).
+
+- Frozen generated corpus completeness improved: Go 20/20 (was 4/20),
+  Python-generated 20/20 (was 2/20), C++ 12/12 (was 9/12); C 12/12 and Java
+  12/12 retained.
+- Shared schema-driven Core declaration lowering added for Go/Rust; Go uses
+  the incremental Core backend under `grammar-dev` (declarations lowered from
+  clean Core trees and updated after edits).
+- Small clean component documents now validate tail convergence without dense
+  checkpoints (fixes baseline M11 region-boundary convergence failure);
+  baseline M13b generic-instantiation test expectation was stale versus
+  checkpoint-96 parser behavior and was corrected to assert lossless Complete
+  syntax without claiming generic semantics.
+- Canonical `tools/check.sh` exit 0 on final source (all Clippy profiles,
+  default/analysis/application suites, release grammar qualification 7/7,
+  package hygiene). No PRODUCT L1–L4 formal qualification gate is newly PASS.

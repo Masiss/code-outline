@@ -1,6 +1,7 @@
 //! Generated Rust subset frontend (grammar-dev): shared simple-generated
 //! adapter, lossless lexer, schema and checked-in package artifact.
 
+mod declarations;
 pub mod generated;
 pub mod lexer;
 mod lexer_path;
@@ -58,5 +59,9 @@ impl SimpleGeneratedLanguage for RustGenerated {
 
     fn standalone_item_kind() -> Option<TokenKindId> {
         Some(TOK_MACRO)
+    }
+
+    fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
+        Some(declarations::lowering())
     }
 }

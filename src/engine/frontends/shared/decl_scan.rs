@@ -116,11 +116,17 @@ pub(super) fn operator_name_end(source: &str, start: usize, mut end: usize) -> u
     if &source[start..end] != "operator" {
         return end;
     }
+    // `operator()` / `operator[]` are only valid as the whole symbolic name;
+    // after any symbol has been consumed, a following `()` belongs to the
+    // parameter list or expression, not the operator name (for example
+    // `operator*()` must keep its parentheses as a function header).
+    let pair_allowed = end;
     while let Some(&b) = bytes.get(end) {
         if b"~!%^&*+=|?:<>/-".contains(&b) {
             end += 1;
-        } else if (b == b'[' && bytes.get(end + 1) == Some(&b']'))
-            || (b == b'(' && bytes.get(end + 1) == Some(&b')'))
+        } else if end == pair_allowed
+            && ((b == b'[' && bytes.get(end + 1) == Some(&b']'))
+                || (b == b'(' && bytes.get(end + 1) == Some(&b')')))
         {
             end += 2;
         } else {

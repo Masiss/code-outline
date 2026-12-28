@@ -107,6 +107,27 @@ pub fn parse_bound_entry_fused(
     parse_bound_entry_fused_validated(entry, source, input, budget, fused)
 }
 
+pub(crate) fn parse_bound_entry_fused_validated_with_resolver(
+    entry: ValidatedEntry<'_>,
+    source: &str,
+    input: &[BoundInputToken],
+    budget: &mut ParseBudget,
+    fused: &FusedSemanticTables,
+    resolver: Option<&dyn BoundAmbiguityResolver>,
+) -> Result<BoundEntryOutcome, &'static str> {
+    parse_bound_entry_internal(
+        entry,
+        source,
+        input,
+        budget,
+        CoreTreeParseOptions {
+            resolver,
+            profile: None,
+            fused: Some(fused),
+        },
+    )
+}
+
 pub(crate) fn parse_bound_entry_fused_validated(
     entry: ValidatedEntry<'_>,
     source: &str,

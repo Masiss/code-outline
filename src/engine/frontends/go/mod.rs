@@ -1,5 +1,6 @@
 //! Go subset frontend and language schema (grammar-dev research instrument).
 
+mod declarations;
 pub mod generated;
 pub mod lexer;
 pub mod schema;

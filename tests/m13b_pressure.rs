@@ -109,7 +109,7 @@ fn go_function_literal_has_lossless_schema_valid_structure() {
 }
 
 #[test]
-fn go_generic_instantiation_remains_an_explicit_subset_gap() {
+fn go_generic_instantiation_parses_syntactically_without_generic_semantics() {
     let source = "package p\nfunc id[T any](x T) T { return x }\nfunc f() { _ = id[int](1) }\n";
     let frontend = go::frontend();
     let result = parse(
@@ -120,8 +120,8 @@ fn go_generic_instantiation_remains_an_explicit_subset_gap() {
     )
     .expect("Go generic fixture is within limits");
 
-    assert_eq!(result.status, ParseStatus::Recovered);
-    assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     result.tree.validate_lossless(source).unwrap();
     result.tree.validate_schema(frontend.spec()).unwrap();
     assert_eq!(
