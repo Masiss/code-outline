@@ -282,13 +282,6 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             return None;
         }
     }
-    if declaration_hit.is_some() || usage_hit.is_some() {
-        // Identifier/declaration renames change qualifier chains, shadowing,
-        // keyword classification and dependency closure. Only a full
-        // re-extraction can certify those facts; fall back instead of
-        // publishing a name-patched snapshot.
-        return None;
-    }
     if let Some(index) = declaration_hit {
         let name_range = snapshot.declaration_name_range(index);
         let old_name = before_source.get(name_range.start as usize..name_range.end as usize)?;
@@ -297,6 +290,11 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             return None;
         }
         if !old_name.bytes().all(is_identifier_byte) || !new_name.bytes().all(is_identifier_byte) {
+            return None;
+        }
+        if crate::application::relationship::lexical::is_keyword(language, old_name)
+            || crate::application::relationship::lexical::is_keyword(language, new_name)
+        {
             return None;
         }
         for other in 0..snapshot.declarations_len() {
@@ -319,14 +317,17 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
         }
         for usage in 0..snapshot.usages_len() {
             let name = snapshot.usage_name(usage, before_source)?;
+            // Qualified usages anywhere in the document can carry the
+            // renamed identifier as a receiver/qualifier text; reject the
+            // whole fast path rather than synchronize hidden qualifier state.
+            if snapshot.usage_has_qualifier(usage) || snapshot.usage_form(usage).is_qualified() {
+                return None;
+            }
             if (name == old_name || name == new_name)
-                && (snapshot.usage_has_qualifier(usage)
-                    || !matches!(
-                        snapshot.usage_evidence(usage),
-                        RelationshipEvidence::LexicalCandidate
-                            | RelationshipEvidence::Unresolved
-                            | RelationshipEvidence::Ambiguous
-                    ))
+                && !matches!(
+                    snapshot.usage_evidence(usage),
+                    RelationshipEvidence::LexicalCandidate | RelationshipEvidence::Unresolved
+                )
             {
                 return None;
             }
@@ -406,6 +407,11 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
         if !old_name.bytes().all(is_identifier_byte) || !new_name.bytes().all(is_identifier_byte) {
             return None;
         }
+        if crate::application::relationship::lexical::is_keyword(language, old_name)
+            || crate::application::relationship::lexical::is_keyword(language, new_name)
+        {
+            return None;
+        }
         for declaration in 0..snapshot.declarations_len() {
             if let Some(name) = snapshot.declaration_name(declaration, before_source)
                 && (name == old_name || name == new_name)
@@ -428,27 +434,28 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
         {
             return None;
         }
-        let mut adopted = None;
-        for other in 0..snapshot.usages_len() {
-            if other == index {
-                continue;
+        for usage in 0..snapshot.usages_len() {
+            if snapshot.usage_has_qualifier(usage) || snapshot.usage_form(usage).is_qualified() {
+                return None;
             }
-            let Some(name) = snapshot.usage_name(other, before_source) else {
-                continue;
-            };
-            if name == new_name {
-                let state = (snapshot.usage_target(other), snapshot.usage_evidence(other));
-                if adopted.is_some_and(|previous| previous != state) {
-                    return None;
-                }
-                adopted = Some(state);
+            let name = snapshot.usage_name(usage, before_source)?;
+            if name == new_name
+                && (snapshot.usage_target(usage).is_some()
+                    || snapshot.usage_evidence(usage) != RelationshipEvidence::Unresolved)
+            {
+                return None;
+            }
+            if usage != index
+                && name == old_name
+                && (snapshot.usage_target(usage).is_some()
+                    || snapshot.usage_evidence(usage) != RelationshipEvidence::Unresolved)
+            {
+                return None;
             }
         }
         snapshot.set_usage_name(index, new_name);
-        if let Some((target, evidence)) = adopted {
-            snapshot.set_usage_target(index, target);
-            snapshot.set_usage_evidence(index, evidence);
-        }
+        snapshot.set_usage_target(index, None);
+        snapshot.set_usage_evidence(index, RelationshipEvidence::Unresolved);
         return Some((
             base_delta_coverage(snapshot.coverage()),
             true,

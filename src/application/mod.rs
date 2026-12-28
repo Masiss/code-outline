@@ -5,6 +5,7 @@
 //! frontends or the optional analysis layer.
 
 mod checks;
+mod edit_certificate;
 mod feedback;
 mod incremental;
 mod incremental_lines;

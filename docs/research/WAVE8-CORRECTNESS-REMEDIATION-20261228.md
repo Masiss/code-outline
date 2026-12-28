@@ -42,19 +42,24 @@ All seven regression tests pass with `application,grammar-dev` (serial).
   dependencies. Core edits now use relex-to-convergence plus regional reparse;
   the review probe shows `reparse>0` where required and byte/structurally equal
   fresh trees for all eight languages and JS/Python cases.
-- **Line certificates bound to layer-owned lexical evidence:** outline line
-  insertion/deletion now requires the core frontend lossless token sequence
-  before/after the edited line to match (self-contained line tokens, no
-  boundary-spanning token, no diagnostic) and rejects documentation
-  overlap/reattachment. Relationship line insertion/deletion uses the
-  relationship scanner token sequence before/after plus line-token equality,
-  suffix line-break flags, no boundary-spanning token, and declaration-budget/
-  parse-uncertainty validation. Vulnerable shapes fall back to full extraction.
-- **Identifier rename closure:** removed declaration/usage identifier patching
-  from the shared relationship token patcher; only the proven isolated numeric
-  literal case remains. Identifier edits fall back to a fresh snapshot so
-  qualifier chains, keywords, shadowing and target evidence are re-extracted;
-  numeric-only edits preserve facts and accounting.
+- **Shared line certificates (`edit_certificate.rs`):** outline and
+  relationship line insertion/deletion require the shared conservative
+  self-contained-line certificate (no comments/strings/templates/directives/
+  escapes/region markup, balanced delimiters, complete statement/declaration
+  ending, no indentation/block header for Python), plus documentation
+  overlap/reattachment guards, declaration-name collision checks,
+  declaration-budget checks and parse-uncertainty validation. Vulnerable shapes
+  fall back to full extraction. The certificate is O(line), preserving the
+  5 MiB helper latency envelope.
+- **Identifier rename closure (certified narrow fast paths, otherwise fallback):**
+  the shared relationship token patcher now accepts only certified dependency
+  closure: declaration renames require keyword rejection, unique names, no
+  imports/exports, and no qualified usages anywhere; usage renames require
+  keyword rejection, no declaration/binding collision, no imports/exports and
+  all old/new usages plain `Unresolved` targets with no qualified usages
+  anywhere. Any qualifier/shadowing/target ambiguity falls back to full
+  extraction; numeric-only edits remain isolated-literal certified. This keeps
+  simple repeated-name rename chains fast without stale qualifier/closure state.
 - **Revision provenance and budgets:** compact active line insertion reads added
   names from the after-source (not the new span in the before-source);
   `StoredMetadata.usage_count` comes from the post-patch snapshot; delta
@@ -96,6 +101,11 @@ All seven regression tests pass with `application,grammar-dev` (serial).
   frontends): only the pre-existing `csharp-generated` FlightAspServerExample
   Program.cs (9 recovery diagnostics) is non-Complete, matching the frozen
   Wave 6 baseline; no new C/C++/Java/Rust/Go/C# regressions.
+- Development resource preflight on current source (release `helper_sync`
+  copied from `.cache/m31/probe`, 5 MiB large.js 20 general-edit samples):
+  p50 23.14 ms, **p95 29.30 ms ≤50 ms**, HWM 193,776 KiB; p95 excludes the
+  first cold sample (203.82 ms). This is a development preflight only; formal
+  Gate G remeasurement remains required on the final integrated SHA.
 
 ## 4. Documentation reconciliation
 

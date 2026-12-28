@@ -375,6 +375,11 @@ fn rename_dependency_closure_matches_fresh_for_active_and_full_workspaces() {
             "function f(beta) {return beta;}\nfunction g() {return beta;}\n",
             "beta",
         ),
+        (
+            "function alfa() {}\nfunction f() {return alfa.x;}\n",
+            "function beta() {}\nfunction f() {return alfa.x;}\n",
+            "alfa",
+        ),
     ];
     for (before, after, name) in cases {
         for active in [true, false] {

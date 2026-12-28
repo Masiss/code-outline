@@ -277,22 +277,114 @@ mod tests {
     }
 
     #[test]
-    fn identifier_token_edits_fall_back_to_full_extraction() {
+    fn declaration_rename_certificate_requires_unqualified_dependency_closure() {
+        let (language, before, after) = (
+            Language::JavaScript,
+            "export function alpha(x) { return x + 1; }\nconst v = alpha(1);\n",
+            "export function gamma(x) { return x + 1; }\nconst v = gamma(1);\n",
+        );
+        // Two-token change is not a supported single rename shape.
+        let before_parsed = parse_outline(before, language).unwrap();
+        let edit = minimal_edit_pub(before, after).expect("minimal edit");
+        let mut snapshot = extract::snapshot(
+            before,
+            language,
+            &before_parsed,
+            RelationshipLimits::default(),
+        );
+        let patched = patch_snapshot(
+            &mut snapshot,
+            language,
+            before,
+            &edit,
+            after,
+            RelationshipLimits::default(),
+            false,
+        );
+        assert!(patched.is_none(), "multi-token edit must fall back");
+
+        let declaration_before =
+            "export function alpha(x) { return x + 1; }\nconst v = alpha(1);\n";
+        let declaration_after = "export function gamma(x) { return x + 1; }\nconst v = alpha(1);\n";
+        let before_parsed = parse_outline(declaration_before, language).unwrap();
+        let after_parsed = parse_outline(declaration_after, language).unwrap();
+        let edit = minimal_edit_pub(declaration_before, declaration_after).expect("minimal edit");
+        let mut snapshot = extract::snapshot(
+            declaration_before,
+            language,
+            &before_parsed,
+            RelationshipLimits::default(),
+        );
+        let patched = patch_snapshot(
+            &mut snapshot,
+            language,
+            declaration_before,
+            &edit,
+            declaration_after,
+            RelationshipLimits::default(),
+            false,
+        )
+        .expect("safe declaration rename patches");
+        assert!(patched.1);
+        let fresh = extract::snapshot(
+            declaration_after,
+            language,
+            &after_parsed,
+            RelationshipLimits::default(),
+        );
+        snapshot.source_fingerprint = fresh.source_fingerprint;
+        assert_eq!(snapshot, fresh);
+
+        let usage_before = "function f() { return shared_0 + shared_0; }\n";
+        let usage_after = "function f() { return shared_1 + shared_0; }\n";
+        let before_parsed = parse_outline(usage_before, language).unwrap();
+        let after_parsed = parse_outline(usage_after, language).unwrap();
+        let edit = minimal_edit_pub(usage_before, usage_after).expect("minimal edit");
+        let mut snapshot = extract::snapshot(
+            usage_before,
+            language,
+            &before_parsed,
+            RelationshipLimits::default(),
+        );
+        patch_snapshot(
+            &mut snapshot,
+            language,
+            usage_before,
+            &edit,
+            usage_after,
+            RelationshipLimits::default(),
+            false,
+        )
+        .expect("simple usage rename patches");
+        let fresh = extract::snapshot(
+            usage_after,
+            language,
+            &after_parsed,
+            RelationshipLimits::default(),
+        );
+        snapshot.source_fingerprint = fresh.source_fingerprint;
+        assert_eq!(snapshot, fresh);
+
         let cases = [
-            (
-                Language::JavaScript,
-                "export function alpha(x) { return x + 1; }\n",
-                "export function gamma(x) { return x + 1; }\n",
-            ),
             (
                 Language::JavaScript,
                 "function f() { return alfa.one + beta; }\n",
                 "function f() { return beta.one + beta; }\n",
             ),
             (
-                Language::Python,
-                "class Box:\n    def __value(self):\n        return 1\n",
-                "class Box:\n    def _avalue(self):\n        return 1\n",
+                Language::JavaScript,
+                "function f() { return alfa; }\n",
+                "function f() { return null; }\n",
+            ),
+            (
+                Language::JavaScript,
+                "function foo() { return 1; }\n",
+                "function for() { return 1; }\n",
+            ),
+            (
+                Language::JavaScript,
+                "function alfa() {}\nfunction f() { return alfa.x; }\n",
+                "function beta() {}\nfunction f() { return alfa.x; }\n",
             ),
         ];
         for (language, before, after) in cases {
@@ -315,7 +407,7 @@ mod tests {
             );
             assert!(
                 patched.is_none(),
-                "identifier change must fall back: {before:?} -> {after:?}"
+                "unsafe identifier change must fall back: {before:?} -> {after:?}"
             );
         }
     }

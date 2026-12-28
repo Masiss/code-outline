@@ -10,9 +10,8 @@ mod patterns;
 use super::token::Token;
 
 pub(in crate::application::relationship) use contract::{callable_type_info, classify_type_word};
-pub(super) use keywords::{
-    is_brace_language, is_js_like, is_keyword, is_modifier, is_primitive_type,
-};
+pub(in crate::application::relationship) use keywords::is_keyword;
+pub(super) use keywords::{is_brace_language, is_js_like, is_modifier, is_primitive_type};
 pub(in crate::application::relationship) use params::{
     parameter_bounds_in_signature, parameter_names_for_declaration_in_range_into,
     parameter_names_for_declaration_into, parameter_names_from_tokens, parameter_shape,

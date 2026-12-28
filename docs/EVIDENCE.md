@@ -1759,11 +1759,13 @@ identical); reverted, no source effect. Receipt
   `application,grammar-dev` serial (`cargo test --features application,grammar-dev
   --test review_20261228_regressions -- --test-threads=1`).
 - Removed unsound core token-substitution and direct-trivia-reuse fast paths;
-  bound outline/relationship line patch certificates to layer-owned lexical
-  token equality; disabled identifier rename patching in favor of full
-  extraction; fixed after-revision delta names, usage metadata provenance,
+  added shared O(line) conservative line-edit certificate for outline and
+  relationship patchers; narrowed identifier rename patching to certified
+  no-qualifier/no-shadowing/no-collision closure (otherwise full extraction);
+  fixed after-revision delta names, usage metadata provenance,
   change/declaration budget checks and workspace parse-uncertainty validation;
   added shared generated trailing-operator validation across C/C++/Java/C#/Rust.
+  Development 5 MiB helper preflight p95 29.30 ms ≤50 ms (not formal Gate G).
 - Existing suites pass: application lib 129, relationship/active/workspace
   suites, grammar-dev targeted frontend suites (frozen valid corpus unchanged
   except pre-existing C# recovered file).

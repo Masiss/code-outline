@@ -1,131 +1,27 @@
 //! Certified declaration-line insertion/deletion outline updates.
 
 use super::incremental::{map_scope, shifted_range};
-use crate::engine::registry::frontend_for_language;
 use crate::engine::source::Edit;
 use crate::language::Language;
 use crate::outline::{Declaration, ParseResult, ScopeId, TextRange};
 
-/// Certify that replacing/inserting a line does not alter the core lossless
-/// token stream before or after the edited line, and that the line itself is
-/// lexically self-contained. This is shared by outline line patching and
-/// refuses languages without a certifying frontend.
+use super::edit_certificate::line_is_self_contained;
+
 fn line_lexically_neutral(
     language: Language,
     before_source: &str,
     edit: &Edit,
-    after_source: &str,
+    _after_source: &str,
 ) -> bool {
-    let Some(frontend) = frontend_for_language(language) else {
-        return false;
-    };
-    let before_doc = frontend.tokenize_document(before_source);
-    let after_doc = frontend.tokenize_document(after_source);
-    if !before_doc.lexed.diagnostics.is_empty() || !after_doc.lexed.diagnostics.is_empty() {
-        return false;
-    }
-    let old = &before_doc.lexed.tokens;
-    let new = &after_doc.lexed.tokens;
-    let start = edit.start as usize;
-    let end = edit.end as usize;
-    let inserted_end = start + edit.replacement.len();
-    if !before_source.is_char_boundary(start)
-        || !before_source.is_char_boundary(end)
-        || !after_source.is_char_boundary(start)
-        || !after_source.is_char_boundary(inserted_end)
-    {
-        return false;
-    }
-    let spans = |tokens: &[crate::engine::lex::LosslessToken], boundary: usize| {
-        tokens.iter().any(|token| {
-            (token.span.start as usize) < boundary && (token.span.end as usize) > boundary
-        })
-    };
-    if spans(old, start) || spans(old, end) || spans(new, start) || spans(new, inserted_end) {
-        return false;
-    }
-    let prefix_old: Vec<_> = old
-        .iter()
-        .filter(|token| (token.span.end as usize) <= start)
-        .collect();
-    let prefix_new: Vec<_> = new
-        .iter()
-        .filter(|token| (token.span.end as usize) <= start)
-        .collect();
-    if prefix_old.len() != prefix_new.len()
-        || prefix_old.iter().zip(&prefix_new).any(|(a, b)| {
-            a.kind != b.kind
-                || a.flags != b.flags
-                || a.span != b.span
-                || a.text(before_source) != b.text(after_source)
-        })
-    {
-        return false;
-    }
-    let delta = i64::from(edit.replacement.len() as u32) - i64::from(edit.end - edit.start);
-    let suffix_old: Vec<_> = old
-        .iter()
-        .filter(|token| (token.span.start as usize) >= end)
-        .collect();
-    let suffix_new: Vec<_> = new
-        .iter()
-        .filter(|token| (token.span.start as usize) >= inserted_end)
-        .collect();
-    if suffix_old.len() != suffix_new.len() {
-        return false;
-    }
-    for (a, b) in suffix_old.iter().zip(&suffix_new) {
-        let shifted_start = i64::from(a.span.start) + delta;
-        let shifted_end = i64::from(a.span.end) + delta;
-        if a.kind != b.kind
-            || a.flags != b.flags
-            || i64::from(b.span.start) != shifted_start
-            || i64::from(b.span.end) != shifted_end
-            || a.text(before_source) != b.text(after_source)
-        {
-            return false;
-        }
-    }
-    let line_source = if edit.start == edit.end {
+    let line = if edit.start == edit.end {
         edit.replacement.as_str()
     } else {
-        before_source.get(start..end).unwrap_or("")
+        match before_source.get(edit.start as usize..edit.end as usize) {
+            Some(line) => line,
+            None => return false,
+        }
     };
-    let line_doc = frontend.tokenize_document(line_source);
-    if !line_doc.lexed.diagnostics.is_empty() || line_doc.lexed.tokens.is_empty() {
-        return false;
-    }
-    let edited_tokens: Vec<_> = if edit.start == edit.end {
-        new.iter()
-            .filter(|token| {
-                (token.span.start as usize) >= start && (token.span.end as usize) <= inserted_end
-            })
-            .collect()
-    } else {
-        old.iter()
-            .filter(|token| {
-                (token.span.start as usize) >= start && (token.span.end as usize) <= end
-            })
-            .collect()
-    };
-    if line_doc.lexed.tokens.len() != edited_tokens.len() {
-        return false;
-    }
-    let edited_source = if edit.start == edit.end {
-        after_source
-    } else {
-        before_source
-    };
-    line_doc
-        .lexed
-        .tokens
-        .iter()
-        .zip(&edited_tokens)
-        .all(|(line_token, token)| {
-            line_token.kind == token.kind
-                && line_token.flags == token.flags
-                && line_token.text(line_source) == token.text(edited_source)
-        })
+    line_is_self_contained(language, line)
 }
 
 pub(super) fn insert_declaration_line(
@@ -181,8 +77,20 @@ pub(super) fn insert_declaration_line(
         return None;
     }
     if before.documentation_fragments.iter().any(|fragment| {
-        fragment.range.end() > edit.start || fragment.declaration_index == Some(insert_index)
-    }) {
+        fragment.range.end() > edit.start
+            || fragment
+                .declaration_index
+                .is_some_and(|index| index >= insert_index)
+    }) || before
+        .declarations
+        .iter()
+        .enumerate()
+        .any(|(index, declaration)| {
+            declaration.documentation.is_some_and(|documentation| {
+                documentation.end() > edit.start || index >= insert_index
+            })
+        })
+    {
         return None;
     }
     let inserted = standalone_declarations(language, replacement, edit.start, insert_index as u32)?;
@@ -306,6 +214,10 @@ pub(super) fn delete_declaration_line(
     if before.documentation_fragments.iter().any(|fragment| {
         fragment.range.end() > edit.start && fragment.range.start() < edit.end
             || fragment.range.end() == edit.start
+    }) || before.declarations.iter().any(|declaration| {
+        declaration.range.start() >= edit.start
+            && declaration.range.end() <= edit.end
+            && declaration.documentation.is_some()
     }) {
         return None;
     }
