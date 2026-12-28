@@ -339,18 +339,39 @@ impl<'a> JsParser<'a> {
     pub(super) fn parse_decorator(&mut self, buffer: &mut EventBuffer, budget: &mut ParseBudget) {
         self.open(buffer, budget, DECORATOR, FIELD_DECORATOR, NodeFlags::NONE);
         self.consume(buffer, budget);
+        let mut consumed = 0usize;
         while !budget.is_halted()
             && !self.cursor.at_eof()
             && !self.line_break_before()
             && !self.at("@")
             && !self.at("class")
             && !self.at("function")
+            && !(consumed > 0
+                && matches!(
+                    self.cursor.peek_text(0),
+                    Some(
+                        "get"
+                            | "set"
+                            | "public"
+                            | "private"
+                            | "protected"
+                            | "static"
+                            | "readonly"
+                            | "abstract"
+                            | "async"
+                            | "override"
+                    )
+                ))
         {
             if self.at("(") {
                 self.consume_balanced_raw(buffer, budget, "(", ")", PARENTHESIZED_EXPRESSION, 0);
                 break;
             }
-            self.consume(buffer, budget);
+            if self.consume(buffer, budget).is_some() {
+                consumed += 1;
+            } else {
+                break;
+            }
         }
         self.close(buffer);
     }

@@ -473,11 +473,10 @@ impl<'a> JsParser<'a> {
             params.push_to(&mut children, FIELD_PARAMETERS);
         }
         if self.at(":") {
-            let mut ann = self.next_green_parts(budget)?.0;
-            if let Some((t, tok)) = self.next_green_trivia(budget) {
-                // consume colon in ann
-                t.append_to(&mut ann);
-                ann.push(Self::token_child(tok));
+            let mut all = Vec::new();
+            if let Some((trivia, colon)) = self.next_green_trivia(budget) {
+                trivia.append_to(&mut all);
+                all.push(Self::token_child(colon));
             }
             // Skip type tokens into annotation raw node
             let mut type_children = Vec::new();
@@ -493,7 +492,6 @@ impl<'a> JsParser<'a> {
                     break;
                 }
             }
-            let mut all = ann;
             self.direct_node_with_budget(IDENTIFIER, NodeFlags::NONE, type_children, budget)
                 .push_to(&mut all, 0);
             self.direct_node(TYPE_ANNOTATION, NodeFlags::NONE, all)

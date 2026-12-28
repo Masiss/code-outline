@@ -341,9 +341,15 @@ impl<'a> JsParser<'a> {
                 self.consume(buffer, budget);
                 continue;
             }
-            if self.at("@") {
+            while self.at("@") && !budget.is_halted() && !self.cursor.at_eof() {
+                let before = self.cursor.source_pos();
                 self.parse_decorator(buffer, budget);
-                continue;
+                if self.cursor.source_pos() == before {
+                    break;
+                }
+            }
+            if self.at("}") {
+                break;
             }
             let before = self.cursor.source_pos();
             self.parse_class_member(buffer, budget);

@@ -5081,3 +5081,9 @@ incremental 600/600 per language unchanged. No B PASS.
 Fixed nested generic `>>`/`>>>` and object-type type arguments in call/type-
 argument scanning; TS valid clean rises to 101/120. Malformed 660/660 and
 incremental 600/600 unchanged. No B PASS.
+
+### Wave 8 TypeScript function-expression/decorator step (2026-12-28)
+
+Fixed dropped colon token in function-expression return annotations and class-
+member decorator parsing; TS valid clean rises to 104/120. Malformed 660/660
+and incremental 600/600 unchanged. No B PASS.
