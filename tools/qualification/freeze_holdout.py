@@ -59,7 +59,7 @@ PROJECTS = {
     "c": [
         "https://github.com/libexpat/libexpat",
         "https://github.com/pnggroup/libpng",
-        "https://github.com/jqlang/jq",
+        "https://github.com/curl/curl",
         "https://github.com/kkos/oniguruma",
     ],
     "cpp": [

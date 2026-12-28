@@ -64,3 +64,7 @@ Durable invariants:
   Gate G PASS preserved but not current evidence (current canonical check exit
   0; development 5 MiB helper p95 29.30 ms); methodology frozen before formal
   holdout; formal B/C/D/E/F NOT MEASURED, M32 OPEN.
+  Wave 8 file-level B holdout manifests materialized from frozen sources:
+  valid `8fa8b91064a689ab78d77dd61c7db00836267234b97019efd1879b6e9ea3cf26` (120/language, 4 projects each), malformed `e1b518fd792f6462c766ff0b78869d031e98adba8a20fbb5385806edb53fcde2`
+  (60/language, 10/group, 660/660 oracle-confirmed invalid), incremental
+  `7d2b022afdea763bfecccb4312a77e89e55cca35a02652f8b0134a68252e26c5` (120x5 edits/language); formal B/C/D/E runs still NOT MEASURED.

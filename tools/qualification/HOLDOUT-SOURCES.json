@@ -3,16 +3,16 @@
   "languages": {
     "c": [
       {
-        "commit": "84882169b9b420547e3b2a28aa7c68570984d4b6",
+        "commit": "c2b9400db02290aeb4bcf0e3bcb1261ca50ec5ba",
         "language": "c",
         "license": {
-          "name": "MIT",
+          "name": "NOASSERTION",
           "path": "COPYING",
-          "sha256": "ad2b4a266b2268939c1446979759706077421cf906a203aa188c6f396e8cfd74",
-          "url": "https://raw.githubusercontent.com/jqlang/jq/84882169b9b420547e3b2a28aa7c68570984d4b6/COPYING"
+          "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681",
+          "url": "https://raw.githubusercontent.com/curl/curl/c2b9400db02290aeb4bcf0e3bcb1261ca50ec5ba/COPYING"
         },
-        "project": "jq",
-        "url": "https://github.com/jqlang/jq"
+        "project": "curl",
+        "url": "https://github.com/curl/curl"
       },
       {
         "commit": "fcdb953df4be9088f9e07ed513364329639e2a06",
@@ -153,13 +153,13 @@
     ],
     "go": [
       {
-        "commit": "85463ad8335a8a5f7543d6fb533e989c02ebc247",
+        "commit": "97d3ac38dfa055e0540b2d25b18d0a1f44a60c94",
         "language": "go",
         "license": {
           "name": "MIT",
           "path": "LICENSE",
           "sha256": "85695dfe027cabaf97c7fea77c45a01a36c0815e52df9219894b1ba031ee72f0",
-          "url": "https://raw.githubusercontent.com/urfave/cli/85463ad8335a8a5f7543d6fb533e989c02ebc247/LICENSE"
+          "url": "https://raw.githubusercontent.com/urfave/cli/97d3ac38dfa055e0540b2d25b18d0a1f44a60c94/LICENSE"
         },
         "project": "cli",
         "url": "https://github.com/urfave/cli"
@@ -415,13 +415,13 @@
         "url": "https://github.com/carbon-design-system/carbon-components-svelte"
       },
       {
-        "commit": "252282aaaa6bd9c04b2c07d3c9f6963640cb0643",
+        "commit": "8899c49721efad3d456942684fbf2efc0af18694",
         "language": "svelte",
         "license": {
           "name": "MIT",
           "path": "LICENSE",
           "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
-          "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/252282aaaa6bd9c04b2c07d3c9f6963640cb0643/LICENSE"
+          "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/8899c49721efad3d456942684fbf2efc0af18694/LICENSE"
         },
         "project": "llama.cpp",
         "url": "https://github.com/ggml-org/llama.cpp"

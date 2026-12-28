@@ -133,6 +133,14 @@
   },
   "contract_sha256": "ff378a0201e1768dcaa9e71ca3fe79d0ec6a5ffd0467d025442ca6fb7c8853ad",
   "files": {
+    "csharp_csc_dll": {
+      "path": "/usr/share/dotnet/sdk/10.0.114/Roslyn/bincore/csc.dll",
+      "sha256": "e50672874d6203dc0d38687fd5585e772215b4e6135ac53f8e167d0a20d5afe9"
+    },
+    "csharp_ref_system_runtime": {
+      "path": "/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.14/ref/net10.0/System.Runtime.dll",
+      "sha256": "15ed79dc18999700f1f9a3858a88e6ab97bf3392230b8379cc028042678ae75e"
+    },
     "repo_java_oracle": {
       "path": "/home/masis/src/code-outline/tools/java_parse_oracle.java",
       "sha256": "946128af57536dc65180391278ca9f3bfba89fcbd7fb2b913d8b177b485c3e18"

@@ -162,3 +162,33 @@ external oracle implementations are now frozen under the Wave 8 contract:
   malformed/incremental manifests, labels, locked B/C/D/E runs and final Gate G
   remeasurement are still pending and are not claimed as PASS.
 
+## 7. Materialized file-level holdout B manifests (current step)
+
+- `tools/qualification/materialize_holdout.py` deterministically materializes
+  the frozen contract B corpora from `HOLDOUT-SOURCES.json` (excludes all
+  development-corpus content hashes, caps 30 files/project, deduplicates
+  content, fixes size thresholds small ≤4096 / medium 4097..16384 / large
+  >16384 / max 1 MiB, and validates structure).
+- Valid manifest `.cache/wave8/holdout/b/valid-manifest.json` (sha256
+  `8fa8b91064a689ab78d77dd61c7db00836267234b97019efd1879b6e9ea3cf26`): **120 files/language × 11 languages**, 4 projects each,
+  ≤30/project, all unique and dev-hash-free. Size-strata counts:
+  `{"c": {"large": 37, "medium": 41, "small": 42}, "cpp": {"large": 32, "medium": 40, "small": 48}, "csharp": {"large": 21, "medium": 40, "small": 59}, "go": {"large": 31, "medium": 43, "small": 46}, "java": {"large": 14, "medium": 42, "small": 64}, "javascript": {"large": 18, "medium": 27, "small": 75}, "python": {"large": 36, "medium": 41, "small": 43}, "rust": {"large": 29, "medium": 37, "small": 54}, "svelte": {"large": 3, "medium": 17, "small": 100}, "typescript": {"large": 14, "medium": 26, "small": 80}, "vue": {"large": 1, "medium": 22, "small": 97}}`.
+- Malformed manifest `.cache/wave8/holdout/b/malformed-manifest.json` (sha256
+  `e1b518fd792f6462c766ff0b78869d031e98adba8a20fbb5385806edb53fcde2`): **60 distinct source files/language**, 10 per frozen group
+  (delimiter, string/comment, wrong/missing token, between declarations,
+  truncation, language-specific), **660/660 oracle-confirmed invalid** by
+  pinned independent oracles (C# compiler oracle improved with pinned csc/ref
+  pack and parse-error classification; no abstention remained for mutations).
+  Each entry stores mutation kind/span and oracle diagnostics; full construct
+  inventory and intact-declaration labels are still pending.
+- Incremental manifest `.cache/wave8/holdout/b/incremental-manifest.json`
+  (sha256 `7d2b022afdea763bfecccb4312a77e89e55cca35a02652f8b0134a68252e26c5`): **120 sequences × 5 edits per language** (600 edits per
+  language) with deterministic labels, undo and follow-up edits; construct/
+  oracle labels and locked execution results remain pending.
+- Refreshed frozen pins after source/ oracle updates: source lock sha256
+  `2a05e20bac9b6f266b28f2fcd821e0456673dee83df2b03daffdaef3ebfd5788`; oracle pins sha256 `c63856792f915d786898192064331ca801f07546448481db0c603422cba24909`; `freeze_holdout.py validate`,
+  `pin_oracles.py`, `materialize_holdout.py validate` all pass.
+- Formal B/C/D/E measurement runs have **not** been executed; no PASS is
+  claimed. Next: lock construct labels and oracle verdicts for B/C, then run
+  formal splits and Gate G final remeasurement.
+

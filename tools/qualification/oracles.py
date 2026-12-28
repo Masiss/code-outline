@@ -171,10 +171,16 @@ def oracle_c_family(language: str, paths: list[str]) -> dict[str, dict]:
             result[path] = _result("valid", [])
         else:
             lines = [line for line in err.splitlines() if "error:" in line]
-            if any("file not found" in line or "No such file" in line for line in lines):
+            non_missing = [
+                line for line in lines
+                if "file not found" not in line and "No such file" not in line
+            ]
+            if non_missing:
+                result[path] = _result("invalid", non_missing[:20])
+            elif lines:
                 result[path] = _result("abstain", lines[:20], reason="missing_include")
             else:
-                result[path] = _result("invalid", lines[:20])
+                result[path] = _result("abstain", [f"exit:{rc}"])
     return result
 
 
@@ -196,16 +202,47 @@ def oracle_node_script(script_path: str, paths: list[str]) -> dict[str, dict]:
 
 
 def oracle_csharp(paths: list[str]) -> dict[str, dict]:
-    # C# compiler requires pinned project references; record explicit
-    # abstention until the holdout builder supplies the frozen project config.
-    return {
-        path: _result(
-            "abstain",
-            ["csharp_project_reference_configuration_required"],
-            reason="not_configured",
-        )
-        for path in paths
-    }
+    pins = load_pins()
+    csc = pins["files"]["csharp_csc_dll"]["path"]
+    ref_runtime = pathlib.Path(pins["files"]["csharp_ref_system_runtime"]["path"])
+    refs = sorted(str(path) for path in ref_runtime.parent.glob("*.dll"))
+    dotnet = shutil.which("dotnet") or "dotnet"
+    result = {}
+    tmp_root = ROOT / ".cache/wave8/tmp"
+    tmp_root.mkdir(parents=True, exist_ok=True)
+    for path in paths:
+        with tempfile.TemporaryDirectory(dir=tmp_root) as tmp:
+            out = pathlib.Path(tmp) / "oracle.dll"
+            argv = [dotnet, csc, "-nologo", "-t:library", f"-out:{out}"]
+            argv.extend(f"-r:{ref}" for ref in refs)
+            argv.append(path)
+            rc, stdout, stderr = _run(argv, timeout=120)
+            text = (stdout + "\n" + stderr).splitlines()
+            errors = [line.strip() for line in text if ": error CS" in line]
+            if rc == 0 and not errors:
+                result[path] = _result("valid", [])
+            elif errors:
+                parse_codes = {
+                    1001, 1002, 1003, 1009, 1010, 1012, 1018, 1022, 1026, 1031,
+                    1035, 1039, 1040, 1056, 1513, 1514, 1519, 1525, 1547, 1646,
+                    1733, 1738, 1739, 1740, 1741, 1742, 1743, 1744, 1745, 1746,
+                    1747, 1748, 1749, 1750,
+                }
+                syntax = [
+                    line for line in errors
+                    if any(f"CS{code:04d}" in line for code in parse_codes)
+                ]
+                if syntax:
+                    result[path] = _result("invalid", syntax[:20])
+                else:
+                    result[path] = _result(
+                        "abstain", errors[:20], reason="project_reference_or_type_error"
+                    )
+            else:
+                result[path] = _result(
+                    "abstain", [line for line in text if line.strip()][:20], reason=f"exit:{rc}"
+                )
+    return result
 
 
 def check(language: str, paths: list[str]) -> dict[str, dict]:

@@ -2,6 +2,11 @@
 
 Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
 
+- `materialize_holdout.py` materializes deterministic file-level valid
+  (120/language, 4 projects, <=30/project, unique, dev-hash excluded),
+  malformed (60 distinct files/language, 10 per group, oracle-confirmed
+  invalid) and incremental (120 sequences x5 edits) manifests under ignored
+  `.cache/wave8/holdout/b/`, then validates them.
 - `freeze_holdout.py` locks independent upstream projects/commits/licenses before
   formal measurement (`lock` / `validate`). Raw frozen corpora/manifests live
   under ignored `.cache/wave8/holdout/`.
