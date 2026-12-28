@@ -133,3 +133,32 @@ MEASURED** here. Gate F limited out-of-tree package evidence is **OPEN**; Gate G
 must be remeasured on the final integrated SHA (canonical check, full serial
 suites, helper/extension and resource probes). No product gate status changes
 and no release/merge is performed from this record.
+
+## 6. Holdout acquisition lock and oracle implementation pins (next step)
+
+Before any formal holdout measurement, the independent B/C/D/E sources and
+external oracle implementations are now frozen under the Wave 8 contract:
+
+- `tools/qualification/HOLDOUT-SOURCES.json` (sha256 `3319ed4a7df45e3983759295e53f70188e9d89ca53b7a68dfa54e766826c398f`) locks
+  44 independent upstream projects (11 languages × 4
+  new projects, outside the development corpus projects) at pinned 40-hex
+  commits with root license text sha256 and detected license family
+  (`Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `EPL-1.0`, `MIT`, `RPL-1.5`,
+  `libpng-2.0`). Contract hash embedded: `ff378a0201e1768dcaa9e71ca3fe79d0ec6a5ffd0467d025442ca6fb7c8853ad`.
+- `tools/qualification/ORACLE-PINS.json` (sha256 `1ced78c0b608459da46b814a5f11ca04e60fe30b7a83382bdce16575e90531bd`) pins external
+  oracle command paths/versions/binary hashes, pinned Tree-sitter grammar
+  libraries, repository Java/Vue/Svelte oracle implementation hashes, and the
+  pinned TypeScript compiler package/library paths. `pin_oracles.py` validates
+  all pins.
+- `tools/qualification/oracles.py` implements independent syntax-oracle
+  adapters for Python (`ast`), JS (`node --check`), TS (pinned TypeScript
+  parser API), Java (repo `java_parse_oracle.java`), Go (`gofmt -e`), Rust
+  (`rustfmt` parser), C/C++ (`clang -fsyntax-only` with missing-include
+  abstention), Vue/Svelte (repo pinned compile/oracle scripts); C# explicitly
+  abstains until the holdout builder supplies frozen project reference config.
+  Smoke checks verified valid/invalid separation for all implemented adapters;
+  C# remains NOT MEASURED/abstain.
+- `freeze_holdout.py validate` and `pin_oracles.py` both pass; file-level valid/
+  malformed/incremental manifests, labels, locked B/C/D/E runs and final Gate G
+  remeasurement are still pending and are not claimed as PASS.
+

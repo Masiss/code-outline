@@ -5019,3 +5019,13 @@ PASS retained as history only; current source requires remeasurement (canonical
 p95 29.30 ms). M32 OPEN; formal qualification NOT MEASURED. Details:
 [WAVE8-CORRECTNESS-REMEDIATION-20261228.md](WAVE8-CORRECTNESS-REMEDIATION-20261228.md)
 and [WAVE8-QUALIFICATION-CONTRACT-20261228.md](WAVE8-QUALIFICATION-CONTRACT-20261228.md).
+
+## Wave 8 next step — holdout acquisition lock and oracle pins (2026-12-28)
+
+Froze 44 independent projects (11 languages × 4) with commits/license hashes in
+`tools/qualification/HOLDOUT-SOURCES.json` (sha256 `3319ed4a7df45e3983759295e53f70188e9d89ca53b7a68dfa54e766826c398f`) and external
+oracle command/grammar/implementation pins in `tools/qualification/ORACLE-PINS.json`
+(sha256 `1ced78c0b608459da46b814a5f11ca04e60fe30b7a83382bdce16575e90531bd`); implemented independent syntax-oracle adapters with valid/
+invalid smoke checks (C# explicit abstain pending frozen project refs). Validation
+passes; file-level holdout manifests/labels, locked B/C/D/E runs and final Gate G
+remeasurement remain pending. No formal PASS claimed.

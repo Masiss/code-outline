@@ -1778,3 +1778,4 @@ identical); reverted, no source effect. Receipt
   [research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md](research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md).
   Development evidence only; formal B/C/D/E/F NOT MEASURED; historical Gate G
   PASS is not current evidence; M32 OPEN.
+- Independent holdout acquisition lock and oracle pins frozen: `tools/qualification/HOLDOUT-SOURCES.json` sha256 `3319ed4a7df45e3983759295e53f70188e9d89ca53b7a68dfa54e766826c398f` (44 projects, 11 languages, pinned commits/licenses); `tools/qualification/ORACLE-PINS.json` sha256 `1ced78c0b608459da46b814a5f11ca04e60fe30b7a83382bdce16575e90531bd` (tool/compiler/grammar/oracle hashes); `freeze_holdout.py validate`, `pin_oracles.py` and oracle adapter smoke checks pass. File-level manifests, labels and formal B/C/D/E runs remain NOT MEASURED; Gate G remeasurement pending.
