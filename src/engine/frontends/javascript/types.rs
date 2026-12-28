@@ -149,5 +149,28 @@ impl<'a> JsParser<'a> {
             }
             consumed += 1;
         }
+        if angle > 0 || paren > 0 || bracket > 0 || brace > 0 {
+            self.recover_here(buffer, budget, DiagnosticKind::UnclosedDelimiter);
+        } else if consumed > 0
+            && self.cursor.at_eof()
+            && matches!(
+                last,
+                "|" | "&"
+                    | "?"
+                    | ":"
+                    | "extends"
+                    | "="
+                    | "<"
+                    | ","
+                    | "("
+                    | "["
+                    | "=>"
+                    | "keyof"
+                    | "typeof"
+                    | "infer"
+            )
+        {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
+        }
     }
 }

@@ -112,6 +112,8 @@ pub(crate) fn apply_item_status_flags(
 
 #[cfg(feature = "grammar-dev")]
 mod generated;
+#[cfg(feature = "grammar-dev")]
+mod generated_validation;
 
 #[cfg(feature = "grammar-dev")]
 pub use generated::parse_generated_document;

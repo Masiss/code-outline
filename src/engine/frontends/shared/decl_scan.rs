@@ -150,3 +150,134 @@ pub(super) fn line_continuation_end(source: &str, start: usize) -> usize {
     }
     pos
 }
+
+/// Validate preprocessor-only hazards that the declaration lexer treats as
+/// opaque trivia: unmatched conditional directives at EOF, and comments or
+/// string literals that begin inside directives and remain open at EOF.
+pub(crate) fn preprocessor_diagnostics(
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+    use super::decl_common::{TOK_CHAR, TOK_COMMENT, TOK_STRING};
+    use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
+    use crate::span::Span;
+    let bytes = source.as_bytes();
+    let mut opaque: Vec<(usize, usize)> = tokens
+        .iter()
+        .filter(|token| matches!(token.kind, TOK_STRING | TOK_CHAR | TOK_COMMENT))
+        .map(|token| (token.span.start as usize, token.span.end as usize))
+        .collect();
+    if !opaque.is_sorted() {
+        opaque.sort_unstable();
+    }
+    let mut diagnostics = Vec::new();
+    let mut conditional_starts: Vec<usize> = Vec::new();
+    let mut pos = 0usize;
+    while pos <= bytes.len() {
+        let line_start = pos;
+        let mut line_end = pos;
+        while line_end < bytes.len() && !matches!(bytes[line_end], b'\n' | b'\r') {
+            line_end += 1;
+        }
+        let mut next = line_end;
+        if next < bytes.len() {
+            if bytes[next] == b'\r' {
+                next += 1;
+                if bytes.get(next) == Some(&b'\n') {
+                    next += 1;
+                }
+            } else {
+                next += 1;
+            }
+        }
+        if line_start >= bytes.len() && line_start != 0 {
+            break;
+        }
+        let mut p = line_start;
+        while p < line_end && matches!(bytes[p], b' ' | b'\t') {
+            p += 1;
+        }
+        let in_opaque = opaque.iter().any(|&(start, end)| start <= p && p < end);
+        if p < line_end && bytes[p] == b'#' && !in_opaque {
+            let mut q = p + 1;
+            while q < line_end && matches!(bytes[q], b' ' | b'\t') {
+                q += 1;
+            }
+            let name_start = q;
+            while q < line_end && bytes[q].is_ascii_alphabetic() {
+                q += 1;
+            }
+            let name = &source[name_start..q];
+            if matches!(name, "if" | "ifdef" | "ifndef") {
+                conditional_starts.push(line_start);
+            } else if name == "endif" {
+                conditional_starts.pop();
+            }
+            let mut scan = p;
+            while scan < line_end {
+                let b = bytes[scan];
+                if b == b'/' && bytes.get(scan + 1) == Some(&b'/') {
+                    break;
+                }
+                if b == b'/' && bytes.get(scan + 1) == Some(&b'*') {
+                    let comment_start = scan;
+                    scan += 2;
+                    let mut closed = false;
+                    while scan < bytes.len() {
+                        if bytes[scan] == b'*' && bytes.get(scan + 1) == Some(&b'/') {
+                            scan += 2;
+                            closed = true;
+                            break;
+                        }
+                        scan += 1;
+                    }
+                    if !closed {
+                        diagnostics.push(CoreDiagnostic::new(
+                            DiagnosticKind::UnclosedDelimiter,
+                            Span::new(comment_start as u32, scan as u32),
+                        ));
+                        opaque.push((comment_start, scan));
+                    }
+                    continue;
+                }
+                if b == b'"' || b == b'\'' {
+                    let quote = b;
+                    let quote_start = scan;
+                    scan += 1;
+                    let mut closed = false;
+                    while scan < bytes.len() && scan < line_end {
+                        if bytes[scan] == b'\\' {
+                            scan = (scan + 2).min(bytes.len());
+                            continue;
+                        }
+                        if bytes[scan] == quote {
+                            scan += 1;
+                            closed = true;
+                            break;
+                        }
+                        scan += 1;
+                    }
+                    if !closed {
+                        diagnostics.push(CoreDiagnostic::new(
+                            DiagnosticKind::LexicalError,
+                            Span::new(quote_start as u32, scan as u32),
+                        ));
+                    }
+                    continue;
+                }
+                scan += 1;
+            }
+        }
+        if next == line_start {
+            break;
+        }
+        pos = next;
+    }
+    if let Some(&start) = conditional_starts.first() {
+        diagnostics.push(CoreDiagnostic::new(
+            DiagnosticKind::UnclosedDelimiter,
+            Span::new(start as u32, source.len() as u32),
+        ));
+    }
+    diagnostics
+}

@@ -56,6 +56,13 @@ impl SimpleGeneratedLanguage for CppGenerated {
         TOK_WHITESPACE
     }
 
+    fn validation_diagnostics(
+        source: &str,
+        tokens: &[crate::engine::lex::LosslessToken],
+    ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+        crate::engine::frontends::shared::decl_scan::preprocessor_diagnostics(source, tokens)
+    }
+
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
         Some(&declarations::CPP_DECLARATION_LOWERING)
     }

@@ -332,6 +332,9 @@ impl<'a> JsParser<'a> {
                 break;
             }
         }
+        if paren > 0 || brace > 0 || bracket > 0 {
+            self.recover_here(buffer, budget, DiagnosticKind::UnclosedDelimiter);
+        }
     }
     pub(super) fn parse_decorator(&mut self, buffer: &mut EventBuffer, budget: &mut ParseBudget) {
         self.open(buffer, budget, DECORATOR, FIELD_DECORATOR, NodeFlags::NONE);
@@ -537,6 +540,10 @@ impl<'a> JsParser<'a> {
                     break;
                 }
             }
+            if depth > 0 {
+                let mut scratch = EventBuffer::new();
+                self.recover_here(&mut scratch, budget, DiagnosticKind::UnclosedDelimiter);
+            }
             return Some(self.make_node(budget, kind, NodeFlags::NONE, Vec::new()));
         }
         let mut children = Vec::new();
@@ -560,6 +567,10 @@ impl<'a> JsParser<'a> {
             if depth == 0 {
                 break;
             }
+        }
+        if depth > 0 {
+            let mut scratch = EventBuffer::new();
+            self.recover_here(&mut scratch, budget, DiagnosticKind::UnclosedDelimiter);
         }
         Some(self.make_node(budget, kind, NodeFlags::NONE, children))
     }

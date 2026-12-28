@@ -1,6 +1,7 @@
 //! Generated-language whole-document execution hooks and recovery/prefix
 //! helpers. See the parent [`super`] module for ownership boundaries.
 
+use super::generated_validation::all_trivia_document;
 use crate::engine::budget::ParseBudget;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::grammar::TerminalId;
@@ -74,8 +75,14 @@ pub(crate) fn parse_generated_document_with<L: GeneratedDocumentLanguage>(
     plan: ParsePlan,
     budget: &mut ParseBudget,
 ) -> Option<Result<DocumentParse, &'static str>> {
-    if tokens.is_empty() || tokens.iter().all(|token| token.is_trivia()) {
+    if tokens.is_empty() {
         return None;
+    }
+    if tokens.iter().all(|token| token.is_trivia()) {
+        if plan != ParsePlan::FullSyntax {
+            return None;
+        }
+        return all_trivia_document(language, source, tokens, budget).map(Ok);
     }
     match plan {
         ParsePlan::FullSyntax => parse_full_document(language, source, tokens, budget),
@@ -114,7 +121,24 @@ fn parse_full_document<L: GeneratedDocumentLanguage>(
         if !validation.is_empty() {
             let mut children: Vec<GreenChild> = outcome.node.children.iter().cloned().collect();
             let ranges = child_ranges(&children)?;
-            stamp_recovered_items(&mut children, &ranges, &validation)?;
+            for diagnostic in &validation {
+                let start = diagnostic.span.start;
+                let end = diagnostic.span.end;
+                if let Some(index) =
+                    ranges
+                        .iter()
+                        .enumerate()
+                        .find_map(|(index, (child_start, child_end))| {
+                            (*child_start <= start
+                                && end <= *child_end
+                                && matches!(children[index], GreenChild::Node { .. }))
+                            .then_some(index)
+                        })
+                    && let GreenChild::Node { node, .. } = &mut children[index]
+                {
+                    *node = mark_recovered_item(Arc::clone(node));
+                }
+            }
             let kept = retained_diagnostics(&validation, budget);
             budget.record_reparsed_tokens(tokens.len() as u64);
             budget.record_reparsed_bytes(source.len() as u64);
@@ -315,7 +339,7 @@ fn stamp_recovered_items(
 }
 
 #[cfg(feature = "grammar-dev")]
-fn retained_diagnostics(
+pub(super) fn retained_diagnostics(
     diagnostics: &[CoreDiagnostic],
     budget: &mut ParseBudget,
 ) -> Vec<CoreDiagnostic> {

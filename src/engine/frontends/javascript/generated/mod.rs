@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::engine::budget::ParseBudget;
+use crate::engine::diagnostics::ParseStatus;
 use crate::engine::document::{
     GeneratedDocumentContext, GeneratedDocumentLanguage, parse_generated_document_with,
 };
@@ -342,7 +343,7 @@ impl Frontend for GeneratedJsFrontend {
         }
         let end = raw_item_end_at(source, tokens, start);
         let raw = &tokens[start..end];
-        let outcome = match map_tokens_with(artifacts, source, raw) {
+        let mut outcome = match map_tokens_with(artifacts, source, raw) {
             Ok(input) => parse_bound_entry_fused_validated(
                 artifacts.validated_entry(),
                 source,
@@ -362,7 +363,55 @@ impl Frontend for GeneratedJsFrontend {
                 recover_unmapped_entry(&artifacts.binding, artifacts.spec, &input, budget)?
             }
         };
-        let outcome = finalize_outcome(plan, outcome)?;
+        outcome = finalize_outcome(plan, outcome)?;
+        if outcome.status != ParseStatus::Complete
+            && outcome.node.kind == artifacts.binding.recovery.error_node_kind
+            && let Some(closes) =
+                crate::engine::frontends::shared::recovery_tokens::unmatched_closing_tokens(
+                    artifacts,
+                    source,
+                    raw,
+                    |text| super::frontend().tokenize(text),
+                )
+                .map_err(|()| "js_generated_recovery_mapping")?
+            && let Ok(mut mapped) = map_tokens_with(artifacts, source, raw)
+        {
+            mapped.extend(closes);
+            let closed = parse_bound_entry_fused_validated(
+                artifacts.validated_entry(),
+                source,
+                &mapped,
+                budget,
+                &artifacts.fused,
+            )?;
+            let width = raw
+                .iter()
+                .try_fold(0u32, |sum, token| sum.checked_add(token.width()));
+            if width == Some(closed.node.width)
+                && closed.node.kind != artifacts.binding.recovery.error_node_kind
+                && closed.ambiguity.is_none()
+                && !matches!(
+                    closed.status,
+                    ParseStatus::Partial(_)
+                        | ParseStatus::Cancelled
+                        | ParseStatus::ResourceExceeded(_)
+                )
+            {
+                outcome = finalize_outcome(plan, closed)?;
+                if outcome.status == ParseStatus::Complete {
+                    outcome.status = ParseStatus::Recovered;
+                    outcome
+                        .diagnostics
+                        .push(crate::engine::diagnostics::CoreDiagnostic::new(
+                            crate::engine::diagnostics::DiagnosticKind::MissingToken,
+                            Span::new(
+                                raw.last().map_or(0, |token| token.span.end),
+                                raw.last().map_or(0, |token| token.span.end),
+                            ),
+                        ));
+                }
+            }
+        }
         Ok(ItemParse {
             node: outcome.node,
             next_token: end,

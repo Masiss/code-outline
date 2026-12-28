@@ -80,7 +80,8 @@ pub(super) fn should_insert_after_no_action(
         Some((terminal, token)) => {
             terminal != policy.terminal
                 && (token.flags.contains(TokenFlags::LINE_BREAK_BEFORE)
-                    || token.text(lookahead.source) == "}")
+                    || token.text(lookahead.source) == "}"
+                    || token.is_synthetic())
         }
     }
 }

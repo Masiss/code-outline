@@ -11,9 +11,9 @@
 | Lossless reconstruction | 100% | 100% | **PASS (frozen Gate B corpus)** — valid lossless 100% on all 13 frontend entries; malformed lossless 60/60 per language/frontend including Vue 60/60 after component lexer EOF bounds fix. |
 | Schema validity | 100% | 100% | **PASS (frozen Gate B corpus)** — valid schema 100% all frontends; malformed schema 60/60 all languages/frontends including Vue 60/60. |
 | Incremental/fresh equivalence | 100% | 100% | **PASS (frozen Gate B edits)** — all 108/108 incremental sequences (135 C++, 105 Java) and all edits (324/324; 405/405 C++) match fresh parse status/diagnostics/opaque/tree and pass lossless/schema; TypeScript now 108/108, 324/324; legacy/generated JS 108/108, 324/324. |
-| Error recovery | ≥Tree-sitter | exceed baseline | **NOT MEASURED / OPEN** — malformed frozen corpus (60 cases/language) has lossless/schema and recovery statuses (e.g. Vue 60/60, Svelte 60/60, Java 60/60 recovered; other frontends report complete/recovered mixes), but pinned Tree-sitter paired comparator/evidence is not frozen or run. |
+| Error recovery | ≥Tree-sitter | exceed baseline | **DEVELOPMENT COMPARATOR RUN / OPEN** — pinned Tree-sitter comparator on frozen malformed corpus (60/language, 13 frontend entries; `.cache/wave3/gate_e/recovery_results.json` sha256 `5fa34c2e8291d7464683aae10758a6f5b0899f421faf39ea49d10d0880adede8`): lossless/schema/full coverage 60/60 all entries; detection misses only C 1/60 where pinned baseline false-positives on the valid counterpart; C# extra 1 and Python extra 2 recovered diagnostics; declaration capture ratios exceed baseline for C/C++/C#/Java/Rust/TS/Svelte/generated JS and legacy Python, but remain below for Go (0.982), legacy JavaScript (0.845), generated Python (0.902), Vue query incomparable. Record: [research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md). |
 
-Gate B remains **OPEN/NOT COMPLETE**: every measured metric passes except error recovery, which is **NOT MEASURED**; no Gate B PASS claim is made until the Tree-sitter comparator is run.
+Gate B remains **OPEN/NOT COMPLETE**: every measured metric passes except error recovery, which has development comparator evidence but residual below-baseline frontends and no owner-confirmed formal rubric; no Gate B PASS claim is made.
 
 ## Gate C — Intelligence L2–L4 (mandatory)
 
@@ -23,7 +23,7 @@ Gate B remains **OPEN/NOT COMPLETE**: every measured metric passes except error 
 | Scope/binding precision / recall | ≥99% / ≥90% | ≥99.9% / ≥98% | **NOT MEASURED** |
 | Symbol resolution precision / recall | ≥99% / ≥90% | ≥99.9% / ≥98% | **PILOT 100% / 100%** on 3 languages (96 cases); formal gate NOT MEASURED |
 | Relationship precision / recall | ≥90% / ≥95% | ≥98% / ≥99% | **PILOT 100% / 100%** on single-file call links (3 languages, 96 cases); formal gate NOT MEASURED |
-| Affected-location recall | ≥95% | ≥99% | **PILOT same-file 100% (96/96); cross-file 66.7% (TS 32/32, Python 32/32, Java 0/32)** — open gap, formal gate NOT MEASURED |
+| Affected-location recall | ≥95% | ≥99% | **PILOT same-file 100% (96/96); cross-file 100% (96/96 after Wave 3 Java typed receiver fix)** — formal gate NOT MEASURED (corpus below ≥100/tier/language contract) |
 | Clean-edit false-alert rate | ≤1% | ≤0.1% | **PILOT 0%** (0/96 comment edits); formal gate NOT MEASURED |
 | False-confirmed resolution / stale results | 0 / 0 | 0 / 0 | **PILOT stale targets 0/96**; false-confirmed count NOT MEASURED |
 
@@ -33,7 +33,7 @@ Gate B remains **OPEN/NOT COMPLETE**: every measured metric passes except error 
 
 ## Gate E — Tree-sitter competitiveness (mandatory)
 
-**NOT MEASURED** — pinned comparator, 3 paired batches, matched coverage/computation, same environment, sufficient samples, and all languages are not current. Historical M30 JS/Python/Go ratios are preserved in M30/M32 records and are not reused as current integrated-source evidence.
+**DEVELOPMENT MEASUREMENTS ONLY / NOT MEASURED AS FORMAL GATE** — current-source development runs on temporary frozen workloads under `.cache/wave3/gate_e_latency`/`gate_e_frozen` (manifests sha256 `40db79c1d41b55c41cfb5615fc9464b223b7e1fa19027d18a4d8418fa8282e79` / `b058696469d6be306e72a098f1d4c0907e029d9cd49388aeaeaf5fe17177b181`): 3 paired latency/query batches worst-batch full median/p95 0.847/0.733, incremental 0.083/0.141, query 0.331/0.343 with capture equality; 3 peak-memory batches all total/delta ratios <1 (worst Go 0.932/0.910); malformed error-recovery comparator run (see Gate B row). These are not an owner-confirmed formal qualification contract; historical M30 ratios remain preserved and not reused.
 
 ## Gate F — Core consolidation (mandatory)
 
@@ -65,3 +65,5 @@ Gate B remains **OPEN/NOT COMPLETE**: every measured metric passes except error 
 
 - 2026-12-26T11:54:03Z: Structured Go generated frontend restored from token-soup: canonical LR(1) Go table (5,075 states; contextual `LBRACE_BLOCK`/`LBRACE_COMPOSITE` terminals; lexer adds `<-`, `select`, `goto`, `~`, compound assignments; contextual `make`/`new`; full declarations/statements/expressions), bounded GLR default raised 16→64, and recovered GLR branches no longer compete with a clean accepted branch. Frozen Go corpus 108/108 Complete (lossless/schema 108/108, incremental 324/324 edits; `.cache/m32/receipts/go-canonical-final-gate-b.json`); `go_generated_frontend` 6/6 and `real_world_frontend_coverage` 14/14 pass; canonical `tools/check.sh` exit 0 (`.cache/m32/receipts/check-go-canonical-2.log`). Full serial grammar-dev/resource remeasurement remain open. Active verified total 9 h 38 m 8 s; max budget remaining ~21 m 52 s.
 - 2026-12-26T12:23Z: Final verification on `a5cb006`: resource remeasurement rejects 5 MiB helper p95 (52.05 ms >50; noisy host) while 50k HWM and other mandatory resources PASS; cancellation/recovery 5/5 PASS; full serial grammar-dev timed out incomplete after 720 s (`EXIT=124`, no failures in completed suites); GLR default 16→64 audit documented (provisional global bound, per-grammar policy preferred); active execution budget reaches the 10 h ceiling; campaign execution closes **PARTIAL**, M31 final-source Gate A **OPEN/FAIL**, M32 remains **OPEN**. Details: [M32-FINAL-VERIFICATION-a5cb006.md](M32-FINAL-VERIFICATION-a5cb006.md).
+
+- 2026-12-28: Wave 4 error-recovery comparator and Gate E development measurements recorded ([research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md)): lossless/schema/coverage 60/60 all entries; detection parity except baseline-false-positive C case; declaration capture ratios mostly above baseline with residual Go 0.982 / legacy JS 0.845 / generated Python 0.902 / Vue query incomparable; Gate E development worst worst-batch ratios <1 and memory all <1. Formal Gate B error recovery and Gate E remain OPEN/NOT MEASURED; canonical `tools/check.sh` exit 0; M32 OPEN.

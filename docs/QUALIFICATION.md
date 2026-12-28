@@ -1327,3 +1327,27 @@ gates unchanged, M32 remains **OPEN**. See
 - Verification: canonical `tools/check.sh` exit 0; all 16 application targets
   under `application,grammar-dev` 122 passed. Formal Gate C/D/E and error
   recovery comparator remain NOT MEASURED; no new PRODUCT gate PASS.
+
+
+### Wave 4 — Error recovery and Gate E development measurement (2026-12-28)
+
+Development record, **not** formal PRODUCT qualification; product gates
+unchanged, M32 remains **OPEN**. See
+[research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md).
+
+- Added generated structural recovery salvage, synthetic closing-delimiter
+  completion, Java/C# member wrappers, C/C++ preprocessor EOF validation,
+  Go/JS generated synthetic-close ASI handling, and JS/TS truncated declaration
+  diagnostics; `tests/core_recovery_qualification.rs` 9 passed.
+- Frozen M32 malformed comparator (60/language, 13 frontend entries): detection
+  parity except baseline-false-positive C case; C#/Python 1/2 extra recovered
+  diagnostics; lossless/schema/full coverage 60/60 all; declaration capture
+  ratios above baseline except Go 0.982, legacy JS 0.845, generated Python
+  0.902; Vue query incomparable. Formal Gate B error-recovery remains
+  OPEN/NOT PASS.
+- Gate E development measurements on current source: worst-batch latency ratios
+  full 0.847/0.733, incremental 0.083/0.141, query 0.331/0.343 with capture
+  equality; memory total/delta ratios all <1 (worst Go 0.932/0.910). Formal
+  Gate E remains NOT MEASURED/NOT PASS without an owner-confirmed contract.
+- Canonical `tools/check.sh` exit 0 (`tools-check-wave4.log` sha256
+  `0fdedc4886b20fc1975e9fc43ed6b20051137552ebe31a04d787f96707e4cbc9`).

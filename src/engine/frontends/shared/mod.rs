@@ -14,5 +14,11 @@ pub(crate) mod decl_tokens;
 pub(crate) mod generated;
 pub(crate) mod outline_stream;
 #[cfg(feature = "grammar-dev")]
+pub mod recovery_tokens;
+#[cfg(feature = "grammar-dev")]
 pub mod simple_generated;
+#[cfg(feature = "grammar-dev")]
+pub mod simple_recovery;
+#[cfg(feature = "grammar-dev")]
+pub mod simple_scan;
 pub(crate) mod varint;

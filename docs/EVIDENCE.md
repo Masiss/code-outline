@@ -1630,3 +1630,36 @@ identical); reverted, no source effect. Receipt
 - Development evidence only; formal PRODUCT qualification remains unmeasured;
   M32 OPEN. Remaining gaps in
   [research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).
+
+
+## Wave 4 recovery and Gate E development evidence (2026-12-28)
+
+- Recovery changes: generated structural item salvage, synthetic
+  closing-delimiter completion (C/C++/Rust/C#/Java/Go/JS generated), Java/C#
+  member wrapper recovery, C/C++ preprocessor EOF validation, JS/TS truncated
+  declaration recovery, synthetic-close ASI handling. New tests
+  `tests/core_recovery_qualification.rs` (9 passed).
+- Frozen malformed-corpus comparator result under ignored `.cache/wave3/gate_e/`:
+  `recovery_results.json` sha256
+  `5fa34c2e8291d7464683aae10758a6f5b0899f421faf39ea49d10d0880adede8`;
+  M32 corpus manifest sha256
+  `d71ee941c226bd437347b331defdbfbc6c5b6b3d10ad9c00d0c8ea2c86ee735e`;
+  pinned Tree-sitter probe sha256
+  `e73aeee56c26609a25dbda8bffc3ed746f3d665f42b6135ba46ce4bcf95f3b6b`.
+  Lossless/schema/full coverage 60/60 all 13 frontend entries; detection miss
+  only the baseline-false-positive C case (valid counterpart also errors under
+  Tree-sitter); C#/Python report 1/2 extra recovered diagnostics vs baseline.
+  Declaration capture ratios: C 1.113, C++ 1.164, C# 1.411, Java 1.315, Rust
+  1.050, Go 0.982, legacy JS 0.845, generated JS 1.141, legacy Python 1.013,
+  generated Python 0.902, TS 1.032, Svelte 2.773, Vue query incomparable.
+- Gate E development measurements on current source: latency
+  `latency_results.json` sha256
+  `8a65b581a526efbf302783c5dae720f3dbd8be78dc9c42dd68a470e12e30ee2d`
+  (worst-batch full median/p95 0.847/0.733, incremental 0.083/0.141, query
+  0.331/0.343; capture equality all batches); memory `memory_results.json`
+  sha256 `54df8d17d7022a1957762600fb1074e08fed0384e5015f5fe3315452f5d2536b`
+  (all total/delta peak RSS ratios <1; worst Go total 0.932/delta 0.910).
+- Canonical `tools/check.sh` exit 0 receipt:
+  `tools-check-wave4.log` sha256 `0fdedc4886b20fc1975e9fc43ed6b20051137552ebe31a04d787f96707e4cbc9`.
+- Record: [research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](research/WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md).
+  Development evidence only; formal PRODUCT/M32 gates unchanged; M32 OPEN.

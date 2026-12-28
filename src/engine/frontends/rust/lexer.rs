@@ -334,8 +334,12 @@ impl<'a> RustLexer<'a> {
         }
         if MODIFIERS.contains(&word) {
             // pub(crate)/pub(super)/pub(in path) are one modifier trivia token.
-            if word == "pub" && self.peek() == Some(b'(') {
-                let _ = self.scan_balanced(b'(');
+            if word == "pub" && self.peek() == Some(b'(') && !self.scan_balanced(b'(') {
+                self.diagnostics.push(CoreDiagnostic::new(
+                    DiagnosticKind::UnclosedDelimiter,
+                    Span::new(start as u32, self.pos as u32),
+                ));
+                return self.token(TOKEN_ERROR, start, TokenFlags::ERROR);
             }
             return self.token(TOK_MODIFIER, start, TokenFlags::TRIVIA);
         }

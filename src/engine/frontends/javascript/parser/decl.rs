@@ -184,10 +184,8 @@ impl<'a> JsParser<'a> {
                 "namespace" | "module" if self.peek_ident_at(1) => {
                     self.parse_namespace(buffer, budget, NodeFlags::NONE)
                 }
-                _ => {
-                    // export default / specifier list / type export
-                    self.consume_until_statement_end(buffer, budget);
-                }
+                "*" => self.parse_export_star(buffer, budget),
+                _ => self.parse_export_fallback(buffer, budget),
             }
         }
         self.close(buffer);
@@ -539,6 +537,8 @@ impl<'a> JsParser<'a> {
                 self.consume(buffer, budget);
                 if let Some(node) = self.build_expression(budget, 0) {
                     crate::engine::frontends::common::reuse_built_node(buffer, node, FIELD_VALUE);
+                } else if self.cursor.at_eof() {
+                    self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
                 }
             }
             self.close(buffer);

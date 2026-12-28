@@ -50,6 +50,10 @@ impl SimpleGeneratedLanguage for CSharpGenerated {
         TOK_WHITESPACE
     }
 
+    fn recovery_member_wrapper() -> Option<(&'static str, &'static str)> {
+        Some(("class __Recovery {", "}"))
+    }
+
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
         Some(&declarations::CSHARP_DECLARATION_LOWERING)
     }

@@ -56,6 +56,10 @@ impl SimpleGeneratedLanguage for JavaGenerated {
         TOK_WHITESPACE
     }
 
+    fn recovery_member_wrapper() -> Option<(&'static str, &'static str)> {
+        Some(("class __Recovery {", "}"))
+    }
+
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
         Some(&declarations::JAVA_DECLARATION_LOWERING)
     }

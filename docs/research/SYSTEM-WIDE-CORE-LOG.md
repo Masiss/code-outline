@@ -4936,3 +4936,19 @@ incremental sequences/edits all 100%. Canonical `tools/check.sh` exit 0;
 application integration suites 122 passed. Formal Gate C/D/E and error
 recovery comparator remain open/NOT MEASURED; M32 OPEN. Details:
 [WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).
+
+
+## Wave 4 — Error recovery and Gate E development measurement (2026-12-28)
+
+Improved generated/JS/TS recovery across languages (structural item salvage,
+synthetic closing-delimiter completion, Java/C# member wrappers, C/C++
+preprocessor EOF validation, Go/JS synthetic-close ASI, truncated declaration
+diagnostics) and ran a pinned Tree-sitter malformed-corpus comparator plus
+current-source Gate E latency/memory development measurements. Lossless/schema/
+coverage 60/60 all 13 frontend entries; declaration capture ratios exceed
+baseline for most frontends, residual below-baseline cases recorded (Go 0.982,
+legacy JS 0.845, generated Python 0.902; Vue query incomparable). Gate E
+development ratios all <1 with query capture equality. Canonical
+`tools/check.sh` exit 0. Formal Gate B error recovery and Gate E remain
+OPEN/NOT PASS; M32 OPEN. Details:
+[WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md](WAVE4-RECOVERY-AND-GATE-E-DEVELOPMENT-20261228.md).
