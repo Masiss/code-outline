@@ -4,6 +4,9 @@ use crate::engine::facts::{DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::shared::decl_lowering::{
     SchemaDeclarationLowering, SchemaDeclarationRules,
 };
+use crate::engine::frontends::shared::decl_tokens::{
+    header_before_body, signature_end, syntax_tokens,
+};
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::GreenNode;
 
@@ -49,5 +52,17 @@ impl SchemaDeclarationRules for RustDeclarationRules {
 
     fn descend(&self, _spec: &LanguageSpec, _node: &GreenNode) -> bool {
         true
+    }
+
+    fn scope_signature_end(
+        &self,
+        spec: &LanguageSpec,
+        source: &str,
+        node: &GreenNode,
+        base: u32,
+    ) -> Option<u32> {
+        let tokens = syntax_tokens(spec, source, node, base);
+        let header = header_before_body(&tokens);
+        Some(signature_end(header, base.saturating_add(node.width)))
     }
 }

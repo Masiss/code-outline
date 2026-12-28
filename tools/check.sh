@@ -53,6 +53,27 @@ cargo test --features application,grammar-dev --test application_mixed -- --test
 echo "== tests (application-serde response bounds) =="
 cargo test --features application-serde --test application_workspace -- --test-threads=1
 
+echo "== tests (grammar-dev frontend conformance) =="
+cargo test --features grammar-dev \
+    --test real_world_frontend_coverage \
+    --test generated_frontend_coverage \
+    --test m7_frontend_qualification \
+    --test m9_frontend_qualification \
+    --test m11_frontend_qualification \
+    --test go_generated_frontend \
+    --test m13b_pressure \
+    --test language_grammar_expansion \
+    --test generated_declaration_lowering \
+    --test wave1_l2_conformance \
+    -- --test-threads=1
+
+echo "== tests (application + grammar-dev Core runtime) =="
+cargo test --features application,grammar-dev \
+    --test application_runtime \
+    --test wave1_core_runtime \
+    --test application_research_regressions \
+    -- --test-threads=1
+
 echo "== tests (grammar-dev qualification) =="
 # CPU-bound qualification suite: use release to cut runtime (compile-cost
 # tradeoff and net timing still need measurement).

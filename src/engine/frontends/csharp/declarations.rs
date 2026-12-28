@@ -1,0 +1,206 @@
+//! C# declaration-fact lowering over the generated declaration subset.
+
+use super::lexer::MODIFIERS;
+use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
+use crate::engine::frontends::shared::decl_tokens::modifier_start;
+use crate::engine::frontends::shared::decl_tokens::{
+    SyntaxToken, callable_name, last_identifier_before, name_after_keyword, signature_end,
+    syntax_tokens,
+};
+use crate::engine::schema::LanguageSpec;
+use crate::engine::tree::{GreenChild, GreenNode};
+use crate::span::Span;
+
+pub(super) struct CSharpDeclarationLowering;
+
+pub(super) static CSHARP_DECLARATION_LOWERING: CSharpDeclarationLowering =
+    CSharpDeclarationLowering;
+
+fn push(
+    out: &mut Vec<DeclarationFact>,
+    kind: DeclarationFactKind,
+    name: Span,
+    range: Span,
+    signature: Span,
+    parent: Option<u32>,
+) {
+    out.push(DeclarationFact {
+        kind,
+        name,
+        range,
+        signature,
+        parent,
+        opens_scope: matches!(
+            kind,
+            DeclarationFactKind::Function
+                | DeclarationFactKind::Class
+                | DeclarationFactKind::Interface
+                | DeclarationFactKind::Enum
+                | DeclarationFactKind::Module
+        ),
+        documentation: None,
+    });
+}
+
+fn header_tokens<'a>(tokens: &'a [SyntaxToken<'a>]) -> &'a [SyntaxToken<'a>] {
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text {
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" | "=>" if paren == 0 && bracket == 0 => return &tokens[..index],
+            _ => {}
+        }
+    }
+    tokens
+}
+
+fn walk(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let kind = spec.node_name(node.kind)?;
+    let start = modifier_start(source, base, MODIFIERS);
+    let range = Span::new(start, base.saturating_add(node.width));
+    let tokens = syntax_tokens(spec, source, node, base);
+    let header = header_tokens(&tokens);
+    match kind {
+        "namespace_declaration" => {
+            let keyword = header.iter().position(|token| token.text == "namespace")?;
+            let path_tokens: Vec<_> = header[keyword + 1..]
+                .iter()
+                .copied()
+                .take_while(|token| !matches!(token.text, "{" | ";"))
+                .collect();
+            let index = if let (Some(first), Some(last)) = (path_tokens.first(), path_tokens.last())
+            {
+                let index = out.len() as u32;
+                let sig_end = signature_end(header, range.end);
+                push(
+                    out,
+                    DeclarationFactKind::Module,
+                    Span::new(first.span.start, last.span.end),
+                    range,
+                    Span::new(start, sig_end),
+                    parent,
+                );
+                Some(index)
+            } else {
+                None
+            };
+            descend(spec, source, node, base, index.or(parent), out)
+        }
+        "class_declaration"
+        | "struct_declaration"
+        | "interface_declaration"
+        | "enum_declaration"
+        | "record_declaration" => {
+            let keyword = kind.split('_').next().unwrap_or("class");
+            let name = name_after_keyword(header, &[keyword]);
+            let index = name.map(|token| {
+                let index = out.len() as u32;
+                let fact_kind = match kind {
+                    "interface_declaration" => DeclarationFactKind::Interface,
+                    "enum_declaration" => DeclarationFactKind::Enum,
+                    _ => DeclarationFactKind::Class,
+                };
+                let sig_end = signature_end(header, range.end);
+                push(
+                    out,
+                    fact_kind,
+                    token.span,
+                    range,
+                    Span::new(start, sig_end),
+                    parent,
+                );
+                index
+            });
+            if matches!(kind, "enum_declaration") {
+                Some(())
+            } else {
+                descend(spec, source, node, base, index.or(parent), out)
+            }
+        }
+        "method_declaration" => {
+            if let Some(name) = callable_name(header) {
+                let sig_end = signature_end(header, range.end);
+                push(
+                    out,
+                    DeclarationFactKind::Function,
+                    name.span,
+                    range,
+                    Span::new(start, sig_end),
+                    parent,
+                );
+            }
+            Some(())
+        }
+        "property_declaration" | "field_declaration" => {
+            let stop = if kind == "field_declaration" {
+                header
+                    .iter()
+                    .position(|token| matches!(token.text, "=" | ";"))
+                    .unwrap_or(header.len())
+            } else {
+                header.len()
+            };
+            let name_header = &header[..stop];
+            if let Some(name) = last_identifier_before(name_header, &[]) {
+                push(
+                    out,
+                    DeclarationFactKind::Value,
+                    name.span,
+                    range,
+                    range,
+                    parent,
+                );
+            }
+            Some(())
+        }
+        "using_directive" | "delegate_declaration" | "block" => Some(()),
+        _ => descend(spec, source, node, base, parent, out),
+    }
+}
+
+fn descend(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node { node: child, .. } => {
+                walk(spec, source, child, offset, parent, out)?;
+                offset += child.width;
+            }
+            GreenChild::Token(token) => offset += token.width,
+        }
+    }
+    Some(())
+}
+
+impl DeclarationLowering for CSharpDeclarationLowering {
+    fn item_declaration_facts(
+        &self,
+        spec: &LanguageSpec,
+        source: &str,
+        node: &GreenNode,
+        base: u32,
+        _leading_documentation: Option<Span>,
+    ) -> Option<Vec<DeclarationFact>> {
+        let mut out = Vec::new();
+        walk(spec, source, node, base, None, &mut out)?;
+        Some(out)
+    }
+}

@@ -1,0 +1,259 @@
+//! Syntactic token views over generated declaration-subset trees.
+//!
+//! Some generated grammars model declaration headers as ordered token lists.
+//! This helper flattens one subtree into lossless syntax tokens (trivia
+//! filtered) with absolute spans so language-owned lowerings can locate
+//! declaration names without duplicating tree traversal or trivia rules.
+
+use crate::engine::schema::{LanguageSpec, TokenKindId};
+use crate::engine::tree::{GreenChild, GreenNode};
+use crate::span::Span;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SyntaxToken<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) span: Span,
+    pub(crate) kind: TokenKindId,
+    pub(crate) is_identifier: bool,
+}
+
+pub(crate) fn syntax_tokens<'a>(
+    spec: &LanguageSpec,
+    source: &'a str,
+    node: &GreenNode,
+    base: u32,
+) -> Vec<SyntaxToken<'a>> {
+    let mut out = Vec::new();
+    let mut offset = base;
+    collect(spec, source, node, &mut offset, &mut out);
+    out
+}
+
+fn collect<'a>(
+    spec: &LanguageSpec,
+    source: &'a str,
+    node: &GreenNode,
+    offset: &mut u32,
+    out: &mut Vec<SyntaxToken<'a>>,
+) {
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Token(token) => {
+                let start = *offset;
+                let end = start.saturating_add(token.width);
+                *offset = end;
+                if token.is_trivia()
+                    || spec.is_trivia_token(token.kind)
+                    || token.is_missing()
+                    || token.kind == crate::engine::schema::TOKEN_ERROR
+                {
+                    continue;
+                }
+                let Some(text) = source.get(start as usize..end as usize) else {
+                    continue;
+                };
+                if text.is_empty() {
+                    continue;
+                }
+                let is_identifier = spec.token_name(token.kind) == Some("ident");
+                out.push(SyntaxToken {
+                    text,
+                    span: Span::new(start, end),
+                    kind: token.kind,
+                    is_identifier,
+                });
+            }
+            GreenChild::Node { node: child, .. } => {
+                collect(spec, source, child, offset, out);
+            }
+        }
+    }
+}
+
+/// Last identifier-like token in `tokens` that appears at paren angle depth 0
+/// and is not one of the supplied stop words.
+pub(crate) fn last_identifier_before<'a>(
+    tokens: &[SyntaxToken<'a>],
+    stop_tokens: &[&str],
+) -> Option<SyntaxToken<'a>> {
+    let mut angle = 0i32;
+    let mut bracket = 0i32;
+    let mut paren = 0i32;
+    let mut result = None;
+    for token in tokens {
+        match token.text {
+            "<" => angle += 1,
+            ">" => angle = (angle - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            _ => {}
+        }
+        if angle == 0
+            && bracket == 0
+            && paren == 0
+            && token.is_identifier
+            && !stop_tokens.contains(&token.text)
+        {
+            result = Some(*token);
+        }
+    }
+    result
+}
+
+/// Find the identifier naming a callable before the first top-level `(`.
+/// Handles generic method names (`name<T>(`) by skipping a trailing angle
+/// group immediately before the opening parenthesis.
+pub(crate) fn callable_name<'a>(header: &[SyntaxToken<'a>]) -> Option<SyntaxToken<'a>> {
+    let mut angle = 0i32;
+    let mut bracket = 0i32;
+    let mut open_paren = None;
+    for (index, token) in header.iter().enumerate() {
+        match token.text {
+            "<" => angle += 1,
+            ">" => angle = (angle - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "(" if angle == 0 && bracket == 0 => {
+                open_paren = Some(index);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let open = open_paren?;
+    let mut end = open.checked_sub(1)?;
+    if header[end].text == ">" {
+        let mut depth = 0i32;
+        loop {
+            let token = header.get(end)?;
+            match token.text {
+                ">" => depth += 1,
+                "<" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = end.checked_sub(1)?;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            end = end.checked_sub(1)?;
+        }
+    }
+    let name = header.get(end)?;
+    if name.is_identifier && !matches!(name.text, "if" | "for" | "while" | "switch" | "catch") {
+        Some(*name)
+    } else {
+        None
+    }
+}
+
+/// Header tokens before the first top-level `{` (body/initializer block).
+pub(crate) fn header_before_body<'a>(tokens: &'a [SyntaxToken<'a>]) -> &'a [SyntaxToken<'a>] {
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text {
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" if paren == 0 && bracket == 0 => return &tokens[..index],
+            _ => {}
+        }
+    }
+    tokens
+}
+
+/// End of a signature span: before a trailing `;`, otherwise the last syntax
+/// token end (excludes trailing trivia).
+pub(crate) fn signature_end(header: &[SyntaxToken<'_>], range_end: u32) -> u32 {
+    match header.last() {
+        Some(token) if token.text == ";" => token.span.start,
+        Some(token) => token.span.end,
+        None => range_end,
+    }
+}
+
+/// Identifier token immediately after the first token whose text is one of
+/// `keywords` (or the first identifier token when `keywords` is empty).
+pub(crate) fn name_after_keyword<'a>(
+    header: &[SyntaxToken<'a>],
+    keywords: &[&str],
+) -> Option<SyntaxToken<'a>> {
+    if keywords.is_empty() {
+        return header.iter().copied().find(|token| token.is_identifier);
+    }
+    let start = header
+        .iter()
+        .position(|token| keywords.contains(&token.text))?;
+    header[start + 1..]
+        .iter()
+        .copied()
+        .find(|token| token.is_identifier)
+}
+
+/// Extend a declaration start backwards over same-line modifier keywords
+/// (which the generated lexers intentionally keep as trivia tokens).
+pub(crate) fn modifier_start(source: &str, base: u32, modifiers: &[&str]) -> u32 {
+    let bytes = source.as_bytes();
+    let mut pos = (base as usize).min(bytes.len());
+    let mut start = pos;
+    loop {
+        let mut scan = pos;
+        while scan > 0 && matches!(bytes[scan - 1], b' ' | b'\t') {
+            scan -= 1;
+        }
+        if scan == 0 || matches!(bytes[scan - 1], b'\n' | b'\r') {
+            break;
+        }
+        let end = scan;
+        while scan > 0 && (bytes[scan - 1].is_ascii_alphanumeric() || bytes[scan - 1] == b'_') {
+            scan -= 1;
+        }
+        if scan == end {
+            break;
+        }
+        let word = &source[scan..end];
+        if modifiers.contains(&word) {
+            start = scan;
+            pos = scan;
+        } else {
+            break;
+        }
+    }
+    u32::try_from(start).unwrap_or(base)
+}
+
+/// Signature end before a top-level body delimiter (`{` or `=>`), trimming
+/// trailing whitespace so trailing trivia modifiers (for example C++ `const`,
+/// `noexcept`, `override` or Java/C# method modifiers) remain inside the
+/// signature. Falls back to [`signature_end`] when no body delimiter exists.
+pub(crate) fn header_signature_end(
+    source: &str,
+    tokens: &[SyntaxToken<'_>],
+    range_end: u32,
+) -> u32 {
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    for token in tokens {
+        match token.text {
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" | "=>" if paren == 0 && bracket == 0 => {
+                let mut end = token.span.start;
+                let bytes = source.as_bytes();
+                while end > 0 && bytes[(end - 1) as usize].is_ascii_whitespace() {
+                    end -= 1;
+                }
+                return end;
+            }
+            _ => {}
+        }
+    }
+    signature_end(header_before_body(tokens), range_end)
+}

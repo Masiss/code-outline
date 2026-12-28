@@ -9,6 +9,8 @@ pub(crate) mod decl_lowering;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod decl_scan;
 #[cfg(feature = "grammar-dev")]
+pub(crate) mod decl_tokens;
+#[cfg(feature = "grammar-dev")]
 pub(crate) mod generated;
 pub(crate) mod outline_stream;
 #[cfg(feature = "grammar-dev")]

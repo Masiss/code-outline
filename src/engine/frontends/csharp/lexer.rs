@@ -22,7 +22,7 @@ const KEYWORDS: &[&str] = &[
     "record",
     "delegate",
 ];
-const MODIFIERS: &[&str] = &[
+pub(super) const MODIFIERS: &[&str] = &[
     "public",
     "private",
     "protected",

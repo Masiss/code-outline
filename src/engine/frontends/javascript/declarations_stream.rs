@@ -268,6 +268,11 @@ pub(super) fn scan_js_header(stream: &mut TokenStream<'_>) -> Option<(u32, u32)>
         let token = stream.peek()?;
         let text = stream.text(token);
         if parens == 0 && brackets == 0 {
+            if text == "{" && angles > 0 {
+                let end = skip_balanced_braces(stream)?;
+                sig_end = end;
+                continue;
+            }
             if text == "{" && in_return_type && expect_type_token {
                 let end = skip_balanced_braces(stream)?;
                 sig_end = end;

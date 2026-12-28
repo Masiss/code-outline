@@ -401,10 +401,30 @@ pub(crate) fn core_language_id(language: Language) -> Option<&'static str> {
         Language::Python => Some("python"),
         Language::TypeScript => Some("typescript"),
         #[cfg(feature = "grammar-dev")]
-        Language::Rust => Some("rust-generated"),
+        Language::C => Some("c-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Cpp => Some("cpp-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::CSharp => Some("csharp-generated"),
         #[cfg(feature = "grammar-dev")]
         Language::Go => Some("go-generated"),
-        _ => None,
+        #[cfg(feature = "grammar-dev")]
+        Language::Java => Some("java-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Rust => Some("rust-generated"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Vue => Some("vue"),
+        #[cfg(feature = "grammar-dev")]
+        Language::Svelte => Some("svelte"),
+        #[cfg(not(feature = "grammar-dev"))]
+        Language::C
+        | Language::Cpp
+        | Language::CSharp
+        | Language::Go
+        | Language::Java
+        | Language::Rust
+        | Language::Vue
+        | Language::Svelte => None,
     }
 }
 

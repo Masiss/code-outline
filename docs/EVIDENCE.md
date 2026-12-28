@@ -1572,3 +1572,17 @@ identical); reverted, no source effect. Receipt
   `suites-qualification-dev.log` sha256 `e15f071305a46d5fdbdc09bde1296516b1c2f40863a44e2d455657276f936336`.
 - Development-only baseline; no PRODUCT gate/milestone status change, M32 OPEN.
 - `tools-check.log` sha256 `00609c576990a542b8124bf8f512021dbfa3661bb31154abf30d52b17b2e0fea` (exit 0).
+
+## Wave 1 Core L1/L2 foundation evidence (2026-12-28)
+
+- Receipts under ignored `.cache/wave1/`:
+  `tools-check.log` sha256
+  `f3777b8893bb9b0b80a33a60c6a22b528475cf8b29b44a54d7742de8e1630f8b` (exit 0,
+  includes new grammar-dev frontend suites and application+grammar-dev Core
+  runtime suites); `matrix-application-grammar-dev.md` sha256
+  `5c7cfb7368440e3c48b81a03d237510055c77514314ab657fc72b8802658e29e`
+  (Wave 0 harness rerun: all 11 primary lowerings present, runtime
+  IncrementalCore all 11).
+- Expected-facts conformance tests: `tests/wave1_l2_conformance.rs` (10 passed),
+  `tests/wave1_core_runtime.rs` (1 passed). Development evidence only; formal
+  PRODUCT qualification unchanged; M32 OPEN.

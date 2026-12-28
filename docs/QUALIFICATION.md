@@ -1251,3 +1251,36 @@ for the actual matrix and architectural inconsistencies.
   7 passed. Corrected stale `python_gap.py` fixture (match guards supported;
   replaced with `as` pattern gap). Canonical `check.sh` currently omits these
   grammar-dev frontend suites; recorded as verification gap.
+
+### Wave 1 — Core L1/L2 foundation (2026-12-28)
+
+Development/regression record, **not** formal PRODUCT qualification; product
+gates unchanged, M32 remains **OPEN**. See
+[research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md).
+
+- Primary Core declaration lowering now exists for all 11 languages under
+  `grammar-dev` (C 12, C++ 15, Java 16, C# 14, Vue/Svelte 15 script-mapped;
+  Rust corrected from 34 bogus identifier facts to 9 real facts; TS generic
+  header signature fixed; Go interface method name node restored).
+  C struct/union bodies now parse member declarations.
+- `ApplicationRuntime` uses Core backend for all 11 languages under
+  `application,grammar-dev` (query/declarations/edit verified), while default
+  `outline`/`application` behavior remains JS/TS/Python Core + legacy outline
+  for eight languages.
+- New expected-facts conformance tests: `wave1_l2_conformance` 10 passed,
+  `wave1_core_runtime` 1 passed; all 16 application integration targets under
+  `application,grammar-dev` 120 passed; grammar-dev frontend/qualification
+  suites passed (including release `core_grammar_qualification` 7/7).
+- Verification gap closed in existing gate: `tools/check.sh` now runs the
+  grammar-dev frontend conformance and application+grammar-dev Core runtime
+  suites; `AGENTS.md` updated. Canonical `tools/check.sh` exit 0 on final
+  source (`.cache/wave1/tools-check.log` sha256
+  `f3777b8893bb9b0b80a33a60c6a22b528475cf8b29b44a54d7742de8e1630f8b`).
+- Alternatives assessed: `javascript-generated` lowering hook removed (returned
+  None on supported fixture; not runtime-selected); JS/Python-generated remain
+  opt-in grammar-dev research alternatives with no parity investment.
+- Remaining gaps recorded: Rust fields/enum variants, C/C++/Java/C# enum
+  members, Python class attrs/module bindings, schema `name` field nodes for
+  C/C++/Java/C# type names, Vue/Svelte duplicate script parse, diagnostics-only
+  summary lowering for TS generic functions, formal L1–L4 qualification still
+  NOT MEASURED.

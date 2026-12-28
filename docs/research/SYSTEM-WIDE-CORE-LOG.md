@@ -4893,3 +4893,16 @@ Core remain restricted to JS/TS/Python/Go/Rust with JS-generated lowering
 returning None on its fixture; C/C++/Java/C#/Vue/Svelte runtime is legacy
 outline/query-unsupported; canonical `tools/check.sh` omits grammar-dev
 frontend suites. Formal qualification unchanged; M32 OPEN.
+
+## Wave 1 — Uniform Core L1/L2 foundation (2026-12-28)
+
+Implemented finite Wave 1 on top of Wave 0 (`0cc9dc5`): declaration lowering
+for all 11 primary frontends (language-owned token-header lowerer for
+C/C++/Java/C# validated via shared `decl_tokens`; Vue/Svelte script-region
+delegation; Rust bogus-token-name bug fixed; TS generic header fix; Go
+method-name grammar fix; C struct/union member parsing), Core runtime
+integration for all 11 under `grammar-dev`, common expected-facts conformance
+tests, and canonical gate coverage of existing grammar-dev frontend suites.
+Details, conformance delta, trade-offs, remaining gaps and verification:
+[WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](WAVE1-CORE-L1-L2-FOUNDATION-20261228.md).
+Alternatives assessed; no product gate/milestone change; M32 OPEN.

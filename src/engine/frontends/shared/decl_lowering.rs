@@ -29,6 +29,18 @@ pub(crate) trait SchemaDeclarationRules: Send + Sync {
         false
     }
 
+    /// Optional language-specific signature end (exclusive). Returning
+    /// `None` keeps the shared body-field/range fallback.
+    fn scope_signature_end(
+        &self,
+        _spec: &LanguageSpec,
+        _source: &str,
+        _node: &GreenNode,
+        _base: u32,
+    ) -> Option<u32> {
+        None
+    }
+
     /// Whether an unclassified container node should be traversed.
     fn descend(&self, _spec: &LanguageSpec, node: &GreenNode) -> bool {
         let _ = node;
@@ -97,20 +109,11 @@ fn identifier_spans(
         out.push(Span::new(base, base.saturating_add(node.width)));
         return;
     }
+    let _ = source;
     let mut offset = base;
     for child in node.children.as_slice() {
         match child {
-            GreenChild::Token(token) => {
-                let span = Span::new(offset, offset.saturating_add(token.width));
-                offset = span.end;
-                let is_ident = spec.token_name(token.kind) == Some("ident");
-                let valid = source
-                    .get(span.start as usize..span.end as usize)
-                    .is_some_and(|text| !text.is_empty());
-                if is_ident && valid && !token.is_trivia() {
-                    out.push(span);
-                }
-            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
             GreenChild::Node { node: child, .. } => {
                 identifier_spans(spec, source, child, offset, out);
                 offset = offset.saturating_add(child.width);
@@ -130,13 +133,7 @@ fn name_spans(
     let mut offset = base;
     for child in node.children.as_slice() {
         match child {
-            GreenChild::Token(token) => {
-                let span = Span::new(offset, offset.saturating_add(token.width));
-                offset = span.end;
-                if spec.token_name(token.kind) == Some("ident") {
-                    out.push(span);
-                }
-            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
             GreenChild::Node { field, node: child } => {
                 if *field == name_field {
                     identifier_spans(spec, source, child, offset, &mut out);
@@ -194,7 +191,10 @@ fn walk<R: SchemaDeclarationRules>(
                 | DeclarationFactKind::Enum
                 | DeclarationFactKind::Module
         ) {
-            body_start(node, base, body_field).unwrap_or(range.end)
+            rules
+                .scope_signature_end(spec, source, node, base)
+                .or_else(|| body_start(node, base, body_field))
+                .unwrap_or(range.end)
         } else {
             range.end
         };

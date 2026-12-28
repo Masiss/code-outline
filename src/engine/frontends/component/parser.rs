@@ -234,7 +234,7 @@ pub(crate) fn parse_component_item(
     })
 }
 
-fn script_language(open_text: &str) -> (Option<&'static str>, Option<&'static str>) {
+pub(super) fn script_language(open_text: &str) -> (Option<&'static str>, Option<&'static str>) {
     match attribute_value(open_text, "lang") {
         None => (Some("javascript"), None),
         Some(value) => match value.to_ascii_lowercase().as_str() {
@@ -371,6 +371,12 @@ pub(crate) fn component_regions<K: ComponentLanguage>(source: &str) -> Vec<Docum
 impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
     fn spec(&self) -> &'static crate::engine::schema::LanguageSpec {
         K::SPEC
+    }
+
+    fn declaration_lowering(
+        &self,
+    ) -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
+        Some(super::declarations::lowering())
     }
 
     fn tokenize(&self, source: &str) -> LexedSource {

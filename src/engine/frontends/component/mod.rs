@@ -1,6 +1,7 @@
 //! Mixed-language document frontends (Vue, Svelte) over shared region lexing,
 //! embedded JS/TS routing, source mapping and recovery.
 
+pub(crate) mod declarations;
 pub(crate) mod lexer;
 pub(crate) mod parser;
 pub(crate) mod template;

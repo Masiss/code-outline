@@ -1,6 +1,7 @@
 //! Generated java subset frontend (grammar-dev): shared declaration lexer,
 //! schema, checked-in package artifact and simple-generated adapter.
 
+mod declarations;
 pub mod generated;
 pub mod lexer;
 pub mod schema;
@@ -53,5 +54,9 @@ impl SimpleGeneratedLanguage for JavaGenerated {
 
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
+    }
+
+    fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
+        Some(&declarations::JAVA_DECLARATION_LOWERING)
     }
 }

@@ -850,6 +850,7 @@ fn runtime_shared_source_open_reuses_allocation_and_tracks_revision() {
     }
 }
 
+#[cfg(not(feature = "grammar-dev"))]
 #[test]
 fn outline_runtime_shares_parsed_artifacts_without_deep_clone() {
     use std::sync::Arc;

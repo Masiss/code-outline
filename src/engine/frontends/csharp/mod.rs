@@ -1,6 +1,7 @@
 //! Generated C# subset frontend (grammar-dev): shared simple-generated adapter,
 //! lossless lexer, schema and checked-in package artifact.
 
+mod declarations;
 pub mod generated;
 pub mod lexer;
 pub mod schema;
@@ -47,5 +48,9 @@ impl SimpleGeneratedLanguage for CSharpGenerated {
     }
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
+    }
+
+    fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
+        Some(&declarations::CSHARP_DECLARATION_LOWERING)
     }
 }

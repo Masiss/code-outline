@@ -8,7 +8,9 @@ Evidence, decisions and dated reports are records, not parallel guidance.
 
 **Current checkpoint:** implementation through M32 (`a5cb006`), docs close
 `f9f7551`, plus post-checkpoint-96 language-breadth development campaign
-(2026-12-28; see [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md));
+(2026-12-28; see [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md))
+and Wave 1 Core L1/L2 foundation
+(2026-12-28; see [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md));
 default feature `outline`. This document describes current source,
 not the 0.1 target. M31 mandatory gates passed on their audited checkpoint;
 M32 remains OPEN/NOT PASS and historical campaign verdicts are unchanged. The
@@ -117,8 +119,8 @@ library source.
 | Language | Default `outline` | `application` runtime | `grammar-dev` engine |
 |---|---|---|---|
 | JavaScript, TypeScript, Python | Legacy outline + procedural engine frontend (`javascript`, `typescript`, `python`) | Incremental Core | Procedural + opt-in generated JS/Python frontends |
-| Rust, C, C++, Java, C#, Go | Legacy outline only | `ApplicationRuntime` Core backend for Rust and Go under `grammar-dev`; legacy outline (`OutlineOnly`) for C/C++/Java/C# | Opt-in generated frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) with frontend-owned schema-driven declaration lowering for Go/Rust |
-| Vue, Svelte | Legacy component outline | Legacy outline backend | Component frontends with shared parsed template markup, explicit opaque style regions and embedded JS/TS routing |
+| Rust, C, C++, Java, C#, Go | Legacy outline only | `ApplicationRuntime` Core backend for all six under `grammar-dev`; legacy outline (`OutlineOnly`) when `grammar-dev` is not built | Opt-in generated frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) with declaration lowering on every primary frontend (shared schema-field lowerer for Go/Rust; language-owned token-header lowerer for C/C++/Java/C#) |
+| Vue, Svelte | Legacy component outline | Legacy outline backend when `grammar-dev` is not built; Core component backend with script-delegated declaration lowering under `grammar-dev` | Component frontends with shared parsed template markup, explicit opaque style regions, embedded JS/TS routing and script-region declaration lowering |
 
 Generated frontends are bounded subsets, not full-language or Tree-sitter
 parity; Go now uses structured canonical LR(1) tables with contextual brace
@@ -149,7 +151,7 @@ custom frontends validate their `LanguageSpec` on registration.
 | `src/engine/grammar/semantics/` | Canonical CoreTree semantic path plus the non-production `SemanticTree`/`parse_semantic*` qualification spike. |
 | `src/engine/js_lex/` | Shared dependency-free JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export. |
 | `src/engine/frontends/javascript/outline_projection/`, `src/engine/frontends/python/outline_projection/` | Frontend-owned streaming JS/TS and Python declaration projections over shared token/cursor ABI (`engine::frontends::shared::outline_stream`) emitting neutral `DeclarationFact`s and spans; legacy `frontends/js_ts/outline/` and `src/python/` are thin compatibility adapters to legacy outline result types. |
-| `src/engine/frontends/` | Procedural JS/TS/Python frontends; generated JS/Python/Go/Rust/C#/C/C++/Java subsets; Vue/Svelte/component frontends; shared generated/declaration helpers. |
+| `src/engine/frontends/` | Procedural JS/TS/Python frontends; generated JS/Python/Go/Rust/C#/C/C++/Java subsets; Vue/Svelte/component frontends; shared generated/declaration helpers (`shared/decl_lowering.rs` schema-field lowering, `shared/decl_tokens.rs` token-header helper, `component/declarations.rs` script-region delegation). |
 | `src/engine/regions.rs`, `mixed.rs` | Document-region descriptors, embedded-language parse routing, source maps and mapped queries. |
 | `src/engine/e1_tooling.rs`, `grammar/runtime/compact*`, `kernel.rs`, `closure.rs`, `e1_*` | Qualification/research support; non-canonical variants only through `grammar::research`. |
 | `integrations/pi/`, `integrations/pi-helper/` | Separate opt-in Pi extension and Rust JSONL sidecar; no Pi dependency in the library. Helper context/outline responses reuse the live document's cached parsed outline and materialize only focus/first declarations. |
@@ -520,10 +522,19 @@ contracts below and in tests are their current enforcement points.
   projection, checkpoint and session paths. Shared schema-driven declaration
   lowering (`shared/decl_lowering.rs`) extracts names only from schema `name`
   field nodes, derives signatures/ranges/parents and refuses to descend into
-  function bodies; language modules supply only classification (`go/` and
-  `rust/` currently opt in). The Go generated grammar exposes declaration names
-  as identifier field nodes and uses a frontend-owned deterministic ambiguity
-  resolver for `(*T)(args)` conversion/call syntax.
+  function bodies; language modules supply only classification (Go/Rust).
+  C/C++/Java/C# use language-owned lowering over their token-header subset
+  grammars with shared `shared/decl_tokens.rs` helpers (validated across the
+  four declaration-header grammar families), widening ranges over same-line
+  modifier trivia and preserving template/annotation boundaries without forcing
+  a uniform grammar representation. Vue/Svelte document lowering delegates
+  embedded `<script>` regions to the existing JS/TS Core frontends and remaps
+  spans into document coordinates. `javascript-generated`/`python-generated`
+  remain opt-in grammar-dev alternatives (no runtime selection and no
+  declaration-lowering parity investment in Wave 1). The Go generated grammar
+  exposes declaration names as identifier field nodes and uses a
+  frontend-owned deterministic ambiguity resolver for `(*T)(args)`
+  conversion/call syntax.
 - Two real independent frontend pilots and conformance/oracle harnesses exist;
   multi-agent package isolation and a public plugin ABI are not implemented and
   must not be claimed. Frontend onboarding evidence cannot rely on toy adapters.
@@ -663,8 +674,14 @@ once, including explicit rollback/preservation on budget exhaustion and
 cancellation (T5/T6, ARCH-13). Returned `ApplicationSnapshot` is detached DTO (no tree/session/source
 ownership). Close releases accounting/session. Default caps: 8 open documents,
 4 MiB live source, 1 MiB per source plus core parse limits. Default incremental
-Core backend: JS/TS/Python; other languages legacy outline and must remain
-`OutlineOnly`, never synthetic `Complete`. `ApplicationRuntime::new` retains
+Core backend: JS/TS/Python. With `grammar-dev` built, all 11 languages route to
+their Core frontend (including C/C++/Java/C#/Vue/Svelte) and lower declaration
+facts from the clean Core tree; without `grammar-dev`, the other eight
+languages remain legacy outline (`OutlineOnly`), never synthetic `Complete`.
+Vue/Svelte Core declaration facts delegate embedded script regions to JS/TS
+lowering and remap spans to document coordinates (script payloads are parsed
+for lowering, a documented consolidation candidate with mixed-region parse
+reuse). `ApplicationRuntime::new` retains
 full Core trees for query/evidence; `ApplicationRuntime::diagnostics_only`
 uses `DiagnosticSession` summary state/fallback for clean documents while
 preserving same status/diagnostics/declarations and lazy query materialization;
@@ -963,11 +980,14 @@ until independent qualification (see gap matrix and owner decision).
   include labels/JSX/TS/tagged templates; Go is complete on its frozen corpus
   but channels/select/generics remain explicitly bounded, and C/C++/Java/C#
   bodies/headers remain balanced-token subsets without schema-field declaration
-  names. Vue/Svelte template/style are opaque regions. Language-breadth
-  campaign evidence (Go/Python-generated/C++ corpus completeness, Go/Rust
-  declaration lowering and Core runtime, small-document lex convergence) is
-  recorded in
-  [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md).
+  names (declaration facts are lowered by language-owned token-header modules;
+  Rust struct fields/enum variants, C/C++/Java/C# enum members and Python
+  class attributes/module bindings are not yet declaration facts). Vue/Svelte
+  template/style remain bounded; style is not a structured declaration source.
+  Language-breadth campaign evidence is in
+  [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);
+  Wave 1 Core L1/L2 conformance and remaining gaps are in
+  [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md).
 - Resolution is bounded lexical/import-candidate based: unbound identifiers,
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro

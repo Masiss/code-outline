@@ -111,16 +111,20 @@ fn revisioned_runtime_opens_core_and_outline_backends_and_rejects_stale_requests
     let fallback = runtime
         .open(Language::C, "int work(void) { return 0; }\n")
         .unwrap();
-    assert_eq!(fallback.backend, SessionBackend::LegacyOutline);
-    assert_eq!(fallback.status, AppParseStatus::OutlineOnly);
-    assert!(matches!(
-        runtime.query(
-            fallback.document_id,
-            fallback.revision,
-            &SyntaxQuery::single(Pattern::any_node()),
-        ),
-        Err(ApplicationError::UnsupportedCapability { .. })
-    ));
+    if cfg!(feature = "grammar-dev") {
+        assert_eq!(fallback.backend, SessionBackend::IncrementalCore);
+    } else {
+        assert_eq!(fallback.backend, SessionBackend::LegacyOutline);
+        assert_eq!(fallback.status, AppParseStatus::OutlineOnly);
+        assert!(matches!(
+            runtime.query(
+                fallback.document_id,
+                fallback.revision,
+                &SyntaxQuery::single(Pattern::any_node()),
+            ),
+            Err(ApplicationError::UnsupportedCapability { .. })
+        ));
+    }
     assert!(
         runtime
             .declarations(fallback.document_id, fallback.revision)
@@ -286,8 +290,7 @@ fn all_eleven_language_modes_keep_expected_backends_and_candidate_ranges() {
         let uses_core = matches!(
             language,
             Language::JavaScript | Language::TypeScript | Language::Python
-        ) || (cfg!(feature = "grammar-dev")
-            && matches!(language, Language::Rust | Language::Go));
+        ) || cfg!(feature = "grammar-dev");
         if uses_core {
             assert_eq!(opened.backend, SessionBackend::IncrementalCore);
         } else {
