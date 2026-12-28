@@ -335,6 +335,12 @@ impl<'a> JsParser<'a> {
                             prop_children.push(Self::token_child(name));
                         }
                     }
+                    if self.at("<")
+                        && let Some(type_params) =
+                            self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)
+                    {
+                        type_params.push_to(&mut prop_children, 0);
+                    }
                     if self.at("(")
                         && let Some(params) = self.build_raw_balanced_node(
                             budget,
@@ -391,8 +397,14 @@ impl<'a> JsParser<'a> {
                     if let Some(value) = self.build_precedence(buffer, budget, 0) {
                         value.push_to(&mut prop_children, FIELD_VALUE);
                     }
-                } else if self.at("(") {
+                } else if self.at("(") || (self.at("<") && self.typescript) {
                     // Method shorthand: keep parameter/body tokens in the tree.
+                    if self.at("<")
+                        && let Some(type_params) =
+                            self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)
+                    {
+                        type_params.push_to(&mut prop_children, 0);
+                    }
                     if let Some(params) = self.build_raw_balanced_node(
                         budget,
                         "(",

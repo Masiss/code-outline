@@ -702,7 +702,7 @@ fn typescript_bom_is_trivia_and_truncated_conditional_is_recovered() {
 fn typescript_export_import_and_accessor_return_types_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("typescript").expect("frontend");
-    let source = "export import w = require('./w1');\nexport const obj = {\n  get x(): string { return ''; },\n  set x(v: string) {},\n};\nlet definite!: number;\nOUTER: while (true) { break OUTER; }\nconst asserted = <\"foo\">\"foo\";\nconst nested = expectTypeOf<Record<string, Array<number>>>().toEqualTypeOf<Record<string, Array<number>>>();\nconst fnTyped = function(x: number): number { return x; };\nclass Decorated { @dec get #value(): number { return 1; } }\n";
+    let source = "export import w = require('./w1');\nexport const obj = {\n  get x(): string { return ''; },\n  set x(v: string) {},\n};\nlet definite!: number;\nOUTER: while (true) { break OUTER; }\nconst asserted = <\"foo\">\"foo\";\nconst nested = expectTypeOf<Record<string, Array<number>>>().toEqualTypeOf<Record<string, Array<number>>>();\nconst fnTyped = function(x: number): number { return x; };\nclass Decorated { @dec get #value(): number { return 1; } }\nconst build = { addAsyncThunk<Returned, ThunkArg extends object = {}>(x: Returned): ThunkArg { return x as any; } };\n";
     let result = parse(
         frontend,
         source,

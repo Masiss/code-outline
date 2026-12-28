@@ -5087,3 +5087,9 @@ incremental 600/600 unchanged. No B PASS.
 Fixed dropped colon token in function-expression return annotations and class-
 member decorator parsing; TS valid clean rises to 104/120. Malformed 660/660
 and incremental 600/600 unchanged. No B PASS.
+
+### Wave 8 TypeScript object generic-method step (2026-12-28)
+
+Added generic type parameters on object-literal method shorthand; TS valid
+clean rises 105/120. Malformed 660/660 and incremental 600/600 unchanged.
+No B PASS.
