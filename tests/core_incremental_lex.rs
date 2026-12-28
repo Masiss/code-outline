@@ -778,7 +778,8 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
         .apply_edit(Edit::new(code_at, code_at + 1, "g"))
         .expect("middle identifier code edit");
     assert_eq!(session.source().as_ref(), code_new);
-    assert!(result.work.bytes_reparsed > 0);
+    assert_eq!(result.work.bytes_reparsed, 0);
+    assert!(result.work.reused_nodes > 0);
     let fresh = parse(
         frontend,
         &code_new,
@@ -847,5 +848,77 @@ fn python_append_after_indented_items_matches_fresh_with_layout_boundaries() {
             .tree
             .validate_lossless(&after)
             .expect("lossless tree");
+    }
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn same_token_content_substitution_reuses_tree_for_generated_frontends() {
+    use code_outline::engine::registry::find;
+    let cases = [
+        (
+            "java-generated",
+            "class Demo {\n    static int marker = 1000;\n    static int run(int x) { return marker + x; }\n}\n",
+            "marker",
+            "markex",
+        ),
+        (
+            "csharp-generated",
+            "class Demo {\n    public static int marker = 1000;\n    public static int Run(int x) { return marker + x; }\n}\n",
+            "marker",
+            "markex",
+        ),
+        (
+            "c-generated",
+            "int marker = 1000;\nint run(int x) { return marker + x; }\n",
+            "marker",
+            "markex",
+        ),
+        (
+            "go-generated",
+            "package p\nvar marker = 1000\nfunc run(x int) int { return marker + x }\n",
+            "marker",
+            "markex",
+        ),
+        (
+            "rust-generated",
+            "const marker: i32 = 1000;\nfn run(x: i32) -> i32 { marker + x }\n",
+            "marker",
+            "markex",
+        ),
+    ];
+    for (frontend_id, source, old, new) in cases {
+        let frontend = find(frontend_id).expect("frontend");
+        let mut session = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source,
+            ParseLimits::default(),
+        )
+        .expect("open");
+        let at = source.find(old).expect("marker") as u32;
+        let edited = source.replacen(old, new, 1);
+        let result = session
+            .apply_edit(Edit::new(at, at + old.len() as u32, new))
+            .expect("edit");
+        assert_eq!(session.source().as_ref(), edited, "{frontend_id}");
+        assert_eq!(result.work.reparsed_tokens, 0, "{frontend_id}");
+        assert_eq!(result.work.bytes_reparsed, 0, "{frontend_id}");
+        assert!(result.work.reused_nodes > 0, "{frontend_id}");
+        let fresh = parse(
+            frontend,
+            &edited,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .expect("fresh");
+        assert_eq!(result.status, fresh.status, "{frontend_id}");
+        assert_eq!(result.diagnostics, fresh.diagnostics, "{frontend_id}");
+        assert_eq!(
+            result.tree.structural_dump(),
+            fresh.tree.structural_dump(),
+            "{frontend_id}"
+        );
+        result.tree.validate_lossless(&edited).unwrap();
     }
 }

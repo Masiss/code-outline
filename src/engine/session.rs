@@ -284,36 +284,6 @@ impl IncrementalSession {
         self.tree.stats()
     }
 
-    fn rolled_back_result(&self, status: ParseStatus, work: WorkCounters) -> CoreParseResult {
-        CoreParseResult {
-            language_id: self.frontend.spec().id,
-            plan: self.plan,
-            tree: self.tree.clone(),
-            diagnostics: self.diagnostics.clone(),
-            ambiguity_forests: self.ambiguity_forests.clone(),
-            opaque_regions: self.opaque_regions.clone(),
-            source_map: self.source_map.clone(),
-            status,
-            work,
-        }
-    }
-
-    fn cancelled_result(&self, work: WorkCounters) -> CoreParseResult {
-        self.rolled_back_result(ParseStatus::Cancelled, work)
-    }
-
-    fn restore_lex_after_rollback(&mut self, lex_document_touched: bool) {
-        if let Some(state) = self.parser_state.as_mut() {
-            state.reset();
-        }
-        if lex_document_touched {
-            let restored = self.frontend.tokenize_document(&self.source);
-            if validate_lossless_tokens(&self.source, &restored.lexed.tokens).is_ok() {
-                self.lex_document = restored;
-            }
-        }
-    }
-
     fn apply_edit_inner(
         &mut self,
         edit: Edit,
@@ -342,6 +312,9 @@ impl IncrementalSession {
         };
         if new_source.len() > u32::MAX as usize {
             return Err(EngineError::SourceTooLarge);
+        }
+        if let Some(result) = self.try_apply_token_substitution(&new_source, &edit) {
+            return Ok(result);
         }
 
         let old_token_count = self.lex_document.lexed.tokens.len();
