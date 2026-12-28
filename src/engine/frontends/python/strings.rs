@@ -118,10 +118,11 @@ fn scan_formatted_string(
         if byte == b'}' {
             if bytes.get(index + 1) == Some(&b'}') {
                 index += 2;
-            } else {
-                index += 1;
+                continue;
             }
-            continue;
+            // A single `}` outside an interpolation is a syntax error in
+            // Python f-strings; stop so the lexer emits UnclosedDelimiter.
+            return (index, false);
         }
         index += 1;
     }

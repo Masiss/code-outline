@@ -67,6 +67,11 @@ impl SimpleGeneratedLanguage for CppGenerated {
                 source, tokens,
             ),
         );
+        diagnostics.extend(
+            crate::engine::frontends::shared::decl_scan::invalid_at_token_diagnostics(
+                source, tokens,
+            ),
+        );
         diagnostics
     }
 

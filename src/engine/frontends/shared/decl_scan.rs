@@ -235,6 +235,21 @@ pub(crate) fn trailing_operator_diagnostics(
     diagnostics
 }
 
+/// Flag standalone `@` punctuation outside strings/comments/directives.
+/// This is never valid C/C++ syntax and would otherwise be accepted by the
+/// bounded token-group item grammar as Complete.
+pub(crate) fn invalid_at_token_diagnostics(
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+    use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
+    tokens
+        .iter()
+        .filter(|token| !token.is_trivia() && token.text(source) == "@")
+        .map(|token| CoreDiagnostic::new(DiagnosticKind::UnexpectedToken, token.span))
+        .collect()
+}
+
 pub(crate) fn preprocessor_diagnostics(
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],
@@ -289,6 +304,38 @@ pub(crate) fn preprocessor_diagnostics(
                 q += 1;
             }
             let name = &source[name_start..q];
+            if name.is_empty() {
+                // Numeric line markers (`# 1 "file"`) and null directives are
+                // allowed; nothing to validate here.
+            } else if !matches!(
+                name,
+                "if" | "ifdef"
+                    | "ifndef"
+                    | "elif"
+                    | "elifdef"
+                    | "elifndef"
+                    | "else"
+                    | "endif"
+                    | "define"
+                    | "undef"
+                    | "include"
+                    | "include_next"
+                    | "import"
+                    | "line"
+                    | "error"
+                    | "warning"
+                    | "pragma"
+                    | "embed"
+                    | "ident"
+                    | "sccs"
+                    | "assert"
+                    | "unassert"
+            ) {
+                diagnostics.push(CoreDiagnostic::new(
+                    DiagnosticKind::UnexpectedToken,
+                    Span::new(name_start as u32, q as u32),
+                ));
+            }
             if matches!(name, "if" | "ifdef" | "ifndef") {
                 conditional_starts.push(line_start);
             } else if name == "endif" {

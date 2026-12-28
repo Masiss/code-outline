@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const sfcPath = '/home/masis/deepseek-harness/node_modules/.bun/@vue+compiler-sfc@3.5.42/node_modules/@vue/compiler-sfc';
+const sfcPath = '/home/masis/app/file-manager/node_modules/@vue/compiler-sfc';
 const sfc = require(sfcPath);
 let failed = 0;
 for (const file of process.argv.slice(2)) {

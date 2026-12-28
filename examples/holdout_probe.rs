@@ -2,6 +2,7 @@
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::frontend::{ParsePlan, parse};
+use code_outline::engine::mixed::parse_mixed;
 use code_outline::engine::registry::find;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
@@ -76,16 +77,39 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
             let path = base.join("valid").join(rel);
             let source = std::fs::read_to_string(&path)
                 .map_err(|e| format!("read {}: {e}", path.display()))?;
-            let result = parse(
+            let mut result = parse(
                 frontend,
                 &source,
                 ParsePlan::FullSyntax,
                 ParseLimits::default(),
             )
             .map_err(|e| format!("parse {}: {e:?}", path.display()))?;
+            let mut mixed_unqualified = false;
+            if matches!(language.as_str(), "vue" | "svelte") {
+                let mixed = parse_mixed(
+                    frontend,
+                    &source,
+                    ParsePlan::FullSyntax,
+                    ParseLimits::default(),
+                )
+                .map_err(|e| format!("mixed {}: {e:?}", path.display()))?;
+                for embedded in &mixed.regions {
+                    if embedded.unsupported.is_some() {
+                        mixed_unqualified = true;
+                    }
+                    if let Some(region) = &embedded.result
+                        && (region.status != ParseStatus::Complete
+                            || !region.diagnostics.is_empty())
+                        && result.status == ParseStatus::Complete
+                    {
+                        result.status = ParseStatus::Recovered;
+                    }
+                }
+            }
             let clean = result.status == ParseStatus::Complete
                 && result.diagnostics.is_empty()
-                && result.opaque_regions.is_empty();
+                && result.opaque_regions.is_empty()
+                && !mixed_unqualified;
             if clean {
                 complete_clean += 1;
             }
@@ -98,7 +122,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 ParseStatus::Partial(_) => partial += 1,
                 _ => other += 1,
             }
-            if !result.opaque_regions.is_empty() {
+            if !result.opaque_regions.is_empty() || mixed_unqualified {
                 opaque_files += 1;
             }
             let l = result.tree.validate_lossless(&source).is_ok();
@@ -110,11 +134,22 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 schema += 1;
             }
             if !clean && failures.len() < 20 {
+                let first_diag = result.diagnostics.first().map(|d| {
+                    let start = d.span.start as usize;
+                    let end = (d.span.end as usize).min(source.len());
+                    json!({
+                        "kind": format!("{:?}", d.kind),
+                        "start": d.span.start,
+                        "end": d.span.end,
+                        "text": source.get(start..end).unwrap_or(""),
+                    })
+                });
                 failures.push(json!({
                     "path": rel,
                     "status": status_name(result.status),
                     "diagnostics": result.diagnostics.len(),
                     "opaque": result.opaque_regions.len(),
+                    "first_diag": first_diag,
                 }));
             }
         }
@@ -174,8 +209,28 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 ParseLimits::default(),
             )
             .map_err(|e| format!("parse {}: {e:?}", path.display()))?;
-            let is_detected =
-                result.status != ParseStatus::Complete || !result.diagnostics.is_empty();
+            let mut embedded_detected = false;
+            if matches!(language.as_str(), "vue" | "svelte") {
+                let mixed = parse_mixed(
+                    frontend,
+                    &source,
+                    ParsePlan::FullSyntax,
+                    ParseLimits::default(),
+                )
+                .map_err(|e| format!("mixed {}: {e:?}", path.display()))?;
+                for embedded in &mixed.regions {
+                    if embedded.unsupported.is_some()
+                        || embedded.result.as_ref().is_some_and(|region| {
+                            region.status != ParseStatus::Complete || !region.diagnostics.is_empty()
+                        })
+                    {
+                        embedded_detected = true;
+                    }
+                }
+            }
+            let is_detected = result.status != ParseStatus::Complete
+                || !result.diagnostics.is_empty()
+                || embedded_detected;
             if is_detected {
                 detected += 1;
             } else {

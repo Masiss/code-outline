@@ -365,6 +365,17 @@ impl Frontend for GeneratedGoFrontend {
         parse_generated_document_with(&language, source, tokens, plan, budget)
     }
 
+    fn document_validation_diagnostics(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+    ) -> Vec<CoreDiagnostic> {
+        let language = GoDocumentLanguage {
+            artifacts: artifacts(),
+        };
+        language.validation_diagnostics(source, tokens)
+    }
+
     fn open_session_state(&self) -> Option<Box<dyn SessionParseState>> {
         Some(Box::new(GeneratedEntrySessionState::new(Arc::new(
             GeneratedGoEntryAdapter,
@@ -411,6 +422,12 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
         let syntax: Vec<&LosslessToken> =
             tokens.iter().filter(|token| !token.is_trivia()).collect();
         let mut diagnostics = Vec::new();
+        if syntax.first().map(|token| token.text(source)) != Some("package") {
+            let span = syntax
+                .first()
+                .map_or_else(|| Span::new(0, 0), |token| token.span);
+            diagnostics.push(CoreDiagnostic::new(DiagnosticKind::MissingToken, span));
+        }
         for window in syntax.windows(2) {
             let left = window[0].text(source);
             let right = window[1].text(source);

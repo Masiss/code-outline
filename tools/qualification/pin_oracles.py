@@ -33,7 +33,7 @@ EXTRA_FILES = {
     "typescript_tsc": "/home/masis/.local/share/nvim/mason/packages/vue-language-server/node_modules/typescript/bin/tsc",
     "typescript_package_json": "/home/masis/.local/share/nvim/mason/packages/vue-language-server/node_modules/typescript/package.json",
     "vue_compiler_sfc_package": "/home/masis/app/file-manager/node_modules/@vue/compiler-sfc/package.json",
-    "vue_compiler_sfc_index": "/home/masis/deepseek-harness/node_modules/.bun/@vue+compiler-sfc@3.5.42/node_modules/@vue/compiler-sfc/dist/compiler-sfc.cjs.js",
+    "vue_compiler_sfc_index": "/home/masis/app/file-manager/node_modules/@vue/compiler-sfc/dist/compiler-sfc.cjs.js",
     "svelte_oracle_typescript_lib": "/home/masis/.local/share/zed/languages/typescript-language-server/node_modules/typescript/lib/typescript.js",
     "csharp_csc_dll": "/usr/share/dotnet/sdk/10.0.114/Roslyn/bincore/csc.dll",
     "csharp_ref_system_runtime": "/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.14/ref/net10.0/System.Runtime.dll",

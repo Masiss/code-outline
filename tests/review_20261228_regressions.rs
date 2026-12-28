@@ -644,3 +644,31 @@ fn holdout_incremental_recovered_and_validation_edits_match_fresh() {
         "zzzzzzzzzzz",
     );
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn generated_validation_rejects_invalid_tokens_directives_and_fstrings() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let cases = [
+        ("c-generated", "@@@\nint f(void) { return 1; }\n"),
+        ("cpp-generated", "#incl\nint f() { return 1; }\n"),
+        ("go-generated", "// only a comment\n"),
+        ("python", "x = f\"{value\"\n"),
+    ];
+    for (id, source) in cases {
+        let frontend = find(id).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .expect("parse");
+        assert!(
+            result.status != ParseStatus::Complete && !result.diagnostics.is_empty(),
+            "{id}: expected recovered/diagnostic result, got {:?} diags={}",
+            result.status,
+            result.diagnostics.len()
+        );
+    }
+}
