@@ -5075,3 +5075,9 @@ Malformed detection 660/660 and incremental 600/600 all 11 unchanged. No B PASS.
 Added TypeScript definite-assignment assertions, labels and `<T>expr` type
 assertions; TS valid holdout clean rises to 92/120. Malformed 660/660 and
 incremental 600/600 per language unchanged. No B PASS.
+
+### Wave 8 TypeScript generic-call coverage step (2026-12-28)
+
+Fixed nested generic `>>`/`>>>` and object-type type arguments in call/type-
+argument scanning; TS valid clean rises to 101/120. Malformed 660/660 and
+incremental 600/600 unchanged. No B PASS.

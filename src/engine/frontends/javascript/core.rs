@@ -455,17 +455,17 @@ impl<'a> JsParser<'a> {
         while let Some(text) = self.cursor.peek_text(index) {
             match text {
                 "<" => depth += 1,
-                ">" => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return self.cursor.peek_text(index + 1) == Some("(");
-                    }
-                }
-                ";" | "{" | "}" | "=>" => return false,
+                ">" => depth -= 1,
+                ">>" => depth -= 2,
+                ">>>" => depth -= 3,
+                ";" | "{" | "}" | "=>" if depth == 0 => return false,
                 _ => {}
             }
+            if depth <= 0 {
+                return depth == 0 && self.cursor.peek_text(index + 1) == Some("(");
+            }
             index += 1;
-            if index > 64 {
+            if index > 256 {
                 return false;
             }
         }
@@ -520,23 +520,34 @@ impl<'a> JsParser<'a> {
         if !self.at(open) {
             return None;
         }
+        let angle_delta = |text: Option<&str>| -> i32 {
+            if open == "<" {
+                match text {
+                    Some("<") => 1,
+                    Some(">") => -1,
+                    Some(">>") => -2,
+                    Some(">>>") => -3,
+                    _ => 0,
+                }
+            } else if text == Some(open) {
+                1
+            } else if text == Some(close) {
+                -1
+            } else {
+                0
+            }
+        };
         if self.discard_nodes {
             let mut depth = 0i32;
             loop {
                 if budget.is_halted() || self.cursor.at_eof() {
                     break;
                 }
-                let is_open = self.at(open);
-                let is_close = self.at(close);
-                if is_open {
-                    depth += 1;
-                } else if is_close {
-                    depth -= 1;
-                }
+                depth += angle_delta(self.cursor.peek_text(0));
                 if self.next_green_parts(budget).is_none() {
                     break;
                 }
-                if depth == 0 {
+                if depth <= 0 {
                     break;
                 }
             }
@@ -552,19 +563,13 @@ impl<'a> JsParser<'a> {
             if budget.is_halted() || self.cursor.at_eof() {
                 break;
             }
-            let is_open = self.at(open);
-            let is_close = self.at(close);
-            if is_open {
-                depth += 1;
-            } else if is_close {
-                depth -= 1;
-            }
+            depth += angle_delta(self.cursor.peek_text(0));
             let Some((trivia, tok)) = self.next_green_trivia(budget) else {
                 break;
             };
             trivia.append_to(&mut children);
             children.push(Self::token_child(tok));
-            if depth == 0 {
+            if depth <= 0 {
                 break;
             }
         }

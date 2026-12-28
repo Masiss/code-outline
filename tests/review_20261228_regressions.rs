@@ -702,7 +702,7 @@ fn typescript_bom_is_trivia_and_truncated_conditional_is_recovered() {
 fn typescript_export_import_and_accessor_return_types_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("typescript").expect("frontend");
-    let source = "export import w = require('./w1');\nexport const obj = {\n  get x(): string { return ''; },\n  set x(v: string) {},\n};\nlet definite!: number;\nOUTER: while (true) { break OUTER; }\nconst asserted = <\"foo\">\"foo\";\n";
+    let source = "export import w = require('./w1');\nexport const obj = {\n  get x(): string { return ''; },\n  set x(v: string) {},\n};\nlet definite!: number;\nOUTER: while (true) { break OUTER; }\nconst asserted = <\"foo\">\"foo\";\nconst nested = expectTypeOf<Record<string, Array<number>>>().toEqualTypeOf<Record<string, Array<number>>>();\n";
     let result = parse(
         frontend,
         source,
