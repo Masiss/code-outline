@@ -450,7 +450,7 @@ impl NameIndex {
             self.free_bucket(bucket_index);
             self.values[slot] = packed;
             self.clear_overflow(slot);
-            return false;
+            return true;
         }
         let total = remaining.len() as u32;
         let mut head = NONE;
@@ -461,7 +461,7 @@ impl NameIndex {
             bucket.head = head;
             bucket.count = total;
         }
-        false
+        true
     }
 
     /// Shift symbol indices of one file without disturbing slot hashes, used
@@ -479,6 +479,40 @@ impl NameIndex {
             reference.symbol_index = mapped as u32;
             Some((reference, changed))
         };
+        // Validate every affected reference before mutating so a failure leaves
+        // the index byte-for-byte unchanged for caller fallback/retry.
+        let can_adjust = |reference: IndexRef| {
+            reference.file_id != file_id || reference.symbol_index < at || {
+                let mapped = i64::from(reference.symbol_index) + delta;
+                (0..=i64::from(u32::MAX)).contains(&mapped)
+            }
+        };
+        for slot in 0..self.values.len() {
+            let value = self.values[slot];
+            if value == 0 || value == TOMBSTONE || self.overflow_bit(slot) || value < DIRECT_MIN {
+                continue;
+            }
+            if !can_adjust(Self::unpack(value)) {
+                return false;
+            }
+        }
+        for index in 0..self.overflow.len() {
+            let node = self.overflow[index];
+            if node.value == 0 {
+                if let Some(reference) = self.wide.get(&(index as u32))
+                    && !can_adjust(*reference)
+                {
+                    return false;
+                }
+                continue;
+            }
+            let Some(reference) = self.node_reference(index as u32, node) else {
+                continue;
+            };
+            if !can_adjust(reference) {
+                return false;
+            }
+        }
         for slot in 0..self.values.len() {
             let value = self.values[slot];
             if value == 0 || value == TOMBSTONE || self.overflow_bit(slot) || value < DIRECT_MIN {

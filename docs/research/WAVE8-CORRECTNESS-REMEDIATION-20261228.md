@@ -31,7 +31,7 @@ New suite `tests/review_20261228_regressions.rs` reproduces and locks:
 6. Generated brace-language depth: malformed `return 1 +` mutation must not be
    Complete/clean for C/C++/Java/C#/Rust.
 
-All six regression tests pass with `application,grammar-dev` (serial).
+All seven regression tests pass with `application,grammar-dev` (serial).
 
 ## 2. Root-cause fixes (no heuristic-only patching)
 
@@ -63,6 +63,14 @@ All six regression tests pass with `application,grammar-dev` (serial).
   reports coverage uncertainty; workspace patch validation also checks
   `parse_uncertain`; full and active snapshot updates publish only after
   validation and budget checks, preserving prior state on failure.
+- **Workspace index atomic publication:** `NameIndex::remove_file` now reports
+  success for all successful removals (including packed/bucketed buckets where
+  other files still share the name, previously returning `false` after
+  mutating), and `shift_indices` pre-validates all affected references before
+  mutating so failure leaves the index unchanged for fallback/retry. Complete
+  declaration-line insertion/deletion now rebuilds symbols for every columnar
+  layout instead of requiring `Wide`, and is covered by a shared-name
+  rename/delete atomicity regression.
 - **Generated grammar depth:** shared `trailing_operator_diagnostics` is added
   to C/C++/Java/C#/Rust generated validation (with pointer/address, lambda
   capture, `::`, postfix `++/--` exclusions) so missing binary operands surface
@@ -72,7 +80,7 @@ All six regression tests pass with `application,grammar-dev` (serial).
 ## 3. Verification evidence on current source
 
 - `cargo test --features application,grammar-dev --test review_20261228_regressions -- --test-threads=1`:
-  **6 passed, 0 failed**.
+  **7 passed, 0 failed**.
 - Independent review probe (`examples/gate_g_review.rs` logic copied from
   `.tmp/review-c922de9`, debug build with `application,grammar-dev`): **0 DIFF/
   false equality findings**; all syntax cases tree/diag/token-equal, all outline

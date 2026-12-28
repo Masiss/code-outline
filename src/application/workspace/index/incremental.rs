@@ -252,10 +252,8 @@ pub(super) fn try_upsert(
         }));
     }
 
-    // Line insertion/deletion of complete declarations (Wide fallback only).
-    if !matches!(entry.symbols, Symbols::Wide(_)) {
-        return Ok(None);
-    }
+    // Line insertion/deletion of complete declarations; symbols are rebuilt
+    // from the validated post-edit parsed outline for every columnar layout.
     let old_len = before_parsed.declarations.len();
     let new_len = parsed.declarations.len();
     if edit.start == edit.end && new_len > old_len {

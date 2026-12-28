@@ -6,6 +6,7 @@ use code_outline::application::{
     RelationshipWorkspace, incremental_outline_parse, relationship_snapshot,
 };
 use code_outline::engine::budget::ParseLimits;
+#[cfg(feature = "grammar-dev")]
 use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::frontend::{ParsePlan, parse};
 use code_outline::engine::registry::find;
@@ -498,4 +499,114 @@ fn generated_brace_languages_flag_missing_operand_mutations() {
             result.diagnostics.len()
         );
     }
+}
+
+#[test]
+fn workspace_index_incremental_shared_name_rename_and_delete_are_atomic() {
+    use code_outline::application::{WorkspaceIndex, WorkspaceRoot};
+    let limits = code_outline::application::IndexLimits::default();
+    let builder = || {
+        let mut index = WorkspaceIndex::with_defaults(WorkspaceRoot::new("shared-name").unwrap());
+        index
+            .upsert_parsed(
+                "src/a.js",
+                Language::JavaScript,
+                "export function shared() {}\nexport function other() {}\n",
+                &parse_outline(
+                    "export function shared() {}\nexport function other() {}\n",
+                    Language::JavaScript,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        index
+            .upsert_parsed(
+                "src/b.js",
+                Language::JavaScript,
+                "export function shared() {}\n",
+                &parse_outline("export function shared() {}\n", Language::JavaScript).unwrap(),
+            )
+            .unwrap();
+        index
+    };
+    let before = "export function shared() {}\nexport function other() {}\n";
+    let before_parsed = parse_outline(before, Language::JavaScript).unwrap();
+    let renamed = "export function sharex() {}\nexport function other() {}\n";
+    let renamed_parsed = parse_outline(renamed, Language::JavaScript).unwrap();
+    let mut index = builder();
+    let update = index
+        .upsert_parsed_incremental(
+            "src/a.js",
+            Language::JavaScript,
+            renamed,
+            &renamed_parsed,
+            before,
+            &before_parsed,
+        )
+        .unwrap();
+    assert!(update.is_some(), "shared-name rename must patch atomically");
+    let mut fresh = builder();
+    fresh
+        .upsert_parsed("src/a.js", Language::JavaScript, renamed, &renamed_parsed)
+        .unwrap();
+    assert_eq!(index.revision(), fresh.revision());
+    for name in ["shared", "sharex", "other"] {
+        let mut got: Vec<_> = index
+            .lookup(name)
+            .candidates
+            .iter()
+            .map(|c| (c.path.as_str().to_owned(), c.file_revision))
+            .collect();
+        got.sort();
+        let mut expected: Vec<_> = fresh
+            .lookup(name)
+            .candidates
+            .iter()
+            .map(|c| (c.path.as_str().to_owned(), c.file_revision))
+            .collect();
+        expected.sort();
+        assert_eq!(got, expected, "name {name}");
+    }
+    // Delete a trailing shared declaration from a.js while b.js still defines it.
+    let delete_before = "export function other() {}\nexport function shared() {}\n";
+    let delete_before_parsed = parse_outline(delete_before, Language::JavaScript).unwrap();
+    let delete_after = "export function other() {}\n";
+    let delete_after_parsed = parse_outline(delete_after, Language::JavaScript).unwrap();
+    let mut delete_index =
+        WorkspaceIndex::with_defaults(WorkspaceRoot::new("shared-name").unwrap());
+    delete_index
+        .upsert_parsed(
+            "src/a.js",
+            Language::JavaScript,
+            delete_before,
+            &delete_before_parsed,
+        )
+        .unwrap();
+    delete_index
+        .upsert_parsed(
+            "src/b.js",
+            Language::JavaScript,
+            "export function shared() {}\n",
+            &parse_outline("export function shared() {}\n", Language::JavaScript).unwrap(),
+        )
+        .unwrap();
+    let update = delete_index
+        .upsert_parsed_incremental(
+            "src/a.js",
+            Language::JavaScript,
+            delete_after,
+            &delete_after_parsed,
+            delete_before,
+            &delete_before_parsed,
+        )
+        .unwrap();
+    assert!(update.is_some(), "shared-name delete must patch atomically");
+    let shared_paths: Vec<_> = delete_index
+        .lookup("shared")
+        .candidates
+        .iter()
+        .map(|c| c.path.as_str().to_owned())
+        .collect();
+    assert_eq!(shared_paths, vec!["src/b.js".to_owned()]);
+    let _ = limits;
 }

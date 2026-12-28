@@ -1755,7 +1755,7 @@ identical); reverted, no source effect. Receipt
 ## Wave 8 correctness remediation and frozen qualification contract (2026-12-28)
 
 - Independent review `REVIEW-20261228.md` counterexamples converted to
-  `tests/review_20261228_regressions.rs`; all 6 regressions pass under
+  `tests/review_20261228_regressions.rs`; all 7 regressions pass under
   `application,grammar-dev` serial (`cargo test --features application,grammar-dev
   --test review_20261228_regressions -- --test-threads=1`).
 - Removed unsound core token-substitution and direct-trivia-reuse fast paths;
