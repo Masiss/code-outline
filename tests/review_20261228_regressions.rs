@@ -672,3 +672,27 @@ fn generated_validation_rejects_invalid_tokens_directives_and_fstrings() {
         );
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn typescript_bom_is_trivia_and_truncated_conditional_is_recovered() {
+    let frontend = find("typescript").expect("frontend");
+    let bom = "\u{feff}const x: number = 1;\n";
+    let ok = parse(frontend, bom, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
+    assert_eq!(ok.status, ParseStatus::Complete);
+    assert!(ok.diagnostics.is_empty());
+    let truncated = "type D<T> = T extends string ? T : T extends number";
+    let bad = parse(
+        frontend,
+        truncated,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(
+        bad.status != ParseStatus::Complete && !bad.diagnostics.is_empty(),
+        "truncated conditional type must be recovered: {:?} diags={}",
+        bad.status,
+        bad.diagnostics.len()
+    );
+}

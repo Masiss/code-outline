@@ -5056,3 +5056,10 @@ session checkpoints removed as unproven; incremental holdout again 600/600 all 1
 Malformed detection 659/660 (remaining TS truncation miss), valid coverage remains
 below 99% for 10/11 languages (Vue/Svelte mixed style unqualified; TS 80/120).
 No B/C/D/E/G PASS.
+
+### Wave 8 TypeScript BOM/conditional validation (2026-12-28)
+
+Added TS/JS BOM trivia handling and conditional-type `extends` missing-`?`
+validation; frozen malformed detection is now 660/660 all 11 languages (TS
+60/60) and TS valid clean rises to 81/120. Incremental remains 600/600 all 11;
+valid coverage gaps remain OPEN. No B/C/D/E/G PASS.

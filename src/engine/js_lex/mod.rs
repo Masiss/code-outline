@@ -180,6 +180,9 @@ impl<'a> Scanner<'a> {
 
     fn skip_whitespace(&mut self) {
         let bytes = self.source.as_bytes();
+        if self.offset == 0 && self.source.starts_with('\u{feff}') {
+            self.offset += '\u{feff}'.len_utf8();
+        }
         while self.offset < bytes.len() {
             let ch = self.source[self.offset..].chars().next().unwrap_or('\0');
             if ch.is_whitespace() {

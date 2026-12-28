@@ -32,6 +32,9 @@ impl<'a> Lexer<'a> {
     }
 
     fn skip_whitespace(&mut self) {
+        if self.offset == 0 && self.source.starts_with('\u{feff}') {
+            self.offset += '\u{feff}'.len_utf8();
+        }
         while let Some(ch) = self.source[self.offset..].chars().next() {
             if ch.is_whitespace() {
                 self.offset += ch.len_utf8();
