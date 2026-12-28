@@ -1604,3 +1604,29 @@ identical); reverted, no source effect. Receipt
 - Remaining role losses/representation gaps recorded in
   [research/WAVE2-VERTICAL-ROLES-20261228.md](research/WAVE2-VERTICAL-ROLES-20261228.md);
   formal PRODUCT qualification unchanged; M32 OPEN.
+
+## Wave 3 member ownership and typed L4 evidence (2026-12-28)
+
+- L2 member facts added for Rust fields/variants (including named variant
+  fields) and `impl` method ownership, C/C++/Java/C# enum constants, Java/C#
+  record components, and Python direct module/class assignments; Java enum
+  grammar now separates constants from trailing members (generated tables
+  regenerated; qualification freshness/roundtrip 7/7).
+- Typed receiver cross-file impact/resolution added for Go/C#/Java same
+  package/directory, explicit imports, and C/C++ includes; binding type
+  extraction covers pointer/ref/qualified shapes; M32 Gate C pilot Java
+  cross-file gap closed to 96/96 (all pilot metrics 100%/100%/0% false
+  alerts/0 stale/0 failures; `.cache/wave3/gate-c-pilot-after-java-fix.json`
+  sha256 `678fda0b78af0096cc952b7fe3a6131f5b2fec8b21647653dda9a7744d9d88ec`).
+- Go incremental session ambiguity policy parity restored; frozen Gate B
+  corpus final runs all valid/lossless/schema and incremental sequences/edits
+  100% (`.cache/wave3/gate-b-final.json` sha256
+  `0002d9d18077ae92a718fd2a8f283ff41d07f684fd77631f9371d093295e7fac`).
+- Verification receipts under ignored `.cache/wave3/`: `tools-check.log` sha256
+  `cfa2bdc965b0871cb154a93c8ce67bd641c671f8e5a373591078ea9381ec2f76` (exit 0);
+  `application-all.log` sha256
+  `432b27f817a2a548815003b4c4f946b2f45f2e620505ab1c9158564916b25495`
+  (all 16 application targets under application,grammar-dev: 122 passed).
+- Development evidence only; formal PRODUCT qualification remains unmeasured;
+  M32 OPEN. Remaining gaps in
+  [research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).

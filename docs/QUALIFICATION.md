@@ -1308,3 +1308,22 @@ gates unchanged, M32 remains **OPEN**. See
   ownership/fields/variants, C/C++/Java/C# enum and Java record members,
   generated incremental summary edits) remain unqualified/unresolved; no new
   PRODUCT L1–L4 gate PASS.
+
+### Wave 3 — Member ownership and typed cross-file L4 (2026-12-28)
+
+Development/regression record, **not** formal PRODUCT qualification; product
+gates unchanged, M32 remains **OPEN**. See
+[research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).
+
+- L2 gaps closed: Rust fields/variants/impl ownership, C/C++/Java/C# enum
+  constants, Java/C# record components, Python direct module/class
+  assignments; Java enum body grammar split; generated tables regenerated and
+  grammar qualification passed.
+- L4 typed receiver cross-file impact/resolution extended across
+  Go/C#/Java/C++/Rust/C includes/imports; M32 Gate C pilot cross-file recall
+  restored to 96/96 (all 100% precision/recall, 0 clean false alerts, 0 stale).
+- L1 Go incremental session ambiguity policy parity fixed; frozen Gate B
+  valid/lossless/schema/incremental all 100% (C# valid 111/112 = 99.1%).
+- Verification: canonical `tools/check.sh` exit 0; all 16 application targets
+  under `application,grammar-dev` 122 passed. Formal Gate C/D/E and error
+  recovery comparator remain NOT MEASURED; no new PRODUCT gate PASS.

@@ -408,6 +408,7 @@ pub mod checkpoint;
 mod coretree_asi;
 pub use checkpoint as coretree_checkpoint;
 pub mod coretree_binding;
+mod coretree_checkpoint_memory;
 pub mod coretree_checkpoint_session;
 mod coretree_checkpoint_types;
 mod coretree_dispatch;

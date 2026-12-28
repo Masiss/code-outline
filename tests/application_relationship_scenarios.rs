@@ -2,8 +2,8 @@
 
 use code_outline::application::{
     RelationshipChangeKind, RelationshipEvidence, RelationshipExportKind, RelationshipImportKind,
-    RelationshipLimits, RelationshipUpdate, RelationshipWorkspace, UsageForm,
-    relationship_snapshot,
+    RelationshipLimits, RelationshipUpdate, RelationshipWorkspace, ResolvedCallTarget,
+    SymbolSource, UsageForm, relationship_snapshot, resolve_call_target,
 };
 use code_outline::{Language, parse_outline};
 
@@ -615,4 +615,151 @@ fn import_export_facts_delta_bounds_and_visibility_controls() {
             .unwrap()
             .exported
     );
+}
+
+#[test]
+fn same_package_typed_receiver_member_impact_and_resolution() {
+    let exporter = "class A0 { int f0(int x) { return x + 1; } int keep() { return 0; } }\n";
+    let changed = "class A0 { int f0(int x, int y) { return x + y; } int keep() { return 0; } }\n";
+    let consumer = "class B0 { int run0(A0 a) { return a.f0(1); } }\n";
+    let mut workspace = workspace(&[
+        ("src/pkg/a0.java", Language::Java, exporter),
+        ("src/pkg/b0.java", Language::Java, consumer),
+        ("src/other/c0.java", Language::Java, consumer),
+    ]);
+    let update = workspace
+        .upsert("src/pkg/a0.java", Language::Java, 2, changed)
+        .unwrap();
+    let entries = cross_entries(&update, "src/pkg/b0.java");
+    assert!(entries.iter().any(|(name, form, evidence, kind)| {
+        name == "f0"
+            && *form == UsageForm::QualifiedCall
+            && *evidence == RelationshipEvidence::ImportedCandidate
+            && *kind == RelationshipChangeKind::SignatureChanged
+    }));
+    assert!(cross_entries(&update, "src/other/c0.java").is_empty());
+
+    let a_snapshot = workspace.snapshot("src/pkg/a0.java").unwrap();
+    let b_snapshot = workspace.snapshot("src/pkg/b0.java").unwrap();
+    let sources = [
+        SymbolSource {
+            path: "src/pkg/a0.java",
+            language: Language::Java,
+            snapshot: a_snapshot,
+        },
+        SymbolSource {
+            path: "src/pkg/b0.java",
+            language: Language::Java,
+            snapshot: b_snapshot,
+        },
+    ];
+    let usage_index = b_snapshot
+        .usages
+        .iter()
+        .position(|usage| usage.name == "f0" && usage.form == UsageForm::QualifiedCall)
+        .expect("f0 qualified usage");
+    match resolve_call_target(
+        "src/pkg/b0.java",
+        Language::Java,
+        b_snapshot,
+        usage_index,
+        &sources,
+    ) {
+        ResolvedCallTarget::Symbol(symbol) => {
+            assert_eq!(symbol.path, "src/pkg/a0.java");
+            assert_eq!(symbol.name, "f0");
+            assert_eq!(symbol.evidence, RelationshipEvidence::ImportedCandidate);
+        }
+        other => panic!("expected cross-file symbol, got {other:?}"),
+    }
+
+    let removed = "class A0 { int keep() { return 0; } }\n";
+    let removal = workspace
+        .upsert("src/pkg/a0.java", Language::Java, 3, removed)
+        .unwrap();
+    assert!(cross_entries(&removal, "src/pkg/b0.java").iter().any(
+        |(name, form, evidence, kind)| {
+            name == "f0"
+                && *form == UsageForm::QualifiedCall
+                && *evidence == RelationshipEvidence::ImportedCandidate
+                && *kind == RelationshipChangeKind::Removed
+        }
+    ));
+}
+
+#[test]
+fn typed_receiver_cross_file_member_impact_for_go_csharp_and_cpp() {
+    let cases = [
+        (
+            "go",
+            Language::Go,
+            "pkg/a/a.go",
+            "pkg/b/b.go",
+            "package a\ntype Server struct{}\nfunc (s *Server) Start(x int) int { return x }\n",
+            "package a\ntype Server struct{}\nfunc (s *Server) Start(x int, y int) int { return x + y }\n",
+            "package b\nimport \"example/pkg/a\"\nfunc run(s *a.Server) int { return s.Start(1) }\n",
+            "Start",
+        ),
+        (
+            "csharp",
+            Language::CSharp,
+            "src/Store.cs",
+            "src/Main.cs",
+            "public class Store { public int Count() { return 1; } }\n",
+            "public class Store { public int Count(int x) { return x; } }\n",
+            "public class Main { public int Run(Store s) { return s.Count(); } }\n",
+            "Count",
+        ),
+        (
+            "cpp",
+            Language::Cpp,
+            "src/a.hpp",
+            "src/b.cpp",
+            "namespace app { class Util { public: int helper(int x); }; }\n",
+            "namespace app { class Util { public: int helper(int x, int y); }; }\n",
+            "#include \"a.hpp\"\nint caller(app::Util u) { return u.helper(2); }\n",
+            "helper",
+        ),
+    ];
+    for (name, language, producer, consumer, before, after, caller, member) in cases {
+        let mut workspace =
+            workspace(&[(producer, language, before), (consumer, language, caller)]);
+        let update = workspace.upsert(producer, language, 2, after).unwrap();
+        let entries = cross_entries(&update, consumer);
+        assert!(
+            entries.iter().any(|(entry, form, evidence, kind)| {
+                entry == member
+                    && *form == UsageForm::QualifiedCall
+                    && *evidence == RelationshipEvidence::ImportedCandidate
+                    && *kind == RelationshipChangeKind::SignatureChanged
+            }),
+            "{name}: {entries:?}"
+        );
+        let producer_snapshot = workspace.snapshot(producer).unwrap();
+        let consumer_snapshot = workspace.snapshot(consumer).unwrap();
+        let sources = [
+            SymbolSource {
+                path: producer,
+                language,
+                snapshot: producer_snapshot,
+            },
+            SymbolSource {
+                path: consumer,
+                language,
+                snapshot: consumer_snapshot,
+            },
+        ];
+        let usage_index = consumer_snapshot
+            .usages
+            .iter()
+            .position(|usage| usage.name == member && usage.form == UsageForm::QualifiedCall)
+            .unwrap_or_else(|| panic!("{name} member usage"));
+        match resolve_call_target(consumer, language, consumer_snapshot, usage_index, &sources) {
+            ResolvedCallTarget::Symbol(symbol) => {
+                assert_eq!(symbol.path, producer, "{name}");
+                assert_eq!(symbol.name, member, "{name}");
+            }
+            other => panic!("{name}: expected cross-file symbol, got {other:?}"),
+        }
+    }
 }

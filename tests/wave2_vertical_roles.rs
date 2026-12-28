@@ -521,14 +521,19 @@ fn rust_core_artifact_relationship_declarations_have_no_generic_token_leaks() {
         .iter()
         .map(|declaration| declaration.name.as_str())
         .collect();
-    for leaked in ["K", "V", "HashMap", "usize", "values", "limit"] {
+    for leaked in ["K", "V", "HashMap", "usize"] {
         assert!(!names.contains(&leaked), "leaked {leaked}: {names:?}");
     }
     for expected in [
         "Store",
+        "values",
+        "limit",
         "Lookup",
         "get",
         "LoadError",
+        "Missing",
+        "Invalid",
+        "code",
         "load",
         "nested",
         "LIMIT",
@@ -536,6 +541,44 @@ fn rust_core_artifact_relationship_declarations_have_no_generic_token_leaks() {
     ] {
         assert!(names.contains(&expected), "missing {expected}: {names:?}");
     }
+    let store_index = snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Store")
+        .unwrap() as u32;
+    for field in ["values", "limit"] {
+        let declaration = snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == field)
+            .expect("rust struct field");
+        assert_eq!(declaration.parent, Some(store_index));
+        assert!(declaration.member, "{field}");
+    }
+    let load_error = snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "LoadError")
+        .unwrap() as u32;
+    for variant in ["Missing", "Invalid"] {
+        let declaration = snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == variant)
+            .expect("rust enum variant");
+        assert_eq!(declaration.parent, Some(load_error));
+        assert!(declaration.member, "{variant}");
+    }
+    assert_eq!(
+        snapshot
+            .declarations
+            .iter()
+            .filter(|declaration| declaration.name == "get"
+                && declaration.parent == Some(store_index)
+                && declaration.member)
+            .count(),
+        1
+    );
     let load = snapshot
         .declarations
         .iter()
@@ -550,7 +593,7 @@ fn rust_core_artifact_relationship_declarations_have_no_generic_token_leaks() {
 }
 
 #[test]
-fn python_core_artifact_relationships_match_legacy_fixture() {
+fn python_core_artifact_promotes_class_fields_without_losing_bindings() {
     let source = fixture("tests/fixtures/real_world/python_supported.py");
     let core = core_artifact(Language::Python, "python", &source);
     let legacy = parse_outline(&source, Language::Python).unwrap();
@@ -566,7 +609,80 @@ fn python_core_artifact_relationships_match_legacy_fixture() {
         &legacy,
         RelationshipLimits::default(),
     );
-    assert_eq!(core_snapshot, legacy_snapshot);
+    let core_names: Vec<&str> = core_snapshot
+        .declarations
+        .iter()
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    let legacy_names: Vec<&str> = legacy_snapshot
+        .declarations
+        .iter()
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    assert_eq!(
+        core_names,
+        ["classify", "wrapped", "Service", "field", "run"]
+    );
+    assert_eq!(legacy_names, ["classify", "wrapped", "Service", "run"]);
+    let service = core_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Service")
+        .unwrap() as u32;
+    let field = core_snapshot
+        .declarations
+        .iter()
+        .find(|declaration| declaration.name == "field")
+        .expect("class field declaration");
+    assert_eq!(field.kind, AppSymbolKind::Value);
+    assert_eq!(field.parent, Some(service));
+    assert!(field.member);
+    assert!(
+        !core_snapshot
+            .bindings
+            .iter()
+            .any(|binding| binding.name == "field")
+    );
+    let semantic_field = core_snapshot
+        .semantics
+        .as_ref()
+        .unwrap()
+        .variables
+        .iter()
+        .find(|variable| variable.name == "field")
+        .unwrap();
+    let field_index = core_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "field")
+        .unwrap() as u32;
+    assert_eq!(semantic_field.declaration, Some(field_index));
+    let core_bindings: Vec<(&str, code_outline::application::BindingKind)> = core_snapshot
+        .bindings
+        .iter()
+        .map(|binding| (binding.name.as_str(), binding.kind))
+        .filter(|(name, _)| *name != "field")
+        .collect();
+    let legacy_bindings: Vec<(&str, code_outline::application::BindingKind)> = legacy_snapshot
+        .bindings
+        .iter()
+        .map(|binding| (binding.name.as_str(), binding.kind))
+        .filter(|(name, _)| *name != "field")
+        .collect();
+    assert_eq!(core_bindings, legacy_bindings);
+    let core_usages: Vec<_> = core_snapshot
+        .usages
+        .iter()
+        .map(|usage| (usage.name.as_str(), usage.range, usage.form, usage.evidence))
+        .collect();
+    let legacy_usages: Vec<_> = legacy_snapshot
+        .usages
+        .iter()
+        .map(|usage| (usage.name.as_str(), usage.range, usage.form, usage.evidence))
+        .collect();
+    assert_eq!(core_usages, legacy_usages);
+    assert_eq!(core_snapshot.imports, legacy_snapshot.imports);
+    assert_eq!(core_snapshot.exports, legacy_snapshot.exports);
 }
 
 #[test]
@@ -636,4 +752,100 @@ fn diagnostic_summary_initial_lowering_preserves_cross_item_ownership() {
             .map(|scope| scope.index()),
         Some(0)
     );
+}
+
+#[test]
+fn enum_record_and_rust_member_facts_survive_into_relationships() {
+    let java_source = "enum Mode { READY, BUSY(2); private int v; int code() { return v; } }\nrecord Point(int x, int y) { int sum() { return x + y; } }\n";
+    let java = core_artifact(Language::Java, "java-generated", java_source);
+    let java_snapshot = relationship_snapshot(
+        java_source,
+        Language::Java,
+        &java,
+        RelationshipLimits::default(),
+    );
+    let mode = java_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Mode")
+        .expect("Mode enum") as u32;
+    for member in ["READY", "BUSY", "v", "code"] {
+        let declaration = java_snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap_or_else(|| panic!("missing Java member {member}"));
+        assert_eq!(declaration.parent, Some(mode), "{member}");
+        assert!(declaration.member, "{member}");
+    }
+    let point = java_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Point")
+        .expect("Point record") as u32;
+    for member in ["x", "y", "sum"] {
+        let declaration = java_snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap_or_else(|| panic!("missing Java record member {member}"));
+        assert_eq!(declaration.parent, Some(point), "{member}");
+        assert!(declaration.member, "{member}");
+    }
+
+    let cs_source = "namespace N;\npublic enum Status { Ready, Busy = 2 }\npublic record Item(string Name, int Size);\n";
+    let csharp = core_artifact(Language::CSharp, "csharp-generated", cs_source);
+    let cs_snapshot = relationship_snapshot(
+        cs_source,
+        Language::CSharp,
+        &csharp,
+        RelationshipLimits::default(),
+    );
+    let status = cs_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Status")
+        .expect("Status enum") as u32;
+    for member in ["Ready", "Busy"] {
+        let declaration = cs_snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap_or_else(|| panic!("missing C# enum member {member}"));
+        assert_eq!(declaration.parent, Some(status), "{member}");
+        assert!(declaration.member, "{member}");
+    }
+    let item = cs_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Item")
+        .expect("Item record") as u32;
+    for member in ["Name", "Size"] {
+        let declaration = cs_snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap_or_else(|| panic!("missing C# record member {member}"));
+        assert_eq!(declaration.parent, Some(item), "{member}");
+        assert!(declaration.member, "{member}");
+    }
+
+    let c_source = "enum Status { STATUS_OK, STATUS_BUSY = 2 };\n";
+    let c = core_artifact(Language::C, "c-generated", c_source);
+    let c_snapshot =
+        relationship_snapshot(c_source, Language::C, &c, RelationshipLimits::default());
+    let c_status = c_snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "Status")
+        .expect("C enum") as u32;
+    for member in ["STATUS_OK", "STATUS_BUSY"] {
+        let declaration = c_snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap();
+        assert_eq!(declaration.parent, Some(c_status), "{member}");
+        assert!(declaration.member, "{member}");
+    }
 }

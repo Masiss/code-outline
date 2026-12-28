@@ -20,7 +20,10 @@ use super::coretree_checkpoint::{
     parse_bound_entry_checkpointed_trusted_suffix,
     parse_bound_entry_checkpointed_trusted_suffix_fused, parse_bound_entry_checkpointed_validated,
 };
-use super::coretree_parser::{BoundEntryOutcome, BoundInputToken, recover_unmapped_entry};
+use super::coretree_checkpoint_memory::NodeMemoryScratch;
+use super::coretree_parser::{
+    BoundAmbiguityResolver, BoundEntryOutcome, BoundInputToken, recover_unmapped_entry,
+};
 use crate::engine::budget::ParseBudget;
 use crate::engine::frontend::{ItemParse, ParsePlan};
 use crate::engine::grammar::lr::ParseTable;
@@ -31,8 +34,7 @@ use crate::engine::reuse::ReuseCandidates;
 use crate::engine::schema::LanguageSpec;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
-use crate::engine::tree::GreenNode;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Record checkpoints only for entries with at least this many syntax tokens.
@@ -69,6 +71,13 @@ pub trait GeneratedEntryAdapter: Send + Sync {
         tokens: &[LosslessToken],
     ) -> Result<Vec<BoundInputToken>, ()>;
 
+    /// Optional deterministic GLR ambiguity resolver used by both fresh and
+    /// resumed item parses. Session behavior must match stateless frontend
+    /// parsing policies (for example Go pointer-conversion preference).
+    fn ambiguity_resolver(&self) -> Option<&'static dyn BoundAmbiguityResolver> {
+        None
+    }
+
     /// Optional item-finalization hook (for example generated wrapper
     /// flattening and projection-plan cuts). Runs on fresh, resumed, and
     /// recovered outcomes so session trees match stateless parses.
@@ -101,28 +110,6 @@ struct StoredCheckpoint {
     token_end: usize,
     prefix_start_byte: u32,
     last_touch: u64,
-}
-
-struct NodeMemoryScratch {
-    seen: HashSet<usize>,
-    stack: Vec<Arc<GreenNode>>,
-    evidence_seen: Vec<usize>,
-}
-
-impl NodeMemoryScratch {
-    fn new() -> Self {
-        Self {
-            seen: HashSet::new(),
-            stack: Vec::new(),
-            evidence_seen: Vec::new(),
-        }
-    }
-
-    fn reset(&mut self) {
-        self.seen.clear();
-        self.stack.clear();
-        self.evidence_seen.clear();
-    }
 }
 
 /// Bounded collection of validated prefix checkpoints owned by a session.
@@ -373,6 +360,7 @@ impl SessionParseState for GeneratedEntrySessionState {
             return Ok(item);
         }
         let adapter = Arc::clone(&self.adapter);
+        let resolver = adapter.ambiguity_resolver();
         let validated = if adapter.artifacts_already_validated() {
             ValidatedEntry::trusted(adapter.table(), adapter.binding(), adapter.spec())
         } else {
@@ -398,10 +386,11 @@ impl SessionParseState for GeneratedEntrySessionState {
                 let resumed = if let Some(fused) = adapter.fused_tables() {
                     parse_bound_entry_checkpointed_trusted_suffix_fused(
                         validated, source, raw, &suffix, budget, &stored.cp, &targets, fused,
+                        resolver,
                     )
                 } else {
                     parse_bound_entry_checkpointed_trusted_suffix(
-                        validated, source, raw, &suffix, budget, &stored.cp, &targets,
+                        validated, source, raw, &suffix, budget, &stored.cp, &targets, resolver,
                     )
                 };
                 match resumed {
@@ -461,11 +450,11 @@ impl SessionParseState for GeneratedEntrySessionState {
         let targets = Self::checkpoint_targets(terminal_count);
         let result = if let Some(fused) = adapter.fused_tables() {
             parse_bound_entry_checkpointed_fused(
-                validated, source, &input, budget, None, &targets, fused,
+                validated, source, &input, budget, None, &targets, fused, resolver,
             )?
         } else {
             parse_bound_entry_checkpointed_validated(
-                validated, source, &input, budget, None, &targets,
+                validated, source, &input, budget, None, &targets, resolver,
             )?
         };
         self.stats.fresh_actions = self

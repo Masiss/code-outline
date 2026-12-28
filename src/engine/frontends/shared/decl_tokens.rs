@@ -324,3 +324,214 @@ pub(crate) fn trim_range_end(source: &str, start: u32, mut end: u32) -> u32 {
     }
     end
 }
+
+/// Tokens inside the first top-level `{ ... }` group (exclusive of braces).
+pub(crate) fn braced_body_tokens<'a>(
+    tokens: &'a [SyntaxToken<'a>],
+) -> Option<&'a [SyntaxToken<'a>]> {
+    let open = tokens.iter().position(|token| token.text == "{")?;
+    let mut depth = 1i32;
+    for (index, token) in tokens.iter().enumerate().skip(open + 1) {
+        match token.text {
+            "{" => depth += 1,
+            "}" => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&tokens[open + 1..index]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Split tokens at a top-level delimiter (respecting nested parentheses,
+/// brackets, braces and generic angle groups).
+pub(crate) fn split_top_level<'a>(
+    tokens: &'a [SyntaxToken<'a>],
+    delimiter: &str,
+) -> Vec<&'a [SyntaxToken<'a>]> {
+    let mut segments = Vec::new();
+    let mut start = 0usize;
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    let mut brace = 0i32;
+    let mut angle = 0i32;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text {
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" => brace += 1,
+            "}" => brace = (brace - 1).max(0),
+            "<" if paren == 0 && bracket == 0 && brace == 0 => angle += 1,
+            ">" if paren == 0 && bracket == 0 && brace == 0 => angle = (angle - 1).max(0),
+            text if text == delimiter && paren == 0 && bracket == 0 && brace == 0 && angle == 0 => {
+                segments.push(&tokens[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    segments.push(&tokens[start..]);
+    segments
+}
+
+/// Tokens before the first top-level `;` (exclusive).
+pub(crate) fn tokens_before_top_level_semicolon<'a>(
+    tokens: &'a [SyntaxToken<'a>],
+) -> &'a [SyntaxToken<'a>] {
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    let mut brace = 0i32;
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text {
+            "(" => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" => brace += 1,
+            "}" => brace = (brace - 1).max(0),
+            ";" if paren == 0 && bracket == 0 && brace == 0 => return &tokens[..index],
+            _ => {}
+        }
+    }
+    tokens
+}
+
+/// Lead and tail spans of a non-empty member token slice.
+pub(crate) fn token_slice_span(tokens: &[SyntaxToken<'_>]) -> Option<Span> {
+    Some(Span::new(
+        tokens.first()?.span.start,
+        tokens.last()?.span.end,
+    ))
+}
+
+/// Emit enum constant/member facts from flattened enum body tokens. When
+/// `stop_at_semicolon` is set (Java), only the leading constant list before a
+/// top-level `;` is scanned.
+pub(crate) fn enum_member_facts(
+    tokens: &[SyntaxToken<'_>],
+    parent: Option<u32>,
+    stop_at_semicolon: bool,
+    out: &mut Vec<DeclarationFact>,
+) {
+    let body = if stop_at_semicolon {
+        tokens_before_top_level_semicolon(tokens)
+    } else {
+        tokens
+    };
+    for segment in split_top_level(body, ",") {
+        let Some((start_index, name)) = member_name(segment) else {
+            continue;
+        };
+        let Some(range) = token_slice_span(&segment[start_index..]) else {
+            continue;
+        };
+        out.push(declaration_fact(
+            DeclarationFactKind::Value,
+            name.span,
+            range,
+            range,
+            parent,
+        ));
+    }
+}
+
+fn member_name<'a>(segment: &'a [SyntaxToken<'a>]) -> Option<(usize, SyntaxToken<'a>)> {
+    let mut index = 0usize;
+    while index < segment.len() {
+        if segment[index].text == "@" {
+            index += 1;
+            if index < segment.len() {
+                index += 1;
+            }
+            if index < segment.len() && segment[index].text == "(" {
+                index = skip_balanced(segment, index, "(", ")")?;
+            }
+            continue;
+        }
+        if segment[index].text == "[" {
+            index = skip_balanced(segment, index, "[", "]")?;
+            continue;
+        }
+        break;
+    }
+    let name_index = segment[index..]
+        .iter()
+        .position(|token| token.is_identifier)?
+        + index;
+    Some((index, segment[name_index]))
+}
+
+fn skip_balanced(
+    tokens: &[SyntaxToken<'_>],
+    open_index: usize,
+    open: &str,
+    close: &str,
+) -> Option<usize> {
+    let mut depth = 0i32;
+    for (index, token) in tokens.iter().enumerate().skip(open_index) {
+        if token.text == open {
+            depth += 1;
+        } else if token.text == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(index + 1);
+            }
+        }
+    }
+    None
+}
+
+/// Emit positional record component facts from a record header token slice.
+pub(crate) fn record_component_facts(
+    tokens: &[SyntaxToken<'_>],
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) {
+    let Some(open) = tokens.iter().position(|token| token.text == "(") else {
+        return;
+    };
+    let mut depth = 0i32;
+    let mut close = None;
+    for (index, token) in tokens.iter().enumerate().skip(open) {
+        if token.text == "(" {
+            depth += 1;
+        } else if token.text == ")" {
+            depth -= 1;
+            if depth == 0 {
+                close = Some(index);
+                break;
+            }
+        }
+    }
+    let Some(close) = close else {
+        return;
+    };
+    for segment in split_top_level(&tokens[open + 1..close], ",") {
+        let Some((start_index, _)) = member_name(segment) else {
+            continue;
+        };
+        let Some(name) = segment[start_index..]
+            .iter()
+            .rev()
+            .find(|token| token.is_identifier)
+            .copied()
+        else {
+            continue;
+        };
+        let Some(range) = token_slice_span(&segment[start_index..]) else {
+            continue;
+        };
+        out.push(declaration_fact(
+            DeclarationFactKind::Value,
+            name.span,
+            range,
+            range,
+            parent,
+        ));
+    }
+}

@@ -3,7 +3,8 @@
 use crate::application::types::AppSymbolKind;
 use crate::language::Language;
 
-use super::super::types::RelationshipSnapshot;
+use super::super::resolve::import_resolves_to;
+use super::super::types::{RelationshipImportKind, RelationshipSnapshot};
 use super::export::{ExportLookup, find_exported_symbol};
 use super::{SymbolSource, ancestor_indices, is_member_declaration, resolved_sources};
 
@@ -73,6 +74,30 @@ fn direct_members(
     indices
 }
 
+fn visible_source_type<'a>(
+    path: &str,
+    language: Language,
+    name: &str,
+    sources: &'a [SymbolSource<'a>],
+) -> Option<(String, &'a RelationshipSnapshot, usize)> {
+    let mut found = None;
+    for source in sources {
+        if source.path == path
+            || !super::super::resolve::type_visible_from(path, language, source.path)
+        {
+            continue;
+        }
+        let Some(index) = find_local_type(source.snapshot, name) else {
+            continue;
+        };
+        if found.is_some() {
+            return None;
+        }
+        found = Some((source.path.to_owned(), source.snapshot, index));
+    }
+    found
+}
+
 fn resolve_base<'a>(
     path: &str,
     language: Language,
@@ -83,21 +108,81 @@ fn resolve_base<'a>(
     if let Some(index) = find_local_type(snapshot, name) {
         return Some((path.to_owned(), snapshot, index));
     }
-    let import = snapshot.imports.iter().find(|import| {
+    if let Some(import) = snapshot.imports.iter().find(|import| {
         import.local_name.as_deref() == Some(name)
             || (import.local_name.is_none() && import.imported_name.as_deref() == Some(name))
-    })?;
-    let symbol_name = import.imported_name.as_deref().unwrap_or(name);
-    for target in resolved_sources(path, language, &import.specifier, sources) {
-        let mut visited = Vec::new();
-        if let ExportLookup::One(target_path, index) =
-            find_exported_symbol(target, symbol_name, 6, &mut visited, sources)
-            && is_type_declaration(target.snapshot, index)
-        {
-            return Some((target_path, target.snapshot, index));
+    }) {
+        let symbol_name = import.imported_name.as_deref().unwrap_or(name);
+        for target in resolved_sources(path, language, &import.specifier, sources) {
+            let mut visited = Vec::new();
+            if let ExportLookup::One(target_path, index) =
+                find_exported_symbol(target, symbol_name, 6, &mut visited, sources)
+                && is_type_declaration(target.snapshot, index)
+            {
+                return Some((target_path, target.snapshot, index));
+            }
         }
     }
-    None
+    visible_source_type(path, language, name, sources).or_else(|| {
+        included_type_in_sources(path, language, snapshot, name, sources).map(
+            |(target_path, index)| {
+                let target_snapshot = sources
+                    .iter()
+                    .find(|source| source.path == target_path)
+                    .map(|source| source.snapshot)
+                    .unwrap_or(snapshot);
+                (target_path, target_snapshot, index)
+            },
+        )
+    })
+}
+
+pub(super) fn visible_type_in_sources(
+    path: &str,
+    language: Language,
+    name: &str,
+    sources: &[SymbolSource<'_>],
+) -> Option<(String, usize)> {
+    visible_source_type(path, language, name, sources).map(|(path, _, index)| (path, index))
+}
+
+pub(super) fn included_type_in_sources(
+    path: &str,
+    language: Language,
+    snapshot: &RelationshipSnapshot,
+    name: &str,
+    sources: &[SymbolSource<'_>],
+) -> Option<(String, usize)> {
+    if !matches!(language, Language::C | Language::Cpp | Language::Go) {
+        return None;
+    }
+    if language == Language::Go && !name.chars().next().is_some_and(char::is_uppercase) {
+        return None;
+    }
+    let mut found = None;
+    for import in &snapshot.imports {
+        if matches!(language, Language::C | Language::Cpp)
+            && import.kind != RelationshipImportKind::Include
+        {
+            continue;
+        }
+        for source in sources {
+            if source.path == path
+                || !super::compatible_languages(language, source.language)
+                || !import_resolves_to(path, &import.specifier, language, source.path)
+            {
+                continue;
+            }
+            let Some(index) = find_local_type(source.snapshot, name) else {
+                continue;
+            };
+            if found.is_some() {
+                return None;
+            }
+            found = Some((source.path.to_owned(), index));
+        }
+    }
+    found
 }
 
 pub(super) fn resolve_type_reference(
@@ -110,21 +195,24 @@ pub(super) fn resolve_type_reference(
     if let Some(index) = find_local_type(snapshot, name) {
         return Some((path.to_owned(), index));
     }
-    let import = snapshot.imports.iter().find(|import| {
+    if let Some(import) = snapshot.imports.iter().find(|import| {
         import.local_name.as_deref() == Some(name)
             || (import.local_name.is_none() && import.imported_name.as_deref() == Some(name))
-    })?;
-    let symbol_name = import.imported_name.as_deref().unwrap_or(name);
-    for target in resolved_sources(path, language, &import.specifier, sources) {
-        let mut visited = Vec::new();
-        if let ExportLookup::One(target_path, index) =
-            find_exported_symbol(target, symbol_name, 6, &mut visited, sources)
-            && is_type_declaration(target.snapshot, index)
-        {
-            return Some((target_path, index));
+    }) {
+        let symbol_name = import.imported_name.as_deref().unwrap_or(name);
+        for target in resolved_sources(path, language, &import.specifier, sources) {
+            let mut visited = Vec::new();
+            if let ExportLookup::One(target_path, index) =
+                find_exported_symbol(target, symbol_name, 6, &mut visited, sources)
+                && is_type_declaration(target.snapshot, index)
+            {
+                return Some((target_path, index));
+            }
         }
     }
-    None
+    visible_source_type(path, language, name, sources)
+        .map(|(path, _, index)| (path, index))
+        .or_else(|| included_type_in_sources(path, language, snapshot, name, sources))
 }
 
 #[allow(clippy::too_many_arguments)]

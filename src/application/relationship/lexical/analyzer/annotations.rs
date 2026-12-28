@@ -118,28 +118,53 @@ fn binding_type_name(
     if matches!(
         language,
         Language::Java | Language::CSharp | Language::C | Language::Cpp
-    ) && let Some(previous) = tokens.get(index.wrapping_sub(1))
-        && previous.kind == TokenKind::Ident
-    {
-        let word = previous.text(source);
-        if valid_type_name(word, language) {
-            let before = tokens.get(index.wrapping_sub(2));
-            let simple = before.is_none_or(|token| {
-                !(token.kind == TokenKind::Punct
-                    && matches!(token.text(source), ":" | "." | "*" | "&" | "<" | ">"))
-            });
-            if simple {
-                return Some(word.to_owned());
+    ) {
+        let mut previous_index = index.checked_sub(1);
+        while let Some(previous) = previous_index.and_then(|idx| tokens.get(idx))
+            && previous.kind == TokenKind::Punct
+            && matches!(previous.text(source), "*" | "&")
+        {
+            previous_index = previous_index.and_then(|idx| idx.checked_sub(1));
+        }
+        if let Some(previous) = previous_index.and_then(|idx| tokens.get(idx))
+            && previous.kind == TokenKind::Ident
+        {
+            let word = previous.text(source);
+            if valid_type_name(word, language) {
+                let before = previous_index.and_then(|idx| tokens.get(idx.wrapping_sub(1)));
+                let simple = before.is_none_or(|token| {
+                    !(token.kind == TokenKind::Punct
+                        && matches!(token.text(source), ":" | "." | "*" | "&" | "<" | ">"))
+                });
+                if simple {
+                    return Some(word.to_owned());
+                }
             }
         }
     }
-    if language == Language::Go
-        && let Some(next) = next
-        && next.kind == TokenKind::Ident
-    {
-        let word = next.text(source);
-        if valid_type_name(word, language) {
-            return Some(word.to_owned());
+    if language == Language::Go {
+        let mut cursor = index + 1;
+        while let Some(token) = tokens.get(cursor)
+            && token.kind == TokenKind::Punct
+            && matches!(token.text(source), "*" | "[" | "]")
+        {
+            cursor += 1;
+        }
+        if let Some(next) = tokens.get(cursor)
+            && next.kind == TokenKind::Ident
+        {
+            let word = next.text(source);
+            if valid_type_name(word, language) {
+                if tokens.get(cursor + 1).is_some_and(|token| {
+                    token.kind == TokenKind::Punct && token.text(source) == "."
+                }) && let Some(qualified) = tokens.get(cursor + 2)
+                    && qualified.kind == TokenKind::Ident
+                    && valid_type_name(qualified.text(source), language)
+                {
+                    return Some(qualified.text(source).to_owned());
+                }
+                return Some(word.to_owned());
+            }
         }
     }
     infer_initializer_type(source, language, tokens, index)
@@ -151,6 +176,17 @@ fn colon_type_name(
     tokens: TokenSlice<'_>,
     type_index: usize,
 ) -> Option<String> {
+    let mut type_index = type_index;
+    while let Some(token) = tokens.get(type_index) {
+        let text = token.text(source);
+        let prefix = token.kind == TokenKind::Punct && matches!(text, "&" | "*" | "?")
+            || (token.kind == TokenKind::Ident && matches!(text, "mut" | "dyn" | "impl" | "const"))
+            || (language == Language::Rust && text.starts_with('\''));
+        if !prefix {
+            break;
+        }
+        type_index += 1;
+    }
     let type_token = tokens.get(type_index)?;
     if type_token.kind != TokenKind::Ident {
         return None;

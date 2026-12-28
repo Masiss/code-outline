@@ -4,8 +4,9 @@ use super::lexer::MODIFIERS;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    SyntaxToken, callable_name, declaration_fact, last_identifier_before, name_after_keyword,
-    signature_end, syntax_tokens,
+    SyntaxToken, braced_body_tokens, callable_name, declaration_fact, enum_member_facts,
+    last_identifier_before, name_after_keyword, record_component_facts, signature_end,
+    syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -107,9 +108,17 @@ fn walk(
                 );
                 index
             });
-            if matches!(kind, "enum_declaration") {
+            if kind == "enum_declaration" {
+                if let Some(body) = braced_body_tokens(&tokens) {
+                    enum_member_facts(body, index.or(parent), false, out);
+                }
                 Some(())
             } else {
+                if kind == "record_declaration"
+                    && let Some(index) = index
+                {
+                    record_component_facts(header, Some(index), out);
+                }
                 descend(spec, source, node, base, index.or(parent), out)
             }
         }

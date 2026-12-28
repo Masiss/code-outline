@@ -7,8 +7,9 @@ use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowe
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    SyntaxToken, callable_name, declaration_fact, header_before_body, last_identifier_before,
-    name_after_keyword, signature_end, syntax_tokens,
+    SyntaxToken, braced_body_tokens, callable_name, declaration_fact, enum_member_facts,
+    header_before_body, last_identifier_before, name_after_keyword, record_component_facts,
+    signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -84,6 +85,16 @@ fn walk(
             });
             if let Some(name) = name {
                 let _ = name;
+                if let Some(index) = index {
+                    if kind == "enum_declaration"
+                        && let Some(body) = braced_body_tokens(&tokens)
+                    {
+                        enum_member_facts(body, Some(index), true, out);
+                    }
+                    if kind == "record_declaration" {
+                        record_component_facts(header, Some(index), out);
+                    }
+                }
                 let mut offset = base;
                 for child in node.children.as_slice() {
                     match child {

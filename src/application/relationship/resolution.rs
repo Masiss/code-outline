@@ -239,6 +239,68 @@ pub(super) fn ancestor_indices(snapshot: &RelationshipSnapshot, mut index: usize
     ancestors
 }
 
+/// Base type name without generic arguments, pointer/reference markers, or
+/// array suffix; used only for bounded lexical type matching.
+pub(crate) fn base_type_name(type_name: &str) -> &str {
+    let mut name = type_name.trim();
+    name = name.trim_start_matches(['&', '*']);
+    name = name.trim_start_matches("mut ").trim_start();
+    if let Some(index) = name.find(['<', '[', '(', ' ']) {
+        name = &name[..index];
+    }
+    name.trim_end_matches(['?', '!'])
+}
+
+/// Receiver type name for a single-qualifier usage whose qualifier resolves to
+/// a local/parameter binding with an observed type annotation.
+pub(crate) fn typed_receiver_type_name<'a>(
+    snapshot: &'a RelationshipSnapshot,
+    usage: &super::types::RelationshipUsage,
+) -> Option<&'a str> {
+    if usage.qualifier.len() != 1 {
+        return None;
+    }
+    let qualifier = usage.qualifier.first()?;
+    let binding = binding_named_in_scope(snapshot, qualifier, usage.range)?;
+    snapshot.bindings[binding].type_name.as_deref()
+}
+
+/// Nearest enclosing class/interface/enum name for a declaration fact.
+pub(crate) fn declaration_owner_type_name(
+    snapshot: &RelationshipSnapshot,
+    index: usize,
+) -> Option<&str> {
+    let is_type = |declaration: &super::types::RelationshipDeclaration| {
+        matches!(
+            declaration.kind,
+            AppSymbolKind::Class | AppSymbolKind::Interface | AppSymbolKind::Enum
+        )
+    };
+    let mut seen = 0usize;
+    let mut current = snapshot
+        .declarations
+        .get(index)
+        .and_then(|declaration| declaration.parent)
+        .map(|parent| parent as usize);
+    while let Some(ancestor) = current {
+        if seen > snapshot.declarations.len() {
+            break;
+        }
+        seen += 1;
+        let declaration = snapshot.declarations.get(ancestor)?;
+        if is_type(declaration) {
+            return Some(declaration.name.as_str());
+        }
+        current = declaration.parent.map(|parent| parent as usize);
+    }
+    ancestor_indices(snapshot, index)
+        .into_iter()
+        .find_map(|ancestor| {
+            let declaration = snapshot.declarations.get(ancestor)?;
+            is_type(declaration).then_some(declaration.name.as_str())
+        })
+}
+
 pub(super) fn binding_named_in_scope(
     snapshot: &RelationshipSnapshot,
     name: &str,

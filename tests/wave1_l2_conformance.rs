@@ -242,6 +242,7 @@ fn python_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Function, "classify", None),
             (K::Function, "wrapped", None),
             (K::Class, "Service", None),
+            (K::Value, "field", Some(2)),
             (K::Function, "run", Some(2)),
         ],
     );
@@ -251,9 +252,10 @@ fn python_l2_declaration_facts_match_expected_inventory_and_spans() {
         "@trace\n@tag(level=1)\ndef wrapped(items):\n    total = 0\n    for item in items:\n        if item not in items:\n            continue\n        total = total + item\n    return total, len(items)",
         "def wrapped(items):",
     );
+    assert_exact_span(&parsed, 3, "field = 1", "field = 1");
     assert_exact_span(
         &parsed,
-        3,
+        4,
         "@cached\n    def run(self, value, limit=3):\n        try:\n            with open() as handle, lock:\n                result = handle.read(value)\n        except ValueError as err:\n            result = err\n        except:\n            result = None\n        else:\n            result = result\n        finally:\n            done = True\n        return result, limit",
         "def run(self, value, limit=3):",
     );
@@ -304,14 +306,19 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
         "tests/fixtures/m7/conformance/rust/representative.rs",
         &[
             (K::Class, "Store", None),
+            (K::Value, "values", Some(0)),
+            (K::Value, "limit", Some(0)),
             (K::Interface, "Lookup", None),
-            (K::Function, "get", Some(1)),
-            (K::Function, "get", None),
+            (K::Function, "get", Some(3)),
+            (K::Function, "get", Some(0)),
             (K::Enum, "LoadError", None),
+            (K::Value, "Missing", Some(6)),
+            (K::Value, "Invalid", Some(6)),
+            (K::Value, "code", Some(8)),
             (K::Function, "load", None),
             (K::Module, "nested", None),
-            (K::Value, "LIMIT", Some(6)),
-            (K::Function, "visible", Some(6)),
+            (K::Value, "LIMIT", Some(11)),
+            (K::Function, "visible", Some(11)),
         ],
     );
     assert_exact_span(
@@ -321,15 +328,25 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
         "struct Store<K, V>",
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[1].signature),
+        slice(&parsed.source, parsed.facts[1].range),
+        "values: HashMap<K, V>"
+    );
+    assert_eq!(slice(&parsed.source, parsed.facts[2].range), "limit: usize");
+    assert_eq!(
+        slice(&parsed.source, parsed.facts[3].signature),
         "trait Lookup<K, V>"
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[5].signature),
+        slice(&parsed.source, parsed.facts[8].range),
+        "Invalid { code: T }"
+    );
+    assert_eq!(slice(&parsed.source, parsed.facts[9].range), "code: T");
+    assert_eq!(
+        slice(&parsed.source, parsed.facts[10].signature),
         "async fn load<'a, K, V>(store: &'a Store<K, V>, key: &K, limit: usize) -> Result<&'a V, LoadError<usize>>"
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[8].signature),
+        slice(&parsed.source, parsed.facts[13].signature),
         "fn visible() -> bool"
     );
 }
@@ -345,9 +362,11 @@ fn c_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Value, "value", Some(1)),
             (K::Value, "next", Some(1)),
             (K::Enum, "Status", None),
+            (K::Value, "STATUS_OK", Some(4)),
+            (K::Value, "STATUS_BUSY", Some(4)),
             (K::Class, "Number", None),
-            (K::Value, "integral", Some(5)),
-            (K::Value, "real", Some(5)),
+            (K::Value, "integral", Some(7)),
+            (K::Value, "real", Some(7)),
             (K::Value, "names", None),
             (K::Function, "checksum", None),
             (K::Function, "node_push", None),
@@ -366,15 +385,19 @@ fn c_l2_declaration_facts_match_expected_inventory_and_spans() {
         "typedef struct Node {\n    int value;\n    struct Node *next;\n} Node;",
         "typedef struct Node",
     );
-    assert_exact_span(&parsed, 7, "double real;", "double real;");
+    assert_eq!(
+        slice(&parsed.source, parsed.facts[6].range),
+        "STATUS_BUSY = 2"
+    );
+    assert_exact_span(&parsed, 9, "double real;", "double real;");
     assert_exact_span(
         &parsed,
-        8,
+        10,
         "static const char *names[] = { \"alpha\", \"beta\", \"gamma\" };",
         "static const char *names[] = { \"alpha\", \"beta\", \"gamma\" };",
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[10].signature),
+        slice(&parsed.source, parsed.facts[12].signature),
         "Node *node_push(Node *head, int value)"
     );
 }
@@ -392,11 +415,13 @@ fn cpp_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Function, "set", Some(1)),
             (K::Value, "value_", Some(1)),
             (K::Enum, "Kind", Some(0)),
+            (K::Value, "Ready", Some(6)),
+            (K::Value, "Busy", Some(6)),
             (K::Class, "Store", Some(0)),
-            (K::Function, "Store", Some(7)),
-            (K::Function, "count", Some(7)),
-            (K::Function, "add", Some(7)),
-            (K::Value, "items_", Some(7)),
+            (K::Function, "Store", Some(9)),
+            (K::Function, "count", Some(9)),
+            (K::Function, "add", Some(9)),
+            (K::Value, "items_", Some(9)),
             (K::Function, "count", Some(0)),
             (K::Alias, "StorePtr", Some(0)),
             (K::Function, "identity", Some(0)),
@@ -419,12 +444,13 @@ fn cpp_l2_declaration_facts_match_expected_inventory_and_spans() {
         slice(&parsed.source, parsed.facts[2].signature),
         "explicit Box(T value) : value_(value)"
     );
+    assert_eq!(slice(&parsed.source, parsed.facts[8].range), "Busy = 4");
     assert_eq!(
-        slice(&parsed.source, parsed.facts[10].signature),
+        slice(&parsed.source, parsed.facts[12].signature),
         "template <typename T>\n    void add(Box<T> item)"
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[12].signature),
+        slice(&parsed.source, parsed.facts[14].signature),
         "int Store::count() const"
     );
 }
@@ -449,8 +475,13 @@ fn java_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Function, "Entry", Some(9)),
             (K::Function, "value", Some(9)),
             (K::Enum, "Mode", None),
+            (K::Value, "READY", Some(13)),
+            (K::Value, "BUSY", Some(13)),
+            (K::Value, "FAILED", Some(13)),
             (K::Class, "Point", None),
-            (K::Function, "sum", Some(14)),
+            (K::Value, "x", Some(17)),
+            (K::Value, "y", Some(17)),
+            (K::Function, "sum", Some(17)),
         ],
     );
     assert_eq!(
@@ -470,9 +501,11 @@ fn java_l2_declaration_facts_match_expected_inventory_and_spans() {
         "public MemoryRepository(int limit)"
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[14].signature),
+        slice(&parsed.source, parsed.facts[17].signature),
         "record Point(int x, int y)"
     );
+    assert_eq!(slice(&parsed.source, parsed.facts[15].range), "BUSY");
+    assert_eq!(slice(&parsed.source, parsed.facts[18].range), "int x");
 }
 
 #[test]
@@ -492,9 +525,13 @@ fn csharp_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Function, "TryGet", Some(4)),
             (K::Function, "CountAsync", Some(4)),
             (K::Enum, "Status", Some(0)),
+            (K::Value, "Ready", Some(10)),
+            (K::Value, "Busy", Some(10)),
             (K::Class, "Item", Some(0)),
+            (K::Value, "Name", Some(13)),
+            (K::Value, "Size", Some(13)),
             (K::Interface, "IRepository", Some(0)),
-            (K::Function, "Find", Some(12)),
+            (K::Function, "Find", Some(16)),
         ],
     );
     assert_eq!(
@@ -518,9 +555,11 @@ fn csharp_l2_declaration_facts_match_expected_inventory_and_spans() {
         "public async System.Threading.Tasks.Task<int> CountAsync()"
     );
     assert_eq!(
-        slice(&parsed.source, parsed.facts[13].signature),
+        slice(&parsed.source, parsed.facts[17].signature),
         "T? Find(string id)"
     );
+    assert_eq!(slice(&parsed.source, parsed.facts[12].range), "Busy = 2");
+    assert_eq!(slice(&parsed.source, parsed.facts[14].range), "string Name");
 }
 
 fn expected_component_facts() -> Vec<(K, String, Option<u32>)> {

@@ -131,46 +131,74 @@ pub(super) fn resolve_typed_receiver<'a>(
     if !local.is_empty() {
         return resolve_locations(path, language, snapshot, local, sources);
     }
-    let Some(import) = snapshot.imports.iter().find(|import| {
+    let mut matches: Vec<(String, usize)> = Vec::new();
+    if let Some(import) = snapshot.imports.iter().find(|import| {
         import.local_name.as_deref() == Some(type_name)
             || (import.local_name.is_none() && import.imported_name.as_deref() == Some(type_name))
-    }) else {
-        return ResolvedCallTarget::Unresolved;
-    };
-    let symbol_name = import.imported_name.as_deref().unwrap_or(type_name);
-    let mut matches: Vec<(String, usize)> = Vec::new();
-    for target in resolved_sources(path, language, &import.specifier, sources) {
-        let mut visited = Vec::new();
-        match find_exported_symbol(target, symbol_name, 6, &mut visited, sources) {
-            ExportLookup::One(target_path, class_index) => {
-                let Some(source) = sources.iter().find(|source| source.path == target_path) else {
-                    continue;
-                };
-                let Some(class_declaration) = source.snapshot.declarations.get(class_index) else {
-                    continue;
-                };
-                if !matches!(
-                    class_declaration.kind,
-                    AppSymbolKind::Class | AppSymbolKind::Interface | AppSymbolKind::Enum
-                ) {
-                    continue;
-                }
-                for location in type_member_locations(
-                    &target_path,
-                    source.language,
-                    source.snapshot,
-                    type_name,
-                    Some(class_index),
-                    &usage.name,
-                    sources,
-                ) {
-                    if !matches.contains(&location) {
-                        matches.push(location);
+    }) {
+        let symbol_name = import.imported_name.as_deref().unwrap_or(type_name);
+        for target in resolved_sources(path, language, &import.specifier, sources) {
+            let mut visited = Vec::new();
+            match find_exported_symbol(target, symbol_name, 6, &mut visited, sources) {
+                ExportLookup::One(target_path, class_index) => {
+                    let Some(source) = sources.iter().find(|source| source.path == target_path)
+                    else {
+                        continue;
+                    };
+                    let Some(class_declaration) = source.snapshot.declarations.get(class_index)
+                    else {
+                        continue;
+                    };
+                    if !matches!(
+                        class_declaration.kind,
+                        AppSymbolKind::Class | AppSymbolKind::Interface | AppSymbolKind::Enum
+                    ) {
+                        continue;
+                    }
+                    for location in type_member_locations(
+                        &target_path,
+                        source.language,
+                        source.snapshot,
+                        type_name,
+                        Some(class_index),
+                        &usage.name,
+                        sources,
+                    ) {
+                        if !matches.contains(&location) {
+                            matches.push(location);
+                        }
                     }
                 }
+                ExportLookup::Many => return ResolvedCallTarget::Ambiguous,
+                ExportLookup::None => {}
             }
-            ExportLookup::Many => return ResolvedCallTarget::Ambiguous,
-            ExportLookup::None => {}
+        }
+    }
+    if matches.is_empty() {
+        let base_type = super::base_type_name(type_name);
+        let visible = super::heritage::visible_type_in_sources(path, language, base_type, sources)
+            .or_else(|| {
+                super::heritage::included_type_in_sources(
+                    path, language, snapshot, base_type, sources,
+                )
+            });
+        if let Some((target_path, class_index)) = visible {
+            let Some(source) = sources.iter().find(|source| source.path == target_path) else {
+                return ResolvedCallTarget::Unresolved;
+            };
+            for location in type_member_locations(
+                &target_path,
+                source.language,
+                source.snapshot,
+                base_type,
+                Some(class_index),
+                &usage.name,
+                sources,
+            ) {
+                if !matches.contains(&location) {
+                    matches.push(location);
+                }
+            }
         }
     }
     resolve_locations(path, language, snapshot, matches, sources)

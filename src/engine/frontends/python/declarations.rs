@@ -205,6 +205,7 @@ fn walk_item(
     node: &GreenNode,
     base: u32,
     parent: Option<u32>,
+    allow_variables: bool,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
     let kind_name = spec.node_name(node.kind)?;
@@ -216,7 +217,7 @@ fn walk_item(
                     let inner_name = spec.node_name(inner.kind)?;
                     if inner_name == "function_definition" || inner_name == "class_definition" {
                         let before = out.len();
-                        walk_item(spec, source, inner, offset, parent, out)?;
+                        walk_item(spec, source, inner, offset, parent, allow_variables, out)?;
                         if out.len() > before {
                             out[before].range.start = base;
                             if out[before].documentation.is_none() {
@@ -302,7 +303,30 @@ fn walk_item(
             documentation,
         });
         if let Some((body_node, body_base)) = body {
-            walk_item(spec, source, body_node, body_base, Some(index), out)?;
+            walk_item(
+                spec,
+                source,
+                body_node,
+                body_base,
+                Some(index),
+                kind_name == "class_definition",
+                out,
+            )?;
+        }
+        return Some(());
+    }
+    if kind_name == "assignment" {
+        if allow_variables && let Some(name) = assignment_target(spec, node, base) {
+            let range = Span::new(base, base.saturating_add(node.width));
+            out.push(DeclarationFact {
+                kind: DeclarationFactKind::Value,
+                name,
+                range,
+                signature: range,
+                parent,
+                opens_scope: false,
+                documentation: None,
+            });
         }
         return Some(());
     }
@@ -312,13 +336,46 @@ fn walk_item(
             GreenChild::Node {
                 node: child_node, ..
             } => {
-                walk_item(spec, source, child_node, offset, parent, out)?;
+                walk_item(
+                    spec,
+                    source,
+                    child_node,
+                    offset,
+                    parent,
+                    allow_variables,
+                    out,
+                )?;
                 offset += child_node.width;
             }
             GreenChild::Token(token) => offset += token.width,
         }
     }
     Some(())
+}
+
+fn assignment_target(
+    spec: &crate::engine::schema::LanguageSpec,
+    node: &GreenNode,
+    base: u32,
+) -> Option<Span> {
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node {
+                field,
+                node: child_node,
+            } => {
+                if spec.field_name(*field) == Some("target")
+                    && spec.node_name(child_node.kind) == Some("identifier")
+                {
+                    return Some(Span::new(offset, offset.saturating_add(child_node.width)));
+                }
+                offset += child_node.width;
+            }
+            GreenChild::Token(token) => offset += token.width,
+        }
+    }
+    None
 }
 
 /// Lower declaration facts from one clean, validated Python Core item tree
@@ -330,7 +387,7 @@ fn item_declaration_facts(
     base: u32,
 ) -> Option<Vec<DeclarationFact>> {
     let mut facts = Vec::new();
-    walk_item(spec, source, node, base, None, &mut facts)?;
+    walk_item(spec, source, node, base, None, true, &mut facts)?;
     Some(facts)
 }
 

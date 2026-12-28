@@ -56,6 +56,18 @@ pub(super) fn parent_dir(path: &str) -> String {
     segments[..segments.len() - 1].join("/")
 }
 
+/// Whether a type declared in `provider_path` is visible from `consumer_path`
+/// without an explicit import in the bounded lexical model. Java/C#/Go
+/// types are visible across files in the same directory (same package/namespace).
+pub(super) fn type_visible_from(
+    consumer_path: &str,
+    language: Language,
+    provider_path: &str,
+) -> bool {
+    matches!(language, Language::Java | Language::CSharp | Language::Go)
+        && parent_dir(consumer_path) == parent_dir(provider_path)
+}
+
 pub(super) fn resolved_relative(consumer_path: &str, specifier: &str) -> String {
     let base = parent_dir(consumer_path);
     if base.is_empty() {

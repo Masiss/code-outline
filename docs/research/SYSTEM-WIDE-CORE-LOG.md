@@ -4922,3 +4922,17 @@ to relationships. Remaining representation gaps (Rust impl ownership/fields/
 variants, C/C++/Java/C# enum and Java record members, generated incremental
 summary edits) are recorded; no product gate or milestone change, M32 OPEN.
 Details: [WAVE2-VERTICAL-ROLES-20261228.md](WAVE2-VERTICAL-ROLES-20261228.md).
+
+## Wave 3 — Member ownership, typed cross-file L4, Go incremental parity (2026-12-28)
+
+Closed remaining L2 member/field gaps (Rust fields/variants/impl ownership,
+C/C++/Java/C# enum constants, Java/C# record components, Python direct
+module/class assignments; Java enum grammar separates constants from members).
+Extended L3/L4 typed receiver binding extraction, same-package/import/include
+type visibility, and cross-file member impact across Go/C#/Java/C++/Rust/C;
+M32 Gate C pilot Java cross-file gap now 96/96. Fixed Go session incremental
+ambiguity resolver parity; frozen Gate B internal/lossless/schema and
+incremental sequences/edits all 100%. Canonical `tools/check.sh` exit 0;
+application integration suites 122 passed. Formal Gate C/D/E and error
+recovery comparator remain open/NOT MEASURED; M32 OPEN. Details:
+[WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).

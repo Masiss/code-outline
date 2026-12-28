@@ -10,7 +10,9 @@ use super::super::path_index::{
     exact_relative_candidates, has_exact_relative_resolution, languages_compatible,
     path_index_keys, specifier_lookup_keys,
 };
+use super::super::resolution::typed_receiver_type_name;
 use super::super::resolve::import_resolves_to;
+use super::super::resolve::parent_dir;
 use super::super::types::{RelationshipEvidence, RelationshipSnapshot};
 use super::Cached;
 
@@ -50,22 +52,9 @@ impl WorkspaceKnowledge {
     ) {
         let mut usage_names = BTreeSet::new();
         for usage in &snapshot.usages {
-            if usage.target.is_some()
-                || matches!(
-                    usage.evidence,
-                    RelationshipEvidence::SyntaxFact
-                        | RelationshipEvidence::QualifiedCandidate
-                        | RelationshipEvidence::LocalBinding
-                )
-            {
-                continue;
+            if Self::usage_is_cross_file_candidate(snapshot, usage) {
+                usage_names.insert(usage.name.clone());
             }
-            if usage.form.is_qualified()
-                && usage.evidence != RelationshipEvidence::ImportedCandidate
-            {
-                continue;
-            }
-            usage_names.insert(usage.name.clone());
         }
         let mut import_keys = BTreeSet::new();
         for specifier in snapshot
@@ -145,7 +134,10 @@ impl WorkspaceKnowledge {
         self.refresh_exports(path, snapshot);
     }
 
-    fn usage_is_cross_file_candidate(usage: &super::super::types::RelationshipUsage) -> bool {
+    fn usage_is_cross_file_candidate(
+        snapshot: &RelationshipSnapshot,
+        usage: &super::super::types::RelationshipUsage,
+    ) -> bool {
         if usage.target.is_some()
             || matches!(
                 usage.evidence,
@@ -156,7 +148,11 @@ impl WorkspaceKnowledge {
         {
             return false;
         }
-        !(usage.form.is_qualified() && usage.evidence != RelationshipEvidence::ImportedCandidate)
+        if usage.form.is_qualified() && usage.evidence != RelationshipEvidence::ImportedCandidate {
+            return usage.evidence == RelationshipEvidence::Unresolved
+                && typed_receiver_type_name(snapshot, usage).is_some();
+        }
+        true
     }
 
     pub(super) fn refresh_file_names(
@@ -174,7 +170,9 @@ impl WorkspaceKnowledge {
         }
         let mut eligible: BTreeSet<&str> = BTreeSet::new();
         for usage in &snapshot.usages {
-            if wanted.contains(usage.name.as_str()) && Self::usage_is_cross_file_candidate(usage) {
+            if wanted.contains(usage.name.as_str())
+                && Self::usage_is_cross_file_candidate(snapshot, usage)
+            {
                 eligible.insert(usage.name.as_str());
             }
         }
@@ -407,6 +405,20 @@ impl WorkspaceKnowledge {
                     &cached.snapshot,
                     snapshots,
                 );
+            }
+        }
+        if matches!(
+            own.language,
+            Language::Java | Language::CSharp | Language::Go
+        ) {
+            let directory = parent_dir(path);
+            for (other, cached) in snapshots {
+                if other != path
+                    && cached.language == own.language
+                    && parent_dir(other) == directory
+                {
+                    included.insert(other.clone());
+                }
             }
         }
         included.remove(path);

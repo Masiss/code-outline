@@ -1051,13 +1051,22 @@ fn diagnostic_summary_retains_declaration_facts_across_incremental_edits() {
             .unwrap()
             .expect("retained edit facts");
         let legacy = parse_outline(&current, language).unwrap();
-        assert_eq!(artifact.declarations.len(), legacy.declarations.len());
+        let extra_variables = usize::from(language == Language::Python);
+        assert_eq!(
+            artifact.declarations.len(),
+            legacy.declarations.len() + extra_variables
+        );
         assert_eq!(artifact.diagnostics, legacy.diagnostics);
         assert_eq!(
             artifact.documentation_fragments,
             legacy.documentation_fragments
         );
-        for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+        for (lowered, expected) in artifact
+            .declarations
+            .iter()
+            .take(legacy.declarations.len())
+            .zip(&legacy.declarations)
+        {
             assert_eq!(lowered.kind, expected.kind);
             assert_eq!(lowered.name, expected.name);
             assert_eq!(lowered.range, expected.range);
@@ -1065,6 +1074,11 @@ fn diagnostic_summary_retains_declaration_facts_across_incremental_edits() {
             assert_eq!(lowered.parent_scope, expected.parent_scope);
             assert_eq!(lowered.own_scope, expected.own_scope);
             assert_eq!(lowered.documentation, expected.documentation);
+        }
+        if extra_variables == 1 {
+            let variable = artifact.declarations.last().unwrap();
+            assert_eq!(variable.range.text(&current), Some("value = 2"));
+            assert_eq!(variable.parent_scope, None);
         }
     }
 }
@@ -1087,18 +1101,30 @@ fn core_runtime_lowers_declarations_from_retained_tree_and_falls_back_when_neede
     ];
     for (language, source) in cases {
         let legacy = parse_outline(source, language).unwrap();
+        let extra_variables = usize::from(language == Language::Python);
         let mut runtime = ApplicationRuntime::with_defaults();
         let opened = runtime.open(language, source).unwrap();
         let declarations = runtime
             .declarations(opened.document_id, opened.revision)
             .unwrap();
-        assert_eq!(declarations.len(), legacy.declarations.len());
+        assert_eq!(
+            declarations.len(),
+            legacy.declarations.len() + extra_variables
+        );
         let artifact = runtime
             .cached_outline_artifact(opened.document_id, opened.revision)
             .unwrap()
             .expect("tree-lowered outline artifact");
-        assert_eq!(artifact.declarations.len(), legacy.declarations.len());
-        for (lowered, expected) in artifact.declarations.iter().zip(&legacy.declarations) {
+        assert_eq!(
+            artifact.declarations.len(),
+            legacy.declarations.len() + extra_variables
+        );
+        for (lowered, expected) in artifact
+            .declarations
+            .iter()
+            .take(legacy.declarations.len())
+            .zip(&legacy.declarations)
+        {
             assert_eq!(lowered.kind, expected.kind);
             assert_eq!(lowered.name, expected.name);
             assert_eq!(lowered.range, expected.range);
@@ -1106,6 +1132,11 @@ fn core_runtime_lowers_declarations_from_retained_tree_and_falls_back_when_neede
             assert_eq!(lowered.parent_scope, expected.parent_scope);
             assert_eq!(lowered.own_scope, expected.own_scope);
             assert_eq!(lowered.documentation, expected.documentation);
+        }
+        if extra_variables == 1 {
+            let variable = artifact.declarations.last().unwrap();
+            assert_eq!(variable.range.text(source), Some("value = 1"));
+            assert_eq!(variable.parent_scope, None);
         }
     }
 

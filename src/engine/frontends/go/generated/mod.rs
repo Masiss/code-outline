@@ -124,7 +124,13 @@ fn pointer_callee_calls(node: &GreenNode, call: u16, pointer: u16) -> usize {
 
 pub(super) struct GeneratedGoEntryAdapter;
 
+static GO_CONVERSION_PREFERENCE: GoConversionPreference = GoConversionPreference;
+
 impl GeneratedEntryAdapter for GeneratedGoEntryAdapter {
+    fn ambiguity_resolver(&self) -> Option<&'static dyn BoundAmbiguityResolver> {
+        Some(&GO_CONVERSION_PREFERENCE)
+    }
+
     fn table(&self) -> &ParseTable {
         &artifacts().table
     }
@@ -207,7 +213,7 @@ impl GeneratedGoFrontend {
                     &mapped,
                     budget,
                     &artifacts.fused,
-                    Some(&GoConversionPreference),
+                    Some(&GO_CONVERSION_PREFERENCE),
                 )?,
                 Err(()) => {
                     let unmapped = raw
@@ -236,7 +242,7 @@ impl GeneratedGoFrontend {
                 &projected,
                 budget,
                 &artifacts.fused,
-                Some(&GoConversionPreference),
+                Some(&GO_CONVERSION_PREFERENCE),
             )?
         };
         outcome = finalize_item(plan, outcome)?;

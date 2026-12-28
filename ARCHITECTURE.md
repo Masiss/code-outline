@@ -527,12 +527,18 @@ contracts below and in tests are their current enforcement points.
   grammars with shared `shared/decl_tokens.rs` helpers (validated across the
   four declaration-header grammar families), widening ranges over same-line
   modifier trivia and preserving template/annotation boundaries without forcing
-  a uniform grammar representation. Language-owned lowering may finalize
-  cross-item fact ownership over the flattened fact list (Go receiver methods
-  link to declared receiver types; C# file-scoped namespace members attach to
-  the namespace module) without moving language policy into application layers.
-  Vue/Svelte document lowering delegates embedded `<script>` regions to the
-  existing JS/TS Core frontends and remaps spans into document coordinates.
+  a uniform grammar representation. Language-owned lowering may emit member
+  facts from flattened bodies in source order (Rust struct fields/enum variants
+  and named variant fields; C/C++/Java/C# enum constants; Java/C# record
+  components) and finalize cross-item fact ownership over the flattened fact
+  list (Go receiver methods link to declared receiver types; Rust `impl`
+  methods link to their declared target type; C# file-scoped namespace members
+  attach to the namespace module) without moving language policy into
+  application layers. Java enum grammar separates constants from a trailing
+  member list; Python lowering promotes direct module/class assignments to
+  value facts while keeping function locals as L3 bindings. Vue/Svelte document
+  lowering delegates embedded `<script>` regions to the existing JS/TS Core
+  frontends and remaps spans into document coordinates.
   `javascript-generated`/`python-generated`
   remain opt-in grammar-dev alternatives (no runtime selection and no
   declaration-lowering parity investment in Wave 1). The Go generated grammar
@@ -984,16 +990,22 @@ until independent qualification (see gap matrix and owner decision).
   include labels/JSX/TS/tagged templates; Go is complete on its frozen corpus
   but channels/select/generics remain explicitly bounded, and C/C++/Java/C#
   bodies/headers remain balanced-token subsets without schema-field declaration
-  names (declaration facts are lowered by language-owned token-header modules;
-  Rust struct fields/enum variants, C/C++/Java/C# enum members and Python
-  class attributes/module bindings are not yet declaration facts). Vue/Svelte
+  names (declaration facts are lowered by language-owned token-header modules).
+  Member facts exist for Rust fields/variants, C/C++/Java/C# enum constants and
+  Java/C# record components, and Python direct module/class assignments, but
+  C/C++/Java/C#/Rust member bodies remain flattened token lists (not queryable
+  schema member nodes), and Python control-flow-nested/chained/destructuring
+  assignments remain bindings rather than declarations. Vue/Svelte
   template/style remain bounded; style is not a structured declaration source.
   Language-breadth campaign evidence is in
   [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);
   Wave 1 Core L1/L2 conformance and remaining gaps are in
   [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md);
   Wave 2 vertical role validation and remaining representation gaps are in
-  [docs/research/WAVE2-VERTICAL-ROLES-20261228.md](docs/research/WAVE2-VERTICAL-ROLES-20261228.md).
+  [docs/research/WAVE2-VERTICAL-ROLES-20261228.md](docs/research/WAVE2-VERTICAL-ROLES-20261228.md);
+  Wave 3 member ownership, typed cross-file member resolution and Go incremental
+  ambiguity parity are in
+  [docs/research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](docs/research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).
 - Resolution is bounded lexical/import-candidate based: unbound identifiers,
   implicit Go interface satisfaction, re-exports/star imports/full module graph,
   full CFG/path-sensitive narrowing, generics/type inference/variance/macro

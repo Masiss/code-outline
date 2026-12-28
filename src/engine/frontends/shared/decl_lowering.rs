@@ -36,6 +36,21 @@ pub(crate) trait SchemaDeclarationRules: Send + Sync {
         base.saturating_add(node.width)
     }
 
+    /// Optional language-owned member facts for a classified declaration node
+    /// whose members are represented as flattened body tokens (for example
+    /// Rust struct fields or enum variants). Called immediately after the
+    /// node's own fact(s) so facts remain in source order.
+    fn member_facts(
+        &self,
+        _spec: &LanguageSpec,
+        _source: &str,
+        _node: &GreenNode,
+        _base: u32,
+        _parent: Option<u32>,
+        _out: &mut Vec<DeclarationFact>,
+    ) {
+    }
+
     /// Optional language-owned cross-item fact finalization.
     fn finalize_facts(&self, _spec: &LanguageSpec, _source: &str, _facts: &mut [DeclarationFact]) {}
 
@@ -232,6 +247,8 @@ fn walk<R: SchemaDeclarationRules>(
         if had_names {
             *pending_doc = None;
         }
+        let container_parent = first_index.or(parent);
+        rules.member_facts(spec, source, node, base, container_parent, out);
         if rules.descend_classified(kind) {
             walk_children(
                 rules,
@@ -239,7 +256,7 @@ fn walk<R: SchemaDeclarationRules>(
                 source,
                 node,
                 base,
-                first_index.or(parent),
+                container_parent,
                 pending_doc,
                 out,
             );

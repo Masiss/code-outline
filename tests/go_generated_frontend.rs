@@ -336,3 +336,20 @@ fn go_gap_fixture_is_lossless_and_explicit() {
     result.tree.validate_lossless(source).unwrap();
     result.tree.validate_schema(frontend().spec()).unwrap();
 }
+
+#[test]
+fn go_session_incremental_edit_preserves_conversion_ambiguity_policy() {
+    let source = "package p\n\ntype Bisection struct{}\n\nvar _ interface{} = (*Bisection)(nil)\n";
+    let limits = ParseLimits::default();
+    let mut session =
+        IncrementalSession::open(frontend(), ParsePlan::FullSyntax, source, limits).unwrap();
+    assert_eq!(session.status(), ParseStatus::Complete);
+    let inserted = "// leading edit\n";
+    let edited = format!("{inserted}{source}");
+    let result = session.apply_edit(Edit::new(0, 0, inserted)).unwrap();
+    let fresh = parse(frontend(), &edited, ParsePlan::FullSyntax, limits).unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+}

@@ -7,7 +7,8 @@ use crate::engine::grammar::lr::ParseTable;
 use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
 use crate::engine::grammar::semantics::coretree_binding::{GrammarSchemaBinding, ValidatedEntry};
 use crate::engine::grammar::semantics::coretree_parser::{
-    BoundEntryOutcome, BoundInputToken, parse_prepared_entry, prepare_input, prepare_input_suffix,
+    BoundAmbiguityResolver, BoundEntryOutcome, BoundInputToken, parse_prepared_entry,
+    prepare_input, prepare_input_suffix,
 };
 use crate::engine::lex::LosslessToken;
 use crate::engine::schema::LanguageSpec;
@@ -51,7 +52,10 @@ pub fn parse_bound_entry_checkpointed(
     record_at: &[usize],
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     let entry = ValidatedEntry::validate(table, binding, spec)?;
-    parse_bound_entry_checkpointed_validated(entry, source, input, budget, resume, record_at)
+    let request = resume.map_or(ResumeRequest::None, ResumeRequest::Verified);
+    parse_bound_entry_checkpointed_internal(
+        entry, source, input, budget, request, record_at, None, None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -62,9 +66,12 @@ pub(crate) fn parse_bound_entry_checkpointed_validated(
     budget: &mut ParseBudget,
     resume: Option<&EntryCheckpoint>,
     record_at: &[usize],
+    resolver: Option<&dyn BoundAmbiguityResolver>,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     let request = resume.map_or(ResumeRequest::None, ResumeRequest::Verified);
-    parse_bound_entry_checkpointed_internal(entry, source, input, budget, request, record_at, None)
+    parse_bound_entry_checkpointed_internal(
+        entry, source, input, budget, request, record_at, None, resolver,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -76,6 +83,7 @@ pub(crate) fn parse_bound_entry_checkpointed_fused(
     resume: Option<&EntryCheckpoint>,
     record_at: &[usize],
     fused: &FusedSemanticTables,
+    resolver: Option<&dyn BoundAmbiguityResolver>,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     let request = resume.map_or(ResumeRequest::None, ResumeRequest::Verified);
     parse_bound_entry_checkpointed_internal(
@@ -86,6 +94,7 @@ pub(crate) fn parse_bound_entry_checkpointed_fused(
         request,
         record_at,
         Some(fused),
+        resolver,
     )
 }
 
@@ -103,6 +112,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix(
     budget: &mut ParseBudget,
     checkpoint: &EntryCheckpoint,
     record_at: &[usize],
+    resolver: Option<&dyn BoundAmbiguityResolver>,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     parse_bound_entry_checkpointed_internal(
         entry,
@@ -116,6 +126,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix(
         },
         record_at,
         None,
+        resolver,
     )
 }
 
@@ -129,6 +140,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix_fused(
     checkpoint: &EntryCheckpoint,
     record_at: &[usize],
     fused: &FusedSemanticTables,
+    resolver: Option<&dyn BoundAmbiguityResolver>,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     parse_bound_entry_checkpointed_internal(
         entry,
@@ -142,6 +154,7 @@ pub(crate) fn parse_bound_entry_checkpointed_trusted_suffix_fused(
         },
         record_at,
         Some(fused),
+        resolver,
     )
 }
 
@@ -154,6 +167,7 @@ fn parse_bound_entry_checkpointed_internal(
     resume: ResumeRequest<'_>,
     record_at: &[usize],
     fused: Option<&FusedSemanticTables>,
+    resolver: Option<&dyn BoundAmbiguityResolver>,
 ) -> Result<CheckpointedEntryOutcome, &'static str> {
     let table = entry.table;
     let binding = entry.binding;
@@ -264,7 +278,7 @@ fn parse_bound_entry_checkpointed_internal(
         (!suffix_only).then_some(input),
         prepared,
         budget,
-        None,
+        resolver,
         None,
         fused,
         initial_branch,

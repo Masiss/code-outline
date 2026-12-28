@@ -5,8 +5,9 @@ use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowe
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    callable_name, declaration_fact, declarator_names as shared_declarator_names,
-    header_before_body, name_after_keyword, signature_end, syntax_tokens,
+    braced_body_tokens, callable_name, declaration_fact,
+    declarator_names as shared_declarator_names, enum_member_facts, header_before_body,
+    name_after_keyword, signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -89,6 +90,9 @@ fn walk(
                 index
             });
             if kind == "enum_specifier" {
+                if let Some(body) = braced_body_tokens(&tokens) {
+                    enum_member_facts(body, index.or(parent), false, out);
+                }
                 Some(())
             } else {
                 descend(spec, source, node, base, index.or(parent), out)
