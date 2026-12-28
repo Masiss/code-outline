@@ -1225,3 +1225,29 @@ unchanged. See
 - Canonical `tools/check.sh` exit 0 on final source (all Clippy profiles,
   default/analysis/application suites, release grammar qualification 7/7,
   package hygiene). No PRODUCT L1–L4 formal qualification gate is newly PASS.
+
+### Wave 0 — Conformance baseline across 11 languages (2026-12-28)
+
+Development baseline record only; **no formal PRODUCT qualification**, no
+product gate changed, M32 remains **OPEN**. See
+[research/WAVE0-CONFORMANCE-BASELINE-20261228.md](research/WAVE0-CONFORMANCE-BASELINE-20261228.md)
+for the actual matrix and architectural inconsistencies.
+
+- Reusable harness `examples/wave0_conformance_matrix.rs` measured default
+  `outline`, `application`, and `application,grammar-dev` configurations using
+  existing frozen corpora (148 files), existing conformance fixtures and
+  public APIs. No production parser/runtime behavior was changed.
+- Current frozen-corpus Core results under `application,grammar-dev`: all 11
+  languages Complete except `javascript-generated` 17/3 (3 Recovered); all
+  lossless/schema/yield exact; fixture incremental append-newline parity match
+  for every built frontend.
+- Capability/runtime skew recorded: Core declaration lowering only JS/TS/
+  Python/Go/Rust (with JS-generated returning None on its fixture; Python-
+  generated none); ApplicationRuntime Core backend only JS/TS/Python/Go/Rust,
+  other six languages LegacyOutline/query-unsupported; Vue/Svelte document
+  regions=3. Formal qualification for all 11 remains NOT MEASURED/unqualified.
+- Verification rerun: grammar-dev targeted 82 passed/1 ignored, application
+  suites 57 passed, qualification-dev 9 passed, release grammar qualification
+  7 passed. Corrected stale `python_gap.py` fixture (match guards supported;
+  replaced with `as` pattern gap). Canonical `check.sh` currently omits these
+  grammar-dev frontend suites; recorded as verification gap.

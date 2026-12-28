@@ -62,6 +62,11 @@ path = "tests/core_grammar_optimization.rs"
 required-features = ["grammar-dev"]
 
 [[example]]
+name = "wave0_conformance_matrix"
+path = "examples/wave0_conformance_matrix.rs"
+required-features = ["outline"]
+
+[[example]]
 name = "stage6_qualification_harness"
 path = "examples/stage6_qualification_harness.rs"
 required-features = ["grammar-dev"]

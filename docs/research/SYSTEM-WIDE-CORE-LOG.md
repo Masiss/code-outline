@@ -4879,3 +4879,17 @@ Detailed changes, hypotheses, baseline discrepancies and evidence:
 Frozen corpus completeness: Go 20/20, Python-generated 20/20, C++ 12/12; all
 temporary probe artifacts removed; canonical `tools/check.sh` exit 0. No
 product gate or historical qualification verdict changed; M32 OPEN.
+
+## Wave 0 — Conformance baseline (2026-12-28)
+
+Applied the owner-approved contract-first horizontal-wave strategy with a
+Wave 0 baseline across all 11 languages; no Wave 1 or optimization performed.
+See [WAVE0-CONFORMANCE-BASELINE-20261228.md](WAVE0-CONFORMANCE-BASELINE-20261228.md).
+Actual conformance matrix separates build configuration, frontend/backend,
+capability availability, runtime integration, correctness evidence and formal
+qualification. Key findings: Core corpus parses are clean for all 11 under
+`application,grammar-dev` (JS-generated 17/3); declaration lowering/runtime
+Core remain restricted to JS/TS/Python/Go/Rust with JS-generated lowering
+returning None on its fixture; C/C++/Java/C#/Vue/Svelte runtime is legacy
+outline/query-unsupported; canonical `tools/check.sh` omits grammar-dev
+frontend suites. Formal qualification unchanged; M32 OPEN.

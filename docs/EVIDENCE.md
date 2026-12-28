@@ -1558,3 +1558,17 @@ identical); reverted, no source effect. Receipt
   overlaps disjoint runtime/structural/relationship work with ordered workspace
   index update. M31 gate matrix: [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md).
   M32 remains unqualified: [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md).
+
+## Wave 0 conformance baseline evidence (2026-12-28)
+
+- Harness receipts under ignored `.cache/wave0/` (hashes in
+  [research/WAVE0-CONFORMANCE-BASELINE-20261228.md](research/WAVE0-CONFORMANCE-BASELINE-20261228.md)):
+  `default-outline.md` sha256 `9629513aafd42652c3f90fde631828cf2c9896fdd250622a3667aaf4d48d2342`;
+  `application.md` sha256 `1b6b151fc430b4206b52125f7e594c8441d2549548e93483f9245f60a55b6f60`;
+  `application-grammar-dev.md` sha256 `4e7ca8192f43473e540562f6c41960c4992889d45e28d140587ccb87a699a8b6`;
+  `qualification-release.log` sha256 `5728cc55e450ca51ede5488ddbb4aa0bfd2add21ba11929e77b03f0c260e20d4`;
+  `suites-application.log` sha256 `faefa5c68f41bf4e30f06b7536b5f93854350bd24fcc8a07e635887399b9bf2c`;
+  `suites-grammar-dev.log` sha256 `b773705a2d9c7ee8b4c4ce3606c1bd7478507c23a8d3ed9376e793c28b34c0bc`;
+  `suites-qualification-dev.log` sha256 `e15f071305a46d5fdbdc09bde1296516b1c2f40863a44e2d455657276f936336`.
+- Development-only baseline; no PRODUCT gate/milestone status change, M32 OPEN.
+- `tools-check.log` sha256 `00609c576990a542b8124bf8f512021dbfa3661bb31154abf30d52b17b2e0fea` (exit 0).

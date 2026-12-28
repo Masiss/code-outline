@@ -1,6 +1,6 @@
 def classify(value):
     match value:
-        case int() if value > 0:
-            return "positive"
+        case [item] as items:
+            return items
         case _:
             return "other"
