@@ -185,6 +185,7 @@ impl<'a> JsParser<'a> {
                 "namespace" | "module" if self.peek_ident_at(1) => {
                     self.parse_namespace(buffer, budget, NodeFlags::NONE)
                 }
+                "import" => self.parse_import(buffer, budget, NodeFlags::NONE),
                 "*" => self.parse_export_star(buffer, budget),
                 _ => self.parse_export_fallback(buffer, budget),
             }

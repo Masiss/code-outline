@@ -237,6 +237,42 @@ impl<'a> JsParser<'a> {
     pub(in crate::engine::frontends::javascript) fn peek_arrow_after_ident(&self) -> bool {
         self.cursor.peek_text(1) == Some("=>")
     }
+    fn consume_object_method_return_type(
+        &mut self,
+        prop_children: &mut Vec<GreenChild>,
+        budget: &mut ParseBudget,
+    ) {
+        if !self.at(":") || budget.is_halted() {
+            return;
+        }
+        let mut angle = 0i32;
+        let mut paren = 0i32;
+        let mut bracket = 0i32;
+        while !budget.is_halted() && !self.cursor.at_eof() {
+            let text = self.cursor.peek_text(0).unwrap_or("");
+            if angle == 0 && paren == 0 && bracket == 0 {
+                if matches!(text, "{" | "," | "}" | ";") {
+                    break;
+                }
+            }
+            match text {
+                "<" => angle += 1,
+                ">" => angle = (angle - 1).max(0),
+                ">>" => angle = (angle - 2).max(0),
+                ">>>" => angle = (angle - 3).max(0),
+                "(" => paren += 1,
+                ")" => paren = (paren - 1).max(0),
+                "[" => bracket += 1,
+                "]" => bracket = (bracket - 1).max(0),
+                _ => {}
+            }
+            let Some((trivia, token)) = self.next_green_trivia(budget) else {
+                break;
+            };
+            trivia.append_to(prop_children);
+            prop_children.push(Self::token_child(token));
+        }
+    }
     pub(in crate::engine::frontends::javascript) fn build_object(
         &mut self,
         buffer: &mut EventBuffer,
@@ -310,6 +346,7 @@ impl<'a> JsParser<'a> {
                     {
                         params.push_to(&mut prop_children, FIELD_PARAMETERS);
                     }
+                    self.consume_object_method_return_type(&mut prop_children, budget);
                     if self.at("{")
                         && let Some(body) =
                             self.build_function_body_block(buffer, budget, FIELD_BODY)
@@ -365,6 +402,7 @@ impl<'a> JsParser<'a> {
                     ) {
                         params.push_to(&mut prop_children, FIELD_PARAMETERS);
                     }
+                    self.consume_object_method_return_type(&mut prop_children, budget);
                     if self.at("{")
                         && let Some(body) =
                             self.build_function_body_block(buffer, budget, FIELD_BODY)

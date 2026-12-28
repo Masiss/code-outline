@@ -5063,3 +5063,9 @@ Added TS/JS BOM trivia handling and conditional-type `extends` missing-`?`
 validation; frozen malformed detection is now 660/660 all 11 languages (TS
 60/60) and TS valid clean rises to 81/120. Incremental remains 600/600 all 11;
 valid coverage gaps remain OPEN. No B/C/D/E/G PASS.
+
+### Wave 8 TypeScript parser coverage step (2026-12-28)
+
+Added `export import` and object-literal accessor/method return-type token
+support; TS valid clean rises to 84/120 (16 partial/14 opaque remain).
+Malformed detection 660/660 and incremental 600/600 all 11 unchanged. No B PASS.
