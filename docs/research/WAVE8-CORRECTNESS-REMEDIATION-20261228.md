@@ -192,3 +192,74 @@ external oracle implementations are now frozen under the Wave 8 contract:
   claimed. Next: lock construct labels and oracle verdicts for B/C, then run
   formal splits and Gate G final remeasurement.
 
+## 8. Formal holdout B preflight run (frozen manifests + oracle pins)
+
+`examples/holdout_probe.rs` was executed in release mode with
+`application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
+manifests. Raw result receipts under `.cache/wave8/results/`:
+`b-valid.json` sha256 `1a1b341ad0738332c4a5765c3467dfea2cd6dd8b64ffdf68f6713f77385b6014`,
+`b-malformed.json` sha256 `5bc9b388a2820fcfe0603ab1e81c23972560fed6936de5989ee818c7b509d21f`,
+`b-incremental.json` sha256 `c001c6334a946c40558b52c277a41831d15c2630dd4599ef2060f57996968f62`.
+These are frozen-holdout measurements, **not a PASS**: constructive/coverage
+labels remain pending and several required invariants fail.
+
+### Valid coverage/lossless/schema (120 files/language)
+- c: clean 108/120 (90.0%), recovered 12, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- cpp: clean 94/120 (78.3%), recovered 26, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- csharp: clean 85/120 (70.8%), recovered 35, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- go: clean 107/120 (89.2%), recovered 13, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- java: clean 112/120 (93.3%), recovered 8, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- javascript: clean 107/120 (89.2%), recovered 13, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- python: clean 120/120 (100.0%), recovered 0, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- rust: clean 115/120 (95.8%), recovered 5, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- svelte: clean 119/120 (99.2%), recovered 1, partial 0, opaque files 0, lossless/schema 120/120 120/120
+- typescript: clean 79/120 (65.8%), recovered 25, partial 16, opaque files 14, lossless/schema 120/120 120/120
+- vue: clean 119/120 (99.2%), recovered 1, partial 0, opaque files 0, lossless/schema 120/120 120/120
+
+All languages are lossless and schema-valid 120/120, but only Python reaches the
+≥99% clean Complete/no-opaque coverage target; TypeScript 79/120 clean with 16
+partial and 14 opaque files, and the remaining languages are 65–99%. This is
+exposed holdout evidence and becomes a development frontier, not a gate PASS.
+
+### Malformed detection/recovery (60/oracle-confirmed files/language)
+- c: detected 36/60 (60.0%), missed 24, lossless/schema 60/60 60/60
+- cpp: detected 53/60 (88.3%), missed 7, lossless/schema 60/60 60/60
+- csharp: detected 60/60 (100.0%), missed 0, lossless/schema 60/60 60/60
+- go: detected 58/60 (96.7%), missed 2, lossless/schema 60/60 60/60
+- java: detected 60/60 (100.0%), missed 0, lossless/schema 60/60 60/60
+- javascript: detected 60/60 (100.0%), missed 0, lossless/schema 60/60 60/60
+- python: detected 59/60 (98.3%), missed 1, lossless/schema 60/60 60/60
+- rust: detected 60/60 (100.0%), missed 0, lossless/schema 60/60 60/60
+- svelte: detected 30/60 (50.0%), missed 30, lossless/schema 60/60 60/60
+- typescript: detected 60/60 (100.0%), missed 0, lossless/schema 60/60 60/60
+- vue: detected 38/60 (63.3%), missed 22, lossless/schema 60/60 60/60
+
+Lossless and schema validity are 100% on malformed inputs, but detection recall
+is below target for C (60%), Svelte (50%), Vue (63.3%), C++ (88.3%), Go (96.7%)
+and Python (98.3%) — these are real parser/recovery gaps still OPEN.
+
+### Incremental/fresh equivalence (600 edits/language)
+- c: 594/600 edits equal fresh (6 failures), fallbacks 64, lossless/schema 600/600 600/600
+- cpp: 595/600 edits equal fresh (5 failures), fallbacks 131, lossless/schema 600/600 600/600
+- csharp: 600/600 edits equal fresh (0 failures), fallbacks 229, lossless/schema 600/600 600/600
+- go: 599/600 edits equal fresh (1 failures), fallbacks 184, lossless/schema 600/600 600/600
+- java: 600/600 edits equal fresh (0 failures), fallbacks 65, lossless/schema 600/600 600/600
+- javascript: 599/600 edits equal fresh (1 failures), fallbacks 160, lossless/schema 600/600 600/600
+- python: 600/600 edits equal fresh (0 failures), fallbacks 109, lossless/schema 600/600 600/600
+- rust: 600/600 edits equal fresh (0 failures), fallbacks 80, lossless/schema 600/600 600/600
+- svelte: 600/600 edits equal fresh (0 failures), fallbacks 125, lossless/schema 600/600 600/600
+- typescript: 600/600 edits equal fresh (0 failures), fallbacks 286, lossless/schema 600/600 600/600
+- vue: 600/600 edits equal fresh (0 failures), fallbacks 122, lossless/schema 600/600 600/600
+
+Correctness target is 100%; C (594/600), C++ (595/600), Go (599/600) and
+JavaScript (599/600) still fail recovered/preprocessor incremental equivalence.
+A stateful-recovered-parser fix (reset and canonical parse when conservative)
+improved C/C++/Go but did not close residual C/C++ directive/item-reuse and Go/JS
+recovery diagnostic mismatches; these remain OPEN regressions. Fallbacks are
+reported separately and are not counted as fast incremental reuse.
+
+### Not yet run
+Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F
+out-of-tree package/query evidence, and final Gate G remeasurement remain
+NOT MEASURED / OPEN. No formal PASS is claimed.
+

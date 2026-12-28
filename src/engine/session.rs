@@ -448,7 +448,15 @@ impl IncrementalSession {
                     );
                 }
 
-                if self.parser_state.is_some() {
+                if conservative_reparse {
+                    // Recovered/diagnostic stateful checkpoints do not encode
+                    // per-subtree diagnostic ownership; reset and force the
+                    // canonical fresh parse path for exact diagnostics/tree
+                    // equivalence with fresh parsing.
+                    if let Some(state) = self.parser_state.as_mut() {
+                        state.reset();
+                    }
+                } else if self.parser_state.is_some() {
                     let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref()
                     {
                         Some(_) => &self.lex_document.lexed.tokens,
@@ -475,6 +483,11 @@ impl IncrementalSession {
                     Some(document) => &document.lexed,
                     None => &self.lex_document.lexed,
                 };
+                let state_for_parse = if conservative_reparse {
+                    None
+                } else {
+                    self.parser_state.as_deref_mut()
+                };
                 let outcome = match parse_lexed_module_with_state(
                     self.frontend,
                     &new_source,
@@ -483,7 +496,7 @@ impl IncrementalSession {
                     lexed_for_parse,
                     bytes_scanned,
                     &mut candidates,
-                    self.parser_state.as_deref_mut(),
+                    state_for_parse,
                     cancel.cloned(),
                 ) {
                     Ok(outcome) => outcome,
