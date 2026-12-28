@@ -380,6 +380,11 @@ fn rename_dependency_closure_matches_fresh_for_active_and_full_workspaces() {
             "function beta() {}\nfunction f() {return alfa.x;}\n",
             "alfa",
         ),
+        (
+            "export function alpha() {return 1;}\n",
+            "export function gamma() {return 1;}\n",
+            "gamma",
+        ),
     ];
     for (before, after, name) in cases {
         for active in [true, false] {

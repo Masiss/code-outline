@@ -333,13 +333,17 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             }
         }
         let mut affected = Vec::new();
+        let mut affected_truncated = false;
         for usage in 0..snapshot.usages_len() {
             let name = snapshot.usage_name(usage, before_source)?;
             if name == old_name
                 && snapshot.usage_target(usage) == Some(index as u32)
                 && snapshot.usage_evidence(usage) != RelationshipEvidence::LocalBinding
-                && affected.len() < limits.max_affected_usages
             {
+                if affected.len() >= limits.max_affected_usages {
+                    affected_truncated = true;
+                    continue;
+                }
                 affected.push(AffectedUsage {
                     name: name.to_owned(),
                     range: snapshot.usage_range(usage),
@@ -395,6 +399,7 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
             evidence: RelationshipEvidence::SyntaxFact,
         });
         delta.affected_usages = affected;
+        delta.affected_truncated = affected_truncated;
         return Some((delta, true, vec![old_name.to_owned(), new_name.to_owned()]));
     }
     if let Some(index) = usage_hit {
