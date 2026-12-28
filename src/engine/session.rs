@@ -412,6 +412,10 @@ impl IncrementalSession {
             Some(document) => &document.lexed.tokens,
             None => &self.lex_document.lexed.tokens,
         };
+        let validation_diagnostics = self
+            .frontend
+            .document_validation_diagnostics(&new_source, current_tokens);
+        let force_fresh = !validation_diagnostics.is_empty();
 
         let _ = (document_unchanged, parse_tree_invariant);
         let result = {
@@ -419,7 +423,7 @@ impl IncrementalSession {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
             };
-            let localized = if fallback_reason.is_none() && !conservative_reparse {
+            let localized = if fallback_reason.is_none() && !conservative_reparse && !force_fresh {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -437,7 +441,7 @@ impl IncrementalSession {
                 result
             } else {
                 let mut candidates = ReuseCandidates::new();
-                if !conservative_reparse {
+                if !conservative_reparse && !force_fresh {
                     self.collect_reuse_candidates(
                         &edit,
                         &new_source,
@@ -448,11 +452,10 @@ impl IncrementalSession {
                     );
                 }
 
-                if conservative_reparse {
-                    // Recovered/diagnostic stateful checkpoints do not encode
-                    // per-subtree diagnostic ownership; reset and force the
-                    // canonical fresh parse path for exact diagnostics/tree
-                    // equivalence with fresh parsing.
+                if conservative_reparse || force_fresh {
+                    // Recovered/diagnostic stateful checkpoints or whole-document
+                    // validation findings require the canonical fresh parse path
+                    // for exact diagnostics/tree equivalence.
                     if let Some(state) = self.parser_state.as_mut() {
                         state.reset();
                     }
@@ -483,7 +486,7 @@ impl IncrementalSession {
                     Some(document) => &document.lexed,
                     None => &self.lex_document.lexed,
                 };
-                let state_for_parse = if conservative_reparse {
+                let state_for_parse = if conservative_reparse || force_fresh {
                     None
                 } else {
                     self.parser_state.as_deref_mut()
@@ -511,6 +514,40 @@ impl IncrementalSession {
             }
         };
 
+        let mut result = result;
+        if (result.status != ParseStatus::Complete || !result.diagnostics.is_empty())
+            && !force_fresh
+            && !conservative_reparse
+        {
+            if let Some(state) = self.parser_state.as_mut() {
+                state.reset();
+            }
+            let lexed_for_fresh = match replacement_lex_document.as_ref() {
+                Some(document) => &document.lexed,
+                None => &self.lex_document.lexed,
+            };
+            let mut fresh_candidates = ReuseCandidates::new();
+            let fresh_outcome = match parse_lexed_module_with_state(
+                self.frontend,
+                &new_source,
+                self.plan,
+                self.limits,
+                lexed_for_fresh,
+                bytes_scanned,
+                &mut fresh_candidates,
+                None,
+                cancel.cloned(),
+            ) {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    self.restore_lex_after_rollback(lex_document_touched);
+                    return Err(error);
+                }
+            };
+            let mut fresh_result = fresh_outcome.result;
+            fresh_result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
+            result = fresh_result;
+        }
         if result.status == ParseStatus::Cancelled
             || matches!(result.status, ParseStatus::ResourceExceeded(_))
         {

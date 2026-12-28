@@ -231,6 +231,19 @@ pub trait Frontend: Send + Sync {
         None
     }
 
+    /// Frontend-owned whole-document validation diagnostics that depend on
+    /// source text beyond token kind/span identity (e.g. preprocessor
+    /// conditionals or generated missing-operand checks). Session reuse must
+    /// run this on the new source/tokens and fall back to canonical document
+    /// parsing when non-empty so fresh/session diagnostics/tree flags agree.
+    fn document_validation_diagnostics(
+        &self,
+        _source: &str,
+        _tokens: &[LosslessToken],
+    ) -> Vec<CoreDiagnostic> {
+        Vec::new()
+    }
+
     /// Parse one top-level item while allowing a frontend to consume validated
     /// interior statement candidates from `reuse` at statement boundaries.
     /// Default ignores reuse and calls `parse_top_item`.

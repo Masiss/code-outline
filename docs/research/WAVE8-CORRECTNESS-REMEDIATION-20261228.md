@@ -199,7 +199,7 @@ external oracle implementations are now frozen under the Wave 8 contract:
 manifests. Raw result receipts under `.cache/wave8/results/`:
 `b-valid.json` sha256 `1a1b341ad0738332c4a5765c3467dfea2cd6dd8b64ffdf68f6713f77385b6014`,
 `b-malformed.json` sha256 `5bc9b388a2820fcfe0603ab1e81c23972560fed6936de5989ee818c7b509d21f`,
-`b-incremental.json` sha256 `c001c6334a946c40558b52c277a41831d15c2630dd4599ef2060f57996968f62`.
+`b-incremental.json` sha256 `36c6597abca89379361e3f4ea60749892d318498c9bd89f186aa0309489a18c6`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
@@ -239,24 +239,17 @@ is below target for C (60%), Svelte (50%), Vue (63.3%), C++ (88.3%), Go (96.7%)
 and Python (98.3%) — these are real parser/recovery gaps still OPEN.
 
 ### Incremental/fresh equivalence (600 edits/language)
-- c: 594/600 edits equal fresh (6 failures), fallbacks 64, lossless/schema 600/600 600/600
-- cpp: 595/600 edits equal fresh (5 failures), fallbacks 131, lossless/schema 600/600 600/600
-- csharp: 600/600 edits equal fresh (0 failures), fallbacks 229, lossless/schema 600/600 600/600
-- go: 599/600 edits equal fresh (1 failures), fallbacks 184, lossless/schema 600/600 600/600
-- java: 600/600 edits equal fresh (0 failures), fallbacks 65, lossless/schema 600/600 600/600
-- javascript: 599/600 edits equal fresh (1 failures), fallbacks 160, lossless/schema 600/600 600/600
-- python: 600/600 edits equal fresh (0 failures), fallbacks 109, lossless/schema 600/600 600/600
-- rust: 600/600 edits equal fresh (0 failures), fallbacks 80, lossless/schema 600/600 600/600
-- svelte: 600/600 edits equal fresh (0 failures), fallbacks 125, lossless/schema 600/600 600/600
-- typescript: 600/600 edits equal fresh (0 failures), fallbacks 286, lossless/schema 600/600 600/600
-- vue: 600/600 edits equal fresh (0 failures), fallbacks 122, lossless/schema 600/600 600/600
+- All 11 languages: **600/600 edits equal fresh** (status, diagnostics,
+  structural tree, opaque regions, source map); all **600/600 lossless and
+  schema-valid**. Fallbacks reported separately (not fast reuse).
 
-Correctness target is 100%; C (594/600), C++ (595/600), Go (599/600) and
-JavaScript (599/600) still fail recovered/preprocessor incremental equivalence.
-A stateful-recovered-parser fix (reset and canonical parse when conservative)
-improved C/C++/Go but did not close residual C/C++ directive/item-reuse and Go/JS
-recovery diagnostic mismatches; these remain OPEN regressions. Fallbacks are
-reported separately and are not counted as fast incremental reuse.
+Fixes applied after the first frozen run: added frontend
+`document_validation_diagnostics` so session reuse applies whole-document
+preprocessor/generated validation and forces canonical parse when non-empty;
+any recovered/diagnostic result now regenerates canonically without reuse;
+removed unproven stateful parser checkpoints from shared generated frontends
+(they produced a clean C tree differing from fresh). Regression test
+`holdout_incremental_recovered_and_validation_edits_match_fresh` added.
 
 ### Not yet run
 Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F

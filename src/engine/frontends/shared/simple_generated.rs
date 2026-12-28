@@ -13,13 +13,7 @@ use crate::engine::document::{
 use crate::engine::facts::DeclarationLowering;
 use crate::engine::frontend::{DocumentParse, Frontend, ItemParse};
 use crate::engine::frontends::generated as token_mapping;
-use crate::engine::grammar::lr::ParseTable;
-use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
 use crate::engine::grammar::semantics::GeneratedArtifacts;
-use crate::engine::grammar::semantics::coretree_binding::GrammarSchemaBinding;
-use crate::engine::grammar::semantics::coretree_checkpoint_session::{
-    GeneratedEntryAdapter, GeneratedEntrySessionState,
-};
 use crate::engine::grammar::semantics::coretree_parser::{
     BoundEntryOutcome, BoundInputToken, parse_bound_entry_fused_validated, recover_unmapped_entry,
 };
@@ -31,7 +25,6 @@ use crate::engine::projection::{
     project_cut_fields_with_token_ranges,
 };
 use crate::engine::schema::{FieldId, LanguageSpec, NodeKindId, TokenKindId};
-use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
@@ -236,77 +229,6 @@ pub(super) fn parse_item<L: SimpleGeneratedLanguage>(
     })
 }
 
-struct SimpleEntryAdapter<L: SimpleGeneratedLanguage>(PhantomData<fn() -> L>);
-
-impl<L: SimpleGeneratedLanguage> GeneratedEntryAdapter for SimpleEntryAdapter<L> {
-    fn table(&self) -> &ParseTable {
-        &L::artifacts().table
-    }
-    fn fused_tables(&self) -> Option<&FusedSemanticTables> {
-        Some(&L::artifacts().fused)
-    }
-    fn binding(&self) -> &GrammarSchemaBinding {
-        &L::artifacts().binding
-    }
-    fn artifacts_already_validated(&self) -> bool {
-        true
-    }
-    fn spec(&self) -> &'static LanguageSpec {
-        L::artifacts().spec
-    }
-    fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
-        scan_brace_item(
-            source,
-            tokens,
-            start,
-            ScanItemConfig {
-                collect_cuts: false,
-                cut_markers: L::function_cut_markers(),
-                standalone_kind: L::standalone_item_kind(),
-                aggregate_tail_enabled: L::aggregate_needs_tail_semicolon(),
-                macro_style_items: L::item_ends_after_macro_call(),
-            },
-        )
-        .end
-    }
-    fn map_tokens(
-        &self,
-        source: &str,
-        tokens: &[LosslessToken],
-    ) -> Result<Vec<BoundInputToken>, ()> {
-        map_tokens_with(L::artifacts(), source, tokens)
-    }
-    fn finalize_item(
-        &self,
-        plan: ParsePlan,
-        outcome: BoundEntryOutcome,
-    ) -> Result<BoundEntryOutcome, &'static str> {
-        finalize_item::<L>(plan, outcome)
-    }
-    fn finalize_item_with_raw(
-        &self,
-        plan: ParsePlan,
-        source: &str,
-        raw: &[LosslessToken],
-        budget: &mut ParseBudget,
-        outcome: BoundEntryOutcome,
-    ) -> Result<BoundEntryOutcome, &'static str> {
-        super::simple_recovery::finalize_with_recovery::<L>(plan, source, raw, budget, outcome)
-    }
-    fn parse_item_plan(
-        &self,
-        plan: ParsePlan,
-        source: &str,
-        tokens: &[LosslessToken],
-        start: usize,
-        budget: &mut ParseBudget,
-    ) -> Result<Option<ItemParse>, &'static str> {
-        if plan == ParsePlan::FullSyntax {
-            return Ok(None);
-        }
-        parse_item::<L>(source, tokens, start, plan, budget).map(Some)
-    }
-}
 impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
     fn spec(&self) -> &'static LanguageSpec {
         L::artifacts().spec
@@ -363,10 +285,12 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
             budget,
         )
     }
-    fn open_session_state(&self) -> Option<Box<dyn SessionParseState>> {
-        Some(Box::new(GeneratedEntrySessionState::new(Arc::new(
-            SimpleEntryAdapter::<L>(PhantomData),
-        ))))
+    fn document_validation_diagnostics(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+    ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+        L::validation_diagnostics(source, tokens)
     }
     fn tokenize_document(&self, source: &str) -> LexDocument {
         L::tokenize_document(source)

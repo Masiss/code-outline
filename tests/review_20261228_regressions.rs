@@ -620,3 +620,27 @@ fn workspace_index_incremental_shared_name_rename_and_delete_are_atomic() {
     assert_eq!(shared_paths, vec!["src/b.js".to_owned()]);
     let _ = limits;
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn holdout_incremental_recovered_and_validation_edits_match_fresh() {
+    assert_session_matches_fresh(
+        "c-generated",
+        "#if 1\nint f(void) { return 1; }\n#endif\n",
+        "endif",
+        "zzzzz",
+    );
+    assert_session_matches_fresh(
+        "c-generated",
+        "static int\nNS(f)(void) { return 1; }\n",
+        "int",
+        "zzz",
+    );
+    assert_session_matches_fresh("javascript", "export const x = 1;\n", "const", "\n@@@\n");
+    assert_session_matches_fresh(
+        "go-generated",
+        "package p\n//go:generate true\nfunc f() int { return 1 }\n",
+        "go:generate",
+        "zzzzzzzzzzz",
+    );
+}

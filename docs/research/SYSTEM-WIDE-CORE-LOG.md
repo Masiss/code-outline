@@ -5029,3 +5029,12 @@ oracle command/grammar/implementation pins in `tools/qualification/ORACLE-PINS.j
 invalid smoke checks (C# explicit abstain pending frozen project refs). Validation
 passes; file-level holdout manifests/labels, locked B/C/D/E runs and final Gate G
 remeasurement remain pending. No formal PASS claimed.
+
+### Wave 8 holdout B incremental closure (2026-12-28)
+
+Frozen holdout B incremental probe now passes 600/600 edits fresh-equivalent
+for all 11 languages after whole-document validation hook, canonical fresh
+fallback for recovered/diagnostic results, and disabling unproven stateful
+checkpoints for shared generated frontends. Remaining B gaps: valid coverage
+below 99% for 10/11 languages and malformed detection recall gaps. Receipt
+b-incremental.json sha256 `36c6597abca89379361e3f4ea60749892d318498c9bd89f186aa0309489a18c6`. No B/C/D/E/G PASS claimed.
