@@ -129,6 +129,15 @@ impl<'a> JsParser<'a> {
             return None;
         }
         let text = self.cursor.peek_text(0)?;
+        if text == "<"
+            && self.typescript
+            && let Some(angle) = self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)
+        {
+            let mut children = angle.into_children(0);
+            let operand = self.build_prefix(buffer, budget)?;
+            operand.push_to(&mut children, FIELD_VALUE);
+            return Some(self.make_node(budget, TYPE_ANNOTATION, NodeFlags::NONE, children));
+        }
         if matches!(
             text,
             "!" | "~" | "+" | "-" | "typeof" | "void" | "delete" | "await" | "yield" | "++" | "--"

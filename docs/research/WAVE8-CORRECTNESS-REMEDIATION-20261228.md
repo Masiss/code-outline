@@ -197,9 +197,9 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `f6b81efb795a959d7155ce85eb64b6eff8ea986b1120153e046fd41b9fa7be57`,
+`b-valid.json` sha256 `0c066fe12a7863a7f6f765a232bdcbdf226d522a3a9c50ffb548ef26258dcf30`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `9a7f0369b02684acebe64b75cab3c418968de63f9c86d0369655ee034b4b4676`.
+`b-incremental.json` sha256 `928a1a4699a053a8b442607fbfcdcbc5a6a4f981711554e75b40de481610a8f4`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
@@ -219,8 +219,8 @@ labels remain pending and several required invariants fail.
 Valid selection now invokes the pinned independent oracle and rejects oracle-invalid
 fixtures (C/C++ standalone clang abstains because project include configuration is
 required; recorded as abstain, not invalid). All languages are lossless/schema
-120/120. Clean coverage remains below 99% except Python: TypeScript 84/120 with
-16 partial/14 opaque; Vue/Svelte mixed style regions remain unqualified/opaque
+120/120. Clean coverage remains below 99% except Python: TypeScript 92/120 with
+12 recovered, 16 partial/14 opaque; Vue/Svelte mixed style regions remain unqualified/opaque
 (1/120 and 0/120 clean); C/C++/C#/Java/Go/Rust still have recovered constructs.
 This is exposed holdout evidence and remains OPEN, not PASS.
 

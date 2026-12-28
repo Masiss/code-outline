@@ -5069,3 +5069,9 @@ valid coverage gaps remain OPEN. No B/C/D/E/G PASS.
 Added `export import` and object-literal accessor/method return-type token
 support; TS valid clean rises to 84/120 (16 partial/14 opaque remain).
 Malformed detection 660/660 and incremental 600/600 all 11 unchanged. No B PASS.
+
+### Wave 8 TypeScript syntax coverage step (2026-12-28)
+
+Added TypeScript definite-assignment assertions, labels and `<T>expr` type
+assertions; TS valid holdout clean rises to 92/120. Malformed 660/660 and
+incremental 600/600 per language unchanged. No B PASS.

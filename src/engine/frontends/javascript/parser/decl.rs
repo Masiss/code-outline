@@ -43,7 +43,9 @@ impl<'a> JsParser<'a> {
             }
             "}" | ")" | "]" => self.parse_error_top(buffer, budget),
             _ => {
-                if self.peek_is_keyword("if") {
+                if self.peek_ident_at(0) && self.at_n(1, ":") {
+                    self.parse_labeled_statement(buffer, budget, NodeFlags::TOP_ITEM);
+                } else if self.peek_is_keyword("if") {
                     self.parse_if(buffer, budget, 0, NodeFlags::TOP_ITEM);
                 } else if self.peek_is_keyword("for") {
                     self.parse_for(buffer, budget, 0, NodeFlags::TOP_ITEM);
@@ -71,6 +73,24 @@ impl<'a> JsParser<'a> {
                 }
             }
         }
+    }
+    pub(in crate::engine::frontends::javascript) fn parse_labeled_statement(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        flags: NodeFlags,
+    ) {
+        self.open(buffer, budget, LABELED_STATEMENT, 0, flags);
+        self.parse_identifier_node(buffer, budget, FIELD_NAME);
+        if self.at(":") {
+            self.consume(buffer, budget);
+        } else {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
+        }
+        if !budget.is_halted() && !self.cursor.at_eof() {
+            self.parse_statement(buffer, budget);
+        }
+        self.close(buffer);
     }
     pub(in crate::engine::frontends::javascript) fn parse_decorated_top(
         &mut self,
@@ -532,6 +552,9 @@ impl<'a> JsParser<'a> {
             }
             self.open(buffer, budget, VARIABLE_DECLARATOR, 0, NodeFlags::NONE);
             self.parse_binding_pattern(buffer, budget, FIELD_NAME);
+            if self.typescript && self.at("!") {
+                self.consume(buffer, budget);
+            }
             if self.at(":") {
                 self.parse_type_annotation(buffer, budget, FIELD_TYPE);
             }

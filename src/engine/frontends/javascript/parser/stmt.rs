@@ -49,6 +49,9 @@ impl<'a> JsParser<'a> {
                 self.close(buffer);
             }
             "}" | ")" | "]" => self.consume_error_node(buffer, budget),
+            _ if self.peek_ident_at(0) && self.at_n(1, ":") => {
+                self.parse_labeled_statement(buffer, budget, NodeFlags::NONE)
+            }
             _ => self.parse_expression_statement(buffer, budget, NodeFlags::NONE),
         }
     }
