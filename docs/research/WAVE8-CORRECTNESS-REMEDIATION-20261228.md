@@ -1,0 +1,111 @@
+# Wave 8 — Independent Review Correctness Remediation (2026-12-28)
+
+**Type:** dated development/verification record (non-normative). Normative
+guidance remains `PRODUCT.md`, `DESIGN.md`, `ARCHITECTURE.md`, `AGENTS.md`.
+**Baseline:** `c922de9`; independent review `REVIEW-20261228.md` (Astra) and
+owner approval of D1–D7. **Status:** development remediation and methodology
+freeze; formal Core 0.1 qualification is NOT MEASURED, M32 remains OPEN, and the
+historical Wave 7 Gate G PASS is not current readiness evidence.
+
+## 1. Counterexamples converted to regressions
+
+New suite `tests/review_20261228_regressions.rs` reproduces and locks:
+
+1. Core incremental reuse on comment/line-break edits across JS/TS/Python
+   (`/*x*/` → `//xxx`, comment line-break insertion, newline ↔ space after JS
+   `return`, numeric edits); asserts status, structural tree, diagnostics and
+   lossless tokens equal a fresh parse.
+2. Outline line insertion/deletion on valid sources, including an inserted
+   unterminated block comment, documentation attachment changes, comment/delete
+   sequences and Python indentation; whenever a patch is emitted it must equal
+   the fresh outline result (otherwise the API returns `None` for fallback).
+3. Active/passive relationship index line insertion/deletion and scale chain
+   (undo, subsequent edits, revision/remote counts); deltas come from the new
+   revision and `changed_names` cannot leak before-source text.
+4. Budget merging: `max_changes=1` two-declaration insertion reports truncation
+   and equals fresh delta; `max_declarations_per_file=2` overflow surfaces
+   `coverage_uncertain=true` instead of publishing complete coverage.
+5. Dependency closure for declared-name renames, qualified chains, keyword
+   replacement (`alfa`→`null`), shadowing/parameters and calls; active compact
+   and full workspace snapshots equal fresh extraction.
+6. Generated brace-language depth: malformed `return 1 +` mutation must not be
+   Complete/clean for C/C++/Java/C#/Rust.
+
+All six regression tests pass with `application,grammar-dev` (serial).
+
+## 2. Root-cause fixes (no heuristic-only patching)
+
+- **Removed unproven core fast paths:** deleted universal token-kind
+  substitution (`session/source_edit.rs::same_token_substitution`) and
+  `direct_trivia_reuse` in `session.rs`. Token kind/width equality does not
+  certify lexer in/out context, contextual tokens, line breaks or parser
+  dependencies. Core edits now use relex-to-convergence plus regional reparse;
+  the review probe shows `reparse>0` where required and byte/structurally equal
+  fresh trees for all eight languages and JS/Python cases.
+- **Line certificates bound to layer-owned lexical evidence:** outline line
+  insertion/deletion now requires the core frontend lossless token sequence
+  before/after the edited line to match (self-contained line tokens, no
+  boundary-spanning token, no diagnostic) and rejects documentation
+  overlap/reattachment. Relationship line insertion/deletion uses the
+  relationship scanner token sequence before/after plus line-token equality,
+  suffix line-break flags, no boundary-spanning token, and declaration-budget/
+  parse-uncertainty validation. Vulnerable shapes fall back to full extraction.
+- **Identifier rename closure:** removed declaration/usage identifier patching
+  from the shared relationship token patcher; only the proven isolated numeric
+  literal case remains. Identifier edits fall back to a fresh snapshot so
+  qualifier chains, keywords, shadowing and target evidence are re-extracted;
+  numeric-only edits preserve facts and accounting.
+- **Revision provenance and budgets:** compact active line insertion reads added
+  names from the after-source (not the new span in the before-source);
+  `StoredMetadata.usage_count` comes from the post-patch snapshot; delta
+  changes/affected usages are finalized against `RelationshipLimits` before
+  publication; declaration-limit overflow rejects the patch so full extraction
+  reports coverage uncertainty; workspace patch validation also checks
+  `parse_uncertain`; full and active snapshot updates publish only after
+  validation and budget checks, preserving prior state on failure.
+- **Generated grammar depth:** shared `trailing_operator_diagnostics` is added
+  to C/C++/Java/C#/Rust generated validation (with pointer/address, lambda
+  capture, `::`, postfix `++/--` exclusions) so missing binary operands surface
+  Recovered diagnostics. Frozen Gate B valid corpus remains Complete for every
+  language/frontend except the pre-existing C# Program.cs recovered case.
+
+## 3. Verification evidence on current source
+
+- `cargo test --features application,grammar-dev --test review_20261228_regressions -- --test-threads=1`:
+  **6 passed, 0 failed**.
+- Independent review probe (`examples/gate_g_review.rs` logic copied from
+  `.tmp/review-c922de9`, debug build with `application,grammar-dev`): **0 DIFF/
+  false equality findings**; all syntax cases tree/diag/token-equal, all outline
+  cases fall back or equal, all active/passive delta/workspace/chain checks
+  equal fresh, including budgets and rename/keyword dependency cases.
+- Existing suites: `application_relationships` 15/15, `application_active_snapshot`
+  2/2, `application_research_regressions` 25/25, `application_workspace_intelligence`
+  5/5, `application_workspace` 13/13; lib with `application` 129/129;
+  grammar-dev targeted (`generated_frontend_coverage` 9 passed/1 ignored,
+  `go_generated_frontend` 7/7, `language_grammar_expansion` 5/5,
+  `m11` 5/5, `m7` 4/4, `m9` 5/5, `real_world_frontend_coverage` 14/14).
+- Frozen Gate B valid corpus sampled through manifest (all 1,216 files / 13
+  frontends): only the pre-existing `csharp-generated` FlightAspServerExample
+  Program.cs (9 recovery diagnostics) is non-Complete, matching the frozen
+  Wave 6 baseline; no new C/C++/Java/Rust/Go/C# regressions.
+
+## 4. Documentation reconciliation
+
+- `DESIGN.md` §3.1/§4.4 and `ARCHITECTURE.md` §3.4/C11/current-record text now
+  match implementation: under `grammar-dev` all 11 languages route to Core;
+  Vue/Svelte template markup is structured component markup (not opaque), while
+  embedded style bodies remain explicit unqualified region descriptors.
+- `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md` freezes owner-approved
+  B/C/D/E/F/G methodology before formal holdout work.
+- `docs/M32-GATE-MATRIX.md` marks Gate G historical PASS only, current source
+  pending remeasurement. `docs/EVIDENCE.md`, `docs/research/SYSTEM-WIDE-CORE-LOG.md`
+  and `MEMORY.md` append this checkpoint without rewriting historical records.
+
+## 5. Remaining work / no false completion
+
+Formal B/C/D/E qualification requires new independent holdout corpora and
+pinned independent oracles under the frozen contract; those are **NOT
+MEASURED** here. Gate F limited out-of-tree package evidence is **OPEN**; Gate G
+must be remeasured on the final integrated SHA (canonical check, full serial
+suites, helper/extension and resource probes). No product gate status changes
+and no release/merge is performed from this record.

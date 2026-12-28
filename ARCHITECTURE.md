@@ -237,9 +237,11 @@ use validated item paths. Nested JS template and Python f-string interpolation
 emit segments and non-restartable inner contexts preserving outer checkpoints.
 
 `engine::mixed` extracts component regions, routes embedded JS/TS parsing,
-maps embedded spans to original source and routes queries. Vue/Svelte
-template/style syntax is explicit opaque/unsupported content, never a silent
-full-syntax claim. Source-map mapping only maps spans contained in one segment.
+maps embedded spans to original source and routes queries. Vue/Svelte template
+markup is parsed into structured component elements by the shared component
+parser; embedded style bodies remain explicit opaque/unqualified region
+descriptors, never a silent full-syntax claim. Source-map mapping only maps
+spans contained in one segment.
 
 ## 4. Dependency boundaries and enforced guardrails
 
@@ -561,8 +563,10 @@ reductions alone.
 
 Implemented status: `ParsePlan` supports `FullSyntax`, `Surface`, `Outline`;
 included ranges are validated with explicit unsupported handling; `engine::mixed`
-provides regions/embedded parse/source maps/routed queries; template/style syntax
-is explicit opaque content. `DiagnosticSession` separates full-syntax
+provides regions/embedded parse/source maps/routed queries; Vue/Svelte
+template markup is structured component markup (not an opaque region), while
+embedded style bodies remain explicit opaque/unqualified region descriptors.
+`DiagnosticSession` separates full-syntax
 diagnostic recognition from persistent tree materialization: for clean
 whole-document `FullSyntax` inputs it retains lossless lex checkpoints plus
 top-level item token ranges, incrementally reuses unaffected item ranges on
@@ -996,7 +1000,9 @@ until independent qualification (see gap matrix and owner decision).
   C/C++/Java/C#/Rust member bodies remain flattened token lists (not queryable
   schema member nodes), and Python control-flow-nested/chained/destructuring
   assignments remain bindings rather than declarations. Vue/Svelte
-  template/style remain bounded; style is not a structured declaration source.
+  template markup is structured shared component markup; style bodies remain
+  bounded opaque/unqualified region descriptors, not a structured declaration
+  source.
   Language-breadth campaign evidence is in
   [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);
   Wave 1 Core L1/L2 conformance and remaining gaps are in

@@ -177,9 +177,11 @@ compiler fallback.
   replacement leaves source and revision unchanged; accepted mutation advances
   once. Close releases session/accounting. Defaults: 8 documents, 4 MiB total
   live source, 1 MiB per source plus core parse limits (`RuntimeLimits`).
-- Backend selection: JavaScript/TypeScript/Python use incremental Core; other
-  languages use legacy outline and report `OutlineOnly` (never synthetic
-  `Complete`). Under `grammar-dev` only, Rust also routes to generated Core.
+- Backend selection: JavaScript/TypeScript/Python use incremental Core by
+  default; without `grammar-dev` the other eight languages use legacy outline
+  and report `OutlineOnly` (never synthetic `Complete`). Under `grammar-dev`
+  all 11 languages route to their Core frontend (C/C++/Java/C#/Go/Rust/Vue/
+  Svelte add generated/component Core with declaration lowering).
   `ApplicationRuntime::new` retains full Core trees; `diagnostics_only` uses
   compact diagnostic summaries with full-session fallback and lazy structural
   query materialization. The Pi helper uses `diagnostics_only`; snapshots,
@@ -486,8 +488,8 @@ semantics; compiler/LSP/tests remain authority for type/semantic correctness.
 | Language | Default Pi/helper backend | Notes |
 |---|---|---|
 | JS, TS, Python | Incremental Core | Lossless/query/feedback where supported; generated JS/Python optional under `grammar-dev` |
-| Rust, C, C++, Java, C#, Go | Legacy outline (`OutlineOnly`) | Declaration/ranges only; generated Core opt-in under `grammar-dev` |
-| Vue, Svelte | Legacy outline / component structure | Shared parsed template markup under `grammar-dev`; style bodies opaque; embedded JS/TS routed only under relevant capability |
+| Rust, C, C++, Java, C#, Go | Legacy outline (`OutlineOnly`) without `grammar-dev` | Declaration/ranges only unless built with `grammar-dev`; under `grammar-dev` all six route to generated Core with declaration lowering |
+| Vue, Svelte | Legacy outline (`OutlineOnly`) without `grammar-dev` | Under `grammar-dev` shared parsed template markup + Core declaration lowering; style bodies remain explicit unqualified opaque region descriptors; embedded JS/TS routed only under relevant capability |
 
 The Pi product gate in PRODUCT §3.3 (≥55 independent tasks, ≥5 per 11 languages,
 3 runs/task/condition, ≥2 models, real workspaces, independent oracle) has

@@ -1,0 +1,501 @@
+#![cfg(feature = "application")]
+
+use code_outline::Language;
+use code_outline::application::{
+    RelationshipChangeKind, RelationshipIndex, RelationshipLimits, RelationshipUpdateContext,
+    RelationshipWorkspace, incremental_outline_parse, relationship_snapshot,
+};
+use code_outline::engine::budget::ParseLimits;
+use code_outline::engine::diagnostics::ParseStatus;
+use code_outline::engine::frontend::{ParsePlan, parse};
+use code_outline::engine::registry::find;
+use code_outline::engine::session::IncrementalSession;
+use code_outline::engine::source::Edit;
+use code_outline::parse_outline;
+
+fn assert_session_matches_fresh(id: &str, before: &str, old: &str, new: &str) {
+    let frontend = find(id).expect("frontend");
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        before,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let at = before.find(old).expect("needle") as u32;
+    let after = before.replacen(old, new, 1);
+    let result = session
+        .apply_edit(Edit::new(at, at + old.len() as u32, new))
+        .expect("apply");
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    let fresh_tokens = frontend.tokenize(&after).tokens;
+    assert_eq!(
+        result.status, fresh.status,
+        "status mismatch {id} {after:?}"
+    );
+    assert_eq!(
+        result.tree.structural_dump(),
+        fresh.tree.structural_dump(),
+        "tree mismatch {id} {after:?}"
+    );
+    assert_eq!(
+        result.diagnostics, fresh.diagnostics,
+        "diagnostics mismatch {id} {after:?}"
+    );
+    assert_eq!(
+        session.lexed_tokens(),
+        fresh_tokens.as_slice(),
+        "token mismatch {id} {after:?}"
+    );
+}
+
+#[test]
+fn comment_and_line_break_edits_never_reuse_stale_trees() {
+    for (id, source) in [
+        ("javascript", "/*x*/ function f() {}\n"),
+        ("typescript", "/*x*/ function f() {}\n"),
+        ("python", "# x\ndef f():\n    pass\n"),
+    ] {
+        let marker = if id == "python" { "# x" } else { "/*x*/" };
+        let replacement = if id == "python" { "# y" } else { "//xxx" };
+        assert_session_matches_fresh(id, source, marker, replacement);
+    }
+    assert_session_matches_fresh("javascript", "function f(){return /*x*/ 1;}\n", "x", "\n");
+    assert_session_matches_fresh("javascript", "function f(){return\n1;}\n", "\n", " ");
+    assert_session_matches_fresh("javascript", "function f(){return //x\n1;}\n", "x", " ");
+    assert_session_matches_fresh("javascript", "const x = 123;\n", "123", "456");
+    assert_session_matches_fresh("python", "x = 123\n", "123", "456");
+}
+
+#[test]
+fn outline_line_insert_delete_cases_match_fresh_or_fall_back() {
+    let js = Language::JavaScript;
+    let cases: Vec<(Language, &str, &str, &str, bool)> = vec![
+        (js, "", "function f() {}\n", "const extra = 1;\n", true),
+        (
+            js,
+            "",
+            "function f() {}\n// */\nfunction g() {}\n",
+            "const y=1; /*\n",
+            true,
+        ),
+        (
+            js,
+            "",
+            "function f() {}\n// */\nfunction g() {}\n",
+            "const y=1; /*\n",
+            false,
+        ),
+        (
+            js,
+            "/** doc */\n",
+            "function f() {}\n",
+            "const y = 1;\n",
+            true,
+        ),
+        (
+            js,
+            "/** doc */\n",
+            "function f() {}\n",
+            "const y = 1;\n",
+            false,
+        ),
+        (js, "", "function f() {}\n", "const y = 1\n", true),
+        (js, "", "(f)();\n", "const y = 1\n", true),
+        (
+            js,
+            "",
+            "function f() {}\n// */\nfunction g() {}\n",
+            "const y = 1;\n",
+            false,
+        ),
+        (
+            Language::Python,
+            "",
+            "def f():\n    pass\n",
+            "def g(): pass\n",
+            true,
+        ),
+        (Language::Python, "", "    x = 1\n", "class C: pass\n", true),
+    ];
+    for (language, pre, post, line, insert) in cases {
+        let short = format!("{pre}{post}");
+        let long = format!("{pre}{line}{post}");
+        let (before, after, edit) = if insert {
+            (
+                short,
+                long,
+                Edit::new(pre.len() as u32, pre.len() as u32, line),
+            )
+        } else {
+            (
+                long,
+                short,
+                Edit::new(pre.len() as u32, (pre.len() + line.len()) as u32, ""),
+            )
+        };
+        let before_parsed = parse_outline(&before, language).unwrap();
+        let fresh = parse_outline(&after, language).unwrap();
+        if let Some(patched) =
+            incremental_outline_parse(language, &before, &before_parsed, &edit, &after)
+        {
+            assert_eq!(
+                patched, fresh,
+                "outline patch mismatch language={language:?} insert={insert} pre={pre:?} line={line:?} post={post:?}"
+            );
+        }
+    }
+}
+
+fn index_transition(
+    active_preexisting: bool,
+    before: &str,
+    after: &str,
+    limits: RelationshipLimits,
+    names: &[&str],
+) {
+    let path = "a.js";
+    let provider = |_: &str| None;
+    let before_parsed = parse_outline(before, Language::JavaScript).unwrap();
+    let after_parsed = parse_outline(after, Language::JavaScript).unwrap();
+    let mut index = RelationshipIndex::new(limits);
+    if active_preexisting {
+        index
+            .upsert_active_parsed(
+                path,
+                Language::JavaScript,
+                1,
+                before,
+                &before_parsed,
+                RelationshipUpdateContext {
+                    before: None,
+                    source_provider: &provider,
+                },
+            )
+            .unwrap();
+    } else {
+        index
+            .index_snapshot_parsed(path, Language::JavaScript, 1, before, &before_parsed)
+            .unwrap();
+    }
+    let update = index
+        .upsert_active_parsed(
+            path,
+            Language::JavaScript,
+            2,
+            after,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((before, &before_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let mut fresh = RelationshipIndex::new(limits);
+    fresh
+        .upsert_active_parsed(
+            path,
+            Language::JavaScript,
+            2,
+            after,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: None,
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    for name in names {
+        assert_eq!(
+            index.files_using_name(name, 10),
+            fresh.files_using_name(name, 10),
+            "files_using_name({name}) active_preexisting={active_preexisting} before={before:?} after={after:?}"
+        );
+    }
+    let expected_delta = code_outline::application::relationship_delta(
+        before,
+        &before_parsed,
+        after,
+        &after_parsed,
+        Language::JavaScript,
+        limits,
+    );
+    assert_eq!(
+        update.delta, expected_delta,
+        "delta mismatch active_preexisting={active_preexisting} before={before:?} after={after:?}"
+    );
+
+    let mut workspace = RelationshipWorkspace::new(limits);
+    workspace
+        .upsert_parsed(path, Language::JavaScript, 1, before, &before_parsed)
+        .unwrap();
+    workspace
+        .upsert_active_parsed(
+            path,
+            Language::JavaScript,
+            2,
+            after,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((before, &before_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let actual = workspace.snapshot(path).unwrap().clone();
+    let fresh_snapshot = relationship_snapshot(after, Language::JavaScript, &after_parsed, limits);
+    assert_eq!(
+        actual, fresh_snapshot,
+        "workspace snapshot mismatch active_preexisting={active_preexisting} before={before:?} after={after:?}"
+    );
+}
+
+#[test]
+fn active_line_insert_delete_reports_after_source_names_and_respects_budgets() {
+    let src = "export function plain() { return shared_0 + shared_0; }\nexport function other() { return shared_1; }\n";
+    let add = format!("const extra = 1;\n{src}");
+    let limits = RelationshipLimits::default();
+    for active in [true, false] {
+        index_transition(active, src, &add, limits, &["shared_0", "extra"]);
+        index_transition(active, &add, src, limits, &["shared_0", "extra"]);
+    }
+
+    // max_changes=1 must report truncation, not two uncounted Added changes.
+    let two = format!("const extra=1; const bonus=2;\n{src}");
+    let tight_changes = RelationshipLimits {
+        max_changes: 1,
+        ..limits
+    };
+    let before_parsed = parse_outline(src, Language::JavaScript).unwrap();
+    let after_parsed = parse_outline(&two, Language::JavaScript).unwrap();
+    let mut index = RelationshipIndex::new(tight_changes);
+    let provider = |_: &str| None;
+    index
+        .upsert_active_parsed(
+            "a.js",
+            Language::JavaScript,
+            1,
+            src,
+            &before_parsed,
+            RelationshipUpdateContext {
+                before: None,
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let update = index
+        .upsert_active_parsed(
+            "a.js",
+            Language::JavaScript,
+            2,
+            &two,
+            &after_parsed,
+            RelationshipUpdateContext {
+                before: Some((src, &before_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let fresh_delta = code_outline::application::relationship_delta(
+        src,
+        &before_parsed,
+        &two,
+        &after_parsed,
+        Language::JavaScript,
+        tight_changes,
+    );
+    assert_eq!(update.delta, fresh_delta);
+
+    // max_declarations_per_file=2: insertion of a third must surface uncertainty.
+    let tight_decls = RelationshipLimits {
+        max_declarations_per_file: 2,
+        ..limits
+    };
+    let mut index = RelationshipIndex::new(tight_decls);
+    index
+        .upsert_active_parsed(
+            "a.js",
+            Language::JavaScript,
+            1,
+            src,
+            &before_parsed,
+            RelationshipUpdateContext {
+                before: None,
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    let update = index
+        .upsert_active_parsed(
+            "a.js",
+            Language::JavaScript,
+            2,
+            &add,
+            &parse_outline(&add, Language::JavaScript).unwrap(),
+            RelationshipUpdateContext {
+                before: Some((src, &before_parsed)),
+                source_provider: &provider,
+            },
+        )
+        .unwrap();
+    assert!(
+        update.delta.coverage_uncertain,
+        "declaration limit overflow must surface uncertainty: {:?}",
+        update.delta
+    );
+}
+
+#[test]
+fn rename_dependency_closure_matches_fresh_for_active_and_full_workspaces() {
+    let cases = [
+        (
+            "function f() {return alfa.one + beta + beta;}\n",
+            "function f() {return beta.one + beta + beta;}\n",
+            "beta",
+        ),
+        (
+            "function f() {return obj.beta + alfa;}\n",
+            "function f() {return obj.beta + null;}\n",
+            "null",
+        ),
+        (
+            "function f() {return alfa.one + beta.two;}\n",
+            "function f() {return beta.one + beta.two;}\n",
+            "beta",
+        ),
+        (
+            "function f(beta) {return beta;}\nfunction g() {return alfa;}\n",
+            "function f(beta) {return beta;}\nfunction g() {return beta;}\n",
+            "beta",
+        ),
+    ];
+    for (before, after, name) in cases {
+        for active in [true, false] {
+            index_transition(
+                active,
+                before,
+                after,
+                RelationshipLimits::default(),
+                &[name],
+            );
+        }
+    }
+}
+
+#[test]
+fn scale_chain_name_membership_stays_equal_to_fresh() {
+    let src = "export function plain() { return shared_0 + shared_0; }\nexport function other() { return shared_1; }\n";
+    let add = format!("const extra = 1;\n{src}");
+    let renamed = src.replacen("shared_0", "shared_1", 1);
+    let twice = renamed.replacen("shared_0", "shared_1", 1);
+    let steps = [src, add.as_str(), src, &renamed, &twice, src];
+    let path = "a.js";
+    let provider = |_: &str| None;
+    let mut chain = RelationshipIndex::new(RelationshipLimits::default());
+    for (k, after) in steps.iter().enumerate() {
+        let before = steps[k.saturating_sub(1)];
+        let old_parsed = parse_outline(before, Language::JavaScript).unwrap();
+        let new_parsed = parse_outline(after, Language::JavaScript).unwrap();
+        let update = chain
+            .upsert_active_parsed(
+                path,
+                Language::JavaScript,
+                k as u64 + 1,
+                after,
+                &new_parsed,
+                RelationshipUpdateContext {
+                    before: (k > 0).then_some((before, &old_parsed)),
+                    source_provider: &provider,
+                },
+            )
+            .unwrap();
+        let mut fresh = RelationshipIndex::new(RelationshipLimits::default());
+        fresh
+            .upsert_active_parsed(
+                path,
+                Language::JavaScript,
+                k as u64 + 1,
+                after,
+                &new_parsed,
+                RelationshipUpdateContext {
+                    before: None,
+                    source_provider: &provider,
+                },
+            )
+            .unwrap();
+        for name in ["shared_0", "shared_1", "extra"] {
+            assert_eq!(
+                chain.files_using_name(name, 10),
+                fresh.files_using_name(name, 10),
+                "step {k} name {name}"
+            );
+        }
+        let delta = code_outline::application::relationship_delta(
+            before,
+            &old_parsed,
+            after,
+            &new_parsed,
+            Language::JavaScript,
+            RelationshipLimits::default(),
+        );
+        assert_eq!(update.delta, delta, "step {k} delta");
+        assert_eq!(
+            chain.revision(path),
+            fresh.revision(path),
+            "step {k} revision"
+        );
+        assert_eq!(
+            chain.remote_usage_count(),
+            fresh.remote_usage_count(),
+            "step {k} count"
+        );
+    }
+    // Ensure the line insertion delta names come from the new revision.
+    let _ = RelationshipChangeKind::Added;
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn generated_brace_languages_flag_missing_operand_mutations() {
+    let cases = [
+        ("c-generated", "int f(void) { return 1 + 2; }\n"),
+        ("cpp-generated", "int f() { return 1 + 2; }\n"),
+        ("java-generated", "class A { int f() { return 1 + 2; } }\n"),
+        (
+            "csharp-generated",
+            "class A { int F() { return 1 + 2; } }\n",
+        ),
+        ("rust-generated", "fn f() -> i32 { return 1 + 2; }\n"),
+    ];
+    for (id, source) in cases {
+        let frontend = find(id).expect("frontend");
+        let control = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .expect("control parse");
+        assert_eq!(control.status, ParseStatus::Complete, "{id} control");
+        let mutated = source.replace("1 + 2", "1 +");
+        let result = parse(
+            frontend,
+            &mutated,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .expect("mutated parse");
+        assert!(
+            result.status != ParseStatus::Complete && !result.diagnostics.is_empty(),
+            "{id} mutation must not be Complete/clean: status={:?} diagnostics={}",
+            result.status,
+            result.diagnostics.len()
+        );
+    }
+}

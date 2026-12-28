@@ -36,7 +36,7 @@ impl Token {
         self.flags & LINE_BREAK != 0
     }
 
-    pub(super) fn text(self, source: &str) -> &str {
+    pub(in crate::application::relationship) fn text(self, source: &str) -> &str {
         &source[self.start as usize..self.end as usize]
     }
 }

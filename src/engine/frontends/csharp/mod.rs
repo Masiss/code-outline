@@ -46,6 +46,13 @@ impl SimpleGeneratedLanguage for CSharpGenerated {
     ) -> Result<IncrementalLex, &'static str> {
         generated::lex_incremental(old_source, old, edit, new_source)
     }
+    fn validation_diagnostics(
+        source: &str,
+        tokens: &[crate::engine::lex::LosslessToken],
+    ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+        crate::engine::frontends::shared::decl_scan::trailing_operator_diagnostics(source, tokens)
+    }
+
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
     }

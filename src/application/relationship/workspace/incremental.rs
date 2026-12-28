@@ -14,7 +14,7 @@ pub(super) use update::try_upsert;
 pub(in crate::application::relationship) use update::{isolated_digits, minimal_edit_pub};
 
 pub(in crate::application::relationship) use helpers::{
-    contains, full_token, is_identifier_byte, overlaps,
+    contains, full_token, is_identifier_byte, line_edit_preserves_tokens, overlaps,
 };
 use lines::{delete_line, insert_line};
 
@@ -65,6 +65,20 @@ pub(in crate::application::relationship) fn patch_snapshot(
 
 fn base_delta(snapshot: &RelationshipSnapshot) -> RelationshipDelta {
     base_delta_coverage(snapshot.coverage)
+}
+
+pub(in crate::application::relationship) fn finalize_delta_changes(
+    delta: &mut RelationshipDelta,
+    limits: RelationshipLimits,
+) {
+    if delta.changes.len() > limits.max_changes {
+        delta.changes_truncated = true;
+        delta.changes.truncate(limits.max_changes);
+    }
+    if delta.affected_usages.len() > limits.max_affected_usages {
+        delta.affected_truncated = true;
+        delta.affected_usages.truncate(limits.max_affected_usages);
+    }
 }
 
 fn base_delta_coverage(coverage: RelationshipCoverage) -> RelationshipDelta {
@@ -267,6 +281,13 @@ pub(in crate::application::relationship) fn token_edit<S: TokenEditSnapshot + ?S
         if overlaps(snapshot.export_range(index), edit) {
             return None;
         }
+    }
+    if declaration_hit.is_some() || usage_hit.is_some() {
+        // Identifier/declaration renames change qualifier chains, shadowing,
+        // keyword classification and dependency closure. Only a full
+        // re-extraction can certify those facts; fall back instead of
+        // publishing a name-patched snapshot.
+        return None;
     }
     if let Some(index) = declaration_hit {
         let name_range = snapshot.declaration_name_range(index);

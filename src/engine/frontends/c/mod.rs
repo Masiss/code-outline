@@ -60,7 +60,14 @@ impl SimpleGeneratedLanguage for CGenerated {
         source: &str,
         tokens: &[crate::engine::lex::LosslessToken],
     ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
-        crate::engine::frontends::shared::decl_scan::preprocessor_diagnostics(source, tokens)
+        let mut diagnostics =
+            crate::engine::frontends::shared::decl_scan::preprocessor_diagnostics(source, tokens);
+        diagnostics.extend(
+            crate::engine::frontends::shared::decl_scan::trailing_operator_diagnostics(
+                source, tokens,
+            ),
+        );
+        diagnostics
     }
 
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {

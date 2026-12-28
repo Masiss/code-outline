@@ -1751,3 +1751,25 @@ identical); reverted, no source effect. Receipt
 - Record: [research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md](research/WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md).
   Gate G PASS on current measured source; M32 remains OPEN for Gate B
   error-recovery formal rubric and owner-frozen Gate C/D/E/F contracts.
+
+## Wave 8 correctness remediation and frozen qualification contract (2026-12-28)
+
+- Independent review `REVIEW-20261228.md` counterexamples converted to
+  `tests/review_20261228_regressions.rs`; all 6 regressions pass under
+  `application,grammar-dev` serial (`cargo test --features application,grammar-dev
+  --test review_20261228_regressions -- --test-threads=1`).
+- Removed unsound core token-substitution and direct-trivia-reuse fast paths;
+  bound outline/relationship line patch certificates to layer-owned lexical
+  token equality; disabled identifier rename patching in favor of full
+  extraction; fixed after-revision delta names, usage metadata provenance,
+  change/declaration budget checks and workspace parse-uncertainty validation;
+  added shared generated trailing-operator validation across C/C++/Java/C#/Rust.
+- Existing suites pass: application lib 129, relationship/active/workspace
+  suites, grammar-dev targeted frontend suites (frozen valid corpus unchanged
+  except pre-existing C# recovered file).
+- Frozen owner-approved B/C/D/E/F/G methodology:
+  [research/WAVE8-QUALIFICATION-CONTRACT-20261228.md](research/WAVE8-QUALIFICATION-CONTRACT-20261228.md).
+- Remediation record:
+  [research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md](research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md).
+  Development evidence only; formal B/C/D/E/F NOT MEASURED; historical Gate G
+  PASS is not current evidence; M32 OPEN.

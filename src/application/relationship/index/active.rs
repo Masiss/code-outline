@@ -223,6 +223,11 @@ impl RelationshipIndex {
             }
         }
         let names: Vec<String> = remote_names.into_iter().collect();
+        let usage_count = active_snapshot
+            .as_ref()
+            .map_or(cached.remote_usage_count as usize, |snapshot| {
+                snapshot.usage_count()
+            });
         replace_file(
             self,
             path,
@@ -231,7 +236,7 @@ impl RelationshipIndex {
             source,
             &names,
             StoredMetadata {
-                usage_count: cached.remote_usage_count as usize,
+                usage_count,
                 coverage_uncertain,
                 source_fingerprint: source_identity.fingerprint(),
             },

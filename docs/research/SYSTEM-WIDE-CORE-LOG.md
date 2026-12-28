@@ -5002,3 +5002,19 @@ pi-helper tests exit 0, pi extension tests 17/17 pass; canonical
 OPEN for Gate B error-recovery formal rubric and owner-frozen Gate C/D/E/F
 contracts. Details:
 [WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md](WAVE7-GATE-G-RESOURCE-FIX-AND-QUALIFICATION-20261228.md).
+
+## Wave 8 — Independent review correctness remediation and contract freeze (2026-12-28)
+
+Converted Astra review `REVIEW-20261228.md` counterexamples into locked
+regressions; removed unsound core token-substitution/direct-trivia reuse fast
+paths; tied outline/relationship line certificates to layer-owned lexical token
+equality and documentation/parse/budget validation; disabled identifier rename
+patching (fresh re-extraction owns dependency closure); fixed after-source
+delta names, quota truncation, declaration/parse uncertainty proofs and
+revision metadata; added shared generated trailing-operator validation for
+C/C++/Java/C#/Rust without frozen-corpus regressions. Froze owner-approved
+B/C/D/E/F/G qualification methodology before formal holdout. Historical Gate G
+PASS retained as history only; current source requires remeasurement. M32 OPEN;
+formal qualification NOT MEASURED. Details:
+[WAVE8-CORRECTNESS-REMEDIATION-20261228.md](WAVE8-CORRECTNESS-REMEDIATION-20261228.md)
+and [WAVE8-QUALIFICATION-CONTRACT-20261228.md](WAVE8-QUALIFICATION-CONTRACT-20261228.md).

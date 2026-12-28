@@ -5,7 +5,7 @@ use crate::engine::source::Edit;
 use crate::language::Language;
 
 use super::base_delta;
-use super::helpers::{overlaps, shift_range, shift_snapshot};
+use super::helpers::{line_edit_preserves_tokens, overlaps, shift_range, shift_snapshot};
 use crate::application::relationship::types::*;
 
 pub(super) fn insert_line(
@@ -24,6 +24,9 @@ pub(super) fn insert_line(
     if !line.ends_with('\n') || line[..line.len() - 1].contains('\n') {
         return None;
     }
+    if !line_edit_preserves_tokens(language, before_source, edit, after_source) {
+        return None;
+    }
     let parsed_line = crate::parse_outline(line, language).ok()?;
     if !parsed_line.diagnostics.is_empty()
         || !parsed_line.documentation_fragments.is_empty()
@@ -40,6 +43,14 @@ pub(super) fn insert_line(
         return None;
     }
     let inserted_len = standalone.declarations.len() as u32;
+    if snapshot
+        .declarations
+        .len()
+        .saturating_add(standalone.declarations.len())
+        > limits.max_declarations_per_file
+    {
+        return None;
+    }
     let insert_index = snapshot
         .declarations
         .iter()
@@ -163,7 +174,7 @@ pub(super) fn insert_line(
             evidence: RelationshipEvidence::SyntaxFact,
         });
     }
-    let _ = after_source;
+    super::finalize_delta_changes(&mut delta, limits);
     Some((delta, true, Vec::new()))
 }
 
@@ -182,6 +193,9 @@ pub(super) fn delete_line(
     }
     let removed = before_source.get(start..end)?;
     if !removed.ends_with('\n') || removed[..removed.len() - 1].contains('\n') {
+        return None;
+    }
+    if !line_edit_preserves_tokens(language, before_source, edit, after_source) {
         return None;
     }
     let parsed_line = crate::parse_outline(removed, language).ok()?;
@@ -330,6 +344,6 @@ pub(super) fn delete_line(
     snapshot.declarations.drain(first..first + removed_count);
     let mut delta = base_delta(snapshot);
     delta.changes = delta_removed;
-    let _ = after_source;
+    super::finalize_delta_changes(&mut delta, limits);
     Some((delta, true, Vec::new()))
 }

@@ -154,6 +154,87 @@ pub(super) fn line_continuation_end(source: &str, start: usize) -> usize {
 /// Validate preprocessor-only hazards that the declaration lexer treats as
 /// opaque trivia: unmatched conditional directives at EOF, and comments or
 /// string literals that begin inside directives and remain open at EOF.
+/// Missing-operand validation shared by brace/semicolon generated grammars
+/// whose item grammars model statement/expression bodies as balanced token
+/// groups. Deliberately excludes `<`, `>`, shifts and arrows because those
+/// appear in valid generic/template/arrow syntax; only unambiguously binary
+/// operators whose right-hand operand is absent before a closer are flagged.
+pub(crate) fn trailing_operator_diagnostics(
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+    use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
+    let syntax: Vec<&crate::engine::lex::LosslessToken> =
+        tokens.iter().filter(|token| !token.is_trivia()).collect();
+    let is_operator = |text: &str| {
+        matches!(
+            text,
+            "+" | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "&"
+                | "|"
+                | "^"
+                | "="
+                | "=="
+                | "!="
+                | "&&"
+                | "||"
+                | "+="
+                | "-="
+                | "*="
+                | "/="
+                | "%="
+                | "&="
+                | "|="
+                | "^="
+                | "<<="
+                | ">>="
+        )
+    };
+    let mut diagnostics = Vec::new();
+    let postfix_double = |index: usize| {
+        index > 0
+            && matches!(syntax[index].text(source), "+" | "-")
+            && syntax[index - 1].text(source) == syntax[index].text(source)
+            && syntax[index - 1].span.end == syntax[index].span.start
+    };
+    for (index, window) in syntax.windows(2).enumerate() {
+        let left = window[0].text(source);
+        let right = window[1].text(source);
+        let pointer_like = matches!(left, "*" | "&");
+        let lambda_capture_default = left == "=" && matches!(right, "]" | ",");
+        let scope_colon_pair = right == ":"
+            && syntax.get(index + 2).is_some_and(|next| {
+                next.text(source) == ":" && next.span.start == window[1].span.end
+            });
+        let missing_rhs = !pointer_like
+            && !lambda_capture_default
+            && !scope_colon_pair
+            && matches!(right, "}" | ")" | "]" | "," | ";" | ":");
+        if is_operator(left) && missing_rhs && !postfix_double(index) {
+            diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnexpectedToken,
+                window[0].span,
+            ));
+        }
+    }
+    if let Some(last) = syntax.last() {
+        let index = syntax.len() - 1;
+        if is_operator(last.text(source))
+            && !matches!(last.text(source), "*" | "&")
+            && !postfix_double(index)
+        {
+            diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnexpectedToken,
+                last.span,
+            ));
+        }
+    }
+    diagnostics
+}
+
 pub(crate) fn preprocessor_diagnostics(
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],

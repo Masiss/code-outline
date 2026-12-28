@@ -10,6 +10,7 @@ use crate::engine::source::Edit;
 use crate::language::Language;
 
 use super::active_snapshot::{ActiveDeclaration, ActiveSnapshot};
+use super::workspace::incremental::line_edit_preserves_tokens;
 
 const NONE: u32 = u32::MAX;
 
@@ -99,9 +100,23 @@ pub(super) fn patch_line_edit(
     limits: RelationshipLimits,
 ) -> Option<(RelationshipDelta, bool, Vec<String>)> {
     if edit.start == edit.end {
-        insert_line(snapshot, language, before_source, edit, limits)
+        insert_line(
+            snapshot,
+            language,
+            before_source,
+            edit,
+            after_source,
+            limits,
+        )
     } else if edit.replacement.is_empty() {
-        delete_line(snapshot, language, before_source, edit, limits)
+        delete_line(
+            snapshot,
+            language,
+            before_source,
+            edit,
+            after_source,
+            limits,
+        )
     } else {
         let _ = after_source;
         None
@@ -113,6 +128,7 @@ fn insert_line(
     language: Language,
     before_source: &str,
     edit: &Edit,
+    after_source: &str,
     limits: RelationshipLimits,
 ) -> Option<(RelationshipDelta, bool, Vec<String>)> {
     let pos = edit.start;
@@ -123,8 +139,19 @@ fn insert_line(
     if !line.ends_with('\n') || line[..line.len() - 1].contains('\n') {
         return None;
     }
+    if !line_edit_preserves_tokens(language, before_source, edit, after_source) {
+        return None;
+    }
     let standalone = validate_standalone(language, line, limits)?;
     let inserted_len = u32::try_from(standalone.declarations.len()).ok()?;
+    if snapshot
+        .declarations
+        .len()
+        .saturating_add(standalone.declarations.len())
+        > limits.max_declarations_per_file
+    {
+        return None;
+    }
     let insert_index = snapshot
         .declarations
         .iter()
@@ -240,7 +267,7 @@ fn insert_line(
         let declaration = &snapshot.declarations[index];
         added.push(RelationshipChange {
             kind: RelationshipChangeKind::Added,
-            name: source_text(before_source, declaration.name_range)
+            name: source_text(after_source, declaration.name_range)
                 .unwrap_or("")
                 .to_owned(),
             new_name: None,
@@ -251,6 +278,7 @@ fn insert_line(
     }
     let mut delta = delta;
     delta.changes = added;
+    super::workspace::incremental::finalize_delta_changes(&mut delta, limits);
     Some((delta, true, Vec::new()))
 }
 
@@ -263,6 +291,7 @@ fn delete_line(
     language: Language,
     before_source: &str,
     edit: &Edit,
+    after_source: &str,
     limits: RelationshipLimits,
 ) -> Option<(RelationshipDelta, bool, Vec<String>)> {
     let start = edit.start as usize;
@@ -272,6 +301,9 @@ fn delete_line(
     }
     let removed = before_source.get(start..end)?;
     if !removed.ends_with('\n') || removed[..removed.len() - 1].contains('\n') {
+        return None;
+    }
+    if !line_edit_preserves_tokens(language, before_source, edit, after_source) {
         return None;
     }
     let standalone = validate_standalone(language, removed, limits)?;
@@ -375,5 +407,6 @@ fn delete_line(
     snapshot.source_bytes = u32::try_from(after_len(before_source, edit)).ok()?;
     let mut delta = base_delta(snapshot);
     delta.changes = removed_changes;
+    super::workspace::incremental::finalize_delta_changes(&mut delta, limits);
     Some((delta, true, Vec::new()))
 }

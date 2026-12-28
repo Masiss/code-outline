@@ -54,3 +54,12 @@ Durable invariants:
   coverage; P1 independent L5a qualification corpus; P1 parser comparative
   remaining languages/memory/query/recovery; P2 CLI/config/extensibility/
   cancellation; P3 shared runtime/Pi gate/Neovim).
+
+- 2026-12-28: Wave 8 ([research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md](docs/research/WAVE8-CORRECTNESS-REMEDIATION-20261228.md),
+  contract [research/WAVE8-QUALIFICATION-CONTRACT-20261228.md](docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md)):
+  independent review counterexamples locked as regressions; unsound reuse fast
+  paths removed, line certificates bound to lexical evidence, identifier rename
+  falls back to full extraction, after-revision delta names/budgets/provenance
+  fixed, generated brace-language missing-operand validation added. Historical
+  Gate G PASS preserved but not current evidence; methodology frozen before
+  formal holdout; formal B/C/D/E/F NOT MEASURED, M32 OPEN.

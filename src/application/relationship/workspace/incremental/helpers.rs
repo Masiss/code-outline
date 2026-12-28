@@ -2,6 +2,7 @@
 
 use crate::application::types::ByteRange;
 use crate::engine::source::Edit;
+use crate::language::Language;
 
 use crate::application::relationship::types::RelationshipSnapshot;
 
@@ -252,4 +253,153 @@ pub(super) fn adjust_option_index(
         adjust_index(value, insert_index, delete_index)?;
     }
     Some(())
+}
+
+/// Certify that a line insertion/deletion does not change the relationship
+/// scanner's token sequence before or after the edited line. Tokens are
+/// compared by kind, line-break flag and source text; tokens inside the
+/// inserted/removed line must also match the standalone line tokenization.
+/// This rejects edits inside comments/strings or unterminated constructs that
+/// would swallow or alter following tokens.
+pub(in crate::application::relationship) fn line_edit_preserves_tokens(
+    language: Language,
+    before: &str,
+    edit: &Edit,
+    after: &str,
+) -> bool {
+    use crate::application::relationship::lexical::tokenize;
+
+    let before_stream = tokenize(before, language);
+    let after_stream = tokenize(after, language);
+    let old_tokens = before_stream.view();
+    let new_tokens = after_stream.view();
+    let old_tokens: Vec<_> = old_tokens.iter().collect();
+    let new_tokens: Vec<_> = new_tokens.iter().collect();
+    let start = edit.start as usize;
+    let end = edit.end as usize;
+    let inserted_end = start + edit.replacement.len();
+    if !before.is_char_boundary(start)
+        || !before.is_char_boundary(end)
+        || !after.is_char_boundary(start)
+        || !after.is_char_boundary(inserted_end)
+    {
+        return false;
+    }
+    // No token may straddle the edit boundaries.
+    if old_tokens
+        .iter()
+        .any(|token| (token.start as usize) < start && (token.end as usize) > start)
+        || old_tokens
+            .iter()
+            .any(|token| (token.start as usize) < end && (token.end as usize) > end)
+    {
+        return false;
+    }
+    // Prefix before the edit must be identical.
+    let prefix_old: Vec<_> = old_tokens
+        .iter()
+        .copied()
+        .filter(|token| (token.end as usize) <= start)
+        .collect();
+    let prefix_new: Vec<_> = new_tokens
+        .iter()
+        .copied()
+        .filter(|token| (token.end as usize) <= start)
+        .collect();
+    if prefix_old.len() != prefix_new.len() {
+        return false;
+    }
+    for (old, new) in prefix_old.iter().zip(&prefix_new) {
+        if old.kind != new.kind
+            || old.flags != new.flags
+            || old.start != new.start
+            || old.end != new.end
+            || old.text(before) != new.text(after)
+        {
+            return false;
+        }
+    }
+    let old_suffix: Vec<_> = old_tokens
+        .iter()
+        .copied()
+        .filter(|token| token.start as usize >= end)
+        .collect();
+    let new_suffix: Vec<_> = new_tokens
+        .iter()
+        .copied()
+        .filter(|token| token.start as usize >= inserted_end)
+        .collect();
+    if old_suffix.len() != new_suffix.len() {
+        return false;
+    }
+    let delta = i64::from(edit.replacement.len() as u32) - i64::from(edit.end - edit.start);
+    for (old, new) in old_suffix.iter().zip(&new_suffix) {
+        let shifted_start = i64::from(old.start) + delta;
+        let shifted_end = i64::from(old.end) + delta;
+        if old.kind != new.kind
+            || old.flags != new.flags
+            || i64::from(new.start) != shifted_start
+            || i64::from(new.end) != shifted_end
+            || old.text(before) != new.text(after)
+        {
+            return false;
+        }
+    }
+    // The edited line itself must tokenize as a self-contained statement in
+    // the new source (and have the same tokens it did when removed).
+    let line_source = if edit.start == edit.end {
+        edit.replacement.as_str()
+    } else {
+        before.get(start..end).unwrap_or("")
+    };
+    let line_stream = tokenize(line_source, language);
+    let line_tokens: Vec<_> = line_stream.view().iter().collect();
+    if line_tokens.is_empty() {
+        return false;
+    }
+    let edited_tokens: Vec<_> = if edit.start == edit.end {
+        new_tokens
+            .iter()
+            .copied()
+            .filter(|token| token.start as usize >= start && (token.end as usize) <= inserted_end)
+            .collect()
+    } else {
+        old_tokens
+            .iter()
+            .copied()
+            .filter(|token| token.start as usize >= start && (token.end as usize) <= end)
+            .collect()
+    };
+    if edited_tokens.len() != line_tokens.len() {
+        return false;
+    }
+    if let Some((first, last)) = edited_tokens.first().zip(edited_tokens.last()) {
+        let range_end = if edit.start == edit.end {
+            inserted_end
+        } else {
+            end
+        };
+        if (first.start as usize) < start
+            || (last.end as usize) > range_end
+            || edited_tokens
+                .iter()
+                .any(|token| (token.start as usize) < start || (token.end as usize) > range_end)
+        {
+            return false;
+        }
+    }
+    for (line_token, token) in line_tokens.iter().zip(&edited_tokens) {
+        if line_token.kind != token.kind
+            || line_token.flags != token.flags
+            || line_token.text(line_source)
+                != token.text(if edit.start == edit.end {
+                    after
+                } else {
+                    before
+                })
+        {
+            return false;
+        }
+    }
+    true
 }

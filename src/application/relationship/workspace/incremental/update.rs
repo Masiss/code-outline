@@ -83,7 +83,7 @@ pub(in crate::application::relationship) fn try_upsert(
     } else {
         extract::declarations_match_parsed(&snapshot, after_source, language, after_parsed)
     };
-    if !validation {
+    if !validation || snapshot.coverage.parse_uncertain != !after_parsed.diagnostics.is_empty() {
         drop(snapshot);
         restore_old(workspace);
         return None;
@@ -277,7 +277,7 @@ mod tests {
     }
 
     #[test]
-    fn token_edit_fast_validation_matches_full_declaration_validation() {
+    fn identifier_token_edits_fall_back_to_full_extraction() {
         let cases = [
             (
                 Language::JavaScript,
@@ -286,8 +286,8 @@ mod tests {
             ),
             (
                 Language::JavaScript,
-                "const a = 1;\nfunction alpha(x) { return x + 1; }\n",
-                "const b = 1;\nfunction alpha(x) { return x + 1; }\n",
+                "function f() { return alfa.one + beta; }\n",
+                "function f() { return beta.one + beta; }\n",
             ),
             (
                 Language::Python,
@@ -297,7 +297,6 @@ mod tests {
         ];
         for (language, before, after) in cases {
             let before_parsed = parse_outline(before, language).unwrap();
-            let after_parsed = parse_outline(after, language).unwrap();
             let edit = minimal_edit_pub(before, after).expect("minimal edit");
             let mut snapshot = extract::snapshot(
                 before,
@@ -314,18 +313,10 @@ mod tests {
                 RelationshipLimits::default(),
                 false,
             );
-            assert!(patched.is_some(), "patch failed for {before:?}");
-            let full =
-                extract::declarations_match_parsed(&snapshot, after, language, &after_parsed);
-            let fast = extract::declarations_match_parsed_after_token_edit(
-                &snapshot,
-                after,
-                language,
-                &after_parsed,
-                edit.start,
-                edit.end,
+            assert!(
+                patched.is_none(),
+                "identifier change must fall back: {before:?} -> {after:?}"
             );
-            assert_eq!(fast, full, "before={before:?} after={after:?}");
         }
     }
 }

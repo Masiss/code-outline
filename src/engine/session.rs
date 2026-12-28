@@ -313,10 +313,6 @@ impl IncrementalSession {
         if new_source.len() > u32::MAX as usize {
             return Err(EngineError::SourceTooLarge);
         }
-        if let Some(result) = self.try_apply_token_substitution(&new_source, &edit) {
-            return Ok(result);
-        }
-
         let old_token_count = self.lex_document.lexed.tokens.len();
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
@@ -417,34 +413,8 @@ impl IncrementalSession {
             None => &self.lex_document.lexed.tokens,
         };
 
-        let direct_trivia_reuse = !conservative_reparse
-            && document_unchanged
-            && self.parser_state.is_none()
-            && parse_tree_invariant;
-        let result = if direct_trivia_reuse {
-            let mut work = self.work.clone();
-            work.input_bytes = new_source.len() as u64;
-            work.inspected_bytes = work.input_bytes;
-            work.tokens = current_tokens.len() as u64;
-            work.reused_tokens = current_tokens.len() as u64;
-            work.reused_nodes = u64::from(self.tree.root.token_count);
-            work.reused_bytes = new_source.len() as u64;
-            work.reparsed_tokens = 0;
-            work.bytes_lexed = bytes_scanned;
-            work.bytes_reparsed = 0;
-            work.incremental_fallbacks = 0;
-            CoreParseResult {
-                language_id: self.frontend.spec().id,
-                plan: self.plan,
-                tree: self.tree.clone(),
-                diagnostics: self.diagnostics.clone(),
-                ambiguity_forests: self.ambiguity_forests.clone(),
-                opaque_regions: self.opaque_regions.clone(),
-                source_map: self.source_map.clone(),
-                status: self.status,
-                work,
-            }
-        } else {
+        let _ = (document_unchanged, parse_tree_invariant);
+        let result = {
             let lexed_diagnostics = match replacement_lex_document.as_ref() {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
