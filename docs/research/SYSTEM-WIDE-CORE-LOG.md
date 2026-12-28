@@ -5038,3 +5038,12 @@ fallback for recovered/diagnostic results, and disabling unproven stateful
 checkpoints for shared generated frontends. Remaining B gaps: valid coverage
 below 99% for 10/11 languages and malformed detection recall gaps. Receipt
 b-incremental.json sha256 `36c6597abca89379361e3f4ea60749892d318498c9bd89f186aa0309489a18c6`. No B/C/D/E/G PASS claimed.
+
+### Wave 8 holdout B malformed closure (2026-12-28)
+
+Fixed Vue oracle path and mixed-aware Vue/Svelte probing, added C/C++ standalone
+`@` and invalid preprocessor directive validation, Go package-clause validation
+and Python f-string single-brace rejection. Frozen malformed manifest regenerated
+(sha256 `c54af9f6c8bf4f72496b7826c72318d45cd38c292a7d563abb8489c4fe60598e`); malformed detection is 60/60 all 11 languages (660/660),
+lossless/schema 100%. Valid coverage remains below 99% for 10/11 languages
+(Vue/Svelte mixed style regions unqualified; TS 79/120). No B/C/D/E/G PASS.
