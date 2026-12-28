@@ -5014,7 +5014,8 @@ delta names, quota truncation, declaration/parse uncertainty proofs and
 revision metadata; added shared generated trailing-operator validation for
 C/C++/Java/C#/Rust without frozen-corpus regressions. Froze owner-approved
 B/C/D/E/F/G qualification methodology before formal holdout. Historical Gate G
-PASS retained as history only; current source requires remeasurement. M32 OPEN;
-formal qualification NOT MEASURED. Details:
+PASS retained as history only; current source requires remeasurement (canonical
+`tools/check.sh` exit 0 on current source; development 5 MiB helper preflight
+p95 29.30 ms). M32 OPEN; formal qualification NOT MEASURED. Details:
 [WAVE8-CORRECTNESS-REMEDIATION-20261228.md](WAVE8-CORRECTNESS-REMEDIATION-20261228.md)
 and [WAVE8-QUALIFICATION-CONTRACT-20261228.md](WAVE8-QUALIFICATION-CONTRACT-20261228.md).

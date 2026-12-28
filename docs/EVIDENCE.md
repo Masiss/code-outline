@@ -1769,6 +1769,9 @@ identical); reverted, no source effect. Receipt
 - Existing suites pass: application lib 129, relationship/active/workspace
   suites, grammar-dev targeted frontend suites (frozen valid corpus unchanged
   except pre-existing C# recovered file).
+- Canonical `tools/check.sh` exit 0 on current source receipt
+  `.cache/wave8/tools-check.log` sha256
+  `c6173fce3348fbe727eca2347c1bb2cdd168672da334f3d3b469590f4d550742`.
 - Frozen owner-approved B/C/D/E/F/G methodology:
   [research/WAVE8-QUALIFICATION-CONTRACT-20261228.md](research/WAVE8-QUALIFICATION-CONTRACT-20261228.md).
 - Remediation record:

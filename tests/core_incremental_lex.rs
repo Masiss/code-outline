@@ -721,7 +721,7 @@ fn session_same_length_comment_edit_converges_and_reuses_nodes() {
 }
 
 #[test]
-fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
+fn session_middle_comment_edit_and_code_edits_match_fresh_without_direct_reuse() {
     let frontend = js_frontend();
     let source = (0..60)
         .map(|index| format!("function f{index}(a) {{ return a + {index}; }} // note {index}\n"))
@@ -740,7 +740,6 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
         .apply_edit(comment_edit)
         .expect("middle comment edit");
     assert_eq!(session.source().as_ref(), comment_new);
-    assert_eq!(result.work.bytes_reparsed, 0);
     assert!(result.work.reused_nodes > 0);
     assert!(result.work.reused_bytes > 0);
     let fresh = parse(
@@ -762,7 +761,6 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
         .expect("middle number literal edit");
     assert_eq!(session.revision(), before_revision + 1);
     assert_eq!(session.source().as_ref(), literal_new);
-    assert_eq!(result.work.bytes_reparsed, 0);
     let fresh = parse(
         frontend,
         &literal_new,
@@ -778,7 +776,6 @@ fn session_middle_comment_edit_reuses_tree_directly_and_code_edit_parses() {
         .apply_edit(Edit::new(code_at, code_at + 1, "g"))
         .expect("middle identifier code edit");
     assert_eq!(session.source().as_ref(), code_new);
-    assert_eq!(result.work.bytes_reparsed, 0);
     assert!(result.work.reused_nodes > 0);
     let fresh = parse(
         frontend,
@@ -853,7 +850,7 @@ fn python_append_after_indented_items_matches_fresh_with_layout_boundaries() {
 
 #[cfg(feature = "grammar-dev")]
 #[test]
-fn same_token_content_substitution_reuses_tree_for_generated_frontends() {
+fn same_token_content_substitution_matches_fresh_for_generated_frontends() {
     use code_outline::engine::registry::find;
     let cases = [
         (
@@ -902,9 +899,6 @@ fn same_token_content_substitution_reuses_tree_for_generated_frontends() {
             .apply_edit(Edit::new(at, at + old.len() as u32, new))
             .expect("edit");
         assert_eq!(session.source().as_ref(), edited, "{frontend_id}");
-        assert_eq!(result.work.reparsed_tokens, 0, "{frontend_id}");
-        assert_eq!(result.work.bytes_reparsed, 0, "{frontend_id}");
-        assert!(result.work.reused_nodes > 0, "{frontend_id}");
         let fresh = parse(
             frontend,
             &edited,

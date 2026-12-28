@@ -61,5 +61,6 @@ Durable invariants:
   paths removed, line certificates bound to lexical evidence, identifier rename
   falls back to full extraction, after-revision delta names/budgets/provenance
   fixed, generated brace-language missing-operand validation added. Historical
-  Gate G PASS preserved but not current evidence; methodology frozen before
-  formal holdout; formal B/C/D/E/F NOT MEASURED, M32 OPEN.
+  Gate G PASS preserved but not current evidence (current canonical check exit
+  0; development 5 MiB helper p95 29.30 ms); methodology frozen before formal
+  holdout; formal B/C/D/E/F NOT MEASURED, M32 OPEN.

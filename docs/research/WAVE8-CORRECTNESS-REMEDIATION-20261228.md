@@ -86,6 +86,12 @@ All seven regression tests pass with `application,grammar-dev` (serial).
 
 - `cargo test --features application,grammar-dev --test review_20261228_regressions -- --test-threads=1`:
   **7 passed, 0 failed**.
+- Canonical `tools/check.sh` on current source: **exit 0**; receipt
+  `.cache/wave8/tools-check.log` sha256
+  `c6173fce3348fbe727eca2347c1bb2cdd168672da334f3d3b469590f4d550742`
+  (rustfmt, architecture rules, full clippy matrix, default/analysis/
+  application/serde/grammar suites, release grammar qualification 7/7,
+  package hygiene).
 - Independent review probe (`examples/gate_g_review.rs` logic copied from
   `.tmp/review-c922de9`, debug build with `application,grammar-dev`): **0 DIFF/
   false equality findings**; all syntax cases tree/diag/token-equal, all outline
