@@ -78,6 +78,9 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
     ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
         Vec::new()
     }
+    fn local_validation_policy() -> Option<super::decl_validate::LocalValidationPolicy> {
+        None
+    }
 }
 pub(crate) struct SimpleGeneratedFrontend<L: SimpleGeneratedLanguage> {
     marker: PhantomData<fn() -> L>,
@@ -348,6 +351,31 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
         tokens: &[LosslessToken],
     ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
         L::validation_diagnostics(source, tokens)
+    }
+
+    fn document_validation_has_findings_after_edit(
+        &self,
+        source: &str,
+        new_tokens: &[LosslessToken],
+        old_tokens: Option<&[LosslessToken]>,
+        _segments: &[crate::engine::lex_incremental::ReusedTokenSegment],
+        edit: &Edit,
+        previous_clean_complete: bool,
+        lexed_diagnostics_empty: bool,
+    ) -> bool {
+        if previous_clean_complete
+            && lexed_diagnostics_empty
+            && let Some(policy) = L::local_validation_policy()
+            && let Some(old_tokens) = old_tokens
+            && let Some(result) = super::decl_validate::local_validation_has_findings(
+                source, new_tokens, old_tokens, edit, policy,
+            )
+        {
+            return result;
+        }
+        !self
+            .document_validation_diagnostics(source, new_tokens)
+            .is_empty()
     }
     fn tokenize_document(&self, source: &str) -> LexDocument {
         L::tokenize_document(source)

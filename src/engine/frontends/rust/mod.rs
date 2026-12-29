@@ -63,6 +63,18 @@ impl SimpleGeneratedLanguage for RustGenerated {
         )
     }
 
+    fn local_validation_policy()
+    -> Option<crate::engine::frontends::shared::decl_validate::LocalValidationPolicy> {
+        Some(
+            crate::engine::frontends::shared::decl_validate::LocalValidationPolicy {
+                preprocessor: false,
+                invalid_at: false,
+                unmatched_brackets: false,
+                trailing_operators: true,
+            },
+        )
+    }
+
     fn synthetic_kind() -> TokenKindId {
         TOK_WHITESPACE
     }

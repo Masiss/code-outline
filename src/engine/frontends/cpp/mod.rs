@@ -76,6 +76,18 @@ impl SimpleGeneratedLanguage for CppGenerated {
         diagnostics
     }
 
+    fn local_validation_policy()
+    -> Option<crate::engine::frontends::shared::decl_validate::LocalValidationPolicy> {
+        Some(
+            crate::engine::frontends::shared::decl_validate::LocalValidationPolicy {
+                preprocessor: true,
+                invalid_at: true,
+                unmatched_brackets: false,
+                trailing_operators: true,
+            },
+        )
+    }
+
     fn structural_language()
     -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
         Some(&structural::LANGUAGE)

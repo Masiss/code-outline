@@ -975,13 +975,14 @@ reverted per frozen criteria. Receipt:
   `parse_region` shares a bounded per-session cache of transformed block
   subtrees keyed by exact raw block source slice hashes (512 blocks / 512 KiB
   width FIFO bound), avoiding flattening/allocation on cache hits while keeping
-  unchanged method/function bodies as atomic structural nodes. Go validation
-  has an incremental local fast path around the edit plus package/EOF anchors
-  via the `Frontend` validation hook. Exposed `b` Gate E final incremental p50
-  ratios: C 1.27, C++ 1.10, C# 1.58, Go 2.75, Java 2.74, JS 0.87, Python 0.38,
-  Rust 0.96, Svelte 0.21, TS 0.43, Vue 0.47, with fresh equivalence 600/600 all
+  unchanged method/function bodies as atomic structural nodes. Shared generated
+  C/C++/Java/C#/Rust validation has a conservative local fast path around edits
+  (full fallback for preprocessor/bracket/`@`/line-sensitive changes), alongside
+  Go's local validation path. Exposed `b` Gate E final incremental p50 ratios:
+  C 1.12, C++ 0.84, C# 1.53, Go 2.64, Java 2.85, JS 0.85, Python 0.37, Rust
+  0.90, Svelte 0.20, TS 0.42, Vue 0.47, with fresh equivalence 600/600 all
   languages (receipt `.cache/review-gate-e-compare-b-final.json` sha256
-  `a14eb0ec4c4676eb1a3beb0f91d6b4b4cae5f8217144a8b4e909e5257e06e446`).
+  `1740359b9ae2929cce359a05151e9d090b56f38a3d0e56db84091e08b4550a80`).
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

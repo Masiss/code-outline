@@ -228,9 +228,11 @@ compiler fallback.
   method/function bodies keep their transformed atomic subtree instead of being
   re-parsed and re-materialized on every edit; cached nodes contain relative
   widths only and are position independent. Frontends with local validation
-  rules may provide an incremental validation fast path (Go scans only syntax
-  pairs around the edit plus package/EOF anchors) while the default recomputes
-  full document validation.
+  rules may provide an incremental validation fast path: Go scans only syntax
+  pairs around the edit plus package/EOF anchors; shared generated C/C++/Java/
+  C#/Rust validate around the edit and conservatively fall back to full
+  validation for preprocessor/bracket/`@`/newline/directive-sensitive edits
+  while the default recomputes full document validation.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes

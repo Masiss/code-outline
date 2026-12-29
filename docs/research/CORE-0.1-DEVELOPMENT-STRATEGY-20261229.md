@@ -833,48 +833,49 @@ reparsing:
   block, so unchanged method/function bodies inside a reparsed class/top-level
   item reuse atomic structural nodes instead of re-running the structural
   parser/materializer; positions/spans are derived from tree widths as before.
-- Added `Frontend::document_validation_has_findings_after_edit` and a Go
-  incremental local validation fast path (local syntax pairs around the edit,
-  package anchor, EOF anchor; full fallback otherwise). Regression added for a
-  dangling operator created by edit; all 11 languages remain 600/600
-  fresh-equivalent.
+- Added `Frontend::document_validation_has_findings_after_edit` and a shared
+  conservative local validation fast path for generated C/C++/Java/C#/Rust
+  (policy flags per language; preprocessor/bracket/`@`/newline/directive/line-
+  start-sensitive edits fall back to full validation) alongside Go's local
+  validation path. Regressions cover local trailing-operator detection plus
+  sensitive fallback edits; all 11 languages remain 600/600 fresh-equivalent.
 - Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
   CARGO_BUILD_JOBS=2) exits 0; receipt
-  `.cache/review-vertical-check-stage15.log` sha256
-  `0124def543bcd562420402f493f1748d057db02929cc1b6cb8da10bf20ce42c6`.
+  `.cache/review-vertical-check-stage16.log` sha256
+  `302ec79b14eec4bddb3ec1f2ba05ad106563496eca96baf5f5d23825849f0ff6`.
   Gate B incremental remains 600/600 fresh-equivalent all 11 languages
   (`.cache/review-gate-b-incremental-b-final.json` sha256
   `adf32e86dc6d6efd0c16f10d49f541687e69a4a167932d524a54f41e84347461`).
-- Final exposed Gate E preflight: full-parse p50/p95 ratios 0.08–0.61/0.08–0.61;
-  incremental p50/p95 ratios C 1.27/0.74, C++ 1.10/0.74, C# 1.58/6.23, Go
-  2.75/20.14, Java 2.74/5.70, JS 0.87/8.83, Python 0.38/0.53, Rust 0.96/1.34,
-  Svelte 0.21/0.21, TS 0.43/0.48, Vue 0.47/0.49 (all-node query latency
+- Final exposed Gate E preflight: full-parse p50/p95 ratios 0.08–0.60/0.08–0.62;
+  incremental p50/p95 ratios C 1.12/0.76, C++ 0.84/0.64, C# 1.53/6.25, Go
+  2.64/19.92, Java 2.85/5.73, JS 0.85/6.73, Python 0.37/0.56, Rust 0.90/1.29,
+  Svelte 0.20/0.19, TS 0.42/0.46, Vue 0.47/0.49 (all-node query latency
   0.00–0.03). Identifier-query exact digest equivalence remains 0–6/120 files
   per language; malformed detection remains Core 60/60 vs Tree-sitter Go 58/60,
   Python 57/60, Svelte 31/60, Vue 30/60; recovery localization/reachability
   preflight result is recorded above. Retained-tree memory peak-delta ratios
-  are 0.022–0.481 (all ≤1.0 preflight). Receipts:
+  are 0.031–0.481 (all ≤1.0 preflight). Receipts:
   `.cache/review-gate-e-core-b-final.json` sha256
-  `91dad0870b3ceddac27e831f317368deeba869913a7fa88076579edffa04761c`,
+  `ce54a095f09f5fa65e4bdf11d3b55f55582ddbdfc856268834443468dbf8e29a`,
   `.cache/review-gate-e-compare-b-final.json` sha256
-  `a14eb0ec4c4676eb1a3beb0f91d6b4b4cae5f8217144a8b4e909e5257e06e446`,
+  `1740359b9ae2929cce359a05151e9d090b56f38a3d0e56db84091e08b4550a80`,
   `.cache/review-gate-e-memory-b-final.json` sha256
-  `8080d9ea7f8bb4f221839c8b742a2a3630ee33bee9dbefda59c92916f93ccc6e`.
+  `01cacbabfb80623f88e1e94dedf75756f8e44d3e1ea3a8a02929e030b41bc742`.
   Vertical probes remain parity-clean (receipts
   `.cache/review-vertical-probe-final.json` sha256
-  `1bb1c52d9656b7b7390396e648040a66016730883ba56a1099e5773ccb8e4c1e`,
+  `56d79b00436a8fe05bab2c24f07ec1ccdde8b80a83a76ccf92440cedbaab1e7b`,
   `.cache/review-vertical-workflow-probe-final.json` sha256
-  `3d2587efea3ebe353b0aa5c64704cd3ae7e022b9d35c90061362f615ba5eba91`);
+  `f1e3803b32fb39f55d18d7e48de54b9419541b870db96492bb7f013bbd54c378`);
   helper protocol 48/48 both profiles (receipts
   `.cache/review-vertical-helper-default-final.log` sha256
-  `ca2ce88490a44725a1b069cee31a42c4de387facd085497ad2d70d460b9851a0`,
+  `6285ed30134399f2ff482350079cc92af5b6bed7428cb485a1c3e250d54fb650`,
   `.cache/review-vertical-helper-grammar-final.log` sha256
-  `f0214516a9e24e04a077a7d615f61083ad32d5ec6c66ee968081534e569eac36`);
+  `2838517c184ccf18a55085d941a8055da5d08bdeff8f0d28ca478b1b2b2cfd95`);
   qualification tooling self-tests PASS.
 - Remaining open: generated-frontend incremental latency still above Tree-sitter
-  for C/C#/Go/Java; identifier-query equivalence coverage; recovery localization/
-  reachability comparison; independent Gate D labels; fresh disjoint formal
-  reserve validation and formal B–G runs.
+  for C/C#/Go/Java (C++/Rust/JS now ≤1.0 preflight); identifier-query
+  equivalence coverage; formal memory/recovery methodology; independent Gate D
+  labels; fresh disjoint formal reserve validation and formal B–G runs.
 
 ### 2026-12-30 — Gate E recovery preflight and Gate D independent review protocol
 

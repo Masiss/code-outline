@@ -647,6 +647,34 @@ fn holdout_incremental_recovered_and_validation_edits_match_fresh() {
 
 #[cfg(feature = "grammar-dev")]
 #[test]
+fn local_validation_local_and_fallback_paths_match_fresh() {
+    assert_session_matches_fresh("c-generated", "int f(void) { return 1; }\n", "1", "1 + @");
+    assert_session_matches_fresh("c-generated", "int f(void) { return 1; }\n", "1", "1 + [");
+    assert_session_matches_fresh(
+        "c-generated",
+        "int f(void) { return 1; }\n",
+        "int f",
+        "#if X\nint f",
+    );
+    assert_session_matches_fresh("cpp-generated", "int f() { return 1; }\n", "1", "1 +");
+    assert_session_matches_fresh("cpp-generated", "int f() { return 1; }\n", "1", "1 + @");
+    assert_session_matches_fresh(
+        "java-generated",
+        "class C { int f() { return 1; } }\n",
+        "1",
+        "1 +",
+    );
+    assert_session_matches_fresh(
+        "csharp-generated",
+        "class C { int F() { return 1; } }\n",
+        "1",
+        "1 +",
+    );
+    assert_session_matches_fresh("rust-generated", "fn f() -> i32 { 1 }\n", "1", "1 +");
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
 fn go_incremental_local_validation_catches_new_dangling_operator() {
     let source = "package p\n\nfunc f() int { return 1 }\n";
     let frontend = find("go-generated").expect("go frontend");

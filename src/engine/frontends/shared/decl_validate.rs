@@ -2,6 +2,7 @@
 
 use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
 use crate::engine::lex::LosslessToken;
+use crate::engine::source::Edit;
 
 fn directive_keyword(text: &str) -> Option<&str> {
     let rest = text.trim_start().strip_prefix('#')?.trim_start();
@@ -101,6 +102,138 @@ fn is_call_like_identifier(text: &str) -> bool {
             | "constexpr"
             | "when"
     )
+}
+
+fn is_operator_text(text: &str) -> bool {
+    matches!(
+        text,
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "&"
+            | "|"
+            | "^"
+            | "="
+            | "=="
+            | "!="
+            | "&&"
+            | "||"
+            | "+="
+            | "-="
+            | "*="
+            | "/="
+            | "%="
+            | "&="
+            | "|="
+            | "^="
+            | "<<="
+            | ">>="
+    )
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct LocalValidationPolicy {
+    pub(crate) preprocessor: bool,
+    pub(crate) invalid_at: bool,
+    pub(crate) unmatched_brackets: bool,
+    pub(crate) trailing_operators: bool,
+}
+
+fn is_syntax_token(token: &LosslessToken) -> bool {
+    !token.is_trivia() || token.kind == super::decl_common::TOK_MODIFIER
+}
+
+/// Conservative incremental validation for a previously clean/complete
+/// document. Returns Some(findings_possible) when local rules can decide, and
+/// None when a full validation scan is required.
+pub(crate) fn local_validation_has_findings(
+    source: &str,
+    new_tokens: &[LosslessToken],
+    old_tokens: &[LosslessToken],
+    edit: &Edit,
+    policy: LocalValidationPolicy,
+) -> Option<bool> {
+    let old_start = edit.start as usize;
+    let old_end = edit.end as usize;
+    let new_end = old_start.checked_add(edit.replacement.len())?;
+    let old_first = old_tokens.partition_point(|token| token.span.end as usize <= old_start);
+    let old_last = old_tokens.partition_point(|token| (token.span.start as usize) < old_end);
+    let new_first = new_tokens.partition_point(|token| token.span.end as usize <= old_start);
+    let new_last = new_tokens.partition_point(|token| (token.span.start as usize) < new_end);
+    if policy.preprocessor || policy.invalid_at || policy.unmatched_brackets {
+        let old_slice = source.get(old_start..old_end)?;
+        let sensitive = |bytes: &[u8]| {
+            bytes
+                .iter()
+                .any(|byte| matches!(*byte, b'\n' | b'\r' | b'\\' | b'#' | b'@' | b'[' | b']'))
+        };
+        if sensitive(old_slice.as_bytes()) || sensitive(edit.replacement.as_bytes()) {
+            return None;
+        }
+        if policy.preprocessor {
+            let line_start = source.as_bytes()[..old_start]
+                .iter()
+                .rposition(|byte| matches!(*byte, b'\n' | b'\r'))
+                .map_or(0, |index| index + 1);
+            if source.as_bytes()[line_start..old_start]
+                .iter()
+                .all(|byte| matches!(*byte, b' ' | b'\t'))
+            {
+                return None;
+            }
+            if old_tokens[old_first..old_last]
+                .iter()
+                .any(|token| token.kind == super::decl_common::TOK_DIRECTIVE)
+                || new_tokens[new_first..new_last]
+                    .iter()
+                    .any(|token| token.kind == super::decl_common::TOK_DIRECTIVE)
+            {
+                return None;
+            }
+        }
+    }
+    if policy.trailing_operators {
+        let mut previous: Option<&LosslessToken> = None;
+        let previous_index = new_tokens[..new_first].iter().rposition(is_syntax_token);
+        if let Some(index) = previous_index {
+            previous = Some(&new_tokens[index]);
+        }
+        let next_after = new_tokens[new_last..]
+            .iter()
+            .find(|token| is_syntax_token(token));
+        for token in new_tokens[new_first..new_last]
+            .iter()
+            .filter(|token| is_syntax_token(token))
+        {
+            if let Some(left) = previous {
+                let right = token.text(source);
+                if matches!(right, "}" | ")" | "]" | "," | ";" | ":")
+                    && is_operator_text(left.text(source))
+                {
+                    return Some(true);
+                }
+            }
+            previous = Some(token);
+        }
+        if let Some(next) = next_after
+            && let Some(left) = previous
+        {
+            let right = next.text(source);
+            if matches!(right, "}" | ")" | "]" | "," | ";" | ":")
+                && is_operator_text(left.text(source))
+            {
+                return Some(true);
+            }
+        }
+        if let Some(last) = new_tokens.iter().rev().find(|token| is_syntax_token(token)) {
+            let text = last.text(source);
+            if is_operator_text(text) && !matches!(text, "*" | "&") {
+                return Some(true);
+            }
+        }
+    }
+    Some(false)
 }
 
 pub(crate) fn trailing_operator_diagnostics(
