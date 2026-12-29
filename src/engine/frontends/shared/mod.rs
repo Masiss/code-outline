@@ -20,6 +20,8 @@ pub(crate) mod decl_validate;
 pub(crate) mod generated;
 pub(crate) mod outline_stream;
 #[cfg(feature = "grammar-dev")]
+pub(crate) mod parse_invariance;
+#[cfg(feature = "grammar-dev")]
 pub mod recovery_tokens;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_generated;

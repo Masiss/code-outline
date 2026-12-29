@@ -6,7 +6,9 @@
 //! helpers recover positive-width leaf counts when the tree is raw-incompatible.
 
 use crate::engine::diagnostics::CoreDiagnostic;
+use crate::engine::frontend::EngineError;
 use crate::engine::lex::LosslessToken;
+use crate::engine::lex_incremental::LexDocument;
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
 
@@ -77,4 +79,21 @@ pub(super) fn filter_region_lexed_diagnostics(
         out.push(*diagnostic);
     }
     Some(out)
+}
+
+pub(super) fn old_tokens_for_edit<'a>(
+    replacement: Option<&LexDocument>,
+    old: &'a LexDocument,
+    reused_old_prefix: Option<usize>,
+    current_tokens: &'a [LosslessToken],
+) -> Result<&'a [LosslessToken], EngineError> {
+    match replacement {
+        Some(_) => Ok(old.lexed.tokens.as_slice()),
+        None => match reused_old_prefix {
+            Some(count) => current_tokens
+                .get(..count)
+                .ok_or_else(|| EngineError::InvalidTokenStream("append prefix".into())),
+            None => Ok(old.lexed.tokens.as_slice()),
+        },
+    }
 }

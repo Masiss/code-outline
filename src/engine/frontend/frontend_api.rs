@@ -76,3 +76,23 @@ pub fn finish_single_node(
 ) -> Result<Arc<GreenNode>, String> {
     event_buffer_to_green(buffer)
 }
+
+pub(super) fn remaining_width(tokens: &[LosslessToken], from: usize) -> u32 {
+    tokens.get(from..).map_or(0, |slice| {
+        slice
+            .iter()
+            .fold(0u32, |sum, token| sum.saturating_add(token.width()))
+    })
+}
+
+pub(super) fn consumed_width(tokens: &[LosslessToken], up_to: usize) -> u32 {
+    // The lossless token stream is contiguous and validated before parsing;
+    // the cumulative width at a token boundary is therefore the previous
+    // token's end offset.
+    let up_to = up_to.min(tokens.len());
+    if up_to == 0 {
+        0
+    } else {
+        tokens[up_to - 1].span.end
+    }
+}

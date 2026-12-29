@@ -246,7 +246,12 @@ compiler fallback.
   the edit does not touch them. When a generated frontend produces a trusted
   localized Complete/Recovered result, the session keeps it without a redundant
   full canonical reparse; other frontends retain the canonical recovery pass.
-  Structural declaration name spans inspect
+  For clean Complete FullSyntax revisions, a frontend may also prove that a
+  same-length edit preserves token spans/kinds/flags and mapped grammar
+  terminals (allowing only trivia or literal/identifier spelling changes that
+  do not alter structural keywords); the session then reuses the entire tree
+  with zero reparse/re-transformation and fresh validation. Structural
+  declaration name spans inspect
   header token views that stop at body/initializer boundaries (full token views
   remain for enum members and C aggregate trailing declarators), and schema
   name lookups use direct index/binary-search fast paths with conservative

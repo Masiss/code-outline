@@ -397,6 +397,25 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
         L::validation_diagnostics(source, tokens)
     }
 
+    fn parse_tree_invariant_after_edit(
+        &self,
+        old_source: &str,
+        new_source: &str,
+        old_tokens: &[LosslessToken],
+        new_tokens: &[LosslessToken],
+        edit: &Edit,
+    ) -> bool {
+        super::parse_invariance::tokens_are_parse_invariant(
+            L::artifacts().spec,
+            old_source,
+            new_source,
+            old_tokens,
+            new_tokens,
+            edit,
+            |token, source| map_terminal(L::artifacts(), source, token),
+        )
+    }
+
     fn document_validation_has_findings_after_edit(
         &self,
         source: &str,

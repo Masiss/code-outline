@@ -2261,3 +2261,78 @@ declare global {\n  interface Window {\n    custom: string;\n  }\n}\n";
         );
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn parse_invariant_token_edits_reuse_tree_but_structural_keywords_reparse() {
+    let frontend = find("go-generated").expect("go frontend");
+    let source = "package p\n\nfunc f() int { return 1 }\n";
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let at = source.find("func f").expect("name") as u32 + 5;
+    let updated = session
+        .apply_edit(Edit::new(at, at + 1, "g"))
+        .expect("apply");
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh");
+    assert_eq!(updated.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(updated.diagnostics, fresh.diagnostics);
+    assert_eq!(updated.work.bytes_reparsed, 0);
+    assert_eq!(updated.work.reused_bytes, source.len() as u64);
+
+    assert_session_matches_fresh(
+        "java-generated",
+        "class A { int F(int x) { if (x > 0) { return 1; } return 0; } }\n",
+        "if",
+        "qq",
+    );
+    assert_session_matches_fresh(
+        "csharp-generated",
+        "class A { int F(int x) { if (x > 0) { return 1; } return 0; } }\n",
+        "if",
+        "qq",
+    );
+    assert_session_matches_fresh(
+        "c-generated",
+        "int f(int x) { if (x) { return 1; } return 0; }\n",
+        "if",
+        "qq",
+    );
+
+    let java = find("java-generated").expect("java frontend");
+    let source =
+        "class A {\n    int F(int x) {\n        int y = x + 1;\n        return y;\n    }\n}\n";
+    let mut session =
+        IncrementalSession::open(java, ParsePlan::FullSyntax, source, ParseLimits::default())
+            .expect("open java");
+    let at = source.find("int F").expect("method") as u32 + 4;
+    let renamed = session
+        .apply_edit(Edit::new(at, at + 1, "G"))
+        .expect("rename");
+    assert_eq!(renamed.work.bytes_reparsed, 0);
+    let at = session.source().find("int y").expect("local") as u32;
+    let resized = session
+        .apply_edit(Edit::new(at, at + 5, "int value"))
+        .expect("resize");
+    let fresh = parse(
+        java,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh java");
+    assert_eq!(resized.status, fresh.status);
+    assert_eq!(resized.diagnostics, fresh.diagnostics);
+    assert_eq!(resized.tree.structural_dump(), fresh.tree.structural_dump());
+    assert!(resized.work.bytes_reparsed > 0);
+}

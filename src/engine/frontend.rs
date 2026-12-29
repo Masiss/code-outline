@@ -12,6 +12,7 @@ use crate::engine::lex_incremental::{IncrementalLex, LexDocument, PrefixPreservi
 pub use crate::engine::parse_plan::{DocumentParse, ItemParse, ParsePlan};
 pub use crate::engine::reuse::{ReuseCandidate, ReuseCandidates, ReuseDescriptor, ReuseUnitKind};
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TOKEN_ERROR, TokenFlags};
+use crate::engine::source::Edit;
 use crate::engine::tree::{
     AmbiguityForest, CoreTree, GreenChild, GreenNode, hoist_node, split_root_leading,
 };
@@ -264,6 +265,20 @@ pub trait Frontend: Send + Sync {
             .is_empty()
     }
 
+    /// True when the edit preserves the parser's observable token structure
+    /// (spans/kinds/flags/mapped terminals), so a clean complete tree can be
+    /// reused without parsing or structural re-transformation.
+    fn parse_tree_invariant_after_edit(
+        &self,
+        _old_source: &str,
+        _new_source: &str,
+        _old_tokens: &[LosslessToken],
+        _new_tokens: &[LosslessToken],
+        _edit: &Edit,
+    ) -> bool {
+        false
+    }
+
     /// True when reparsing a contiguous top-level region through item parsing
     /// (plus per-item validation/lex diagnostics) regenerates every diagnostic
     /// owned inside that region, so localized reconstruction may drop old
@@ -367,31 +382,11 @@ pub struct CoreParseResult {
 pub use crate::engine::frontend_opaque::collect_opaque_regions;
 
 mod frontend_api;
+use frontend_api::{consumed_width, remaining_width};
 pub use frontend_api::{finish_single_node, parse, parse_cancellable};
 
 pub(crate) struct ParseOutcome {
     pub result: CoreParseResult,
-}
-
-fn remaining_width(tokens: &[LosslessToken], from: usize) -> u32 {
-    tokens.get(from..).map_or(0, |slice| {
-        slice
-            .iter()
-            .fold(0u32, |sum, token| sum.saturating_add(token.width()))
-    })
-}
-
-fn consumed_width(tokens: &[LosslessToken], up_to: usize) -> u32 {
-    // The lossless token stream is contiguous and validated before parsing;
-    // the cumulative width at a token boundary is therefore the previous
-    // token's end offset. Keep this O(1) so module drivers do not rescan the
-    // whole token prefix per top-level item.
-    let up_to = up_to.min(tokens.len());
-    if up_to == 0 {
-        0
-    } else {
-        tokens[up_to - 1].span.end
-    }
 }
 
 /// Parse a module from a prepared lossless token stream, reusing validated

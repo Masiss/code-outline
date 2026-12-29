@@ -1,7 +1,9 @@
 //! Conservative top-level/interior statement reuse-candidate collection.
 
-use super::super::frontend::{Frontend, ParsePlan};
+use super::super::budget::WorkCounters;
+use super::super::frontend::{CoreParseResult, Frontend, ParsePlan};
 use super::super::lex::LosslessToken;
+use super::super::lex_incremental::LexDocument;
 use super::super::lex_incremental::ReusedTokenSegment;
 use super::super::reuse::{
     ReuseCandidate, ReuseCandidates, ReuseDescriptor, ReuseUnitKind, node_leaf_tokens_match,
@@ -299,5 +301,93 @@ impl super::IncrementalSession {
                 }
             }
         }
+    }
+}
+
+impl super::IncrementalSession {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn try_reuse_parse_invariant_tree(
+        &mut self,
+        edit: &Edit,
+        new_source: &Arc<str>,
+        replacement: &mut Option<LexDocument>,
+        segments: &[ReusedTokenSegment],
+        fallback_reason: Option<&'static str>,
+        bytes_scanned: u64,
+        converged: bool,
+    ) -> Option<CoreParseResult> {
+        if self.plan != ParsePlan::FullSyntax
+            || self.status != crate::engine::diagnostics::ParseStatus::Complete
+            || !self.diagnostics.is_empty()
+            || !self.ambiguity_forests.is_empty()
+            || !self.opaque_regions.is_empty()
+            || fallback_reason.is_some()
+        {
+            return None;
+        }
+        let token_count = {
+            let document = replacement.as_ref()?;
+            if !document.lexed.diagnostics.is_empty() {
+                return None;
+            }
+            let new_tokens = document.lexed.tokens.as_slice();
+            if !self.frontend.parse_tree_invariant_after_edit(
+                &self.source,
+                new_source,
+                &self.lex_document.lexed.tokens,
+                new_tokens,
+                edit,
+            ) {
+                return None;
+            }
+            if super::validation::document_validation_has_findings(
+                self.frontend,
+                new_source,
+                new_tokens,
+                Some(&self.lex_document.lexed.tokens),
+                segments,
+                edit,
+                true,
+                true,
+            ) {
+                return None;
+            }
+            new_tokens.len()
+        };
+        let mut work = WorkCounters::default();
+        work.input_bytes = new_source.len() as u64;
+        work.inspected_bytes = work.input_bytes;
+        work.tokens = token_count as u64;
+        work.reused_nodes = self.work.nodes.max(1);
+        work.reused_bytes = work.input_bytes;
+        work.reused_tokens = work.tokens;
+        work.bytes_lexed = bytes_scanned;
+        work.max_depth = self.work.max_depth;
+        let result = CoreParseResult {
+            language_id: self.frontend.spec().id,
+            plan: self.plan,
+            tree: self.tree.clone(),
+            diagnostics: self.diagnostics.clone(),
+            ambiguity_forests: self.ambiguity_forests.clone(),
+            opaque_regions: self.opaque_regions.clone(),
+            source_map: self.source_map.clone(),
+            status: self.status,
+            work,
+        };
+        self.source = Arc::clone(new_source);
+        self.revision = self.revision.saturating_add(1);
+        self.tree = result.tree.clone();
+        self.diagnostics = result.diagnostics.clone();
+        self.ambiguity_forests = result.ambiguity_forests.clone();
+        self.opaque_regions = result.opaque_regions.clone();
+        self.source_map = result.source_map.clone();
+        self.status = result.status;
+        self.work = result.work.clone();
+        if let Some(document) = replacement.take() {
+            self.lex_document = document;
+        }
+        self.last_fallback_reason = None;
+        self.last_lex_converged = converged;
+        Some(result)
     }
 }

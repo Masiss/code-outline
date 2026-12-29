@@ -343,6 +343,25 @@ impl Frontend for GeneratedGoFrontend {
         language.validation_diagnostics(source, tokens)
     }
 
+    fn parse_tree_invariant_after_edit(
+        &self,
+        old_source: &str,
+        new_source: &str,
+        old_tokens: &[LosslessToken],
+        new_tokens: &[LosslessToken],
+        edit: &Edit,
+    ) -> bool {
+        crate::engine::frontends::shared::parse_invariance::tokens_are_parse_invariant(
+            artifacts().spec,
+            old_source,
+            new_source,
+            old_tokens,
+            new_tokens,
+            edit,
+            |token, source| tokens::map_terminal(artifacts(), token, source),
+        )
+    }
+
     fn document_validation_has_findings_after_edit(
         &self,
         source: &str,

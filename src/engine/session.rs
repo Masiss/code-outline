@@ -352,16 +352,22 @@ impl IncrementalSession {
             self.restore_lex_after_rollback(lex_document_touched);
             return Ok(self.cancelled_result(self.work.clone()));
         }
-        // Recovered trees do not encode per-subtree diagnostic ownership;
-        // reuse/localization could drop or duplicate diagnostics. Fall back to
-        // a fresh parse of the new token stream while keeping incremental lex.
+        // Recovered trees lack per-subtree diagnostic ownership; parse fresh.
+        let root_flags = self.tree.root.flags;
         let conservative_reparse = self.status != ParseStatus::Complete
             || !self.diagnostics.is_empty()
-            || self
-                .tree
-                .root
-                .flags
-                .intersects(NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL);
+            || root_flags.intersects(NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL);
+        if let Some(result) = self.try_reuse_parse_invariant_tree(
+            &edit,
+            &new_source,
+            &mut replacement_lex_document,
+            &segments,
+            fallback_reason,
+            bytes_scanned,
+            converged,
+        ) {
+            return Ok(result);
+        }
         let current_tokens = match replacement_lex_document.as_ref() {
             Some(document) => &document.lexed.tokens,
             None => &self.lex_document.lexed.tokens,
@@ -382,7 +388,6 @@ impl IncrementalSession {
             self.status == ParseStatus::Complete && self.diagnostics.is_empty(),
             current_lexed_diagnostics.is_empty(),
         );
-
         let (mut result, localized_used) = {
             let lexed_diagnostics = match replacement_lex_document.as_ref() {
                 Some(document) => document.lexed.diagnostics.as_slice(),
@@ -394,15 +399,12 @@ impl IncrementalSession {
                 && !conservative_reparse
                 && let Some(state) = self.parser_state.as_mut()
             {
-                let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref() {
-                    Some(_) => &self.lex_document.lexed.tokens,
-                    None => match reused_old_prefix {
-                        Some(count) => current_tokens.get(..count).ok_or_else(|| {
-                            EngineError::InvalidTokenStream("append prefix".into())
-                        })?,
-                        None => &self.lex_document.lexed.tokens,
-                    },
-                };
+                let old_tokens_slice = raw_tokens::old_tokens_for_edit(
+                    replacement_lex_document.as_ref(),
+                    &self.lex_document,
+                    reused_old_prefix,
+                    current_tokens,
+                )?;
                 state.note_edit(
                     &edit,
                     &self.source,
@@ -464,16 +466,12 @@ impl IncrementalSession {
                         state.reset();
                     }
                 } else if self.parser_state.is_some() && !state_noted {
-                    let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref()
-                    {
-                        Some(_) => &self.lex_document.lexed.tokens,
-                        None => match reused_old_prefix {
-                            Some(count) => current_tokens.get(..count).ok_or_else(|| {
-                                EngineError::InvalidTokenStream("append prefix".into())
-                            })?,
-                            None => &self.lex_document.lexed.tokens,
-                        },
-                    };
+                    let old_tokens_slice = raw_tokens::old_tokens_for_edit(
+                        replacement_lex_document.as_ref(),
+                        &self.lex_document,
+                        reused_old_prefix,
+                        current_tokens,
+                    )?;
                     if let Some(state) = self.parser_state.as_mut() {
                         state.note_edit(
                             &edit,
