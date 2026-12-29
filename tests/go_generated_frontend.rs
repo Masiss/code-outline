@@ -329,6 +329,46 @@ fn go_recovered_session_localizes_later_edit_across_synthetic_semicolons() {
 }
 
 #[test]
+fn go_localized_recovered_edit_keeps_reused_tree_without_fresh_reparse() {
+    let source = include_str!("fixtures/real_world/go_supported.go");
+    let mut session = IncrementalSession::open(
+        frontend(),
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let offset = source.find("items := []int").unwrap() as u32;
+    let updated = session
+        .apply_edit(Edit::new(offset, offset, "@@@\n"))
+        .unwrap();
+    assert_eq!(updated.status, ParseStatus::Recovered);
+    let new_source = session.source();
+    let fresh = parse(
+        frontend(),
+        new_source.as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(updated.status, fresh.status);
+    assert_eq!(updated.diagnostics, fresh.diagnostics);
+    assert_eq!(updated.tree.structural_dump(), fresh.tree.structural_dump());
+    assert!(
+        updated.work.reused_bytes > 0,
+        "localized recovered result must not be discarded for a full fresh parse: {:?}",
+        updated.work
+    );
+    assert!(
+        updated.work.bytes_reparsed < new_source.len() as u64,
+        "only the affected item region should be reparsed: {:?}",
+        updated.work
+    );
+    updated.tree.validate_lossless(new_source.as_ref()).unwrap();
+    updated.tree.validate_schema(frontend().spec()).unwrap();
+}
+
+#[test]
 fn go_lexer_incremental_lexing_converges_and_matches_fresh_tokens() {
     let source = include_str!("fixtures/real_world/go_supported.go");
     let old_doc: LexDocument = frontend().tokenize_document(source);

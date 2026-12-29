@@ -383,7 +383,7 @@ impl IncrementalSession {
             current_lexed_diagnostics.is_empty(),
         );
 
-        let result = {
+        let (mut result, localized_used) = {
             let lexed_diagnostics = match replacement_lex_document.as_ref() {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
@@ -415,7 +415,7 @@ impl IncrementalSession {
                 state_noted = true;
             }
             let mut local_state = self.parser_state.take();
-            let state_for_localized = (!conservative_reparse)
+            let loc_state = (!conservative_reparse)
                 .then_some(local_state.as_mut())
                 .flatten();
             let localized = if fallback_reason.is_none() && !force_fresh {
@@ -428,13 +428,14 @@ impl IncrementalSession {
                     bytes_scanned,
                     lexed_diagnostics,
                     cancel,
-                    state_for_localized,
+                    loc_state,
                 )
             } else {
                 None
             };
             self.parser_state = local_state;
-            if let Some(result) = localized {
+            let localized_used = localized.is_some();
+            let result = if let Some(result) = localized {
                 if conservative_reparse && let Some(state) = self.parser_state.as_mut() {
                     state.reset();
                 }
@@ -515,13 +516,14 @@ impl IncrementalSession {
                 let mut result = outcome.result;
                 result.work.incremental_fallbacks = u64::from(fallback_reason.is_some());
                 result
-            }
+            };
+            (result, localized_used)
         };
 
-        let mut result = result;
         if (result.status != ParseStatus::Complete || !result.diagnostics.is_empty())
             && !force_fresh
             && !conservative_reparse
+            && !(localized_used && self.frontend.localized_region_owns_diagnostics())
         {
             if let Some(state) = self.parser_state.as_mut() {
                 state.reset();

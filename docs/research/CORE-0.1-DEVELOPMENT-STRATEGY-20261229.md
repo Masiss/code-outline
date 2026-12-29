@@ -1116,3 +1116,52 @@ reparsing:
   identifier-query equivalence coverage; formal memory/recovery methodology;
   independent Gate D labels; fresh disjoint formal reserve validation/run for
   B–G.
+
+### 2026-12-30 — Keep trusted localized recovered results
+
+- The session previously discarded any non-Complete/diagnostic incremental
+  result for a canonical full reparse even when localized reconstruction had
+  already produced a fresh-equivalent result. This doubled recovered-edit work
+  (notably generated `@@@` lexer-diagnostic edits) and overwrote localized work
+  counters. Generated frontends whose `localized_region_owns_diagnostics`
+  contract holds now keep trusted localized Complete/Recovered results;
+  procedural/mixed frontends retain the canonical recovery pass.
+- Added Go regression asserting a localized recovered edit matches fresh
+  parse while retaining reused bytes and reparsing less than the whole source.
+- Exposed `b` Gate E final incremental p50/p95 ratios: C 0.92/0.55, C++ 0.74/
+  0.40, C# 1.22/3.07, Go 1.17/1.93, Java 2.01/3.20, JS 0.75/4.84, Python
+  0.33/0.45, Rust 0.83/0.96, Svelte 0.21/0.20, TS 0.42/0.46, Vue 0.49/0.51;
+  full-parse p50/p95 0.07–0.53/0.07–0.54. Go p95 ratio fell 3.57→1.93 and p50
+  ratio 1.40→1.17. Fallback counts: C 3, C++ 8, C# 0, Go 0, Java 1, JS 109,
+  Python 106, Rust 2, Svelte 108, TS 123, Vue 120. Holdout freshness stays
+  600/600 all 11 languages; identifier-query exact equivalence remains 0–6/120
+  files per language; malformed detection unchanged (Core 60/60 vs Tree-sitter
+  Go 58/60, Python 57/60, Svelte 31/60, Vue 30/60); retained-tree peak-delta
+  memory ratios 0.071–0.481.
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2, local TMPDIR) exits 0; receipt
+  `.cache/review-vertical-check-stage22.log` sha256
+  `5607a7b7a766fc8d9a2833e1c81d718171ead917e674967c6cbdbeb17092b6fb`.
+  Receipts: Gate E core `.cache/review-gate-e-core-b-final.json` sha256
+  `62b248b85731de0f1cce1407eb04a60ce95ca6c35280dbf1ff60b32f8172dca4`,
+  compare `.cache/review-gate-e-compare-b-final.json` sha256
+  `fa99a9a2cc6c2ae864061a5489a7845649a3be55eeb84be74d027e3d3c3e0941`,
+  memory `.cache/review-gate-e-memory-b-final.json` sha256
+  `344a04443c443458012a334fa816d2bd408f7db64b814a9f77e51b1ef2deb5c1`;
+  Gate B incremental remains 600/600 at
+  `.cache/review-gate-b-incremental-b-final.json` sha256
+  `9c6119e20ce612204cea05a6ebac62c2c462e9222bf8c52b03d344eb5f145c48`
+  (evaluation `660d40494427d8f690436d5eccaa5907f1eab77f3011f7d3cf5c7d853b267532`);
+  vertical probes parity-clean (`.cache/review-vertical-probe-final.json` sha256
+  `0c3a6c4d4d0d9e054856969629bb1de6580cb2d5191c57f7eb41d4f74f0d9343`,
+  `.cache/review-vertical-workflow-probe-final.json` sha256
+  `08883f8ab553838ffb00bc06abf6083cef4d497f0a57278880643b8c4236d0b6`);
+  helper protocol 48/48 both profiles (`.cache/review-vertical-helper-default-final.log`
+  sha256 `192dd8818216928d60685f9b5e6604b796130025546351c6a24effc5f0f71f28`,
+  `.cache/review-vertical-helper-grammar-final.log` sha256
+  `f3b5c754a874be71a8af0cd8d59b81b2c426ee2e7eee8a9f23945ae6b13d9ebe`);
+  qualification tooling self-tests PASS.
+- Remaining open: incremental latency still above Tree-sitter for C#/Java (Go
+  p50 1.17, p95 1.93); identifier-query equivalence coverage; formal memory/
+  recovery methodology; independent Gate D labels; fresh disjoint formal
+  reserve validation/run for B–G.

@@ -243,7 +243,10 @@ compiler fallback.
   dropping old region-owned diagnostics, while other frontends remain
   conservative unless the old diagnostic was replaced by the edit. Recovered
   caretaker edits still accept unchanged package/EOF validation anchors when
-  the edit does not touch them. Structural declaration name spans inspect
+  the edit does not touch them. When a generated frontend produces a trusted
+  localized Complete/Recovered result, the session keeps it without a redundant
+  full canonical reparse; other frontends retain the canonical recovery pass.
+  Structural declaration name spans inspect
   header token views that stop at body/initializer boundaries (full token views
   remain for enum members and C aggregate trailing declarators), and schema
   name lookups use direct index/binary-search fast paths with conservative
