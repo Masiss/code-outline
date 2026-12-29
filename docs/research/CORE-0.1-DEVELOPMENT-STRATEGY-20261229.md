@@ -800,3 +800,21 @@ incremental/fresh equivalence contracts:
   (C/C++/C#/Go/Java/Rust), semantic identifier/query equivalence coverage,
   isolated peak-memory and recovery-quality comparison, independent Gate D
   labels, fresh disjoint formal reserve validation and formal B–G runs.
+
+### 2026-12-30 — Gate E peak-memory preflight
+
+Added `examples/gate_e_memory_probe.rs`, `tools/qualification/tree_sitter_memory_harness.c`
+and `tools/qualification/gate_e_memory.py`: for each language, an isolated Core
+process retains all valid-file Core results after a warmed baseline, while a C
+harness dynamically loads the pinned Tree-sitter runtime/grammar, retains all
+trees, and reports process VmHWM delta from the same warmed-after-load baseline.
+Exposed `b` preflight peak-delta ratios (Core/Tree-sitter, all ≤1.0):
+C 0.395, C++ 0.343, C# 0.185, Go 0.482, Java 0.438, JavaScript 0.410,
+Python 0.352, Rust 0.180, Svelte 0.071, TypeScript 0.374, Vue 0.134.
+Receipt `.cache/review-gate-e-memory-b.json` sha256
+`ca2406743e0ebf4fec342f3740ba7871f303587df625cc73e6116f5ac09a6d23`.
+This is retained-tree process-HWM preflight only; formal Gate E still requires
+frozen workload/allocator/process-boundary methodology plus the remaining
+query-equivalence and recovery-quality dimensions. Canonical `tools/check.sh`
+exits 0 with receipt `.cache/review-vertical-check-stage13.log` sha256
+`c355e487d97a55f95a6da76fe4ce03ea7a679c45ca19f64045d7b193cc5453ee`.

@@ -59,6 +59,12 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   ratios (detection only; localization/reachability recovery quality, peak
   memory and grammar coverage remain explicit NOT_MEASURED preflight
   dimensions).
+- `gate_e_memory.py --valid-manifest <valid> --core-probe-bin
+  <target/release/examples/gate_e_memory_probe> --out <file>` compiles the
+  tracked `tree_sitter_memory_harness.c` against the pinned runtime/grammar
+  libraries and runs isolated Core/Tree-sitter per-language workloads that
+  retain all parsed trees and report process VmHWM delta ratios (preflight
+  only; allocator/process boundary/formal workload freeze remain open).
 - `validate_manifest.py --manifest-dir <dir> --out <file>` revalidates
   `valid-manifest.json` contract/file hashes, byte lengths, unique content and
   the C/C++ compiler-abstain Tree-sitter no-syntax-error rule without running
