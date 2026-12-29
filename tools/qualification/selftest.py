@@ -243,6 +243,26 @@ def test_gate_d_label_validation_and_finding_matching() -> None:
         },
     }
     gate_d.validate_labels(document)
+    complete = {
+        **document,
+        "label_scope": "complete",
+        "review": {
+            "reviewer": "selftest",
+            "reviewed_on": "2026-12-30",
+            "independent": True,
+            "protocol_version": 1,
+            "parser_output_used_as_oracle": False,
+        },
+    }
+    gate_d.validate_labels(complete)
+    incomplete = {**complete}
+    incomplete["review"] = {"independent": True}
+    try:
+        gate_d.validate_labels(incomplete)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("complete labels without review metadata must reject")
     actual = [
         {
             "kind": "WrongArity",

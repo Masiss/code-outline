@@ -43,6 +43,20 @@ def validate_labels(doc: dict) -> None:
         raise RuntimeError("missing/invalid label manifest_sha256")
     if not isinstance(doc.get("label_source"), str) or not doc["label_source"]:
         raise RuntimeError("missing label_source")
+    if doc["label_scope"] == "complete":
+        review = doc.get("review")
+        if not isinstance(review, dict):
+            raise RuntimeError("complete labels require independent review metadata")
+        if not isinstance(review.get("reviewer"), str) or not review["reviewer"]:
+            raise RuntimeError("complete labels require review.reviewer")
+        if not isinstance(review.get("reviewed_on"), str) or not review["reviewed_on"]:
+            raise RuntimeError("complete labels require review.reviewed_on")
+        if review.get("independent") is not True:
+            raise RuntimeError("complete labels require review.independent = true")
+        if review.get("protocol_version") != 1:
+            raise RuntimeError("complete labels require review.protocol_version = 1")
+        if review.get("parser_output_used_as_oracle") is not False:
+            raise RuntimeError("complete labels require review.parser_output_used_as_oracle = false")
     languages = doc.get("languages")
     if not isinstance(languages, dict):
         raise RuntimeError("labels languages missing")
@@ -63,6 +77,11 @@ def validate_labels(doc: dict) -> None:
                 raise RuntimeError(f"{language}: reversed finding range")
             if finding.get("polarity", "positive") not in ("positive", "negative"):
                 raise RuntimeError(f"{language}: unsupported finding polarity")
+            if doc["label_scope"] == "complete":
+                if finding.get("review_status") not in ("confirmed", "rejected", "uncertain"):
+                    raise RuntimeError(f"{language}: complete label missing review_status")
+                if finding.get("reviewer"):
+                    raise RuntimeError(f"{language}: finding reviewer belongs in review metadata, not per-finding")
         for path in entry.get("clean_files", []):
             if not isinstance(path, str):
                 raise RuntimeError(f"{language}: clean file path must be a string")

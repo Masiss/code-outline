@@ -869,3 +869,43 @@ reparsing:
   for C/C#/Go/Java; identifier-query equivalence coverage; recovery localization/
   reachability comparison; independent Gate D labels; fresh disjoint formal
   reserve validation and formal B–G runs.
+
+### 2026-12-30 — Gate E recovery preflight and Gate D independent review protocol
+
+- Added `tools/qualification/gate_e_recovery.py`: compares Core malformed
+  receipt against pinned Tree-sitter error ranges + declaration extraction using
+  frozen Gate B exposed labels and the same localization-window/declaration
+  matching rules. Exposed `b` preflight (localization / intact-declaration
+  recall / precision):
+  - C: Core 60/60, 0.945, 0.941 vs Tree-sitter 57/60, 1.000, 0.986
+  - C++: 60/60, 0.913, 0.789 vs 55/60, 1.000, 0.999
+  - C#: 60/60, 0.991, 0.937 vs 50/60, 1.000, 0.999
+  - Go: 58/60, 0.999, 0.992 vs 57/60, 1.000, 0.994
+  - Java: 60/60, 0.970, 0.982 vs 50/60, 1.000, 0.973
+  - JavaScript: 60/60, 0.994, 0.910 vs 49/60, 1.000, 0.921
+  - Python: 59/60, 0.894, 0.755 vs 56/60, 0.999, 0.994
+  - Rust: 60/60, 1.000, 0.995 vs 56/60, 1.000, 0.997
+  - Svelte: 60/60, 0.937, 0.987 vs 28/60, 0.633, 1.000
+  - TypeScript: 60/60, 0.646, 0.964 vs 51/60, 1.000, 0.979
+  - Vue: 59/60, 0.852, 0.991 vs 30/60, 0.730, 1.000
+  Receipt `.cache/review-gate-e-recovery-b.json` sha256
+  `6770266c73cd5d375c65735bf2cb09a2b21ddd9f57760d0ab29764973e62304f`.
+  The historical exposed label file's `manifest_sha256.malformed` value
+  (`54ed5f6a…`) differs from the current exposed malformed-manifest hash
+  (`fd3d961c…`); all 660 label paths and per-entry file SHA-256 hashes match,
+  and the mismatch is recorded in the receipt (`labels_manifest_hash_match:
+  false`) without rewriting historical labels. Recovery preflight remains
+  `NOT_MEASURED` formally; localization/recall/precision only, not full
+  reachability/uncertainty semantics.
+- Tightened Gate D independent-review preparation: `gate_d_preflight.py` now
+  rejects `label_scope = complete` labels without independent review metadata
+  (`reviewer`, `reviewed_on`, `independent: true`, `protocol_version: 1`,
+  `parser_output_used_as_oracle: false`) and per-finding `review_status`;
+  README documents the candidate-packet -> independent source/oracle review ->
+  frozen complete-label workflow. Seed/candidate files remain explicitly
+  non-independent and never formal PASS evidence. Qualification selftests
+  updated and PASS.
+- Remaining open: Gate D actual independent labels; fresh disjoint formal
+  reserve validation/run for B–G; generated incremental latency still above
+  baseline for C/C#/Go/Java; identifier-query equivalence coverage; formal
+  memory/recovery methods beyond preflight.

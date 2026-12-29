@@ -65,6 +65,22 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   libraries and runs isolated Core/Tree-sitter per-language workloads that
   retain all parsed trees and report process VmHWM delta ratios (preflight
   only; allocator/process boundary/formal workload freeze remain open).
+- `gate_e_recovery.py --manifest-dir <dir> --labels <gate-b-labels>
+  --malformed-core-probe <holdout_probe malformed receipt> --out <file>` compares
+  Core malformed localization and intact-declaration recall/precision against
+  pinned Tree-sitter error ranges/declaration extraction using frozen Gate B
+  exposed labels and the same localization-window/matching rules; it records
+  label-file hash evidence and remains preflight-only (`NOT_MEASURED`).
+- **Gate D independent review workflow:** `gate_d_preflight.py
+  --candidates-out <packet>` produces parser-observed candidate findings that
+  must never be treated as labels. An independent reviewer classifies findings
+  and clean-file samples against source plus an independent oracle (without
+  using code-outline output as truth) and freezes a `label_scope = "complete"`
+  label file with `review: {reviewer, reviewed_on, independent: true,
+  protocol_version: 1, parser_output_used_as_oracle: false}` and
+  per-finding `review_status` (`confirmed`/`rejected`/`uncertain`). The loader
+  rejects complete labels missing that metadata; seed labels remain preflight
+  only and never a formal PASS.
 - `validate_manifest.py --manifest-dir <dir> --out <file>` revalidates
   `valid-manifest.json` contract/file hashes, byte lengths, unique content and
   the C/C++ compiler-abstain Tree-sitter no-syntax-error rule without running
