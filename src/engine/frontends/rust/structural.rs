@@ -2,7 +2,7 @@
 
 use crate::engine::frontends::rust::schema::TOK_MACRO;
 use crate::engine::frontends::shared::structural::{
-    StructuralKeyword, StructuralLanguage, StructuralRole,
+    LambdaSyntax, StructuralKeyword, StructuralLanguage, StructuralRole,
 };
 
 pub(super) struct Language;
@@ -37,6 +37,10 @@ impl StructuralLanguage for Language {
         true
     }
 
+    fn lambda_syntax(&self) -> LambdaSyntax {
+        LambdaSyntax::RustClosure
+    }
+
     fn kind_name(&self, role: StructuralRole) -> &'static str {
         match role {
             StructuralRole::ParenthesizedExpression => "tuple_expression",
@@ -55,6 +59,7 @@ impl StructuralLanguage for Language {
             StructuralRole::MatchArm => "match_arm",
             StructuralRole::MacroInvocation => "macro_invocation",
             StructuralRole::TryExpression => "try_expression",
+            StructuralRole::LambdaExpression => "closure_expression",
             _ => role.default_name(),
         }
     }

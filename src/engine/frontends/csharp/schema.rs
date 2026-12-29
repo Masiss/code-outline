@@ -41,6 +41,8 @@ pub const CSHARP_CAST_EXPRESSION: NodeKindId = 44;
 
 pub const CSHARP_GENERIC_ARGUMENTS: NodeKindId = 45;
 
+pub const CSHARP_LAMBDA_EXPRESSION: NodeKindId = 46;
+
 pub const FIELD_NAME: FieldId = 1;
 pub const FIELD_TYPE: FieldId = 2;
 pub const FIELD_BODY: FieldId = 3;
@@ -48,7 +50,7 @@ pub const FIELD_VALUE: FieldId = 4;
 pub const FIELD_PARAMETERS: FieldId = 5;
 pub const FIELD_PATH: FieldId = 6;
 
-static NODE_KINDS: [NodeKindSpec; 45] = [
+static NODE_KINDS: [NodeKindSpec; 46] = [
     n(CSHARP_PROGRAM, "program"),
     n(CSHARP_ERROR, "error"),
     n(CSHARP_GENERATED_STATEMENTS, "generated_statements"),
@@ -94,6 +96,7 @@ static NODE_KINDS: [NodeKindSpec; 45] = [
     n(43, "catch_clause"),
     n(CSHARP_CAST_EXPRESSION, "cast_expression"),
     n(CSHARP_GENERIC_ARGUMENTS, "generic_arguments"),
+    n(CSHARP_LAMBDA_EXPRESSION, "lambda_expression"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

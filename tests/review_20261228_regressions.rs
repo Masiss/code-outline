@@ -1933,3 +1933,95 @@ fn structural_body_pass_structures_generic_calls() {
         }
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_lambdas_and_closures() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str, &str)] = &[
+        (
+            "cpp-generated",
+            "void f() { auto g = [](int x) { return x + 1; }; }\n",
+            "lambda_expression",
+        ),
+        (
+            "java-generated",
+            "class A { void f() { xs.forEach(x -> x + 1); } }\n",
+            "lambda_expression",
+        ),
+        (
+            "csharp-generated",
+            "class A { void F() { services.Add(cfg => { cfg.Init(); }); } }\n",
+            "lambda_expression",
+        ),
+        (
+            "rust-generated",
+            "fn f() { let g = |x: i32| x + 1; let h = move || { 1 }; }\n",
+            "closure_expression",
+        ),
+    ];
+    for (language, source, expected_kind) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        let kind = frontend
+            .spec()
+            .node_kinds
+            .iter()
+            .find(|kind| kind.name == *expected_kind)
+            .unwrap_or_else(|| panic!("{language}: missing {expected_kind}"))
+            .id;
+        let captures = query(
+            &result.tree,
+            &SyntaxQuery::single(Pattern::node(kind).with_capture("lambda")),
+        );
+        assert!(!captures.is_empty(), "{language}: expected {expected_kind}");
+
+        let (old, new) = if *language == "csharp-generated" {
+            ("cfg.Init", "cfg.Halt")
+        } else {
+            ("x + 1", "x + 2")
+        };
+        let start = source.find(old).expect("edit anchor") as u32;
+        let edit = code_outline::engine::source::Edit::new(
+            start,
+            start + old.len() as u32,
+            new.to_owned(),
+        );
+        let mut session = code_outline::engine::session::IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source.to_string(),
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let updated = session.apply_edit(edit.clone()).unwrap();
+        let next = edit.apply(source).unwrap();
+        let fresh = parse(
+            frontend,
+            &next,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            updated.tree.structural_dump(),
+            fresh.tree.structural_dump(),
+            "{language}: incremental/fresh divergence"
+        );
+        assert!(updated.tree.validate_lossless(&next).is_ok());
+    }
+}

@@ -1005,8 +1005,9 @@ until independent qualification (see gap matrix and owner decision).
   and schema-role policy; the shared parser owns statement/expression shape
   (`if`/`while`/`for`/`do`/`switch`/`case`/`try`/`catch`/`return`/`break`/
   `continue`, Rust `loop`/`match`/arms, local declarations, calls/members/
-  indexing, preserves C-family prefix casts and C++/Java/C#/Rust type-argument
-  groups, and precedence expressions). Unparsed headers/expressions remain
+  indexing, preserves C-family prefix casts, C++/Java/C#/Rust type-argument
+  groups, Java/C# arrow lambdas, C++ capture lambdas, Rust closures and
+  precedence expressions). Unparsed headers/expressions remain
   lossless tokens inside structured statements, and blocks that cannot be
   parsed retain their original grouped form. Structural single-token leaves use
   the parse-scoped `LeafCache` with `reused_leaves` accounting. Member/body

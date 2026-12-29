@@ -36,6 +36,7 @@ pub(crate) enum StructuralRole {
     ConditionalExpression,
     CastExpression,
     GenericArguments,
+    LambdaExpression,
     Identifier,
     Number,
     String,
@@ -75,6 +76,7 @@ impl StructuralRole {
             Self::ConditionalExpression => "conditional_expression",
             Self::CastExpression => "cast_expression",
             Self::GenericArguments => "generic_arguments",
+            Self::LambdaExpression => "lambda_expression",
             Self::Identifier => "identifier",
             Self::Number => "number",
             Self::String => "string",
@@ -90,6 +92,14 @@ impl StructuralRole {
             Self::TryExpression => "try_expression",
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LambdaSyntax {
+    None,
+    Arrow(&'static str),
+    CppCapture,
+    RustClosure,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,6 +135,9 @@ pub(crate) trait StructuralLanguage: Send + Sync {
     }
     fn supports_generic_arguments(&self) -> bool {
         false
+    }
+    fn lambda_syntax(&self) -> LambdaSyntax {
+        LambdaSyntax::None
     }
     fn kind_name(&self, role: StructuralRole) -> &'static str {
         role.default_name()
@@ -166,6 +179,7 @@ pub(super) struct StructuralKinds {
     pub conditional_expression: NodeKindId,
     pub cast_expression: Option<NodeKindId>,
     pub generic_arguments: Option<NodeKindId>,
+    pub lambda_expression: Option<NodeKindId>,
     pub identifier: NodeKindId,
     pub number: NodeKindId,
     pub string: NodeKindId,
@@ -215,6 +229,7 @@ impl StructuralKinds {
             conditional_expression: kind(StructuralRole::ConditionalExpression)?,
             cast_expression: optional(StructuralRole::CastExpression),
             generic_arguments: optional(StructuralRole::GenericArguments),
+            lambda_expression: optional(StructuralRole::LambdaExpression),
             identifier: kind(StructuralRole::Identifier)?,
             number: kind(StructuralRole::Number)?,
             string: kind(StructuralRole::String)?,

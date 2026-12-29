@@ -1,6 +1,8 @@
 //! Language-owned structural syntax roles for the shared body parser.
 
-use crate::engine::frontends::shared::structural::{StructuralKeyword, StructuralLanguage};
+use crate::engine::frontends::shared::structural::{
+    LambdaSyntax, StructuralKeyword, StructuralLanguage,
+};
 
 pub(super) struct Language;
 
@@ -34,6 +36,10 @@ impl StructuralLanguage for Language {
 
     fn supports_generic_arguments(&self) -> bool {
         true
+    }
+
+    fn lambda_syntax(&self) -> LambdaSyntax {
+        LambdaSyntax::Arrow("->")
     }
 
     fn supports_prefix_cast(&self) -> bool {

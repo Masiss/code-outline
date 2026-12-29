@@ -31,6 +31,8 @@ pub const CPP_CAST_EXPRESSION: NodeKindId = 44;
 
 pub const CPP_GENERIC_ARGUMENTS: NodeKindId = 45;
 
+pub const CPP_LAMBDA_EXPRESSION: NodeKindId = 46;
+
 pub const FIELD_NAME: FieldId = 1;
 pub const FIELD_TYPE: FieldId = 2;
 pub const FIELD_BODY: FieldId = 3;
@@ -43,7 +45,7 @@ pub use crate::engine::frontends::decl_common::{
     TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
 };
 
-static NODE_KINDS: [NodeKindSpec; 45] = [
+static NODE_KINDS: [NodeKindSpec; 46] = [
     n(CPP_TRANSLATION_UNIT, "translation_unit"),
     n(CPP_ERROR, "error"),
     n(CPP_GENERATED_STATEMENTS, "generated_statements"),
@@ -89,6 +91,7 @@ static NODE_KINDS: [NodeKindSpec; 45] = [
     n(43, "catch_clause"),
     n(CPP_CAST_EXPRESSION, "cast_expression"),
     n(CPP_GENERIC_ARGUMENTS, "generic_arguments"),
+    n(CPP_LAMBDA_EXPRESSION, "lambda_expression"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

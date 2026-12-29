@@ -119,3 +119,55 @@ consolidation/qualification.
 Slice 2 canonical verification: `tools/check.sh` (with `CARGO_BUILD_JOBS=1`)
 exits 0; receipt `.cache/wave8/tools-check-struct-cast-generic.log` sha256
 `3b34bc559ca94d47798e85459461c1c5e640c7905dbf290fabdf941e81291860`.
+
+### 2026-12-29 — Slice 3: lambda/closure expressions
+
+Added shared lambda/closure parsing with language-owned syntax families:
+Java/C# arrow lambdas (`->`/`=>`, identifier and parenthesized parameters),
+C++ capture lambdas (`[...] (params) ... { body }`) and Rust closures
+(`|...|`/`||`/`move |...|`), producing `lambda_expression`/`closure_expression`
+nodes through optional schema roles. Regression
+`structural_body_pass_structures_lambdas_and_closures` covers C++/Java/C#/Rust
+with lossless/schema/query checks and incremental edit parity against fresh
+parsing. Next leverage candidates: initializer/struct literals and
+expression-bodied members, then vertical role consolidation.
+
+## Review-driven re-prioritization (2026-12-29, independent architecture review)
+
+Evidence reviewed against source/records; the independent review's central
+findings are accepted with nuance:
+- **Accepted source-confirmed risks:** L1-L4 lacks a demonstrated single
+  vertical data flow; declaration extraction is duplicated between Core
+  frontend lowering and legacy `parse_outline` paths; Core diagnostic summary
+  facts are consumed by `take_declaration_facts`, so repeated lowering/edits
+  fall back to legacy parsing; helper update paths still invoke legacy parsing
+  alongside Core parsing; raw-statement-ratio is only a proxy and cannot order
+  the roadmap.
+- **Not accepted by default:** do not treat all existing acceleration or
+  structural work as unjustified without measurement; do not discard canonical
+  LR/GLR/reuse correctness or legacy compatibility. Existing landed slices
+  remain evidence-backed where they produce real query/consumer capability.
+- **Revised order (paused broad structural coverage):**
+  1. Implement and verify a vertical L1-L4 slice on representative Core
+     languages (start JS/TS/Python + one generated-language path): source ->
+     session/summary -> non-destructive declaration facts -> outline artifact
+     -> workspace/relationship consumer, with revision/invalidation correctness
+     and duplicate-compute evidence. First concrete target: preserve summary
+     declaration facts across repeated lowering/edits and make active helper
+     updates consume Core-derived artifacts instead of re-parsing legacy.
+  2. Controlled simplification comparison on representative exposed workload:
+     canonical parse vs summary/projection/fast path vs recompute vs legacy
+     declaration path; record correctness and cost. Retain/remove/defer
+     machinery by total system benefit, not historical investment.
+  3. Only then resume structural depth where each slice names the concrete
+     consumer/query/fact unlocked and a rejection condition; keep lossless,
+     fresh/incremental equivalence, and resource discipline.
+  4. Close vertical L3/L4/language expansion and qualification after
+     implementation/data-flow stability; keep reserve-formal unconsumed until
+     preflight is clean. Product contracts, mandatory targets, and the
+     Tree-sitter competitiveness goal are unchanged.
+
+Slice 3 (lambdas/closures) canonical verification: `tools/check.sh` exits 0
+(receipt `.cache/wave8/tools-check-struct-lambda.log` sha256
+`77aae448aba4865fe42b12feb02774e58a1f05e8195b15a5083878a6521b033b`). Broad
+structural expansion is now paused per the review-driven re-prioritization.

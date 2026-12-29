@@ -43,10 +43,10 @@ impl<'a, 'l> StructuralParser<'a, 'l> {
     }
 }
 
-struct ExprCursor<'p, 'a, 'l> {
-    parser: &'p StructuralParser<'a, 'l>,
-    pos: usize,
-    hi: usize,
+pub(super) struct ExprCursor<'p, 'a, 'l> {
+    pub(super) parser: &'p StructuralParser<'a, 'l>,
+    pub(super) pos: usize,
+    pub(super) hi: usize,
 }
 
 impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
@@ -62,7 +62,7 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
         self.parser.operator_at(self.pos, self.hi)
     }
 
-    fn parse_assignment(&mut self) -> Option<Ast> {
+    pub(super) fn parse_assignment(&mut self) -> Option<Ast> {
         let left = self.parse_conditional()?;
         if let Some((operator, consumed)) = self.op()
             && matches!(
@@ -486,6 +486,9 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
     }
 
     fn parse_primary(&mut self) -> Option<Ast> {
+        if let Some(ast) = super::structural_lambda::try_parse_lambda(self) {
+            return Some(ast);
+        }
         let text = self.text()?;
         if self
             .parser

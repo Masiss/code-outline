@@ -30,6 +30,8 @@ pub(crate) mod structural;
 #[cfg(feature = "grammar-dev")]
 mod structural_expr;
 #[cfg(feature = "grammar-dev")]
+mod structural_lambda;
+#[cfg(feature = "grammar-dev")]
 mod structural_parse;
 #[cfg(feature = "grammar-dev")]
 mod structural_stmt;
