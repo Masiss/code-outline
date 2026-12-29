@@ -64,6 +64,7 @@ cargo test --features grammar-dev \
     --test m13b_pressure \
     --test language_grammar_expansion \
     --test generated_declaration_lowering \
+    --test package_loader \
     --test wave1_l2_conformance \
     -- --test-threads=1
 

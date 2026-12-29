@@ -418,7 +418,7 @@ pub mod coretree_profile;
 pub mod coretree_recovery;
 mod coretree_reduce;
 mod coretree_types;
-pub(crate) use build::{GeneratedArtifacts, build_package_artifacts};
+pub(crate) use build::{GeneratedArtifacts, build_package_artifacts, build_package_spec};
 mod parse;
 pub use parse::{parse_semantic, parse_semantic_profiled};
 

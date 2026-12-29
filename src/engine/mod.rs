@@ -13,6 +13,8 @@ mod frontend_opaque;
 pub mod frontends;
 #[cfg(feature = "grammar-dev")]
 pub mod grammar;
+#[cfg(feature = "grammar-dev")]
+pub mod package_loader;
 
 #[cfg(feature = "grammar-dev")]
 pub mod e1_tooling;

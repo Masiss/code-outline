@@ -517,3 +517,44 @@ Built and ran exposed-split preflight tooling without touching `reserve-formal`:
   Stage-4 canonical verification `tools/check.sh` exits 0 (receipt
   `.cache/review-vertical-check-stage4.log` sha256
   `90066906195e61e11daaeea8c0a506c1cc1580850b6518837bedc8d453cbd29e`).
+
+### 2026-12-30 — Owner-approved bounded Gate F package loader
+
+Implemented the bounded versioned data-package loader authorized by
+`CORE-0.1-DECISION-RECORD-20261229.md` §2.4 (grammar-dev):
+- New `engine::package_loader` (`PackageRegistry::discover` /
+  `discover_with_limits`, `PackageEntry`, `PackageLoadLimits`,
+  `PackageLoadError`, `PackageQuery`) discovers child package directories under
+  an explicit root. Each package has `package.meta` (`format = 1`,
+  `data-version`, unique `id`, `name`, built-in `base` frontend id, optional
+  table algorithm), `grammar.gr`, `package.pkg` and optional `queries.txt`
+  (`name<TAB>query`). Discovery validates version/schema/grammar/manifest/query
+  compilation against the base schema within byte/count limits; per-package
+  errors are deterministic and isolated from sibling packages; duplicate ids,
+  built-in id collisions, mismatched meta/manifest ids and malformed metadata are
+  rejected. Parser table/artifact construction is lazy (`is_compiled()` false
+  for unused packages) and immutable; updated package files are accepted by
+  re-running discovery in the same binary.
+- Loaded `PackageFrontend` reuses the base built-in tokenizer/incremental lexer
+  and declaration lowering, implements FullSyntax parse/document/recovery/edit,
+  schema validation, queries (`PackageQuery::compiled`) and facts, and routes
+  through `parse`, `IncrementalSession` and `DiagnosticSession` runtime paths.
+  Projection plans, arbitrary native code, downloads and non-built-in base
+  frontends are explicitly outside this bounded 0.1 package contract.
+- Added `tests/package_loader.rs` (2 tests) covering two real out-of-tree
+  generated/policy packages plus query package, parse/recover/edit/query/facts,
+  diagnostic runtime route, version/grammar/manifest/budget rejection, fault
+  isolation, unused-package laziness, duplicate/built-in validation and updated
+  package data reload. Traced full-suite receipt: `tools/check.sh` returns 0
+  including `package_loader`; `.cache/review-vertical-check-stage5.log` sha256
+  `e36a9f87c4466f10b23b0d63b1053670559c8a43051d511d4234bf04caa85caf`.
+  Release focused run passes 2/2 in 1.26s. Updated workflow probe reports loader
+  format 1 available (`gate_f_preflight.out_of_tree_loader =
+  bounded_data_package_loader`), receipt
+  `.cache/review-vertical-workflow-probe.json` sha256
+  `94bcc4f278a55133e592549ca373af0efebbf2b23da447abe544ce6cfbe1413b`.
+- Gate F remains OPEN as a formal qualification verdict: the bounded loader
+  implementation exists and its development tests pass, but independent
+  qualification/formal reserve evidence, broader package ecosystem obligations
+  (unqualified parts listed above) and fresh disjoint qualification runs are
+  still required.

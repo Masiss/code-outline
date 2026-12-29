@@ -9,7 +9,7 @@ mod dense;
 mod package;
 mod package_emit;
 pub use dense::GeneratedDenseTableData;
-pub use package::{ResolvedPackage, resolve_package};
+pub use package::{ResolvedAutomaticSemicolonSpec, ResolvedPackage, resolve_package};
 pub use package_emit::emit_package_data;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

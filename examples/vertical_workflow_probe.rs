@@ -581,8 +581,9 @@ fn gate_f_preflight() -> Value {
         "registry_ids": ids.len(),
         "invalid_specs": invalid,
         "duplicate_rejected": duplicate_rejected,
-        "out_of_tree_loader": "not_implemented",
-        "note": "preflight only; Gate F package loader remains OPEN",
+        "out_of_tree_loader": "bounded_data_package_loader",
+        "loader_format_version": code_outline::engine::package_loader::PACKAGE_FORMAT_VERSION,
+        "note": "bounded versioned data-package loader available; qualification run remains open",
     })
 }
 

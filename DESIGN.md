@@ -138,6 +138,24 @@ block.
   `ParsePlan` (`FullSyntax`/`Surface`/`Outline`), projections and event sinks
   are the simple baseline; no future representation is committed here.
 
+### 2.3 Bounded out-of-tree packages (`grammar-dev`)
+
+`engine::package_loader::PackageRegistry::discover(root)` is the explicit
+package-root discovery API for bounded versioned data packages. Each child
+directory contains `package.meta` (`format = 1`, `data-version`, `id`, `name`,
+`base` built-in frontend id, optional `algorithm`), `grammar.gr`, `package.pkg`
+and optional `queries.txt` (`<name>\t<query text>` per line). Discovery
+validates metadata/version, base existence, grammar/manifest resolution, schema
+and query compilation within bounded byte/count limits, isolates per-package
+errors without hiding sibling packages, and builds parser artifacts lazily only
+when `PackageEntry::frontend()` is used. Loaded frontends reuse the base
+built-in frontend tokenizer/incremental lexer/declaration lowering and support
+FullSyntax parse, recovery, incremental edit, queries and facts; no arbitrary
+native code ABI, projection plans or automatic package download is provided.
+Packages are immutable snapshots; updated package files are accepted by
+re-running discovery in the same engine binary. `package_id` must match between
+`package.meta` and `package.pkg` and must not shadow a built-in frontend id.
+
 ### 2.2 Standalone CLI
 
 Target PRODUCT includes a standalone parser/CLI with no daemon requirement.

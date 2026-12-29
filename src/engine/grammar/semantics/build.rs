@@ -554,7 +554,7 @@ pub(crate) fn build_package_artifacts(
     }
 }
 
-fn build_package_spec(
+pub(crate) fn build_package_spec(
     base: &'static LanguageSpec,
     package: &'static PackageData,
 ) -> &'static LanguageSpec {

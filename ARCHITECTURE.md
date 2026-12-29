@@ -148,6 +148,7 @@ custom frontends validate their `LanguageSpec` on registration.
 | `src/engine/projection.rs`, `grammar/semantics/coretree_*` | Cut-driven keyed field projection; CoreTree semantic parsing/recovery/checkpoint dispatch. |
 | `src/engine/session.rs`, `session_state.rs`, `reuse.rs`, `session/` | Persistent `IncrementalSession`, snapshots, reuse candidates/descriptors, validated local replacement and compact diagnostic-summary `DiagnosticSession`. |
 | `src/engine/grammar/` | Grammar parsing/validation, LR(1)/LALR(1) construction, codegen, static tables, runtime/GLR and qualification helpers. |
+| `src/engine/package_loader.rs` (`package_loader/*`) | Bounded versioned out-of-tree data-package discovery/validation and lazy dynamic generated frontends over built-in base tokenizers (grammar-dev only). |
 | `src/engine/grammar/semantics/` | Canonical CoreTree semantic path plus the non-production `SemanticTree`/`parse_semantic*` qualification spike. |
 | `src/engine/js_lex/` | Shared dependency-free JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export. |
 | `src/engine/frontends/javascript/outline_projection/`, `src/engine/frontends/python/outline_projection/` | Frontend-owned streaming JS/TS and Python declaration projections over shared token/cursor ABI (`engine::frontends::shared::outline_stream`) emitting neutral `DeclarationFact`s and spans; legacy `frontends/js_ts/outline/` and `src/python/` are thin compatibility adapters to legacy outline result types. |
