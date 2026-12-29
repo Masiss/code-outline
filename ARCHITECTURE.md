@@ -997,8 +997,14 @@ until independent qualification (see gap matrix and owner decision).
   but channels/select/generics remain explicitly bounded. C/C++/Java/C#
   headers/declarations retain language-owned token-header lowering; a shared
   structural body post-pass upgrades clean common statements/expressions into
-  schema nodes for C/C++/Java/C#/Rust with language-owned keyword/node roles and
-  lossless fallback to balanced groups for unsupported shapes. Member/body
+  schema nodes for C/C++/Java/C#/Rust. Each frontend owns its structural keyword
+  and schema-role policy; the shared parser owns statement/expression shape
+  (`if`/`while`/`for`/`do`/`switch`/`case`/`try`/`catch`/`return`/`break`/
+  `continue`, Rust `loop`/`match`/arms, local declarations, calls/members/
+  indexing and precedence expressions). Unparsed headers/expressions remain
+  lossless tokens inside structured statements, and blocks that cannot be
+  parsed retain their original grouped form. Structural single-token leaves use
+  the parse-scoped `LeafCache` with `reused_leaves` accounting. Member/body
   syntax beyond that bounded structural subset remains grouped/not a full
   compiler AST. Member facts exist for Rust fields/variants, C/C++/Java/C# enum
   constants and Java/C# record components, and Python direct module/class

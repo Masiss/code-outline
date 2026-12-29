@@ -44,7 +44,7 @@ pub const FIELD_VALUE: FieldId = 4;
 pub const FIELD_PARAMETERS: FieldId = 5;
 pub const FIELD_PATH: FieldId = 6;
 
-static NODE_KINDS: [NodeKindSpec; 38] = [
+static NODE_KINDS: [NodeKindSpec; 43] = [
     n(CSHARP_PROGRAM, "program"),
     n(CSHARP_ERROR, "error"),
     n(CSHARP_GENERATED_STATEMENTS, "generated_statements"),
@@ -83,6 +83,11 @@ static NODE_KINDS: [NodeKindSpec; 38] = [
     n(36, "identifier"),
     n(37, "number"),
     n(38, "string"),
+    n(39, "do_statement"),
+    n(40, "switch_statement"),
+    n(41, "case_clause"),
+    n(42, "try_statement"),
+    n(43, "catch_clause"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

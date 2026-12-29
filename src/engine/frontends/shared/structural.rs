@@ -6,7 +6,9 @@
 //! unsupported bodies byte-for-byte in their original grouped form.
 
 use super::structural_parse::{Ast, FlatToken, StructuralParser};
+use crate::engine::budget::ParseBudget;
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TokenFlags};
+use crate::engine::tree::leaf_cache::LeafCache;
 use crate::engine::tree::{GreenChild, GreenNode, GreenToken};
 use std::sync::Arc;
 
@@ -34,10 +36,18 @@ pub(crate) enum StructuralRole {
     Identifier,
     Number,
     String,
+    DoWhileStatement,
+    SwitchStatement,
+    CaseClause,
+    TryStatement,
+    CatchClause,
+    LoopExpression,
+    MatchExpression,
+    MatchArm,
 }
 
 impl StructuralRole {
-    const fn default_name(self) -> &'static str {
+    pub(crate) const fn default_name(self) -> &'static str {
         match self {
             Self::Block => "block",
             Self::ParenthesizedExpression => "parenthesized_expression",
@@ -61,6 +71,14 @@ impl StructuralRole {
             Self::Identifier => "identifier",
             Self::Number => "number",
             Self::String => "string",
+            Self::DoWhileStatement => "do_statement",
+            Self::SwitchStatement => "switch_statement",
+            Self::CaseClause => "case_clause",
+            Self::TryStatement => "try_statement",
+            Self::CatchClause => "catch_clause",
+            Self::LoopExpression => "loop_expression",
+            Self::MatchExpression => "match_expression",
+            Self::MatchArm => "match_arm",
         }
     }
 }
@@ -99,68 +117,6 @@ pub(crate) trait StructuralLanguage: Send + Sync {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct BraceStructuralLanguage {
-    rust: bool,
-}
-
-pub(crate) static C_LANGUAGE: BraceStructuralLanguage = BraceStructuralLanguage { rust: false };
-pub(crate) static CPP_LANGUAGE: BraceStructuralLanguage = BraceStructuralLanguage { rust: false };
-pub(crate) static JAVA_LANGUAGE: BraceStructuralLanguage = BraceStructuralLanguage { rust: false };
-pub(crate) static CSHARP_LANGUAGE: BraceStructuralLanguage =
-    BraceStructuralLanguage { rust: false };
-pub(crate) static RUST_LANGUAGE: BraceStructuralLanguage = BraceStructuralLanguage { rust: true };
-
-impl StructuralLanguage for BraceStructuralLanguage {
-    fn keyword(&self, text: &str) -> Option<StructuralKeyword> {
-        let keyword = match text {
-            "if" => StructuralKeyword::If,
-            "else" => StructuralKeyword::Else,
-            "while" => StructuralKeyword::While,
-            "for" | "foreach" => StructuralKeyword::For,
-            "return" => StructuralKeyword::Return,
-            "break" => StructuralKeyword::Break,
-            "continue" => StructuralKeyword::Continue,
-            "do" => StructuralKeyword::Do,
-            "switch" => StructuralKeyword::Switch,
-            "try" => StructuralKeyword::Try,
-            "throw" if !self.rust => StructuralKeyword::Throw,
-            "match" if self.rust => StructuralKeyword::Match,
-            "loop" if self.rust => StructuralKeyword::Loop,
-            _ => return None,
-        };
-        Some(keyword)
-    }
-
-    fn parenthesized_control_headers(&self) -> bool {
-        !self.rust
-    }
-
-    fn supports_ternary(&self) -> bool {
-        !self.rust
-    }
-
-    fn kind_name(&self, role: StructuralRole) -> &'static str {
-        if !self.rust {
-            return role.default_name();
-        }
-        match role {
-            StructuralRole::ParenthesizedExpression => "tuple_expression",
-            StructuralRole::IfStatement => "if_expression",
-            StructuralRole::WhileStatement => "while_expression",
-            StructuralRole::ForStatement => "for_expression",
-            StructuralRole::ReturnStatement => "return_expression",
-            StructuralRole::ThrowStatement => "return_expression",
-            StructuralRole::BreakStatement => "break_expression",
-            StructuralRole::ContinueStatement => "continue_expression",
-            StructuralRole::LocalDeclaration => "let_declaration",
-            StructuralRole::MemberExpression => "field_expression",
-            StructuralRole::ConditionalExpression => "if_expression",
-            _ => role.default_name(),
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
 pub(super) struct StructuralKinds {
     pub block: NodeKindId,
     pub parenthesized: NodeKindId,
@@ -184,6 +140,14 @@ pub(super) struct StructuralKinds {
     pub identifier: NodeKindId,
     pub number: NodeKindId,
     pub string: NodeKindId,
+    pub do_while_statement: Option<NodeKindId>,
+    pub switch_statement: Option<NodeKindId>,
+    pub case_clause: Option<NodeKindId>,
+    pub try_statement: Option<NodeKindId>,
+    pub catch_clause: Option<NodeKindId>,
+    pub loop_expression: Option<NodeKindId>,
+    pub match_expression: Option<NodeKindId>,
+    pub match_arm: Option<NodeKindId>,
 }
 
 fn lookup_kind(spec: &LanguageSpec, name: &str) -> Option<NodeKindId> {
@@ -196,6 +160,7 @@ fn lookup_kind(spec: &LanguageSpec, name: &str) -> Option<NodeKindId> {
 impl StructuralKinds {
     pub(super) fn resolve(spec: &LanguageSpec, language: &dyn StructuralLanguage) -> Option<Self> {
         let kind = |role: StructuralRole| lookup_kind(spec, language.kind_name(role));
+        let optional = |role: StructuralRole| lookup_kind(spec, language.kind_name(role));
         Some(Self {
             block: kind(StructuralRole::Block)?,
             parenthesized: kind(StructuralRole::ParenthesizedExpression)?,
@@ -219,6 +184,14 @@ impl StructuralKinds {
             identifier: kind(StructuralRole::Identifier)?,
             number: kind(StructuralRole::Number)?,
             string: kind(StructuralRole::String)?,
+            do_while_statement: optional(StructuralRole::DoWhileStatement),
+            switch_statement: optional(StructuralRole::SwitchStatement),
+            case_clause: optional(StructuralRole::CaseClause),
+            try_statement: optional(StructuralRole::TryStatement),
+            catch_clause: optional(StructuralRole::CatchClause),
+            loop_expression: optional(StructuralRole::LoopExpression),
+            match_expression: optional(StructuralRole::MatchExpression),
+            match_arm: optional(StructuralRole::MatchArm),
         })
     }
 }
@@ -229,11 +202,12 @@ pub(crate) fn transform_tree(
     node: Arc<GreenNode>,
     base: u32,
     language: &dyn StructuralLanguage,
+    budget: &mut ParseBudget,
 ) -> Arc<GreenNode> {
     let Some(kinds) = StructuralKinds::resolve(spec, language) else {
         return node;
     };
-    transform_node(source, &node, base, &kinds, language)
+    transform_node(source, &node, base, &kinds, language, budget)
 }
 
 fn transform_node(
@@ -242,7 +216,19 @@ fn transform_node(
     base: u32,
     kinds: &StructuralKinds,
     language: &dyn StructuralLanguage,
+    budget: &mut ParseBudget,
 ) -> Arc<GreenNode> {
+    if node.kind == kinds.block
+        && let Some(block_children) =
+            transform_block_children(source, &node.children, base, kinds, language, budget)
+    {
+        return Arc::new(GreenNode::new(
+            node.kind,
+            node.width,
+            node.flags,
+            block_children,
+        ));
+    }
     let mut children = Vec::with_capacity(node.children.len());
     let mut offset = base;
     let mut changed = false;
@@ -253,7 +239,7 @@ fn transform_node(
                 offset = offset.saturating_add(token.width);
             }
             GreenChild::Node { field, node: child } => {
-                let transformed = transform_node(source, child, offset, kinds, language);
+                let transformed = transform_node(source, child, offset, kinds, language, budget);
                 if !Arc::ptr_eq(&transformed, child) {
                     changed = true;
                 }
@@ -266,24 +252,8 @@ fn transform_node(
             }
         }
     }
-    if node.kind == kinds.block
-        && let Some(block_children) =
-            transform_block_children(source, &children, base, kinds, language)
-    {
-        return Arc::new(GreenNode::new(
-            node.kind,
-            node.width,
-            node.flags,
-            block_children.into_boxed_slice(),
-        ));
-    }
     if changed {
-        Arc::new(GreenNode::new(
-            node.kind,
-            node.width,
-            node.flags,
-            children.into_boxed_slice(),
-        ))
+        Arc::new(GreenNode::new(node.kind, node.width, node.flags, children))
     } else {
         Arc::clone(node)
     }
@@ -295,6 +265,7 @@ fn transform_block_children(
     base: u32,
     kinds: &StructuralKinds,
     language: &dyn StructuralLanguage,
+    budget: &mut ParseBudget,
 ) -> Option<Vec<GreenChild>> {
     let mut flat = Vec::new();
     let mut offset = base;
@@ -316,7 +287,7 @@ fn transform_block_children(
     if next != syntax.len() {
         return None;
     }
-    let materialized = materialize_node(&ast, &flat)?;
+    let materialized = materialize_node(&ast, &flat, budget)?;
     let GreenChild::Node { node, .. } = materialized else {
         return None;
     };
@@ -353,7 +324,31 @@ fn flatten_children<'a>(
     }
 }
 
-pub(super) fn materialize_node(ast: &Ast, flat: &[FlatToken<'_>]) -> Option<GreenChild> {
+pub(super) fn materialize_node(
+    ast: &Ast,
+    flat: &[FlatToken<'_>],
+    budget: &mut ParseBudget,
+) -> Option<GreenChild> {
+    if ast.children.is_empty() && ast.start_flat == ast.end_flat {
+        let token = flat.get(ast.start_flat)?;
+        let green_token = GreenToken::new(token.kind, token.width, token.flags);
+        let key = LeafCache::key(ast.kind, NodeFlags::NONE, green_token);
+        if let Some(existing) = budget.leaf_cache_mut().get(key) {
+            budget.record_reused_leaf();
+            return Some(GreenChild::Node {
+                field: 0,
+                node: existing,
+            });
+        }
+        let node = Arc::new(GreenNode::new(
+            ast.kind,
+            token.width,
+            NodeFlags::NONE,
+            vec![GreenChild::Token(green_token)],
+        ));
+        budget.leaf_cache_mut().insert(key, Arc::clone(&node));
+        return Some(GreenChild::Node { field: 0, node });
+    }
     let mut children = Vec::new();
     let mut cursor = ast.start_flat;
     for child in &ast.children {
@@ -367,7 +362,7 @@ pub(super) fn materialize_node(ast: &Ast, flat: &[FlatToken<'_>]) -> Option<Gree
                 token.flags,
             )));
         }
-        children.push(materialize_node(child, flat)?);
+        children.push(materialize_node(child, flat, budget)?);
         cursor = child.end_flat + 1;
     }
     let end = ast.end_flat.checked_add(1)?;
@@ -387,11 +382,6 @@ pub(super) fn materialize_node(ast: &Ast, flat: &[FlatToken<'_>]) -> Option<Gree
     })?;
     Some(GreenChild::Node {
         field: 0,
-        node: Arc::new(GreenNode::new(
-            ast.kind,
-            width,
-            NodeFlags::NONE,
-            children.into_boxed_slice(),
-        )),
+        node: Arc::new(GreenNode::new(ast.kind, width, NodeFlags::NONE, children)),
     })
 }

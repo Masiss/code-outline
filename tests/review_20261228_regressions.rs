@@ -1096,3 +1096,73 @@ fn structural_body_pass_structures_statements_and_expressions_across_braced_fron
     result.tree.validate_lossless(unsupported).unwrap();
     result.tree.validate_schema(frontend.spec()).unwrap();
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_language_specific_control_flow() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str, &[&str])] = &[
+        (
+            "c-generated",
+            "int f(int x) { switch (x) { case 1: return 1; default: return 0; } do { x = x - 1; } while (x > 0); return x; }\n",
+            &["switch_statement", "case_clause", "do_statement"],
+        ),
+        (
+            "cpp-generated",
+            "int f(int x) { try { x = x + 1; } catch (...) { x = 0; } switch (x) { case 1: return 1; default: return 0; } }\n",
+            &[
+                "try_statement",
+                "catch_clause",
+                "switch_statement",
+                "case_clause",
+            ],
+        ),
+        (
+            "java-generated",
+            "class A { int f(int x) { try { x = x + 1; } catch (Exception e) { x = 0; } finally { x = 2; } return x; } }\n",
+            &["try_statement", "catch_clause", "expression_statement"],
+        ),
+        (
+            "csharp-generated",
+            "class A { int F(int x) { foreach (var y in xs) { x = y; } try { x = x + 1; } catch (Exception e) { x = 0; } return x; } }\n",
+            &["for_statement", "try_statement", "catch_clause"],
+        ),
+        (
+            "rust-generated",
+            "fn f(x: i32) -> i32 { loop { break; } match x { 1 => return 1, _ => { return 0; } } }\n",
+            &["loop_expression", "match_expression", "match_arm"],
+        ),
+    ];
+    for (language, source, expected) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        for name in *expected {
+            let node_id = frontend
+                .spec()
+                .node_kinds
+                .iter()
+                .find(|kind| kind.name == *name)
+                .map(|kind| kind.id)
+                .unwrap_or_else(|| panic!("{language}: missing node kind {name}"));
+            let captures = query(
+                &result.tree,
+                &SyntaxQuery::single(Pattern::node(node_id).with_capture("node")),
+            );
+            assert!(!captures.is_empty(), "{language}: expected {name}");
+        }
+    }
+}

@@ -36,7 +36,7 @@ pub use crate::engine::frontends::decl_common::{
     TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
 };
 
-static NODE_KINDS: [NodeKindSpec; 35] = [
+static NODE_KINDS: [NodeKindSpec; 40] = [
     n(JAVA_COMPILATION_UNIT, "compilation_unit"),
     n(JAVA_ERROR, "error"),
     n(JAVA_GENERATED_STATEMENTS, "generated_statements"),
@@ -72,6 +72,11 @@ static NODE_KINDS: [NodeKindSpec; 35] = [
     n(33, "identifier"),
     n(34, "number"),
     n(35, "string"),
+    n(36, "do_statement"),
+    n(37, "switch_statement"),
+    n(38, "case_clause"),
+    n(39, "try_statement"),
+    n(40, "catch_clause"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

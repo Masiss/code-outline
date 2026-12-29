@@ -285,3 +285,46 @@ Shifted development priority from valid-coverage counts toward structural parser
 Exposed frozen B valid corpus used only as development/regression evidence (not formal holdout): files with at least one structured body node are c 114/120, cpp 108/120, java 107/120, csharp 92/120, rust 87/120 (structured node occurrences 26,568 / 25,650 / 11,415 / 7,685 / 9,250). This is an incremental structural coverage measure, not a formal construct-label or parser-depth PASS; fallback token groups remain for unsupported constructs such as switch/try/patterns.
 
 Verification on current source: `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-structural.log` sha256 `3604b323643b159281c4e109f4a20d2300d59855866c9aaf3e9959d4f458dc3e`); frozen B preflight remains valid clean 120/120 for Python/JS/Java/Rust/TS/Vue, 119/120 for C#/Svelte/Go/C++, 116/120 for C; malformed 660/660 and incremental 600/600 per language preserved. No formal holdout reserve was consumed; formal B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### Structural depth second step and post-pass efficiency (2026-12-29)
+
+Extended the shared structural body post-pass while keeping syntax policy
+language-owned: each of the five frontend modules (`c`, `cpp`, `java`, `csharp`,
+`rust`) now owns its `StructuralLanguage` keyword/schema-role mapping instead of
+a shared boolean policy. The shared parser adds `do`/`switch`/`case`,
+`try`/`catch`/`finally`, Rust `loop`/`match`/arms, optional-expression headers
+(`if let`, resource/catch headers, complex conditions), and lossless raw-token
+fallbacks for unparsed headers/expressions or unhandled statements instead of
+dropping the whole block. Unsupported shapes still retain the original grouped
+body. New schema kinds are added only to the four C-family frontends; Rust maps
+to its existing expression/arm kinds.
+
+Development profiling showed the first structural pass roughly doubled parse
+time on the largest exposed C/C++/Java/C#/Rust holdout samples. Root causes were
+redundant recursive re-transformation of nested blocks before outer-block
+reparse, allocation in operator token joining, and per-occurrence leaf node
+allocations. Fixes: transform outermost blocks once (single pass over nested
+blocks), allocation-free bounded operator matching, `Vec`-direct green child
+construction, and reuse of the shared parse-scoped `LeafCache` with
+`reused_leaves` accounting for structural single-token leaves. On a noisy host
+(load ~11.8), min-of-8 development timings on the largest exposed files dropped
+from roughly 108/19/41/38 ms (C++/Java/C#/Rust, pre-optimization) to
+45/8/15/18 ms, close to the pre-structural baseline; these are development
+profiling observations, not formal Gate E/G measurements.
+
+Exposed frozen B valid corpus (development/regression only; not formal holdout
+PASS): clean files with at least one structured non-block body node are now
+c 115/120, cpp 116/120, java 108/120, csharp 108/120, rust 116/120; new
+do/switch/case/try/catch/loop/match/match-arm occurrences are 2,213 / 454 /
+238 / 491 / 798 respectively. Frozen B preflight invariants are unchanged:
+valid clean counts c 116/120, cpp/csharp/go/svelte 119/120, others 120/120,
+lossless/schema 120/120 for all; malformed 660/660; incremental 600/600 per
+language (receipt hashes b-valid `06f886ee1bd9174ea3e71ae8a3f6e3ccff94668b9254ef11b27c0836f3b6f984`,
+b-malformed `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
+b-incremental `5aadd6c386a4f1ed570072473bf77f5400d7a0dd1a38622621594d5db28c4480`).
+Vertical structural regressions cover all five frontends including the new
+constructs (`tests/review_20261228_regressions.rs`). Canonical `tools/check.sh`
+exits 0 (receipt `.cache/wave8/tools-check-structural-depth.log` sha256
+`f2fd2ec72e9b28b1a9f93681e82619ed1a1e358c8abfe6a4658e762a63abea5f`). No formal
+B/C/D/E/F/G PASS; no holdout reserve consumed.

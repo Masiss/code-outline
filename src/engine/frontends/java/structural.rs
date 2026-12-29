@@ -1,0 +1,34 @@
+//! Language-owned structural syntax roles for the shared body parser.
+
+use crate::engine::frontends::shared::structural::{StructuralKeyword, StructuralLanguage};
+
+pub(super) struct Language;
+
+pub(super) static LANGUAGE: Language = Language;
+
+impl StructuralLanguage for Language {
+    fn keyword(&self, text: &str) -> Option<StructuralKeyword> {
+        match text {
+            "if" => Some(StructuralKeyword::If),
+            "else" => Some(StructuralKeyword::Else),
+            "while" => Some(StructuralKeyword::While),
+            "for" => Some(StructuralKeyword::For),
+            "return" => Some(StructuralKeyword::Return),
+            "break" => Some(StructuralKeyword::Break),
+            "continue" => Some(StructuralKeyword::Continue),
+            "do" => Some(StructuralKeyword::Do),
+            "switch" => Some(StructuralKeyword::Switch),
+            "throw" => Some(StructuralKeyword::Throw),
+            "try" => Some(StructuralKeyword::Try),
+            _ => None,
+        }
+    }
+
+    fn parenthesized_control_headers(&self) -> bool {
+        true
+    }
+
+    fn supports_ternary(&self) -> bool {
+        true
+    }
+}

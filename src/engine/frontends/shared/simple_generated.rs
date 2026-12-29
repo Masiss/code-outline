@@ -219,8 +219,14 @@ pub(super) fn parse_item<L: SimpleGeneratedLanguage>(
         && let Some(language) = L::structural_language()
     {
         let base = raw.first().map_or(0, |token| token.span.start);
-        outcome.node =
-            super::structural::transform_tree(source, artifacts.spec, outcome.node, base, language);
+        outcome.node = super::structural::transform_tree(
+            source,
+            artifacts.spec,
+            outcome.node,
+            base,
+            language,
+            budget,
+        );
     }
     if plan != ParsePlan::FullSyntax {
         let base = raw.first().map_or(0, |token| token.span.start);
@@ -320,6 +326,7 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
                                 std::sync::Arc::clone(node),
                                 offset,
                                 language,
+                                budget,
                             );
                         }
                         offset = offset.saturating_add(width);

@@ -34,7 +34,7 @@ pub use crate::engine::frontends::decl_common::{
     TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
 };
 
-static NODE_KINDS: [NodeKindSpec; 33] = [
+static NODE_KINDS: [NodeKindSpec; 38] = [
     n(C_TRANSLATION_UNIT, "translation_unit"),
     n(C_ERROR, "error"),
     n(C_GENERATED_STATEMENTS, "generated_statements"),
@@ -68,6 +68,11 @@ static NODE_KINDS: [NodeKindSpec; 33] = [
     n(31, "identifier"),
     n(32, "number"),
     n(33, "string"),
+    n(34, "do_statement"),
+    n(35, "switch_statement"),
+    n(36, "case_clause"),
+    n(37, "try_statement"),
+    n(38, "catch_clause"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

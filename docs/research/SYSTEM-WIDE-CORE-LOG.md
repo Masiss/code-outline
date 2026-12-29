@@ -5194,3 +5194,22 @@ preflight files with structured nodes: c 114/120, cpp 108/120, java 107/120,
 csharp 92/120, rust 87/120. Frozen preflight invariant counts unchanged;
 canonical `tools/check.sh` exits 0 (receipt sha256 `3604b323643b159281c4e109f4a20d2300d59855866c9aaf3e9959d4f458dc3e`). No formal holdout
 consumed; no B/C/D/E/F/G PASS.
+
+
+### Wave 8 structural depth second step and post-pass profiling (2026-12-29)
+
+Language-owned structural keyword/schema role modules now live with each of
+C/C++/Java/C#/Rust; the shared parser adds do/switch/case, try/catch/finally,
+Rust loop/match/arms, raw-header/unparsed-expression lossless fallback inside
+structured statements, and schema kinds only where used. Profiling exposed
+redundant nested-block re-transformation, allocation in operator joining and
+per-occurrence leaf allocation; fixes (outer-block single transform,
+allocation-free operator matching, Vec green children, parse-scoped LeafCache
+with reused_leaves accounting) brought dev timings close to the pre-structural
+baseline (noisy host, min-of-8). Exposed frozen B valid structured files: c
+115/120, cpp 116/120, java 108/120, csharp 108/120, rust 116/120. Frozen B
+preflight valid/malformed/incremental receipts and invariants unchanged
+(06f886ee..., 1f4edb73..., 5aadd6c3...). Canonical `tools/check.sh` exits 0
+(receipt `.cache/wave8/tools-check-structural-depth.log` sha256
+`f2fd2ec72e9b28b1a9f93681e82619ed1a1e358c8abfe6a4658e762a63abea5f`). No formal
+B/C/D/E/F/G PASS; no holdout reserve consumed.

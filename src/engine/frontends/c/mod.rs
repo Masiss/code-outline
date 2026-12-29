@@ -6,6 +6,7 @@ pub mod generated;
 pub mod lexer;
 pub mod schema;
 
+mod structural;
 use crate::engine::frontends::simple_generated::SimpleGeneratedLanguage;
 use crate::engine::grammar::semantics::GeneratedArtifacts;
 use crate::engine::lex::LexedSource;
@@ -82,7 +83,7 @@ impl SimpleGeneratedLanguage for CGenerated {
 
     fn structural_language()
     -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
-        Some(&crate::engine::frontends::shared::structural::C_LANGUAGE)
+        Some(&structural::LANGUAGE)
     }
 
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
