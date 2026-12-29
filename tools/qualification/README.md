@@ -15,6 +15,13 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   (`ORACLE-PINS.json`).
 - `oracles.py` provides independent syntax-oracle adapters; C# requires pinned
   project references and currently returns explicit `abstain`.
+- `gate_b_labels.py freeze --manifest-dir <dir> --out <file>` freezes
+  deterministic Gate B construct inventory and recovery labels from manifest
+  metadata, source bytes and pinned oracle diagnostics only (no DS output);
+  `verify` checks a frozen file against recomputation. Intact-declaration labels
+  remain explicitly `NOT_MEASURED` until an independent declaration extractor is
+  frozen. Run it only on the intended exposed/reserve split directory; reserve
+  manifests are never touched by default.
 - `HOLDOUT-SOURCES.json` is the frozen acquisition lock: 44 projects, 4 per
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.

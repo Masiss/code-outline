@@ -5300,3 +5300,17 @@ receipts unchanged (valid `463b94d8...`, malformed `1f4edb73...`, incremental
 `.cache/wave8/tools-check-c-family-name-nodes.log` sha256
 `f5c2e74955abac28bb12038395fc49858b90b75fb5adc0734d5006c258904fdd`). No formal
 B/C/D/E/F/G PASS.
+
+
+### Wave 8 Gate B labels harness and owner decision packet (2026-12-29)
+
+Added deterministic `tools/qualification/gate_b_labels.py` (`freeze`/`verify`)
+for construct inventory and recovery labels derived only from frozen manifests,
+source bytes and pinned oracle diagnostics; exposed run output under
+`.cache/wave8/labels/` sha256
+`5a76f942fdbddf3ef1df88b0f6d4c0fa035799ee05afee7120968791b0e2a0c8`, reserve
+untouched. Intact-declaration labels explicitly `NOT_MEASURED` pending owner
+extractor decision. Owner decision packet recorded at
+`docs/research/WAVE8-OWNER-DECISIONS-20261229.md` (C oracle abstain, Gate F
+package format, Gate B/C labels/reserve, Gate D/E/G contracts). No formal
+B/C/D/E/F/G PASS.

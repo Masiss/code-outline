@@ -486,3 +486,22 @@ incremental). Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-c-family-name-nodes.log` sha256
 `f5c2e74955abac28bb12038395fc49858b90b75fb5adc0734d5006c258904fdd`). Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### Gate B construct-inventory/recovery label harness and owner decision packet (2026-12-29)
+
+Added `tools/qualification/gate_b_labels.py` (`freeze`/`verify`) to freeze a
+deterministic Gate B labels document from frozen manifests, source bytes and
+pinned oracle diagnostics without running the parser under qualification or
+reading DS output. It records per-valid-file independent source-feature
+construct inventory, malformed valid counterparthash/diff, normalized byte
+error location, intact prefix/suffix regions and pinned oracle diagnostics;
+intact-declaration labels remain explicitly `NOT_MEASURED` pending an
+owner-frozen independent declaration extractor. Exposed run output stays under
+ignored `.cache/wave8/labels/` (sha256
+`5a76f942fdbddf3ef1df88b0f6d4c0fa035799ee05afee7120968791b0e2a0c8`); no
+independent reserve manifest was touched or consumed. See
+[WAVE8-OWNER-DECISIONS-20261229.md](WAVE8-OWNER-DECISIONS-20261229.md) for the
+prepared owner/contract decisions covering the remaining C oracle-abstain
+source, Gate F package format, independent declaration extractor, reserve split
+and Gate C/D/E/G frozen contracts. Formal B/C/D/E/F/G remain NOT MEASURED/OPEN.
