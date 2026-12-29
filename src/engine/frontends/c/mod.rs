@@ -72,6 +72,11 @@ impl SimpleGeneratedLanguage for CGenerated {
                 source, tokens,
             ),
         );
+        diagnostics.extend(
+            crate::engine::frontends::shared::decl_scan::unmatched_bracket_diagnostics(
+                source, tokens,
+            ),
+        );
         diagnostics
     }
 

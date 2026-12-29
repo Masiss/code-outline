@@ -547,6 +547,18 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             } else {
                 TokenFlags::NONE
             };
+            if kind == TOK_MODIFIER && word == "__attribute__" {
+                let saved = self.pos;
+                while self
+                    .peek()
+                    .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+                {
+                    self.pos += 1;
+                }
+                if self.peek() != Some(b'(') || !self.scan_balanced_parens() {
+                    self.pos = saved;
+                }
+            }
             self.token(kind, start, flags)
         } else if byte == b'\\' && matches!(self.peek_at(1), Some(b'\n' | b'\r')) {
             self.pos = super::decl_scan::line_continuation_end(self.source, self.pos);

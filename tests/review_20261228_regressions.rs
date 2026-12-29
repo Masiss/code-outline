@@ -781,3 +781,27 @@ fn java_annotation_type_and_lambda_initializer_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn c_attribute_directive_comments_and_unmatched_brackets_validate() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("c-generated").expect("frontend");
+    let valid = "#if defined(__GNUC__)\n__attribute__((noreturn))\n#endif\nstatic void stop(void) { for (;;) {} }\n#endif /* multi\nline */\n";
+    let ok = parse(
+        frontend,
+        valid,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(ok.status, ParseStatus::Complete);
+    assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
+    let bad = "void f(void) { int a[3 = {1, 2, 3}; }\n";
+    let result = parse(frontend, bad, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
+    assert!(
+        result.status != ParseStatus::Complete && !result.diagnostics.is_empty(),
+        "unmatched bracket must be diagnosed: {:?}",
+        result.status
+    );
+}

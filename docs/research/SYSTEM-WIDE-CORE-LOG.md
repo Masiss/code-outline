@@ -5127,3 +5127,12 @@ incremental 600/600 unchanged; receipts updated. No B/C/D/E/G PASS.
 Recognized `@interface` annotation type declarations and standalone `>` in
 field initializers; Java valid clean rises 112→120/120. Malformed 660/660 and
 incremental 600/600 unchanged; receipts updated. No B/C/D/E/G PASS.
+
+### Wave 8 C attribute/bracket and C++/Java closure step (2026-12-28)
+
+Extended C headers for function-pointer declarators, folded attribute groups and
+multiline directive comments, and diagnosed unbalanced brackets; C valid clean
+rises 108→114/120 with malformed 660/660 preserved. Alongside earlier C++, Java
+and C# parser fixes, frozen valid clean is now 120/120 for Python, JavaScript
+and Java, C 114/120, Go 107/120, C++ 104/120, C# 87/120, TS 105/120.
+Incremental 600/600 per language unchanged. No B/C/D/E/G PASS.

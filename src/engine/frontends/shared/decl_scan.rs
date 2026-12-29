@@ -28,14 +28,35 @@ pub(super) fn directive_end(source: &str, start: usize) -> (usize, bool) {
     let mut pos = start;
     loop {
         let line_start = pos;
-        while pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
+        let mut block_comment = false;
+        while pos < bytes.len() {
+            if block_comment {
+                if bytes.get(pos) == Some(&b'*') && bytes.get(pos + 1) == Some(&b'/') {
+                    block_comment = false;
+                    pos += 2;
+                } else {
+                    pos += 1;
+                }
+                continue;
+            }
+            if bytes.get(pos) == Some(&b'/') && bytes.get(pos + 1) == Some(&b'*') {
+                block_comment = true;
+                pos += 2;
+                continue;
+            }
+            if matches!(bytes.get(pos), Some(b'\n' | b'\r')) {
+                break;
+            }
             pos += 1;
         }
-        let mut trimmed = pos;
-        while trimmed > line_start && matches!(bytes[trimmed - 1], b' ' | b'\t') {
-            trimmed -= 1;
-        }
-        if !(trimmed > line_start && bytes[trimmed - 1] == b'\\') {
+        let continued = block_comment || {
+            let mut trimmed = pos;
+            while trimmed > line_start && matches!(bytes[trimmed - 1], b' ' | b'\t') {
+                trimmed -= 1;
+            }
+            trimmed > line_start && bytes[trimmed - 1] == b'\\'
+        };
+        if !continued {
             break;
         }
         if bytes.get(pos) == Some(&b'\r') {
@@ -48,6 +69,36 @@ pub(super) fn directive_end(source: &str, start: usize) -> (usize, bool) {
         }
     }
     (pos, skip_alternate)
+}
+
+/// Flag unbalanced `[`/`]` tokens in syntax positions. Generated declaration
+/// grammars model bracket interiors as balanced token groups and otherwise do
+/// not diagnose a missing closing bracket.
+pub(crate) fn unmatched_bracket_diagnostics(
+    source: &str,
+    tokens: &[crate::engine::lex::LosslessToken],
+) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+    use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
+    let mut stack = Vec::new();
+    let mut diagnostics = Vec::new();
+    for token in tokens.iter().filter(|token| !token.is_trivia()) {
+        match token.text(source) {
+            "[" => stack.push(token.span),
+            "]" => {
+                if stack.pop().is_none() {
+                    diagnostics.push(CoreDiagnostic::new(
+                        DiagnosticKind::UnexpectedToken,
+                        token.span,
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    for span in stack {
+        diagnostics.push(CoreDiagnostic::new(DiagnosticKind::UnclosedDelimiter, span));
+    }
+    diagnostics
 }
 
 /// Skip a preprocessor alternate branch through its matching `#endif`.
