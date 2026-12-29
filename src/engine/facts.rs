@@ -132,6 +132,81 @@ pub fn declaration_facts_from_tree(
     Some(out)
 }
 
+/// Lower declarations from top-level items of a recovered tree.
+///
+/// Error tokens are skipped deterministically and top-level items still use the
+/// frontend's normal declaration lowering (including intact declarations found
+/// inside a recovered container). This is intended for recovery/diagnostic
+/// evidence and never fabricates spans.
+#[must_use]
+pub fn declaration_facts_from_recovered_tree(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+) -> Vec<DeclarationFact> {
+    let spec = frontend.spec();
+    let Some(lowering) = frontend.declaration_lowering() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut offset = 0u32;
+    let mut pending_doc: Option<Span> = None;
+    for child in tree.root.children.as_slice() {
+        match child {
+            GreenChild::Token(token) => {
+                let span = Span::new(offset, offset.saturating_add(token.width));
+                offset = span.end;
+                if token.flags.intersects(
+                    crate::engine::schema::TokenFlags::ERROR
+                        | crate::engine::schema::TokenFlags::OPAQUE
+                        | crate::engine::schema::TokenFlags::MISSING,
+                ) {
+                    pending_doc = None;
+                    continue;
+                }
+                if !token.is_trivia() && token.width > 0 {
+                    pending_doc = None;
+                    continue;
+                }
+                match spec.token_name(token.kind) {
+                    Some("doc_comment") => {
+                        let start = pending_doc.map_or(span.start, |current| current.start);
+                        pending_doc = Some(Span::new(start, span.end));
+                    }
+                    Some("comment") => pending_doc = None,
+                    _ => {}
+                }
+            }
+            GreenChild::Node { node, .. } => {
+                if let Some(facts) =
+                    lowering.item_declaration_facts(spec, source, node, offset, pending_doc)
+                {
+                    let emitted = !facts.is_empty();
+                    let base = u32::try_from(out.len()).ok();
+                    for mut fact in facts {
+                        if let Some(base) = base {
+                            if let Some(parent) = fact.parent
+                                && let Some(index) = base.checked_add(parent)
+                            {
+                                fact.parent = Some(index);
+                            } else {
+                                fact.parent = None;
+                            }
+                        }
+                        out.push(fact);
+                    }
+                    if emitted {
+                        pending_doc = None;
+                    }
+                }
+                offset = offset.saturating_add(node.width);
+            }
+        }
+    }
+    lowering.finalize_facts(spec, source, &mut out);
+    out
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SyntaxFact {
     pub role: &'static str,

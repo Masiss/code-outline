@@ -5423,3 +5423,16 @@ claimed. A disjoint `reserve-formal` split was materialized from the extended
 `RESERVE-FORMAL-SOURCES.json` lock and labels frozen before parser execution;
 it remains unconsumed pending Gate B recovery/tooling closure. Full hashes and
 receipts are recorded in `CORE-0.1-DECISION-RECORD-20261229.md` §6.
+
+### Wave 8 Gate B recovery facts and label-scope refinement (2026-12-29)
+
+Added recovery-only declaration facts over top-level items
+(`declaration_facts_from_recovered_tree`) and switched the malformed probe to
+record those facts. Refined the pinned Tree-sitter declaration extractor to
+exclude declarations nested inside callable bodies, and re-froze reserve-formal
+labels before any parser run (old label hash superseded). Added qualified-name/
+modifier-tolerant 1-1 declaration matching to `gate_b_evaluate.py`; exposed
+reserve-qual recovery recall/precision and localization improved materially but
+still leave Gate B OPEN (C/C++/Svelte/Vue localization and C/C++/JS/TS/Svelte
+declaration dimensions). `reserve-formal` remains unconsumed. Detailed metrics
+and label hashes are in `CORE-0.1-DECISION-RECORD-20261229.md` §7.

@@ -91,37 +91,81 @@ def diagnostic_hits_window(diagnostics: list[dict], window: tuple[int, int]) -> 
     return False
 
 
+def names_match(expected: str, actual: str) -> bool:
+    if expected == actual:
+        return True
+    return actual.endswith("." + expected) or expected.endswith("." + actual)
+
+
+def spans_match(
+    expected_start: int,
+    expected_end: int,
+    actual_start: int,
+    actual_end: int,
+) -> bool:
+    overlap = max(0, min(expected_end, actual_end) - max(expected_start, actual_start))
+    if overlap <= 0:
+        return False
+    expected_len = max(1, expected_end - expected_start)
+    actual_len = max(1, actual_end - actual_start)
+    if overlap >= 0.8 * max(expected_len, actual_len):
+        return True
+    # Parser declaration ranges may include leading modifiers/annotations or a
+    # trailing semicolon that Tree-sitter attributes to an outer node.
+    return abs(expected_start - actual_start) <= 64 and abs(expected_end - actual_end) <= 64
+
+
 def match_declarations(
     expected: list[dict],
     actual: list[dict],
     prefix_end: int,
     suffix_start: int,
 ) -> dict:
-    # Strict 1-1 matching by name, exact declaration span, and kind family.
-    unmatched_actual = set(range(len(actual)))
-    matched_expected: set[int] = set()
-    matched_actual: set[int] = set()
-    by_key: dict[tuple[str, int, int], list[int]] = defaultdict(list)
+    # 1-1 matching by declaration name and overlapping/equivalent source span.
+    # Tree-sitter node families (e.g. variable_declarator for an arrow/function
+    # initializer) and neutral DeclarationFactKind are normalized through the
+    # independent kind-family mapping where possible; name+span remains the
+    # authoritative identity and prevents cross-symbol matches.
+    by_exact: dict[str, list[int]] = defaultdict(list)
+    by_leaf: dict[str, list[int]] = defaultdict(list)
     for index, item in enumerate(actual):
         name = item.get("name")
         if not name:
             continue
-        by_key[(name, int(item["start"]), int(item["end"]))].append(index)
+        by_exact[str(name)].append(index)
+        by_leaf[str(name).split(".")[-1]].append(index)
+    unmatched_actual = {index for index, item in enumerate(actual) if item.get("name")}
+    matched_expected: set[int] = set()
+    matched_actual: set[int] = set()
     for index, item in enumerate(expected):
-        key = (
-            str(item["name"]),
-            int(item["malformed_start"]),
-            int(item["malformed_end"]),
-        )
-        candidates = [
-            actual_index
-            for actual_index in by_key.get(key, [])
-            if actual_index in unmatched_actual
-            and role_family(str(actual[actual_index]["role"]))
-            == kind_family(str(item["kind"]))
-        ]
-        if candidates:
-            actual_index = candidates[0]
+        expected_name = str(item["name"])
+        candidate_indices = set(by_exact.get(expected_name, ()))
+        candidate_indices.update(by_exact.get(expected_name.split(".")[-1], ()))
+        candidate_indices.update(by_leaf.get(expected_name.split(".")[-1], ()))
+        best: tuple[tuple[int, int], int] | None = None
+        for actual_index in candidate_indices:
+            if actual_index not in unmatched_actual:
+                continue
+            actual_item = actual[actual_index]
+            actual_name = str(actual_item["name"])
+            if not names_match(expected_name, actual_name):
+                continue
+            e_start = int(item["malformed_start"])
+            e_end = int(item["malformed_end"])
+            a_start = int(actual_item["start"])
+            a_end = int(actual_item["end"])
+            if not spans_match(e_start, e_end, a_start, a_end):
+                continue
+            overlap = max(0, min(e_end, a_end) - max(e_start, a_start))
+            score = (
+                1 if expected_name == actual_name else 0,
+                1 if (e_start == a_start and e_end == a_end) else 0,
+                overlap,
+            )
+            if best is None or score > best[0]:
+                best = (score, actual_index)
+        if best is not None:
+            actual_index = best[1]
             unmatched_actual.remove(actual_index)
             matched_expected.add(index)
             matched_actual.add(actual_index)

@@ -83,6 +83,21 @@ DECL_TYPES = {
 }
 
 
+CALLABLE_BODY_TYPES = {
+    "function_definition",
+    "function_declaration",
+    "function_item",
+    "method_declaration",
+    "method_definition",
+    "constructor_declaration",
+    "generator_function_declaration",
+    "function_expression",
+    "arrow_function",
+    "lambda_expression",
+    "func_literal",
+}
+
+
 class TSNode(ctypes.Structure):
     _fields_ = [
         ("context", ctypes.c_uint32 * 4),
@@ -307,9 +322,22 @@ class TreeSitterDeclarations:
                                     "name_end": int(self.lib.ts_node_end_byte(name_node)),
                                 }
                             )
+                body_start = body_end = -1
+                if node_type in CALLABLE_BODY_TYPES:
+                    body = self.lib.ts_node_child_by_field_name(node, b"body", 4)
+                    if not self.lib.ts_node_is_null(body):
+                        body_start = int(self.lib.ts_node_start_byte(body))
+                        body_end = int(self.lib.ts_node_end_byte(body))
                 count = self.lib.ts_node_child_count(node)
                 for index in range(count):
-                    stack.append((self.lib.ts_node_child(node, index), depth + 1))
+                    child = self.lib.ts_node_child(node, index)
+                    if (
+                        body_start >= 0
+                        and int(self.lib.ts_node_start_byte(child)) == body_start
+                        and int(self.lib.ts_node_end_byte(child)) == body_end
+                    ):
+                        continue
+                    stack.append((child, depth + 1))
         finally:
             self.lib.ts_tree_delete(tree)
             self.lib.ts_parser_delete(parser)

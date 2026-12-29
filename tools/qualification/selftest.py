@@ -59,6 +59,28 @@ def test_gate_b_evaluation_matching_and_localization() -> None:
     assert match["expected"] == 1
     assert match["precision"] == 0.5
     assert match["actual_intact"] == 2
+    qualified = [{"role": "module", "name": "A.B", "start": 0, "end": 5}]
+    expected_qualified = [
+        {
+            "kind": "namespace_declaration",
+            "name": "B",
+            "malformed_start": 0,
+            "malformed_end": 5,
+            "side": "prefix",
+        }
+    ]
+    assert evaluate.match_declarations(expected_qualified, qualified, 5, 5)["matched"] == 1
+    tolerant = [{"role": "function", "name": "f", "start": 3, "end": 20}]
+    expected_tolerant = [
+        {
+            "kind": "function_definition",
+            "name": "f",
+            "malformed_start": 0,
+            "malformed_end": 19,
+            "side": "prefix",
+        }
+    ]
+    assert evaluate.match_declarations(expected_tolerant, tolerant, 20, 20)["matched"] == 1
 
 
 def test_raw_file_materialization_keeps_crlf(tmp_path: pathlib.Path) -> None:

@@ -1701,3 +1701,29 @@ fn go_repeated_map_literals_and_new_calls_do_not_exhaust_glr_branches() {
     assert!(result.ambiguity_forests.is_empty());
     result.tree.validate_lossless(&source).unwrap();
 }
+
+#[test]
+fn recovered_declaration_facts_recover_intact_top_level_items() {
+    use code_outline::engine::budget::ParseLimits;
+    use code_outline::engine::diagnostics::ParseStatus;
+    use code_outline::engine::facts::declaration_facts_from_recovered_tree;
+    use code_outline::engine::frontend::{ParsePlan, parse};
+    use code_outline::engine::registry::find;
+
+    let frontend = find("python").expect("frontend");
+    let source = "def first():\n    pass\n@@@\ndef second():\n    pass\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_ne!(result.status, ParseStatus::Complete);
+    let facts = declaration_facts_from_recovered_tree(frontend, source, &result.tree);
+    let names: Vec<&str> = facts
+        .iter()
+        .filter_map(|fact| source.get(fact.name.start as usize..fact.name.end as usize))
+        .collect();
+    assert!(names.contains(&"first"), "{names:?}");
+}

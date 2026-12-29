@@ -1,7 +1,9 @@
 //! Qualification probe for materialized Wave 8 holdout B manifests.
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
-use code_outline::engine::facts::{declaration_facts_from_tree, extract_syntax_facts};
+use code_outline::engine::facts::{
+    DeclarationFactKind, declaration_facts_from_recovered_tree, declaration_facts_from_tree,
+};
 use code_outline::engine::frontend::{ParsePlan, parse};
 use code_outline::engine::mixed::{map_selected_span, parse_mixed};
 use code_outline::engine::query::{Pattern, SyntaxQuery, query};
@@ -64,16 +66,28 @@ fn declaration_inventory(
     source: &str,
     tree: &code_outline::engine::tree::CoreTree,
 ) -> Vec<Value> {
-    extract_syntax_facts(frontend.spec(), source, tree)
+    declaration_facts_from_recovered_tree(frontend, source, tree)
         .into_iter()
         .map(|fact| {
+            let role = match fact.kind {
+                DeclarationFactKind::Function => "function",
+                DeclarationFactKind::Class => "class",
+                DeclarationFactKind::Interface => "interface",
+                DeclarationFactKind::Enum => "enum",
+                DeclarationFactKind::Module => "module",
+                DeclarationFactKind::Value => "value",
+                DeclarationFactKind::Alias => "alias",
+            };
+            let name = source
+                .get(fact.name.start as usize..fact.name.end as usize)
+                .filter(|text| !text.is_empty());
             json!({
-                "role": fact.role,
-                "start": fact.span.start,
-                "end": fact.span.end,
-                "name": fact.name,
-                "name_start": fact.name_span.map(|span| span.start),
-                "name_end": fact.name_span.map(|span| span.end),
+                "role": role,
+                "start": fact.range.start,
+                "end": fact.range.end,
+                "name": name,
+                "name_start": fact.name.start,
+                "name_end": fact.name.end,
             })
         })
         .collect()

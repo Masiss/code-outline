@@ -197,3 +197,44 @@ frozen before any parser execution:
 `reserve-formal` has not been measured; it remains unconsumed until Gate B
 preflight/tooling gaps are addressed and the harness is ready for the single
 formal run.
+
+## 7. Gate B recovery refinement before formal-reserve measurement (2026-12-29)
+
+Recovery evidence refinement (all before `reserve-formal` was measured):
+- `declaration_facts_from_recovered_tree` adds a recovery-only declaration
+  lowering path over top-level items; error tokens are skipped and intact items
+  use the frontend lowering without fabricating spans. The qualification probe
+  now records these declaration facts for malformed files.
+- The pinned declaration label extractor now excludes declarations nested inside
+  callable bodies (`function`/`method`/constructor/arrow/lambda bodies) while
+  retaining document and member declarations; this aligns the independent
+  declaration-label scope with declaration-fact lowering instead of counting
+  local variables as missing declarations. The extractor pin hash changes; the
+  prior `reserve-formal` label file hash `82d0af0b...` is superseded before any
+  parser run. New frozen labels:
+  - `reserve-qual` validation labels sha256
+    `3f7296247168d0944c1af11e03cc7adef72d11f402fecaf0d4d669b26e26bce8`
+  - `reserve-formal` labels sha256
+    `c59f9ac7e242007358744880dc2f1d625ea94b57fcd27f5808b1d2a37bb686ec`
+  Manifest hashes for `reserve-formal` are unchanged; the reserve remains
+  unconsumed.
+- `gate_b_evaluate.py` matches declarations 1-1 by normalized name (including
+  qualified-name suffix) and overlapping/equivalent source spans (tolerating
+  leading modifiers/annotations and trailing semicolons), while retaining
+  explicit expected/actual denominators and strict source-span evidence.
+- Exposed reserve-qual evaluation after these changes
+  (`.cache/wave8/results/reserve-qual/gate-b-evaluation-10.json` sha256
+  `839ea56b65b3361832a9947137f098159692a21e42a058047949d00e27fe6e28`):
+  valid 120/120, detection 60/60, incremental 600/600 for every language;
+  localization is 60/60 for Go/Java/JavaScript/Rust/TypeScript but C 51/60,
+  C++ 58/60, C# 59/60, Python 59/60, Svelte 48/60, Vue 47/60; strict intact
+  declaration recall/precision remains `C 422/751 (0.88), C++ 469/571 (0.72),
+  C# 720/727 (0.85), Go 1152/1152 (0.76), Java 459/479 (0.91),
+  JavaScript 242/319 (0.72), Python 836/918 (0.75), Rust 948/950 (0.87),
+  Svelte 67/142 (0.60), TypeScript 221/287 (0.46), Vue 119/152 (0.88)`.
+  Gate B remains OPEN on recovery/localization/precision dimensions; no formal
+  PASS is claimed and `reserve-formal` stays unmeasured.
+
+Canonical `tools/check.sh` (with `CARGO_BUILD_JOBS=1`) exits 0 for this
+refinement; receipt `.cache/wave8/tools-check-gate-b-recovery.log` sha256
+`6b93226cc61f250f590ba4d1e7630fd4cf29e7281eb438226e4cf5cfea524b77`.
