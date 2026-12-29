@@ -5161,3 +5161,11 @@ clean: 120/120 for Python, JavaScript, Java, Rust, TypeScript and Vue; C# and
 Svelte 119/120; C 114/120; Go 107/120; C++ 104/120. Malformed 660/660 and
 incremental 600/600 per language preserved. Canonical `tools/check.sh` exits 0
 (receipt sha256 `1b3296a3267f2c77522f1195fb9af36d8a32f6d5cb4f4f35285c57423dbf08e9`). No B/C/D/E/F/G PASS.
+
+### Wave 8 C/Go coverage step (2026-12-28)
+
+C added macro-decorated aggregate function headers and function-pointer array
+initializers (valid clean 114→116/120); Go added grouped generic parameters,
+generic type atoms under GLR and trailing commas (valid clean 107→110/120).
+Malformed 660/660 and incremental 600/600 per language preserved; canonical
+`tools/check.sh` exits 0 (receipt sha256 `bce8239615897f91bbfb01377f25adc5ed2b04eff77af434cc8c743215f880e2`). No B/C/D/E/F/G PASS.

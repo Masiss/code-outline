@@ -962,3 +962,37 @@ fn component_invalid_template_attributes_and_bare_decorators_recover() {
     assert_ne!(result.status, ParseStatus::Complete);
     assert!(!result.diagnostics.is_empty());
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn c_macro_decorated_enum_function_and_function_pointer_array_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("c-generated").expect("frontend");
+    let source = "XML_NONTESTING_STATIC enum Result scanEntity(XML_Parser parser) { return (Result)0; }\nvoid (* const gpc_unused[])(Pixel *out, int x) = { first, second };\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn go_generic_grouped_params_and_trailing_commas_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("go-generated").expect("frontend");
+    let source = "package p\nfunc f[T, U any](x T, y U,) { _ = append([]int{}, []int{1}...) }\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}

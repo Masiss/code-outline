@@ -20,7 +20,7 @@ token EQ
 
 rule translation_unit : items %node(translation_unit) ;
 rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
-rule item : function_definition %transparent | function_declaration %transparent | macro_call %transparent | macro_statement %transparent | struct_lead %transparent | union_lead %transparent | enum_lead %transparent | declaration %transparent ;
+rule item : function_definition %transparent | function_declaration %transparent | macro_call %transparent | macro_statement %transparent | struct_lead %transparent | union_lead %transparent | enum_lead %transparent | declaration %transparent | IDENT enum_lead %node(function_definition;0,body) | function_header EQ LBRACE group_tokens RBRACE SEMI %node(declaration;type,0,0,0,value,0) ;
 rule function_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) | function_header LPAREN group_tokens RPAREN %node(generated_list;0,0,0,0) ;
 rule macro_call : function_header %node(function_declaration;0) ;
 rule macro_statement : function_header EQ LBRACE group_tokens RBRACE function_header %node(declaration;type,0,0,value,0,0) ;
