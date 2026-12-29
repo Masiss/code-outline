@@ -137,7 +137,7 @@ rule const_spec_lines : %empty %node(generated_const_specs) | const_spec_lines c
 rule const_spec : name_list ASSIGN expr_list %node(const_spec;name,0,value) | name_list type_expr ASSIGN expr_list %node(const_spec;name,type,0,value) | name_list %node(const_spec;name) ;
 rule block : LBRACE_BLOCK statements RBRACE %node(block;0,body,0) ;
 rule statements : %empty %node(generated_statements) | statements statement %node(generated_statements;0,0) ;
-rule statement : type_decl %transparent | var_decl %transparent | const_decl %transparent | simple_stmt %transparent | if_stmt %transparent | for_stmt %transparent | switch_stmt %transparent | select_stmt %transparent | return_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | fallthrough_stmt %transparent | go_stmt %transparent | defer_stmt %transparent | goto_stmt %transparent | labeled_stmt %transparent | SEMI %transparent ;
+rule statement : type_decl %transparent | var_decl %transparent | const_decl %transparent | simple_stmt %transparent | if_stmt %transparent | for_stmt %transparent | switch_stmt %transparent | select_stmt %transparent | return_stmt %transparent | break_stmt %transparent | continue_stmt %transparent | fallthrough_stmt %transparent | go_stmt %transparent | defer_stmt %transparent | goto_stmt %transparent | labeled_stmt %transparent | block %transparent | SEMI %transparent ;
 rule labeled_stmt : IDENT COLON statement %node(labeled_statement) ;
 rule goto_stmt : GOTO IDENT SEMI %node(goto_statement) ;
 rule break_stmt : BREAK SEMI %node(break_statement) | BREAK IDENT SEMI %node(break_statement) ;

@@ -985,7 +985,7 @@ fn c_macro_decorated_enum_function_and_function_pointer_array_parse_clean() {
 fn go_generic_grouped_params_and_trailing_commas_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("go-generated").expect("frontend");
-    let source = "package p\nfunc f[T, U any](x T, y U,) { _ = append([]int{}, []int{1}...) }\n";
+    let source = "package p\nfunc f[T, U any](x T, y U,) { { z := x; _ = z }; _ = append([]int{}, []int{1}...) }\n";
     let result = parse(
         frontend,
         source,

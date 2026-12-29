@@ -5169,3 +5169,9 @@ initializers (valid clean 114→116/120); Go added grouped generic parameters,
 generic type atoms under GLR and trailing commas (valid clean 107→110/120).
 Malformed 660/660 and incremental 600/600 per language preserved; canonical
 `tools/check.sh` exits 0 (receipt sha256 `bce8239615897f91bbfb01377f25adc5ed2b04eff77af434cc8c743215f880e2`). No B/C/D/E/F/G PASS.
+
+### Wave 8 Go block statement step (2026-12-28)
+
+Go grammar now accepts standalone block statements inside bodies; valid clean
+rises 110→111/120. Malformed 660/660 and incremental 600/600 unchanged;
+canonical check exits 0 (receipt sha256 `b25f7df85164b24748dab2b984f4ec12b1f4313e6d762b99477f2853d48fab6f`). No B/C/D/E/F/G PASS.
