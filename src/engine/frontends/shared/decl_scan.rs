@@ -137,6 +137,40 @@ pub(super) fn skip_alternate_branch(source: &str, mut pos: usize) -> usize {
     pos
 }
 
+/// End offset after a C/C++ `__attribute__((...))` trivia group.
+pub(super) fn attribute_group_end(source: &str, word_end: usize) -> usize {
+    let bytes = source.as_bytes();
+    let mut pos = word_end;
+    while pos < bytes.len() && matches!(bytes[pos], b' ' | b'\t' | b'\r' | b'\n') {
+        pos += 1;
+    }
+    if bytes.get(pos) != Some(&b'(') {
+        return word_end;
+    }
+    let mut depth = 0i32;
+    while pos < bytes.len() {
+        match bytes[pos] {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return pos + 1;
+                }
+            }
+            b'"' | b'\'' => {
+                let quote = bytes[pos];
+                pos += 1;
+                while pos < bytes.len() && bytes[pos] != quote {
+                    pos += if bytes[pos] == b'\\' { 2 } else { 1 };
+                }
+            }
+            _ => {}
+        }
+        pos += 1;
+    }
+    word_end
+}
+
 /// Fold `macroname(args)` into one identifier token when immediately followed
 /// by another `(` (C function-name macro decoration).
 pub(super) fn fold_function_macro_end(source: &str, ident_end: usize) -> usize {
