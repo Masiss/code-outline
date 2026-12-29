@@ -5136,3 +5136,10 @@ rises 108→114/120 with malformed 660/660 preserved. Alongside earlier C++, Jav
 and C# parser fixes, frozen valid clean is now 120/120 for Python, JavaScript
 and Java, C 114/120, Go 107/120, C++ 104/120, C# 87/120, TS 105/120.
 Incremental 600/600 per language unchanged. No B/C/D/E/G PASS.
+
+### Wave 8 Rust raw-string, union and unsafe-trait step (2026-12-28)
+
+Fixed raw-string hash counting and byte raw strings, contextual `union`
+tokens, and unsafe trait/fn signatures; Rust valid clean rises 115→120/120.
+Malformed 660/660 and incremental 600/600 unchanged; receipts updated. No
+B/C/D/E/G PASS.

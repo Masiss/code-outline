@@ -15,7 +15,7 @@ use crate::span::Span;
 const KEYWORDS: &[&str] = &[
     "use", "mod", "fn", "struct", "enum", "trait", "impl", "type", "const", "static", "let", "as",
     "where", "dyn", "async", "await", "unsafe", "extern", "if", "else", "match", "loop", "while",
-    "for", "in", "return", "break", "continue", "true", "false", "self",
+    "for", "in", "return", "break", "continue", "true", "false", "self", "union",
 ];
 const MODIFIERS: &[&str] = &["pub", "mut", "ref", "move"];
 const MULTI_PUNCT: &[&str] = &[
@@ -225,14 +225,17 @@ impl<'a> RustLexer<'a> {
         }
         let word = &self.source[start..end];
         // Raw strings r#"..."#, raw byte strings br#"..."#, and raw identifiers.
-        if word == "r" && self.source.as_bytes().get(end) == Some(&b'#') {
-            let mut p = end + 1;
+        if matches!(word, "r" | "br")
+            && matches!(self.source.as_bytes().get(end), Some(b'#' | b'"'))
+        {
+            let mut p = end;
+            let mut hashes = 0usize;
             while self.source.as_bytes().get(p) == Some(&b'#') {
                 p += 1;
+                hashes += 1;
             }
             if self.source.as_bytes().get(p) == Some(&b'"') {
                 self.pos = p + 1;
-                let hashes = self.source[end + 1..p].len();
                 while self.pos < self.source.len() {
                     if self.peek() == Some(b'"')
                         && self
@@ -248,11 +251,12 @@ impl<'a> RustLexer<'a> {
                 }
                 return self.error(start, DiagnosticKind::LexicalError);
             }
-            if self
-                .source
-                .get(p..)
-                .and_then(|s| s.chars().next())
-                .is_some_and(|ch| ch == '_' || unicode_ident::is_xid_start(ch))
+            if word == "r"
+                && self
+                    .source
+                    .get(p..)
+                    .and_then(|s| s.chars().next())
+                    .is_some_and(|ch| ch == '_' || unicode_ident::is_xid_start(ch))
             {
                 while self
                     .source

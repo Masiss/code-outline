@@ -805,3 +805,20 @@ fn c_attribute_directive_comments_and_unmatched_brackets_validate() {
         result.status
     );
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn rust_raw_strings_unsafe_traits_and_unions_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("rust-generated").expect("frontend");
+    let source = "pub unsafe trait BufMut {\n    fn remaining_mut(&self) -> usize;\n    unsafe fn advance_mut(&mut self, cnt: usize);\n}\n#[derive(Deserialize)]\nunion Union { f: u8 }\nmod tests {\n    #[test] fn raw() { let s = r#\"{\"a\": \"b\"}\"#; let u = 1; }\n}\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}

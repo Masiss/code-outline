@@ -197,9 +197,9 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `10b0e9818b0057fc9c0213673efc7e04656a58a516ca1720e286bd2494154f70`,
+`b-valid.json` sha256 `2a2d09333f0cd37ae0bdd8d384993f679ab79d4ff398a0b04ee5dc0e12fccf0a`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `8e4225f71f9528632dc7badf58939cfbd63d23f314bd8129869c278fcb68a6a1`.
+`b-incremental.json` sha256 `de090ad298fb1e051279e3a37e1052ec5516fd7667f6eea9e8b0bf3d3b4af8d0`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
@@ -211,7 +211,7 @@ labels remain pending and several required invariants fail.
 - java: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - javascript: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- rust: clean 115/120 (95.8%), recovered 5, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- rust: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - svelte: clean 0/120 (0.0%), recovered 1, partial 0, opaque/unqualified 120, lossless/schema 120/120 120/120
 - typescript: clean 105/120 (87.5%), recovered 1, partial 14, opaque/unqualified 14, lossless/schema 120/120 120/120
 - vue: clean 1/120 (0.8%), recovered 5, partial 0, opaque/unqualified 119, lossless/schema 120/120 120/120
@@ -219,7 +219,7 @@ labels remain pending and several required invariants fail.
 Valid selection now invokes the pinned independent oracle and rejects oracle-invalid
 fixtures (C/C++ standalone clang abstains because project include configuration is
 required; recorded as abstain, not invalid). All languages are lossless/schema
-120/120. Clean coverage remains below 99% except Python, JavaScript and Java: TypeScript 105/120 with
+120/120. Clean coverage remains below 99% except Python, JavaScript, Java and Rust: TypeScript 105/120 with
 1 recovered non-TSX, 14 partial/14 opaque (TSX/JSX); Vue/Svelte mixed style regions remain unqualified/opaque
 (1/120 and 0/120 clean); C/C++/C#/Java/Go/Rust still have recovered constructs.
 This is exposed holdout evidence and remains OPEN, not PASS.
@@ -267,5 +267,5 @@ NOT MEASURED / OPEN. No formal PASS is claimed.
 
 After TypeScript/C# coverage steps, JavaScript empty-statement fix, Go per-item
 validation fix, and file-size refactoring, canonical `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-current.log`
-sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run: valid Python/JavaScript/Java 120/120, C 114/120, Go 107/120, C++ 104/120, C# 87/120, TS 105/120;
+sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run: valid Python/JavaScript/Java/Rust 120/120, C 114/120, Go 107/120, C++ 104/120, C# 87/120, TS 105/120;
 malformed 660/660; incremental 600/600 per language. No B/C/D/E/G PASS.
