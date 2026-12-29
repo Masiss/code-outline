@@ -16,6 +16,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gate_b_evaluate as evaluate  # noqa: E402
 import gate_b_labels as labels  # noqa: E402
+import gate_c_evaluate as gate_c  # noqa: E402
 import oracles  # noqa: E402
 from tree_sitter_declarations import TreeSitterDeclarations  # noqa: E402
 
@@ -125,6 +126,53 @@ def test_independent_declaration_extractor_scopes() -> None:
     assert all(item["name"] != "local" for item in python)
 
 
+def test_gate_c_l2_seed_matching_counts_recall_and_negative_overlap() -> None:
+    labels_entry = {
+        "cases": [
+            {
+                "file": "a.js",
+                "polarity": "positive",
+                "name": "handler",
+                "kind": "function_declaration",
+                "range": {"start": 9, "end": 20},
+            },
+            {
+                "file": "a.js",
+                "polarity": "positive",
+                "name": "missing",
+                "kind": "variable_declarator",
+                "range": {"start": 30, "end": 37},
+            },
+            {
+                "file": "a.js",
+                "polarity": "negative",
+                "name": "call",
+                "range": {"start": 45, "end": 49},
+            },
+        ]
+    }
+    actual = [
+        {
+            "name": "handler",
+            "kind": "function",
+            "range": {"start": 9, "end": 20},
+            "name_range": {"start": 9, "end": 16},
+        },
+        {
+            "name": "call",
+            "kind": "value",
+            "range": {"start": 45, "end": 50},
+            "name_range": {"start": 45, "end": 49},
+        },
+    ]
+    result = gate_c.match_seed_cases(labels_entry, actual)
+    assert result["positive_expected"] == 2
+    assert result["positive_matched"] == 1
+    assert result["negative_expected"] == 1
+    assert result["negative_rejected"] == 0
+    assert result["negative_false_name_overlaps"] == 1
+
+
 def test_localization_sync_windows(tmp_path: pathlib.Path) -> None:
     valid = b"<template>\n  x\n</template>\n<script>\n</script>\n"
     malformed = valid[: valid.index(b"</template>")] + valid[valid.index(b"</template>") + 11 :]
@@ -187,6 +235,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="qualification-selftest-") as directory:
         test_oracle_distinguishes_valid_and_invalid_rust(pathlib.Path(directory))
     test_independent_declaration_extractor_scopes()
+    test_gate_c_l2_seed_matching_counts_recall_and_negative_overlap()
     print("qualification tooling self-tests: PASS")
     return 0
 

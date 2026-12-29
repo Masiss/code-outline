@@ -473,3 +473,47 @@ Added regression
 Remaining open: formal reserve/qualification gates, Gate F out-of-tree package
 loader, helper legacy policy for non-core-lowering languages, and broader
 resource-scale measurements.
+
+### 2026-12-30 — Exposed Gate B/C/D preflight harnesses and evidence
+
+Built and ran exposed-split preflight tooling without touching `reserve-formal`:
+- Added `tools/qualification/gate_c_evaluate.py` and
+  `examples/gate_preflight_probe.rs` (required features
+  `application,grammar-dev`), plus a tooling self-test for seeded L2
+  positive/negative matching and manifest-hash validation. The probe emits
+  declaration facts and Gate D single-file check aggregates over an explicit
+  valid manifest; the evaluator joins Gate C L2 Tree-sitter seed labels and
+  records `formal_status = NOT_MEASURED`.
+- Regenerated current-pin labels for the exposed `b` split (historical label
+  files were pinned to older extractor implementations):
+  `.cache/review-gate-b-labels-current.json` and
+  `.cache/review-gate-c-l2-seed-current.json`, then ran `holdout_probe` +
+  `gate_b_evaluate.py` and `gate_c_evaluate.py` on that exposed split only.
+- **Gate B preflight (exposed `b`, current labels):** valid clean C/C++/C#/
+  Svelte 119/120, Go 117/120, others 120/120; malformed detection 60/60 all;
+  localization Go 58/60, Python 59/60, Vue 59/60, others 60/60; incremental
+  600/600 all; intact declaration gaps remain (e.g. TypeScript 265/410,
+  C++ 3659/4007, Go 1696/1698). Receipt
+  `.cache/review-gate-b-evaluation-b.json` sha256
+  `e18ea0a9f9e9826558a75b56e52df4aa81062478bd60083e041bf6f0e0fa137c`.
+- **Gate C L2 seed preflight (exposed `b`):** positive seed recall C 115/150,
+  C++ 144/150, C# 149/150, Go 150/150, Java 150/150, JavaScript 147/150,
+  Python 149/150, Rust 150/150, Svelte 149/150, TypeScript 138/150,
+  Vue 145/150; negative identifier rejection C/C++/Go/Java/JS/Python/Rust/
+  Svelte/Vue 150/150, TypeScript 148/150, C# 145/150; real L2 gaps remain
+  (C conditional/recovered tails, TS accessor/object methods, Vue Options API
+  methods). Receipt `.cache/review-gate-c-preflight-b-current.json` sha256
+  `02de48956ab5e7c806c63dc9422e8bb227ec3c971559f3673cb2bf4bf8a0ec2f`;
+  formal Gate C L3/L4 remain NOT_MEASURED.
+- **Gate D clean preflight (exposed valid files, no independent labels):**
+  single-file checks emit both uncertain and certain findings on syntactically
+  valid real-world files (e.g. C/C++ MissingModule/MissingReturn, Rust
+  DuplicateDeclaration/CallNonCallable, JS MissingModule/WrongArity), so
+  formal Gate D labels/ON-OFF resource contract remain mandatory and OPEN.
+  Gate E Tree-sitter comparison and Gate F out-of-tree package loader remain
+  OPEN; registry preflight is still 13 valid ids with duplicate rejection and
+  loader `not_implemented`. `reserve-formal` remains untouched.
+- Tooling self-test `python3 tools/qualification/selftest.py` passes.
+  Stage-4 canonical verification `tools/check.sh` exits 0 (receipt
+  `.cache/review-vertical-check-stage4.log` sha256
+  `90066906195e61e11daaeea8c0a506c1cc1580850b6518837bedc8d453cbd29e`).

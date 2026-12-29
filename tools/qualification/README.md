@@ -30,6 +30,13 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   Tree-sitter AST extractor (up to 150 per polarity per language, no DS output);
   `validate <labels-file>` checks schema/counts/unique ids and requires
   `formal_status = NOT_MEASURED`. L3/L4 tiers remain explicitly NOT_MEASURED.
+- `gate_c_evaluate.py --manifest-dir <dir> --labels <seed> --probe <receipt>
+  --out <file>` joins Gate C L2 seed labels with
+  `examples/gate_preflight_probe.rs` declarations and aggregates Gate D clean
+  single-file check preflight from the same exposed/development receipt; it
+  rejects manifest-hash mismatch and always reports
+  `formal_status = NOT_MEASURED` (truncated positive seed labels cannot
+  establish precision; L3/L4 and formal Gate D labels remain unmeasured).
 - `HOLDOUT-SOURCES.json` is the frozen acquisition lock: 44 projects, 4 per
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.

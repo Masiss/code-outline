@@ -183,3 +183,8 @@ required-features = ["application", "grammar-dev"]
 name = "vertical_workflow_probe"
 path = "examples/vertical_workflow_probe.rs"
 required-features = ["application", "grammar-dev"]
+
+[[example]]
+name = "gate_preflight_probe"
+path = "examples/gate_preflight_probe.rs"
+required-features = ["application", "grammar-dev"]
