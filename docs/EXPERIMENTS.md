@@ -954,3 +954,30 @@ reverted per frozen criteria. Receipt:
   newline/deletion space remain 107–115 ms general path (localized root/tree
   reconstruction next). Fresh-tree/lossless/randomized suites pass; no coverage
   narrowing or overfit to marker/append benchmarks.
+
+## 2026-12-30 — Gate E incremental checkpoint and structural-transform trials
+
+- **Rejected/reverted (SimpleGenerated session checkpoints):** enabling the
+  existing `GeneratedEntrySessionState` for all `SimpleGenerated` frontends
+  (C/C++/C#/Java/Rust) caused C item-driver vs whole-document tree divergence on
+  4/120 exposed valid files (macro/declaration split such as
+  `const ENCODING *const NS(encodings)[] = {...};`) and produced no consistent
+  incremental p50 improvement (checkpoint invalidation when edits precede
+  checkpoint prefixes and small items below checkpoint stride); reverted. C++
+  and C#/Java/Rust initial tree parity was 120/120, but the shared contract was
+  not safe for C and the latency benefit was not demonstrated.
+- **Accepted micro-optimizations:** `structural::transform_node` now keeps a
+  lazy transformed-child vector (avoiding per-node allocation when subtrees are
+  unchanged) and block materialization preallocates child vectors. Validation
+  pair checks short-circuit on RHS delimiter tokens before left-operator checks
+  in shared and Go validators. Exposed Gate E preflight shows modest latency
+  gains without changing incremental/fresh equivalence (600/600 per language).
+- **Measured but open (Gate E query equivalence):** exact all-node query
+  latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
+  capture digest equivalence matches only 0–6/120 files per language with
+  substantial identifier count differences (for example Rust 28,184 vs 62,478;
+  C# 31,672 vs 56,317), so semantic query equivalence is not established and
+  remains open. Malformed detection preflight: Core detects 60/60 all languages;
+  pinned Tree-sitter reports errors on Go 58/60, Python 57/60, Svelte 31/60,
+  Vue 30/60, others 60/60; recovery localization/reachability quality and peak
+  memory remain unmeasured.

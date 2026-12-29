@@ -4,9 +4,10 @@
 Runs the pinned Tree-sitter runtime/grammar libraries on the same valid files
 and incremental edit sequences as `examples/gate_e_core_probe.rs`, joins the
 timing receipts and reports per-language latency ratios. This is development
-preflight evidence only: query equivalence, peak memory, grammar coverage and
-error-recovery dimensions remain explicit NOT_MEASURED and no formal Gate E
-PASS is claimed.
+preflight evidence only: exact `(identifier) @id` capture equivalence and
+optional malformed detection ratios are reported as preflight proxies, while
+broader query equivalence, peak memory, grammar coverage and full recovery
+quality remain explicit NOT_MEASURED and no formal Gate E PASS is claimed.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import ctypes.util
 import hashlib
 import json
 import pathlib
+import struct
 import sys
 import time
 
@@ -43,6 +45,19 @@ class TSInputEdit(ctypes.Structure):
         ("start_point", TSPoint),
         ("old_end_point", TSPoint),
         ("new_end_point", TSPoint),
+    ]
+
+
+class TSQueryCapture(ctypes.Structure):
+    _fields_ = [("node", TSNode), ("index", ctypes.c_uint32)]
+
+
+class TSQueryMatch(ctypes.Structure):
+    _fields_ = [
+        ("id", ctypes.c_uint32),
+        ("pattern_index", ctypes.c_uint16),
+        ("capture_count", ctypes.c_uint16),
+        ("captures", ctypes.POINTER(TSQueryCapture)),
     ]
 
 
@@ -109,7 +124,7 @@ class TreeSitterBench:
         self.lib.ts_query_cursor_exec.restype = None
         self.lib.ts_query_cursor_next_capture.argtypes = [
             ctypes.c_void_p,
-            ctypes.c_void_p,
+            ctypes.POINTER(TSQueryMatch),
             ctypes.POINTER(ctypes.c_uint32),
         ]
         self.lib.ts_query_cursor_next_capture.restype = ctypes.c_bool
@@ -151,6 +166,16 @@ class TreeSitterBench:
             raise RuntimeError("tree-sitter parse returned null")
         return tree
 
+    def has_parse_error(self, language: str, data: bytes) -> bool:
+        parser = self.parser(language)
+        tree = self.parse(parser, data)
+        try:
+            root = self.lib.ts_tree_root_node(tree)
+            return bool(self.lib.ts_node_has_error(root))
+        finally:
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+
     def new_query(self, language: str, query_source: bytes) -> int:
         error_offset = ctypes.c_uint32(0)
         error_type = ctypes.c_uint32(0)
@@ -185,7 +210,7 @@ class TreeSitterBench:
             self.lib.ts_tree_delete(tree)
             self.lib.ts_parser_delete(parser)
             raise RuntimeError("tree-sitter query cursor allocation failed")
-        match_buffer = ctypes.create_string_buffer(64)
+        match = TSQueryMatch()
         capture_index = ctypes.c_uint32(0)
         samples: list[int] = []
 
@@ -193,7 +218,7 @@ class TreeSitterBench:
             self.lib.ts_query_cursor_exec(cursor, query, self.lib.ts_tree_root_node(tree))
             while self.lib.ts_query_cursor_next_capture(
                 cursor,
-                ctypes.byref(match_buffer),
+                ctypes.byref(match),
                 ctypes.byref(capture_index),
             ):
                 pass
@@ -209,6 +234,41 @@ class TreeSitterBench:
             self.lib.ts_tree_delete(tree)
             self.lib.ts_parser_delete(parser)
         return samples
+
+    def extract_identifier_items(
+        self,
+        language: str,
+        source: bytes,
+        query: int,
+    ) -> list[tuple[int, int, bytes]]:
+        parser = self.parser(language)
+        tree = self.parse(parser, source)
+        cursor = self.lib.ts_query_cursor_new()
+        if not cursor:
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+            raise RuntimeError("tree-sitter query cursor allocation failed")
+        match = TSQueryMatch()
+        capture_index = ctypes.c_uint32(0)
+        items: list[tuple[int, int, bytes]] = []
+        try:
+            self.lib.ts_query_cursor_exec(cursor, query, self.lib.ts_tree_root_node(tree))
+            while self.lib.ts_query_cursor_next_capture(
+                cursor,
+                ctypes.byref(match),
+                ctypes.byref(capture_index),
+            ):
+                for index in range(match.capture_count):
+                    capture = match.captures[index]
+                    start = int(self.lib.ts_node_start_byte(capture.node))
+                    end = int(self.lib.ts_node_end_byte(capture.node))
+                    items.append((start, end, source[start:end]))
+        finally:
+            self.lib.ts_query_cursor_delete(cursor)
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+        items.sort()
+        return items
 
     def full_parse(self, language: str, source: bytes, iterations: int) -> list[int]:
         parser = self.parser(language)
@@ -273,11 +333,23 @@ def ratio(core: float, baseline: float) -> float | None:
     return core / baseline
 
 
+def identifier_digest(items: list[tuple[int, int, bytes]]) -> str:
+    value = 0xCBF29CE484222325
+    for start, end, text in sorted(items):
+        payload = struct.pack("<II", start, end) + text
+        for byte in payload:
+            value ^= byte
+            value = (value * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"{value:016x}"
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--valid-manifest", required=True, type=pathlib.Path)
     parser.add_argument("--incremental-manifest", required=True, type=pathlib.Path)
     parser.add_argument("--core-probe", required=True, type=pathlib.Path)
+    parser.add_argument("--malformed-manifest", type=pathlib.Path, default=None)
+    parser.add_argument("--malformed-core-probe", type=pathlib.Path, default=None)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     args = parser.parse_args(argv)
 
@@ -287,6 +359,21 @@ def main(argv: list[str]) -> int:
     valid_manifest = json.loads(args.valid_manifest.read_text(encoding="utf-8"))
     incremental_manifest = json.loads(args.incremental_manifest.read_text(encoding="utf-8"))
     valid_base = args.valid_manifest.parent / "valid"
+    malformed_manifest = (
+        json.loads(args.malformed_manifest.read_text(encoding="utf-8"))
+        if args.malformed_manifest is not None
+        else None
+    )
+    malformed_core = (
+        json.loads(args.malformed_core_probe.read_text(encoding="utf-8"))
+        if args.malformed_core_probe is not None
+        else None
+    )
+    if (malformed_manifest is None) != (malformed_core is None):
+        raise RuntimeError("--malformed-manifest and --malformed-core-probe must be supplied together")
+    malformed_base = (
+        args.malformed_manifest.parent if args.malformed_manifest is not None else None
+    )
     iterations = int(core.get("iterations", 5))
     bench = TreeSitterBench()
     report: dict[str, dict] = {}
@@ -297,6 +384,26 @@ def main(argv: list[str]) -> int:
         ts_full_samples: list[int] = []
         ts_query_samples: list[int] = []
         query = bench.new_query(language, b"(_) @node")
+        identifier_query_core = core_entry.get("identifier_query", {})
+        core_identifier_files = {
+            item["path"]: (int(item["identifier_count"]), str(item["identifier_digest"]))
+            for item in identifier_query_core.get("files", [])
+        }
+        identifier_query_supported = bool(
+            identifier_query_core.get("supported") and core_identifier_files
+        )
+        identifier_query = None
+        identifier_totals = {
+            "files": 0,
+            "files_equal": 0,
+            "core_identifiers": 0,
+            "tree_sitter_identifiers": 0,
+        }
+        if identifier_query_supported:
+            try:
+                identifier_query = bench.new_query(language, b"(identifier) @id")
+            except RuntimeError:
+                identifier_query_supported = False
         bytes_total = 0
         try:
             for entry in files:
@@ -306,8 +413,21 @@ def main(argv: list[str]) -> int:
                 ts_query_samples.extend(
                     bench.query_parse(language, data, iterations, query)
                 )
+                if identifier_query is not None:
+                    items = bench.extract_identifier_items(language, data, identifier_query)
+                    ts_count = len(items)
+                    ts_digest = identifier_digest(items)
+                    core_item = core_identifier_files.get(entry["path"])
+                    core_count, core_digest = core_item if core_item is not None else (-1, "")
+                    identifier_totals["files"] += 1
+                    identifier_totals["core_identifiers"] += max(0, core_count)
+                    identifier_totals["tree_sitter_identifiers"] += ts_count
+                    if core_item is not None and core_count == ts_count and core_digest == ts_digest:
+                        identifier_totals["files_equal"] += 1
         finally:
             bench.delete_query(query)
+            if identifier_query is not None:
+                bench.delete_query(identifier_query)
         ts_full = summarize_ns(ts_full_samples)
         ts_query = summarize_ns(ts_query_samples)
         core_full = core_entry["full_parse"]
@@ -332,6 +452,33 @@ def main(argv: list[str]) -> int:
         core_edit = core_entry["incremental"]["timing"]
         edit_ratio_p50 = ratio(float(core_edit["p50_us"]), float(ts_edit["p50_us"]))
         edit_ratio_p95 = ratio(float(core_edit["p95_us"]), float(ts_edit["p95_us"]))
+
+        error_recovery = None
+        if malformed_manifest is not None and malformed_core is not None:
+            entries = malformed_manifest["languages"][language]
+            core_cases = {
+                case["path"]: bool(case.get("detected"))
+                for case in malformed_core["languages"][language].get("cases", [])
+            }
+            detected = 0
+            ts_detected = 0
+            for malformed_entry in entries:
+                relative = malformed_entry["path"]
+                data = (malformed_base / relative).read_bytes()
+                if core_cases.get(relative, False):
+                    detected += 1
+                if bench.has_parse_error(language, data):
+                    ts_detected += 1
+            total = len(entries)
+            error_recovery = {
+                "total": total,
+                "core_detected": detected,
+                "tree_sitter_detected": ts_detected,
+                "core_detection_ratio": detected / total if total else None,
+                "tree_sitter_detection_ratio": ts_detected / total if total else None,
+                "quality_dimensions": "DETECTION_ONLY_PREFLIGHT",
+                "localization_reachability_quality": "NOT_MEASURED",
+            }
 
         report[language] = {
             "files": len(files),
@@ -359,7 +506,19 @@ def main(argv: list[str]) -> int:
                     and query_ratio_p50 <= 1.0
                     and query_ratio_p95 <= 1.0
                 ),
-                "query_equivalence": "NOT_MEASURED",
+                "query_equivalence": (
+                    "PREFLIGHT_IDENTIFIER_QUERY" if identifier_query_supported else "NOT_MEASURED"
+                ),
+                "identifier_query": {
+                    "supported": identifier_query_supported,
+                    **identifier_totals,
+                    "file_equivalence_ratio": (
+                        identifier_totals["files_equal"] / identifier_totals["files"]
+                        if identifier_totals["files"]
+                        else None
+                    ),
+                    "pattern": "(identifier) @id",
+                },
                 "pattern": "(_) @node (all-node capture latency proxy)",
             },
             "incremental": {
@@ -383,13 +542,22 @@ def main(argv: list[str]) -> int:
                     and edit_ratio_p95 <= 1.0
                 ),
             },
+            "error_recovery": error_recovery,
             "dimensions": {
                 "full_parse": "MEASURED_PREFLIGHT",
                 "incremental": "MEASURED_PREFLIGHT",
-                "structural_query": "MEASURED_PREFLIGHT_LATENCY_ONLY",
+                "structural_query": (
+                    "MEASURED_PREFLIGHT_LATENCY_AND_IDENTIFIER_QUERY"
+                    if identifier_query_supported
+                    else "MEASURED_PREFLIGHT_LATENCY_ONLY"
+                ),
                 "peak_memory": "NOT_MEASURED",
                 "grammar_coverage": "NOT_MEASURED",
-                "error_recovery": "NOT_MEASURED",
+                "error_recovery": (
+                    "MEASURED_PREFLIGHT_DETECTION_ONLY"
+                    if error_recovery is not None
+                    else "NOT_MEASURED"
+                ),
             },
         }
 
@@ -420,13 +588,24 @@ def main(argv: list[str]) -> int:
         "valid_manifest_sha256": sha256_file(args.valid_manifest),
         "incremental_manifest_sha256": sha256_file(args.incremental_manifest),
         "core_probe_sha256": sha256_file(args.core_probe),
+        "malformed_manifest_sha256": (
+            sha256_file(args.malformed_manifest)
+            if args.malformed_manifest is not None
+            else None
+        ),
+        "malformed_core_probe_sha256": (
+            sha256_file(args.malformed_core_probe)
+            if args.malformed_core_probe is not None
+            else None
+        ),
         "extractor": extractor_pins,
         "note": (
             "Exposed/development Gate E timing preflight only. Full parse, "
             "incremental edit and all-node structural-query latency use the same "
-            "files and edit sequences; query equivalence, peak memory, grammar "
-            "coverage and error recovery remain NOT_MEASURED, and no formal Gate "
-            "E PASS is claimed."
+            "files and edit sequences; identifier-query capture equivalence and "
+            "malformed detection are preflight-only proxies while broader query "
+            "equivalence, peak memory, grammar coverage and recovery localization/"
+            "reachability remain NOT_MEASURED, and no formal Gate E PASS is claimed."
         ),
         "languages": report,
     }

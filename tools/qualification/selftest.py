@@ -267,6 +267,13 @@ def test_gate_e_timing_summary_percentiles() -> None:
     assert summary["samples"] == 5
     assert summary["p50_us"] == 3.0
     assert summary["p95_us"] == 5.0
+    items = [(5, 7, b"b"), (1, 2, b"a")]
+    assert gate_e.identifier_digest(items) == gate_e.identifier_digest(
+        list(reversed(items))
+    )
+    assert gate_e.identifier_digest(items) != gate_e.identifier_digest(
+        [(1, 2, b"b"), (5, 7, b"a")]
+    )
 
 def main() -> int:
     test_crlf_offsets_preserve_bytes()

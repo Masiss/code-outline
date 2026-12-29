@@ -386,8 +386,9 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
             first.get_or_insert(token);
             if let Some(left) = previous {
                 let right = token.text(source);
-                let missing_rhs = matches!(right, "}" | ")" | "]" | "," | ":" | ";");
-                if is_operator(left.text(source)) && missing_rhs {
+                if matches!(right, "}" | ")" | "]" | "," | ":" | ";")
+                    && is_operator(left.text(source))
+                {
                     diagnostics.push(CoreDiagnostic::new(
                         DiagnosticKind::UnexpectedToken,
                         left.span,

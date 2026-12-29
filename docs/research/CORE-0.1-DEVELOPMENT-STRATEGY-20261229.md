@@ -751,3 +751,52 @@ incremental/fresh equivalence contracts:
   frontends (C#/Go/Java/Rust and C p50 still > baseline), query equivalence/
   memory/recovery Gate E dimensions, independent Gate D labels, fresh disjoint
   formal reserve validation/run for B/C/D/E/F/G.
+
+### 2026-12-30 — Gate E incremental micro-optimizations and query/recovery preflight
+
+- Rejected and reverted a trial enabling `GeneratedEntrySessionState`
+  checkpoints for all `SimpleGenerated` frontends: it exposed C item-driver vs
+  whole-document tree divergence on 4/120 exposed valid files and gave no
+  consistent incremental latency win (details in `docs/EXPERIMENTS.md`).
+- Kept behavior-neutral hot-path reductions: lazy transformed-children
+  allocation and materialization capacities in the shared structural pass, and
+  RHS-delimiter short-circuiting before left-operator checks in shared and Go
+  validation. Canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2) exits 0 with receipt
+  `.cache/review-vertical-check-stage12.log` sha256
+  `bab85b8286468f82a1666f659eab0ff5b1f106cb1737698c53c1c8764d573476`.
+- Gate E preflight now records `(identifier) @id` capture digests per file and
+  optional malformed-detection comparison. Exposed `b` final preflight:
+  full-parse p50/p95 ratios 0.09–0.74/0.09–0.73; incremental p50/p95 ratios C
+  1.62/0.87, C++ 1.39/1.15, C# 2.13/9.52, Go 3.49/23.48, Java 4.06/10.10, JS
+  0.98/9.86, Python 0.44/0.62, Rust 1.15/1.99, Svelte 0.24/0.23, TS 0.48/0.51,
+  Vue 0.51/0.55 (all-node query latency 0.00–0.03). Identifier-query exact
+  digest equivalence is only 0–6/120 files per language (Svelte/Vue unsupported
+  in Core structural query without `identifier` node kind), exposing a real
+  query coverage/equivalence gap rather than a PASS. Malformed detection is
+  Core 60/60 all languages vs pinned Tree-sitter Go 58/60, Python 57/60, Svelte
+  31/60, Vue 30/60, others 60/60; recovery localization/reachability and peak
+  memory comparison remain NOT_MEASURED.
+- Receipts: Gate E `.cache/review-gate-e-core-b-stage11.json` sha256
+  `0455446bafdac51ce86ee3414ae5159c0c1bd957c19e658375a665c707f660e7` and
+  `.cache/review-gate-e-compare-b-stage11.json` sha256
+  `e6b6597bde48d8da516fda370828e3a342648b6ba8da3a12d6c123c92bd971db`.
+  Gate B incremental remains 600/600 fresh-equivalent all 11 languages
+  (`.cache/review-gate-b-incremental-b-stage11.json` sha256
+  `adf32e86dc6d6efd0c16f10d49f541687e69a4a167932d524a54f41e84347461`, evaluation
+  sha256 `48d60d7f6df224142933cd14b67487df76f20bfad43f39fae6eca0bb8df81e5c`).
+  Vertical probes remain parity-clean (receipts
+  `.cache/review-vertical-probe-stage11.json` sha256
+  `604abc31b6e45b94731ba09b2ca7a3238c04be2e22260ee7f6d31afbe5f60c06`,
+  `.cache/review-vertical-workflow-probe-stage11.json` sha256
+  `b588294aeedc44036985283f5765aa403248c14abe0c857537fdc7bee517e433`);
+  helper protocol 48/48 both profiles (receipts
+  `.cache/review-vertical-helper-default-stage11.log` sha256
+  `c571b410b590ad21fcf84b4648387d13e7b4a806043d12ae732cac68e90b60fd`,
+  `.cache/review-vertical-helper-grammar-stage11.log` sha256
+  `74985540bc8b6dfcea21cee5f3e15a43e9621a2dffebd9d35ab1dd8edcb6b2ca`);
+  qualification tooling self-tests PASS.
+- Remaining open: generated-frontend incremental latency above Tree-sitter
+  (C/C++/C#/Go/Java/Rust), semantic identifier/query equivalence coverage,
+  isolated peak-memory and recovery-quality comparison, independent Gate D
+  labels, fresh disjoint formal reserve validation and formal B–G runs.

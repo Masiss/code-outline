@@ -161,7 +161,9 @@ pub(crate) fn trailing_operator_diagnostics(
         }
         let right = token.text(source);
         let current_in_macro = macro_depth > 0;
-        if let Some(left_token) = previous {
+        if let Some(left_token) = previous
+            && matches!(right, "}" | ")" | "]" | "," | ";" | ":")
+        {
             let left = left_token.text(source);
             let pointer_like = matches!(left, "*" | "&");
             let lambda_capture_default = left == "=" && matches!(right, "]" | ",");
@@ -173,12 +175,10 @@ pub(crate) fn trailing_operator_diagnostics(
                     .is_some_and(|next| {
                         next.text(source) == ":" && next.span.start == token.span.end
                     });
-            let missing_rhs = !pointer_like
+            if !pointer_like
                 && !lambda_capture_default
                 && !scope_colon_pair
-                && matches!(right, "}" | ")" | "]" | "," | ";" | ":");
-            if is_operator(left)
-                && missing_rhs
+                && is_operator(left)
                 && !previous_in_macro
                 && !postfix_double(left_token, before_previous)
             {

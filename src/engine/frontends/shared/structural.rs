@@ -286,26 +286,31 @@ fn transform_node(
             block_children,
         ));
     }
-    let mut children = Vec::with_capacity(node.children.len());
+    let mut transformed_children: Option<Vec<GreenChild>> = None;
     let mut offset = base;
-    let mut changed = false;
-    for child in node.children.iter() {
+    for (index, child) in node.children.iter().enumerate() {
         match child {
             GreenChild::Token(token) => {
-                children.push(GreenChild::Token(*token));
+                if let Some(children) = transformed_children.as_mut() {
+                    children.push(GreenChild::Token(*token));
+                }
                 offset = offset.saturating_add(token.width);
             }
             GreenChild::Node { field, node: child } => {
                 let transformed =
                     transform_node(source, spec, child, offset, kinds, language, budget);
-                if !Arc::ptr_eq(&transformed, child) {
-                    changed = true;
+                if !Arc::ptr_eq(&transformed, child) && transformed_children.is_none() {
+                    let mut children = Vec::with_capacity(node.children.len());
+                    children.extend_from_slice(&node.children[..index]);
+                    transformed_children = Some(children);
                 }
                 let width = transformed.width;
-                children.push(GreenChild::Node {
-                    field: *field,
-                    node: transformed,
-                });
+                if let Some(children) = transformed_children.as_mut() {
+                    children.push(GreenChild::Node {
+                        field: *field,
+                        node: transformed,
+                    });
+                }
                 offset = offset.saturating_add(width);
             }
         }
@@ -315,22 +320,23 @@ fn transform_node(
     } else {
         Vec::new()
     };
-    if !name_spans.is_empty()
-        && let Some(wrapped) = wrap_name_spans(
-            &children,
+    if !name_spans.is_empty() {
+        let current = transformed_children
+            .as_deref()
+            .unwrap_or(node.children.as_slice());
+        if let Some(wrapped) = wrap_name_spans(
+            current,
             base,
             &name_spans,
             kinds.identifier,
             kinds.name_field,
-        )
-    {
-        children = wrapped;
-        changed = true;
+        ) {
+            transformed_children = Some(wrapped);
+        }
     }
-    if changed {
-        Arc::new(GreenNode::new(node.kind, node.width, node.flags, children))
-    } else {
-        Arc::clone(node)
+    match transformed_children {
+        Some(children) => Arc::new(GreenNode::new(node.kind, node.width, node.flags, children)),
+        None => Arc::clone(node),
     }
 }
 
@@ -445,15 +451,15 @@ fn transform_block_children(
     language: &dyn StructuralLanguage,
     budget: &mut ParseBudget,
 ) -> Option<Vec<GreenChild>> {
-    let mut flat = Vec::new();
+    let mut flat = Vec::with_capacity(children.len());
     let mut offset = base;
     flatten_children(source, children, &mut offset, &mut flat);
-    let syntax: Vec<usize> = flat
-        .iter()
-        .enumerate()
-        .filter(|(_, token)| !token.flags.contains(TokenFlags::TRIVIA))
-        .map(|(index, _)| index)
-        .collect();
+    let mut syntax = Vec::with_capacity(flat.len());
+    for (index, token) in flat.iter().enumerate() {
+        if !token.flags.contains(TokenFlags::TRIVIA) {
+            syntax.push(index);
+        }
+    }
     if syntax.len() < 2 {
         return None;
     }
@@ -527,7 +533,7 @@ pub(super) fn materialize_node(
         budget.leaf_cache_mut().insert(key, Arc::clone(&node));
         return Some(GreenChild::Node { field: 0, node });
     }
-    let mut children = Vec::new();
+    let mut children = Vec::with_capacity(ast.children.len().saturating_mul(2).saturating_add(1));
     let mut cursor = ast.start_flat;
     for child in &ast.children {
         if child.start_flat < cursor || child.end_flat >= flat.len() {

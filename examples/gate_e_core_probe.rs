@@ -53,6 +53,36 @@ fn percentile(sorted: &[f64], fraction: f64) -> f64 {
     sorted[index]
 }
 
+fn fnv1a_digest(mut hash: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn identifier_query_items(
+    source: &str,
+    tree: &code_outline::engine::tree::CoreTree,
+    query_syntax: &SyntaxQuery,
+) -> (usize, String) {
+    let mut spans: Vec<(u32, u32)> = query(tree, query_syntax)
+        .into_iter()
+        .filter(|capture| capture.name == "id")
+        .map(|capture| (capture.span.start, capture.span.end))
+        .collect();
+    spans.sort_unstable();
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for (start, end) in &spans {
+        hash = fnv1a_digest(hash, &start.to_le_bytes());
+        hash = fnv1a_digest(hash, &end.to_le_bytes());
+        if let Some(text) = source.get(*start as usize..*end as usize) {
+            hash = fnv1a_digest(hash, text.as_bytes());
+        }
+    }
+    (spans.len(), format!("{hash:016x}"))
+}
+
 fn timing_summary(samples_ns: &mut [f64]) -> Value {
     samples_ns.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let total_us: f64 = samples_ns.iter().sum::<f64>() / 1000.0;
@@ -110,6 +140,15 @@ fn main() -> Result<(), String> {
         let mut parse_ns = Vec::with_capacity(files.len() * iterations);
         let mut query_ns = Vec::with_capacity(files.len() * iterations);
         let query_syntax = SyntaxQuery::single(Pattern::any_node().with_capture("node"));
+        let identifier_kind = frontend
+            .spec()
+            .node_kinds
+            .iter()
+            .find(|kind| kind.name == "identifier")
+            .map(|kind| kind.id);
+        let identifier_query =
+            identifier_kind.map(|kind| SyntaxQuery::single(Pattern::node(kind).with_capture("id")));
+        let mut identifier_files = Vec::with_capacity(files.len());
         let mut bytes = 0u64;
         for file in files {
             let relative = file["path"].as_str().ok_or("path missing")?;
@@ -145,6 +184,15 @@ fn main() -> Result<(), String> {
                 ParseLimits::default(),
             )
             .map_err(|e| format!("query parse {}: {e:?}", path.display()))?;
+            if let Some(identifier_query) = identifier_query.as_ref() {
+                let (count, digest) =
+                    identifier_query_items(&source, &parsed.tree, identifier_query);
+                identifier_files.push(json!({
+                    "path": relative,
+                    "identifier_count": count,
+                    "identifier_digest": digest,
+                }));
+            }
             black_box(query(&parsed.tree, &query_syntax));
             for _ in 0..iterations {
                 let started = Instant::now();
@@ -247,6 +295,10 @@ fn main() -> Result<(), String> {
             json!({
                 "full_parse": full_parse,
                 "structural_query": structural_query,
+                "identifier_query": {
+                    "supported": identifier_query.is_some(),
+                    "files": identifier_files,
+                },
                 "incremental": {
                     "sequences": sequences.len(),
                     "edits": edits,

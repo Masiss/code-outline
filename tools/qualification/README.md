@@ -52,9 +52,13 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   <valid> --incremental-manifest <incremental> --core-probe <receipt> --out
   <file>` measure Core full-parse, incremental-edit and all-node structural
   query latency on the same files and edit sequences as the pinned Tree-sitter
-  baseline and report per-language ratios. Query equivalence, peak memory,
-  grammar coverage and error recovery remain explicit NOT_MEASURED preflight
-  dimensions.
+  baseline and report per-language ratios. The same receipt also records
+  `(identifier) @id` capture digests for exact per-file identifier-query
+  equivalence preflight. Optional `--malformed-manifest` /
+  `--malformed-core-probe` add Core-vs-Tree-sitter malformed detection
+  ratios (detection only; localization/reachability recovery quality, peak
+  memory and grammar coverage remain explicit NOT_MEASURED preflight
+  dimensions).
 - `validate_manifest.py --manifest-dir <dir> --out <file>` revalidates
   `valid-manifest.json` contract/file hashes, byte lengths, unique content and
   the C/C++ compiler-abstain Tree-sitter no-syntax-error rule without running
