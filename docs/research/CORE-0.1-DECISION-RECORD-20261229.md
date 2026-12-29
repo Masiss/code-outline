@@ -157,3 +157,43 @@ discipline, qualification-tooling self-tests and byte/newline preservation,
 compact probe output, build/resource diagnosis, autonomy, and system-wide
 root-cause reasoning. No product contract, mandatory gate, threshold, or
 architectural invariant changed.
+
+## 6. Gate B measurement tooling, and locked formal reserve (not yet run)
+
+`examples/holdout_probe.rs` was tightened for qualification evidence: limited
+diagnostic previews, per-file clean paths for construct-coverage evaluation,
+malformed diagnostic spans/declaration inventories including mapped embedded
+Vue/Svelte region diagnostics, and incremental query/declaration-fact parity
+checks in addition to status/diagnostics/tree/opaque/source-map equality.
+`tools/qualification/gate_b_evaluate.py` joins frozen independent labels with
+probe receipts and reports per-language construct coverage, detection,
+localization (error line synchronization window), strict 1-1 intact declaration
+recovery by kind family/name/span and incremental invariants.
+`tools/qualification/selftest.py` now also covers Gate B window/diagnostic and
+declaration matching fixtures.
+
+Validation-split measurement (`reserve-qual`, exposed tuning split) is 120/120
+valid clean and 60/60 malformed detected and 600/600 incremental matched for
+all languages, with query/facts equality included. Recovery dimensions still
+show real Gate B gaps on the exposed split: strict intact-declaration
+recall/precision is low and localization is below 60/60 for C (51), C++ (58),
+C# (59), Python (59), Svelte (48) and Vue (47) (Go, Java, JavaScript, Rust and
+TypeScript are 60/60); the complete
+receipt is `.cache/wave8/results/reserve-qual/gate-b-evaluation-3.json` sha256
+`7fa8e1c7a01a174e9763e6fa781d704a3ffa97ef32e4b0e24e52dffb95c88bb6`.
+Gate B therefore remains OPEN on recovery/declaration dimensions; no formal
+PASS is claimed.
+
+A new disjoint `reserve-formal` split was materialized with the extended frozen
+formal source lock `tools/qualification/RESERVE-FORMAL-SOURCES.json` sha256
+`7b57b70b91248aa5663bafbd116a6a5105ac696de567aece47f0ec6f131a6821`
+(`RESERVE_EXCLUDE=b,reserve,reserve-final,reserve-qual`), and its labels were
+frozen before any parser execution:
+- valid `0c279dd12ede4fbfbd63492f572b96a303153e923c8958dd22bb8565786cdc26`
+- malformed `8a6a6c73d9bed6d66baf9c70db509a526ec9b5c8bcb1daa67500f6aba903d9b0`
+- incremental `9fff75c313e3930157ef02d526b11943640eb324c705e550e2601ec0c52b5d8d`
+- labels `82d0af0b006d9f486158a8a6ec90ca7c058428da7b1ab378ac0f3b0627f5cb2e`
+
+`reserve-formal` has not been measured; it remains unconsumed until Gate B
+preflight/tooling gaps are addressed and the harness is ready for the single
+formal run.

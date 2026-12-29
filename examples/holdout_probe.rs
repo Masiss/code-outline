@@ -1,8 +1,10 @@
 //! Qualification probe for materialized Wave 8 holdout B manifests.
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::diagnostics::ParseStatus;
+use code_outline::engine::facts::{declaration_facts_from_tree, extract_syntax_facts};
 use code_outline::engine::frontend::{ParsePlan, parse};
-use code_outline::engine::mixed::parse_mixed;
+use code_outline::engine::mixed::{map_selected_span, parse_mixed};
+use code_outline::engine::query::{Pattern, SyntaxQuery, query};
 use code_outline::engine::registry::find;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
@@ -48,6 +50,35 @@ fn char_to_byte(source: &str, char_offset: usize) -> Option<usize> {
         .or_else(|| (source.chars().count() == char_offset).then_some(source.len()))
 }
 
+fn text_preview(source: &str, start: usize, end: usize) -> String {
+    let snippet = source.get(start..end).unwrap_or("");
+    let mut preview: String = snippet.chars().take(80).collect();
+    if snippet.chars().count() > 80 {
+        preview.push('…');
+    }
+    preview
+}
+
+fn declaration_inventory(
+    frontend: &'static dyn code_outline::engine::frontend::Frontend,
+    source: &str,
+    tree: &code_outline::engine::tree::CoreTree,
+) -> Vec<Value> {
+    extract_syntax_facts(frontend.spec(), source, tree)
+        .into_iter()
+        .map(|fact| {
+            json!({
+                "role": fact.role,
+                "start": fact.span.start,
+                "end": fact.span.end,
+                "name": fact.name,
+                "name_start": fact.name_span.map(|span| span.start),
+                "name_end": fact.name_span.map(|span| span.end),
+            })
+        })
+        .collect()
+}
+
 fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
     let manifest: Value =
         serde_json::from_str(&std::fs::read_to_string(manifest_path).map_err(|e| e.to_string())?)
@@ -72,6 +103,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
         let mut schema = 0u64;
         let mut opaque_files = 0u64;
         let mut failures = Vec::new();
+        let mut clean_paths = Vec::new();
         for file in files {
             let rel = file["path"].as_str().ok_or("path missing")?;
             let path = base.join("valid").join(rel);
@@ -112,6 +144,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 && !mixed_unqualified;
             if clean {
                 complete_clean += 1;
+                clean_paths.push(rel);
             }
             if result.status == ParseStatus::Complete {
                 complete_any += 1;
@@ -141,7 +174,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
                         "kind": format!("{:?}", d.kind),
                         "start": d.span.start,
                         "end": d.span.end,
-                        "text": source.get(start..end).unwrap_or(""),
+                        "text_preview": text_preview(&source, start, end),
                     })
                 });
                 failures.push(json!({
@@ -167,6 +200,7 @@ fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 "lossless": lossless,
                 "schema": schema,
                 "coverage_ratio": if total == 0 { 0.0 } else { complete_clean as f64 / total as f64 },
+                "clean_paths": clean_paths,
                 "failures": failures,
             }),
         );
@@ -198,6 +232,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
         let mut lossless = 0u64;
         let mut schema = 0u64;
         let mut failures = Vec::new();
+        let mut cases = Vec::new();
         for entry in entries {
             let rel = entry["path"].as_str().ok_or("path missing")?;
             let path = base.join(rel);
@@ -210,6 +245,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
             )
             .map_err(|e| format!("parse {}: {e:?}", path.display()))?;
             let mut embedded_detected = false;
+            let mut embedded_diagnostics = Vec::new();
             if matches!(language.as_str(), "vue" | "svelte") {
                 let mixed = parse_mixed(
                     frontend,
@@ -226,6 +262,15 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                     {
                         embedded_detected = true;
                     }
+                    if let Some(region) = &embedded.result {
+                        for diagnostic in &region.diagnostics {
+                            if let Some(mapped) =
+                                map_selected_span(&region.source_map, diagnostic.span)
+                            {
+                                embedded_diagnostics.push((mapped, diagnostic.kind));
+                            }
+                        }
+                    }
                 }
             }
             let is_detected = result.status != ParseStatus::Complete
@@ -239,6 +284,32 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                     failures.push(json!({"path": rel, "group": entry["group"]}));
                 }
             }
+            let mut diagnostics: Vec<Value> = result
+                .diagnostics
+                .iter()
+                .map(|diagnostic| {
+                    json!({
+                        "kind": format!("{:?}", diagnostic.kind),
+                        "start": diagnostic.span.start,
+                        "end": diagnostic.span.end,
+                    })
+                })
+                .collect();
+            diagnostics.extend(embedded_diagnostics.into_iter().map(|(span, kind)| {
+                json!({
+                    "kind": format!("{:?}", kind),
+                    "start": span.start,
+                    "end": span.end,
+                })
+            }));
+            cases.push(json!({
+                "path": rel,
+                "group": entry["group"],
+                "detected": is_detected,
+                "status": status_name(result.status),
+                "diagnostics": diagnostics,
+                "declarations": declaration_inventory(frontend, &source, &result.tree),
+            }));
             if result.tree.validate_lossless(&source).is_ok() {
                 lossless += 1;
             }
@@ -257,6 +328,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                 "lossless": lossless,
                 "schema": schema,
                 "misses": failures,
+                "cases": cases,
             }),
         );
     }
@@ -292,6 +364,7 @@ fn probe_incremental(
         let mut fallbacks = 0u64;
         let mut lossless_ok = 0u64;
         let mut schema_ok = 0u64;
+        let query_syntax = SyntaxQuery::single(Pattern::any_node().with_capture("node"));
         for seq in sequences {
             let rel = seq["path"].as_str().ok_or("sequence path missing")?;
             let source_path = base.join("valid").join(rel);
@@ -340,7 +413,11 @@ fn probe_incremental(
                 let tree_eq = result.tree.structural_dump() == fresh.tree.structural_dump();
                 let opaque_eq = result.opaque_regions == fresh.opaque_regions;
                 let map_eq = result.source_map == fresh.source_map;
-                let equal = status_eq && diag_eq && tree_eq && opaque_eq && map_eq;
+                let query_eq = session.query(&query_syntax) == query(&fresh.tree, &query_syntax);
+                let facts_eq = session.declaration_facts()
+                    == declaration_facts_from_tree(frontend, &next, &fresh.tree);
+                let equal =
+                    status_eq && diag_eq && tree_eq && opaque_eq && map_eq && query_eq && facts_eq;
                 if equal {
                     matched += 1;
                 } else if failures.len() < 100 {
@@ -354,6 +431,8 @@ fn probe_incremental(
                         "tree_eq": tree_eq,
                         "opaque_eq": opaque_eq,
                         "map_eq": map_eq,
+                        "query_eq": query_eq,
+                        "facts_eq": facts_eq,
                         "result_diags": result.diagnostics.len(),
                         "fresh_diags": fresh.diagnostics.len(),
                     }));
@@ -363,12 +442,6 @@ fn probe_incremental(
                 }
                 if result.tree.validate_schema(frontend.spec()).is_ok() {
                     schema_ok += 1;
-                }
-                if result.status == ParseStatus::Cancelled
-                    || matches!(result.status, ParseStatus::ResourceExceeded(_))
-                    || matches!(result.status, ParseStatus::Partial(_))
-                {
-                    // Still advance source/session only when the session committed.
                 }
                 current = next;
             }

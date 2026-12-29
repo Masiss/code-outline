@@ -5410,3 +5410,16 @@ system-wide root-cause reasoning without changing contracts or gates. A fresh
 disjoint reserve remains required for formal Gate B. Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-reserve-qual-closure-3.log` sha256
 `5867c484d31812a30fcfdf84ff679ee7f3e04006d837f014b7c2c3bead721827`).
+
+### Wave 8 Gate B probe/evaluator and locked formal reserve (2026-12-29)
+
+Extended `holdout_probe` with compact previews, per-file clean paths, malformed
+diagnostic/declaration inventories (including mapped Vue/Svelte embedded
+diagnostics), and incremental query/declaration-fact parity; added
+`gate_b_evaluate.py` and tooling self-tests. Exposed reserve-qual remains
+120/120 valid, 60/60 malformed, 600/600 incremental, but strict recovery
+metrics expose Gate B declaration/localization gaps, so no formal PASS is
+claimed. A disjoint `reserve-formal` split was materialized from the extended
+`RESERVE-FORMAL-SOURCES.json` lock and labels frozen before parser execution;
+it remains unconsumed pending Gate B recovery/tooling closure. Full hashes and
+receipts are recorded in `CORE-0.1-DECISION-RECORD-20261229.md` §6.

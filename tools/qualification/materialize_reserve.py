@@ -29,7 +29,7 @@ RESERVE = OUT / RESERVE_NAME
 EXCLUDE_SPLITS = [
     name for name in os.environ.get("RESERVE_EXCLUDE", "b").split(",") if name
 ]
-SOURCES = HERE / "RESERVE-SOURCES.json"
+SOURCES = pathlib.Path(os.environ.get("RESERVE_SOURCES", str(HERE / "RESERVE-SOURCES.json")))
 _TS_EXTRACTOR: TreeSitterDeclarations | None = None
 
 

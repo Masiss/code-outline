@@ -14,6 +14,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import gate_b_evaluate as evaluate  # noqa: E402
 import gate_b_labels as labels  # noqa: E402
 import oracles  # noqa: E402
 
@@ -32,6 +33,32 @@ def test_crlf_offsets_preserve_bytes() -> None:
     assert labels.mutation_error_range(
         {"start": 2, "end": 3}, "aébc", "ab"
     ) == {"start": 3, "end": 4, "kind": "delete"}
+
+
+def test_gate_b_evaluation_matching_and_localization() -> None:
+    data = b"int a;\r\nint @;\r\nint b;\r\n"
+    window = evaluate.line_window(data, 15, 16)
+    assert window == (9, len(data))
+    assert evaluate.diagnostic_hits_window([{"start": 15, "end": 16}], window)
+    assert not evaluate.diagnostic_hits_window([{"start": 0, "end": 3}], window)
+    expected = [
+        {
+            "kind": "function_definition",
+            "name": "f",
+            "malformed_start": 0,
+            "malformed_end": 10,
+            "side": "prefix",
+        }
+    ]
+    actual = [
+        {"role": "function", "name": "f", "start": 0, "end": 10},
+        {"role": "function", "name": "g", "start": 20, "end": 30},
+    ]
+    match = evaluate.match_declarations(expected, actual, 10, 10)
+    assert match["matched"] == 1
+    assert match["expected"] == 1
+    assert match["precision"] == 0.5
+    assert match["actual_intact"] == 2
 
 
 def test_raw_file_materialization_keeps_crlf(tmp_path: pathlib.Path) -> None:

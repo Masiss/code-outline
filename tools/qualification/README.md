@@ -34,6 +34,11 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.
 
+- `gate_b_evaluate.py` joins frozen labels with valid/malformed/incremental
+  probe receipts and reports per-language coverage, detection/localization,
+  intact-declaration recovery (strict 1-1 name/span/kind-family matching with
+  explicit denominators) and incremental invariants; it never runs the parser
+  or edits frozen data.
 - `selftest.py` runs deterministic tooling checks for CRLF/UTF-8 byte-offset
   preservation, label diffing and basic oracle valid/invalid separation before
   a reserve split is materialized or consumed.
