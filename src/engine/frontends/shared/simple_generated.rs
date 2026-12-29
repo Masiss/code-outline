@@ -63,6 +63,10 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
     fn declaration_lowering() -> Option<&'static dyn DeclarationLowering> {
         None
     }
+    /// Language-owned roles for the shared structural body post-pass.
+    fn structural_language() -> Option<&'static dyn super::structural::StructuralLanguage> {
+        None
+    }
     /// Synthetic type wrapper used only to recover member declarations when a
     /// grammar entry accepts whole compilation units but not bare members.
     fn recovery_member_wrapper() -> Option<(&'static str, &'static str)> {
@@ -208,6 +212,16 @@ pub(super) fn parse_item<L: SimpleGeneratedLanguage>(
     };
     outcome =
         super::simple_recovery::finalize_with_recovery::<L>(plan, source, raw, budget, outcome)?;
+    if plan == ParsePlan::FullSyntax
+        && outcome.status == crate::engine::diagnostics::ParseStatus::Complete
+        && outcome.diagnostics.is_empty()
+        && outcome.ambiguity.is_none()
+        && let Some(language) = L::structural_language()
+    {
+        let base = raw.first().map_or(0, |token| token.span.start);
+        outcome.node =
+            super::structural::transform_tree(source, artifacts.spec, outcome.node, base, language);
+    }
     if plan != ParsePlan::FullSyntax {
         let base = raw.first().map_or(0, |token| token.span.start);
         outcome.node = project_cut_fields_with_token_ranges(
@@ -277,13 +291,44 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
         plan: ParsePlan,
         budget: &mut ParseBudget,
     ) -> Option<Result<DocumentParse, &'static str>> {
-        parse_generated_document_with(
+        let result = parse_generated_document_with(
             &SimpleDocumentLanguage::<L>::new(),
             source,
             tokens,
             plan,
             budget,
-        )
+        )?;
+        if plan == ParsePlan::FullSyntax
+            && let Some(language) = L::structural_language()
+        {
+            return Some(result.map(|mut document| {
+                if document.status == crate::engine::diagnostics::ParseStatus::Complete
+                    && document.diagnostics.is_empty()
+                    && document.ambiguity_forests.is_empty()
+                {
+                    let spec = L::artifacts().spec;
+                    let mut offset = 0u32;
+                    for child in &mut document.children {
+                        let width = match child {
+                            crate::engine::tree::GreenChild::Token(token) => token.width,
+                            crate::engine::tree::GreenChild::Node { node, .. } => node.width,
+                        };
+                        if let crate::engine::tree::GreenChild::Node { node, .. } = child {
+                            *node = super::structural::transform_tree(
+                                source,
+                                spec,
+                                std::sync::Arc::clone(node),
+                                offset,
+                                language,
+                            );
+                        }
+                        offset = offset.saturating_add(width);
+                    }
+                }
+                document
+            }));
+        }
+        Some(result)
     }
     fn document_validation_diagnostics(
         &self,

@@ -23,4 +23,10 @@ pub mod simple_generated;
 pub mod simple_recovery;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_scan;
+#[cfg(feature = "grammar-dev")]
+pub(crate) mod structural;
+#[cfg(feature = "grammar-dev")]
+mod structural_expr;
+#[cfg(feature = "grammar-dev")]
+mod structural_parse;
 pub(crate) mod varint;

@@ -67,6 +67,11 @@ impl SimpleGeneratedLanguage for JavaGenerated {
         Some(("class __Recovery {", "}"))
     }
 
+    fn structural_language()
+    -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
+        Some(&crate::engine::frontends::shared::structural::JAVA_LANGUAGE)
+    }
+
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
         Some(&declarations::JAVA_DECLARATION_LOWERING)
     }

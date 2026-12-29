@@ -994,16 +994,19 @@ until independent qualification (see gap matrix and owner decision).
 - Generated frontends are bounded subsets; Python remaining gaps include
   parenthesized context managers and some statement forms; JS/TS remaining gaps
   include tagged templates and advanced TypeScript forms (labels and structured JSX are now covered); Go is complete on its frozen corpus
-  but channels/select/generics remain explicitly bounded, and C/C++/Java/C#
-  bodies/headers remain balanced-token subsets without schema-field declaration
-  names (declaration facts are lowered by language-owned token-header modules).
-  Member facts exist for Rust fields/variants, C/C++/Java/C# enum constants and
-  Java/C# record components, and Python direct module/class assignments, but
-  C/C++/Java/C#/Rust member bodies remain flattened token lists (not queryable
-  schema member nodes), and Python control-flow-nested/chained/destructuring
+  but channels/select/generics remain explicitly bounded. C/C++/Java/C#
+  headers/declarations retain language-owned token-header lowering; a shared
+  structural body post-pass upgrades clean common statements/expressions into
+  schema nodes for C/C++/Java/C#/Rust with language-owned keyword/node roles and
+  lossless fallback to balanced groups for unsupported shapes. Member/body
+  syntax beyond that bounded structural subset remains grouped/not a full
+  compiler AST. Member facts exist for Rust fields/variants, C/C++/Java/C# enum
+  constants and Java/C# record components, and Python direct module/class
+  assignments, and Python control-flow-nested/chained/destructuring
   assignments remain bindings rather than declarations. Vue/Svelte
-  template markup is structured shared component markup; style bodies remain
-  bounded opaque/unqualified region descriptors, not a structured declaration
+  template markup is structured shared component markup; CSS-family style
+  regions parse into structured style nodes, while unsupported dialects remain
+  explicit descriptors. This is not a structured declaration
   source.
   Language-breadth campaign evidence is in
   [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);

@@ -80,6 +80,11 @@ impl SimpleGeneratedLanguage for CGenerated {
         diagnostics
     }
 
+    fn structural_language()
+    -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
+        Some(&crate::engine::frontends::shared::structural::C_LANGUAGE)
+    }
+
     fn declaration_lowering() -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
         Some(&declarations::C_DECLARATION_LOWERING)
     }

@@ -996,3 +996,103 @@ fn go_generic_grouped_params_and_trailing_commas_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_statements_and_expressions_across_braced_frontends() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str, &[&str], &[&str])] = &[
+        (
+            "c-generated",
+            "int f(int x) { if (x > 1) { return x + 2; } else { return 0; } }\n",
+            &["if_statement", "return_statement", "binary_expression"],
+            &["if_statement", "return_statement"],
+        ),
+        (
+            "cpp-generated",
+            "int f(int x) { if (x > 1) { return x + 2; } else { return 0; } }\n",
+            &["if_statement", "return_statement", "binary_expression"],
+            &["if_statement", "return_statement"],
+        ),
+        (
+            "java-generated",
+            "class A { int f(int x) { while (x > 0) { x = x - 1; } return x; } }\n",
+            &[
+                "while_statement",
+                "return_statement",
+                "binary_expression",
+                "assignment_expression",
+            ],
+            &["while_statement", "return_statement"],
+        ),
+        (
+            "csharp-generated",
+            "class A { int F(int x) { if (x > 1) { return x + 2; } return 0; } }\n",
+            &["if_statement", "return_statement", "binary_expression"],
+            &["if_statement", "return_statement"],
+        ),
+        (
+            "rust-generated",
+            "fn f(x: i32) -> i32 { if x > 1 { return x + 2; } else { return 0; } }\n",
+            &["if_expression", "return_expression", "binary_expression"],
+            &["if_expression", "return_expression"],
+        ),
+    ];
+    for (language, source, structured, distinct) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        let node_id = |name: &str| {
+            frontend
+                .spec()
+                .node_kinds
+                .iter()
+                .find(|kind| kind.name == name)
+                .map(|kind| kind.id)
+                .unwrap_or_else(|| panic!("{language}: missing node kind {name}"))
+        };
+        for name in *structured {
+            let captures = query(
+                &result.tree,
+                &SyntaxQuery::single(Pattern::node(node_id(name)).with_capture("node")),
+            );
+            assert!(!captures.is_empty(), "{language}: expected {name}");
+        }
+        let mut found_distinct = 0usize;
+        for name in *distinct {
+            let captures = query(
+                &result.tree,
+                &SyntaxQuery::single(Pattern::node(node_id(name)).with_capture("node")),
+            );
+            if !captures.is_empty() {
+                found_distinct += 1;
+            }
+        }
+        assert_eq!(found_distinct, distinct.len(), "{language}");
+    }
+
+    let unsupported = "int f(int x) { switch (x) { case 1: return 1; default: return 0; } }\n";
+    let frontend = find("c-generated").expect("frontend");
+    let result = parse(
+        frontend,
+        unsupported,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    result.tree.validate_lossless(unsupported).unwrap();
+    result.tree.validate_schema(frontend.spec()).unwrap();
+}

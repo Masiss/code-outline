@@ -277,3 +277,11 @@ sha256 `a1d99dbdff0c12b3a6b0585f830bfb7b1deb8b0e41b350e39dbf5fb6991fdd11`). Froz
 TypeScript and Vue; C# 119/120; Svelte 119/120; Go 119/120; C++ 119/120; C
 116/120. Malformed 660/660; incremental 600/600 per language; all lossless/schema
 valid. No B/C/D/E/F/G PASS claimed.
+
+### Structural body-depth development step (post-focus adjustment)
+
+Shifted development priority from valid-coverage counts toward structural parser depth for the generated brace frontends. A shared post-pass in `src/engine/frontends/shared/structural*.rs` now upgrades common JavaScript-family/C++/Java/C#/Rust bodies from balanced token groups into structured statements/expressions: if/else, while, for, return/throw/break/continue, expression/local-declaration statements, precedence binary/assignment/unary/conditional expressions, calls/member/indexing, and identifier/literal nodes. Language-owned role maps select schema node names and keyword/header/operator policies (Rust maps to its existing expression kinds); unsupported or malformed bodies retain their original lossless grouped form, preserving recovery and schema validity.
+
+Exposed frozen B valid corpus used only as development/regression evidence (not formal holdout): files with at least one structured body node are c 114/120, cpp 108/120, java 107/120, csharp 92/120, rust 87/120 (structured node occurrences 26,568 / 25,650 / 11,415 / 7,685 / 9,250). This is an incremental structural coverage measure, not a formal construct-label or parser-depth PASS; fallback token groups remain for unsupported constructs such as switch/try/patterns.
+
+Verification on current source: `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-structural.log` sha256 `3604b323643b159281c4e109f4a20d2300d59855866c9aaf3e9959d4f458dc3e`); frozen B preflight remains valid clean 120/120 for Python/JS/Java/Rust/TS/Vue, 119/120 for C#/Svelte/Go/C++, 116/120 for C; malformed 660/660 and incremental 600/600 per language preserved. No formal holdout reserve was consumed; formal B/C/D/E/F/G remain NOT MEASURED/OPEN.

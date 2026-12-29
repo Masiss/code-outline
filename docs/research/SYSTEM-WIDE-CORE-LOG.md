@@ -5184,3 +5184,13 @@ elided composite keys (valid clean 111→119/120); C++ gains macro-line trivia,
 (104→119/120). Both meet the >=99% valid threshold; C remains 116/120. Malformed
 660/660 and incremental 600/600 per language preserved; canonical check exits 0
 (receipt sha256 `a1d99dbdff0c12b3a6b0585f830bfb7b1deb8b0e41b350e39dbf5fb6991fdd11`). No B/C/D/E/F/G PASS.
+
+### Wave 8 structural body-depth step (2026-12-28)
+
+Focused development on structural parsing depth: shared post-pass adds structured
+statements/expressions to clean C/C++/Java/C#/Rust bodies with language-owned
+keyword/schema roles and lossless fallback for unsupported shapes. Exposed
+preflight files with structured nodes: c 114/120, cpp 108/120, java 107/120,
+csharp 92/120, rust 87/120. Frozen preflight invariant counts unchanged;
+canonical `tools/check.sh` exits 0 (receipt sha256 `3604b323643b159281c4e109f4a20d2300d59855866c9aaf3e9959d4f458dc3e`). No formal holdout
+consumed; no B/C/D/E/F/G PASS.
