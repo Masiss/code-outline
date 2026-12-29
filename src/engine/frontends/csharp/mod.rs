@@ -56,6 +56,10 @@ impl SimpleGeneratedLanguage for CSharpGenerated {
         )
     }
 
+    fn session_checkpoints_enabled() -> bool {
+        true
+    }
+
     fn local_validation_policy()
     -> Option<crate::engine::frontends::shared::decl_validate::LocalValidationPolicy> {
         Some(

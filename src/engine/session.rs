@@ -117,6 +117,7 @@ impl IncrementalSession {
             .map_err(EngineError::InvalidTokenStream)?;
         let mut empty = ReuseCandidates::new();
         let mut parser_state = frontend.open_session_state();
+        let structural_cache = Arc::new(std::sync::Mutex::new(StructuralBlockCache::default()));
         let outcome = parse_lexed_module_with_state(
             frontend,
             &source,
@@ -127,6 +128,7 @@ impl IncrementalSession {
             &mut empty,
             parser_state.as_deref_mut(),
             None,
+            Some(Arc::clone(&structural_cache)),
         )?;
         let result = outcome.result;
         Ok(Self {
@@ -146,7 +148,7 @@ impl IncrementalSession {
             last_fallback_reason: None,
             last_lex_converged: true,
             parser_state,
-            structural_cache: Arc::new(std::sync::Mutex::new(StructuralBlockCache::default())),
+            structural_cache,
         })
     }
 
@@ -389,7 +391,10 @@ impl IncrementalSession {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
             };
-            let localized = if fallback_reason.is_none() && !force_fresh {
+            let localized = if fallback_reason.is_none()
+                && !force_fresh
+                && (self.parser_state.is_none() || conservative_reparse)
+            {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -404,6 +409,9 @@ impl IncrementalSession {
                 None
             };
             if let Some(result) = localized {
+                if conservative_reparse && let Some(state) = self.parser_state.as_mut() {
+                    state.reset();
+                }
                 result
             } else {
                 if conservative_reparse && fallback_reason.is_none() {
@@ -470,6 +478,7 @@ impl IncrementalSession {
                     &mut candidates,
                     state_for_parse,
                     cancel.cloned(),
+                    Some(Arc::clone(&self.structural_cache)),
                 ) {
                     Ok(outcome) => outcome,
                     Err(error) => {
@@ -506,6 +515,7 @@ impl IncrementalSession {
                 &mut fresh_candidates,
                 None,
                 cancel.cloned(),
+                Some(Arc::clone(&self.structural_cache)),
             ) {
                 Ok(outcome) => outcome,
                 Err(error) => {

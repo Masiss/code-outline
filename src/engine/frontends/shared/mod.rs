@@ -22,6 +22,8 @@ pub mod recovery_tokens;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_generated;
 #[cfg(feature = "grammar-dev")]
+pub(crate) mod simple_generated_adapter;
+#[cfg(feature = "grammar-dev")]
 pub mod simple_recovery;
 #[cfg(feature = "grammar-dev")]
 pub mod simple_scan;

@@ -978,11 +978,14 @@ reverted per frozen criteria. Receipt:
   unchanged method/function bodies as atomic structural nodes. Shared generated
   C/C++/Java/C#/Rust validation has a conservative local fast path around edits
   (full fallback for preprocessor/bracket/`@`/line-sensitive changes), alongside
-  Go's local validation path. Exposed `b` Gate E final incremental p50 ratios:
-  C 1.12, C++ 0.84, C# 1.53, Go 2.64, Java 2.85, JS 0.85, Python 0.37, Rust
-  0.90, Svelte 0.20, TS 0.42, Vue 0.47, with fresh equivalence 600/600 all
+  Go's local validation path. Generated-entry checkpoint session state was
+  re-enabled only for C++/C#/Java/Rust (verified open-tree parity 120/120 and
+  holdout 600/600; C excluded due item/whole-document divergence), wired with
+  the structural block cache. Exposed `b` Gate E final incremental p50 ratios:
+  C 0.91, C++ 0.83, C# 1.50, Go 2.77, Java 2.46, JS 0.90, Python 0.40, Rust
+  0.93, Svelte 0.21, TS 0.44, Vue 0.47, with fresh equivalence 600/600 all
   languages (receipt `.cache/review-gate-e-compare-b-final.json` sha256
-  `1740359b9ae2929cce359a05151e9d090b56f38a3d0e56db84091e08b4550a80`).
+  `6ec1483647f08846bc2f941e6da7f576bdb4a04428b3816cd7e27961cdd4c542`).
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

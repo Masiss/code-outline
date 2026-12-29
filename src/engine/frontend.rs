@@ -409,6 +409,7 @@ pub(crate) fn parse_lexed_module(
         candidates,
         None,
         None,
+        None,
     )
 }
 
@@ -423,6 +424,9 @@ pub(crate) fn parse_lexed_module_with_state(
     candidates: &mut ReuseCandidates,
     mut state: Option<&mut (dyn crate::engine::session_state::SessionParseState + '_)>,
     cancel: Option<CancelToken>,
+    structural_cache: Option<
+        std::sync::Arc<std::sync::Mutex<crate::engine::budget::StructuralBlockCache>>,
+    >,
 ) -> Result<ParseOutcome, EngineError> {
     let _event_buffer_scope = crate::engine::events::EventBufferPoolGuard::new();
     let spec = frontend.spec();
@@ -433,6 +437,9 @@ pub(crate) fn parse_lexed_module_with_state(
         return Err(EngineError::SourceTooLarge);
     }
     let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel);
+    if let Some(cache) = structural_cache {
+        budget.set_structural_block_cache(cache);
+    }
     budget.inspect(source.len() as u64);
     budget.record_lex_bytes(bytes_lexed);
 

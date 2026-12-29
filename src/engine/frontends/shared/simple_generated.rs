@@ -81,6 +81,9 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
     fn local_validation_policy() -> Option<super::decl_validate::LocalValidationPolicy> {
         None
     }
+    fn session_checkpoints_enabled() -> bool {
+        false
+    }
 }
 pub(crate) struct SimpleGeneratedFrontend<L: SimpleGeneratedLanguage> {
     marker: PhantomData<fn() -> L>,
@@ -104,7 +107,7 @@ fn is_cut<L: SimpleGeneratedLanguage>(
             .any(|name| artifacts.node_kind(name) == parent)
 }
 
-fn map_tokens_with(
+pub(crate) fn map_tokens_with(
     artifacts: &GeneratedArtifacts,
     source: &str,
     tokens: &[LosslessToken],
@@ -116,7 +119,7 @@ fn map_terminal(artifacts: &GeneratedArtifacts, source: &str, token: LosslessTok
     token_mapping::map_token_with(artifacts, token, source, |_, _| None)
 }
 
-pub(super) fn finalize_item<L: SimpleGeneratedLanguage>(
+pub(crate) fn finalize_item<L: SimpleGeneratedLanguage>(
     _plan: ParsePlan,
     mut outcome: BoundEntryOutcome,
 ) -> Result<BoundEntryOutcome, &'static str> {
@@ -139,7 +142,39 @@ pub(super) fn finalize_item<L: SimpleGeneratedLanguage>(
     }
 }
 
-pub(super) fn parse_item<L: SimpleGeneratedLanguage>(
+pub(crate) fn finalize_full_item<L: SimpleGeneratedLanguage>(
+    source: &str,
+    raw: &[LosslessToken],
+    budget: &mut ParseBudget,
+    outcome: BoundEntryOutcome,
+) -> Result<BoundEntryOutcome, &'static str> {
+    let artifacts = L::artifacts();
+    let mut outcome = super::simple_recovery::finalize_with_recovery::<L>(
+        ParsePlan::FullSyntax,
+        source,
+        raw,
+        budget,
+        outcome,
+    )?;
+    if outcome.status == crate::engine::diagnostics::ParseStatus::Complete
+        && outcome.diagnostics.is_empty()
+        && outcome.ambiguity.is_none()
+        && let Some(language) = L::structural_language()
+    {
+        let base = raw.first().map_or(0, |token| token.span.start);
+        outcome.node = super::structural::transform_tree(
+            source,
+            artifacts.spec,
+            outcome.node,
+            base,
+            language,
+            budget,
+        );
+    }
+    Ok(outcome)
+}
+
+pub(crate) fn parse_item<L: SimpleGeneratedLanguage>(
     source: &str,
     tokens: &[LosslessToken],
     start: usize,
@@ -258,6 +293,12 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
     }
     fn guarantees_tree_invariants(&self) -> bool {
         true
+    }
+    fn open_session_state(
+        &self,
+    ) -> Option<Box<dyn crate::engine::session_state::SessionParseState>> {
+        L::session_checkpoints_enabled()
+            .then(|| super::simple_generated_adapter::session_state::<L>())
     }
     fn declaration_lowering(&self) -> Option<&'static dyn DeclarationLowering> {
         L::declaration_lowering()

@@ -230,8 +230,7 @@ impl IncrementalSession {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return None;
         }
-        if self.parser_state.is_some()
-            || !lexed_diagnostics.is_empty()
+        if !lexed_diagnostics.is_empty()
             || !matches!(self.status, ParseStatus::Complete | ParseStatus::Recovered)
             || !self.ambiguity_forests.is_empty()
             || self.tree.root.token_count as usize != old_token_count

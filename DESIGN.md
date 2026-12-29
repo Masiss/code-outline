@@ -227,7 +227,11 @@ compiler fallback.
   capped at 512 blocks and 512 KiB of source width) so unchanged
   method/function bodies keep their transformed atomic subtree instead of being
   re-parsed and re-materialized on every edit; cached nodes contain relative
-  widths only and are position independent. Frontends with local validation
+  widths only and are position independent. Generated C++/C#/Java/Rust
+  sessions may use generated-entry prefix checkpoints inside top-level items
+  (structural block cache remains wired into the session parse budget); C
+  keeps localized item reuse because macro/declaration item-driver trees differ
+  from whole-document trees on exposed files. Frontends with local validation
   rules may provide an incremental validation fast path: Go scans only syntax
   pairs around the edit plus package/EOF anchors; shared generated C/C++/Java/
   C#/Rust validate around the edit and conservatively fall back to full
