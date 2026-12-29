@@ -5340,3 +5340,14 @@ malformed `1f4edb73...`, incremental `814f1249...`). Canonical `tools/check.sh`
 exits 0 (receipt `.cache/wave8/tools-check-c-family-member-names.log` sha256
 `624cb05a9dae6841641fd15b0e6a79b3e8334e0f28652182d6dc67b5907580b6`). No formal
 B/C/D/E/F/G PASS; reserve untouched.
+
+
+### Wave 8 C# delegate L2 parity (2026-12-29)
+
+C# delegate declarations now lower to Class facts with callable-name
+extraction, range/signature and queryable name nodes; full/summary parity
+regression added. Frozen B receipts unchanged (valid `463b94d8...`, malformed
+`1f4edb73...`, incremental `814f1249...`). Canonical `tools/check.sh` exits 0
+(receipt `.cache/wave8/tools-check-csharp-delegate.log` sha256
+`7787f63e359987d6c8e1513c8faa5de9b1f5fa7e39e91dfd2b1aa568dbf7086f`). No formal
+B/C/D/E/F/G PASS; reserve untouched.

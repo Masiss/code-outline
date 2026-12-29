@@ -546,3 +546,18 @@ retain parity. Frozen B receipts unchanged (`463b94d8...`, `1f4edb73...`,
 `.cache/wave8/tools-check-c-family-member-names.log` sha256
 `624cb05a9dae6841641fd15b0e6a79b3e8334e0f28652182d6dc67b5907580b6`). Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN; reserve remains absent/untouched.
+
+
+### C# delegate L2 declaration parity (2026-12-29)
+
+C# `delegate_declaration` lowering now emits a `Class` fact (matching the
+legacy C# outline kind) using callable-name extraction before the parameter list,
+with range/signature and a queryable schema name node. Regression
+`csharp_delegate_declaration_lowers_with_full_and_summary_parity` asserts exact
+fact kind/range/signature and full-vs-summary parity; the C-family name-node
+regression includes the delegate name. Frozen B receipts remain unchanged
+(`463b94d8...` valid, `1f4edb73...` malformed, `814f1249...` incremental).
+Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-csharp-delegate.log` sha256
+`7787f63e359987d6c8e1513c8faa5de9b1f5fa7e39e91dfd2b1aa568dbf7086f`). Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN; reserve absent/untouched.

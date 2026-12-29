@@ -158,7 +158,21 @@ fn walk(
             }
             Some(())
         }
-        "using_directive" | "delegate_declaration" | "block" => Some(()),
+        "delegate_declaration" => {
+            if let Some(name) = callable_name(header) {
+                let sig_end = signature_end(header, range.end);
+                push(
+                    out,
+                    DeclarationFactKind::Class,
+                    name.span,
+                    range,
+                    Span::new(start, sig_end),
+                    parent,
+                );
+            }
+            Some(())
+        }
+        "using_directive" | "block" => Some(()),
         _ => descend(spec, source, node, base, parent, out),
     }
 }
@@ -209,6 +223,10 @@ pub(super) fn node_name_spans(
                     .zip(path.last())
                     .map(|(first, last)| Span::new(first.span.start, last.span.end))
             })
+            .into_iter()
+            .collect(),
+        "delegate_declaration" => callable_name(header)
+            .map(|token| token.span)
             .into_iter()
             .collect(),
         "class_declaration"

@@ -1373,7 +1373,7 @@ fn c_family_declaration_name_nodes_are_queryable_and_lossless() {
         ),
         (
             "csharp-generated",
-            "namespace Demo.Inventory;\nclass Store { int count; void Add(int v) {} int Total { get; } }\nenum Status { Ready, Busy = 2 }\nrecord Item(string Name, int Size);\n",
+            "namespace Demo.Inventory;\nclass Store { int count; void Add(int v) {} int Total { get; } }\nenum Status { Ready, Busy = 2 }\nrecord Item(string Name, int Size);\npublic delegate void Complete(int code);\n",
             &[
                 "Demo.Inventory",
                 "Store",
@@ -1386,6 +1386,7 @@ fn c_family_declaration_name_nodes_are_queryable_and_lossless() {
                 "Item",
                 "Name",
                 "Size",
+                "Complete",
             ],
         ),
     ];
@@ -1438,4 +1439,46 @@ fn c_family_declaration_name_nodes_are_queryable_and_lossless() {
             );
         }
     }
+}
+
+#[cfg(all(feature = "application", feature = "grammar-dev"))]
+#[test]
+fn csharp_delegate_declaration_lowers_with_full_and_summary_parity() {
+    use code_outline::application::{AppSymbolKind, ApplicationRuntime, RuntimeLimits};
+    use std::sync::Arc;
+    let source = "namespace Demo;\npublic delegate void Complete(int code);\n";
+    let mut runtime = ApplicationRuntime::new(RuntimeLimits::default());
+    let opened = runtime.open(Language::CSharp, source).unwrap();
+    let declarations = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    let delegate = declarations
+        .iter()
+        .find(|declaration| declaration.name == "Complete")
+        .expect("delegate fact");
+    assert_eq!(delegate.kind, AppSymbolKind::Class);
+    assert_eq!(
+        &source[delegate.range.start as usize..delegate.range.end as usize],
+        "public delegate void Complete(int code);"
+    );
+    let mut summary = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = summary
+        .open_shared_with_declaration_lowering(Language::CSharp, Arc::from(source))
+        .unwrap();
+    let artifact = summary
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("csharp summary lowering");
+    let lowered = artifact
+        .declarations
+        .iter()
+        .find(|declaration| {
+            &source[declaration.name.start() as usize..declaration.name.end() as usize]
+                == "Complete"
+        })
+        .expect("summary delegate fact");
+    assert_eq!(lowered.range.start(), delegate.range.start);
+    assert_eq!(lowered.range.end(), delegate.range.end);
+    assert_eq!(lowered.signature.start(), delegate.signature_range.start);
+    assert_eq!(lowered.signature.end(), delegate.signature_range.end);
 }
