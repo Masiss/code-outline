@@ -730,3 +730,20 @@ fn csharp_record_struct_and_class_declarations_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn javascript_leading_empty_statement_parses_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("javascript").expect("frontend");
+    let source = ";(function () {\n  'use strict';\n  return 1;\n})();\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}

@@ -5108,3 +5108,9 @@ to satisfy the file-size budget and aligned Go tests with disabled stateful
 checkpoints. Canonical `tools/check.sh` exits 0 (log sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B
 valid Go 107/120, C# 87/120, TS 105/120; malformed 660/660; incremental 600/600
 per language. No B/C/D/E/G PASS.
+
+### Wave 8 JavaScript empty statement step (2026-12-28)
+
+Top-level leading `;` statements now parse clean rather than as recovery;
+JavaScript valid clean rises 110→120/120. Malformed 660/660 and incremental
+600/600 changes unchanged; receipts updated. No B/C/D/E/G PASS.

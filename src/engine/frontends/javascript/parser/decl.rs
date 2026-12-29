@@ -36,9 +36,8 @@ impl<'a> JsParser<'a> {
             }
             "@" => self.parse_decorated_top(buffer, budget),
             ";" => {
-                self.open(buffer, budget, ERROR, 0, NodeFlags::TOP_ITEM);
+                self.open(buffer, budget, EXPRESSION_STATEMENT, 0, NodeFlags::TOP_ITEM);
                 self.consume(buffer, budget);
-                self.recover_here(buffer, budget, DiagnosticKind::UnexpectedToken);
                 self.close(buffer);
             }
             "}" | ")" | "]" => self.parse_error_top(buffer, budget),
