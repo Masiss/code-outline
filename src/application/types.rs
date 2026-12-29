@@ -513,7 +513,9 @@ pub struct RuntimeStats {
     pub estimated_tree_bytes: usize,
     /// Estimated lexical token/checkpoint/state storage retained by open documents.
     pub estimated_lex_bytes: usize,
-    /// Sum of source/tree/lex retained estimates for open documents.
+    /// Estimated declaration-fact storage retained by diagnostic summaries.
+    pub estimated_facts_bytes: usize,
+    /// Sum of source/tree/lex/facts retained estimates for open documents.
     pub estimated_retained_bytes: usize,
 }
 

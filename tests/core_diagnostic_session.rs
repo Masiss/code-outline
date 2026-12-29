@@ -539,3 +539,28 @@ fn edit_with_source_adopts_caller_arc_and_rejects_mismatched_source() {
     assert!(Arc::ptr_eq(&full.source(), &after));
     assert_eq!(full.revision(), 2);
 }
+
+#[test]
+fn summary_memory_stats_account_for_declaration_facts_across_edits() {
+    use std::sync::Arc;
+    let frontend = js();
+    let source = "export function alpha(x) { return x + 1; }\nconst value = 2;\n";
+    let mut session = DiagnosticSession::open_shared_collecting_declarations(
+        frontend,
+        ParsePlan::FullSyntax,
+        Arc::from(source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let before = session.memory_stats();
+    assert!(before.declaration_facts >= 2);
+    assert!(before.declaration_fact_bytes > 0);
+    assert!(before.estimated_retained_bytes >= before.declaration_fact_bytes);
+    let start = source.find("alpha").unwrap() as u32;
+    let edit = Edit::new(start, start + 5, "omega");
+    session.apply_edit(edit).unwrap();
+    let after = session.memory_stats();
+    assert!(after.declaration_facts >= 2);
+    assert!(after.declaration_fact_bytes > 0);
+    assert!(after.estimated_retained_bytes >= after.declaration_fact_bytes);
+}

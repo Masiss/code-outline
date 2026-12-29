@@ -392,3 +392,21 @@ C# 784/794 (0.92), Go 1505/1505 (0.99), Java 459/479 (0.91), JavaScript
 (0.97), TypeScript 452/608 (0.95), Vue 166/173 (0.95). Svelte/Vue/JS
 declaration precision/recall improved materially; Gate B remains OPEN on the
 residual declaration dimensions and `reserve-formal` has not been measured.
+
+## 14. TypeScript/Core declaration classification policy (2026-12-30)
+
+When a clean Core parse/lowering yields declaration facts, Core is authoritative
+for declaration kind, name, range and signature in the artifact pipeline; legacy
+`parse_outline` is a fallback for unsupported/dirty/opaque inputs only. Exposed
+probe differences are resolved by this rule rather than by forcing legacy parity:
+- `const gc = runInNewContext('gc') as () => void` is `Value` in Core (the
+  initializer is a cast expression) versus legacy `Function`; Core classification
+  is retained as the semantic owner decision.
+- Class field generic arrow `x = <U>(a: U) => { ... }` is expected to be a
+  `Function` fact; Core currently emits `Value` while legacy emits `Function`.
+  This is tracked as a Core parser/lowering gap to fix, not a reason to fall back
+  globally to legacy.
+Artifact consumers must treat `ParseResult.coverage_uncertain` (and runtime
+status/diagnostics) as explicit uncertainty; legacy fallback artifacts are
+marked uncertain whenever the Core snapshot is not Complete or has diagnostics.
+Formal qualification still requires independent reserve confirmation.

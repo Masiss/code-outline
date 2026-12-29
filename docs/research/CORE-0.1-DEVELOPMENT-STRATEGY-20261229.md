@@ -254,3 +254,25 @@ Closed the first evidenced gaps from slice 1:
 Vertical slice 1b canonical verification: `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-vertical-borrow-coverage.log` sha256
 `3cd58520c39363dc74311998e51ddbd1dfd7d22f71bc540c862a5377ab444b64`).
+
+### 2026-12-29 — Retained-memory accounting for summary facts
+
+Split `DiagnosticSession::memory_stats` into `session/diagnostic/memory.rs`
+(keeping `diagnostic.rs` under the 600-line band) and added explicit
+`declaration_facts` count + `declaration_fact_bytes` logical retained estimate;
+runtime `RuntimeStats` now exposes `estimated_facts_bytes` and includes it in
+`estimated_retained_bytes`, clearing to zero on close. Regressions
+`summary_memory_stats_account_for_declaration_facts_across_edits` and
+`diagnostics_runtime_stats_account_for_fact_bytes_and_close_clears_them` pass.
+
+Development probe on exposed reserve-qual JS/TS/Python (`.cache/wave8/memory-probe.json`
+sha256 `7d51797bd8c1ca0f1b3ba3aac3955db92b8f735eaa9eacd5b4eab5db5b543025`):
+JS avg facts `3.52` / `328 B` (max `1792 B`, avg total `24,113 B`); Python avg
+`24.63` / `1,579 B` (max `12,544 B`, avg total `45,083 B`); TS avg `4.78` /
+`410 B` (max `1792 B`, avg total `12,277 B`); after valid rename edits retained
+fact bytes stay in the same order (JS `335 B`, Python `1,933 B`, TS `433 B`).
+This is logical retained accounting on exposed files, not formal measured RSS.
+
+Retained-memory slice canonical verification: `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-vertical-memory.log` sha256
+`f7eaf7f0d04690d1fbbf684e2f5a9d9fe8892c437076f152d51ddcc6faae423a`).

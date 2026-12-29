@@ -6,6 +6,7 @@ impl ApplicationRuntime {
     pub fn stats(&self) -> RuntimeStats {
         let mut estimated_tree_bytes = 0usize;
         let mut estimated_lex_bytes = 0usize;
+        let mut estimated_facts_bytes = 0usize;
         for entry in self.documents.values() {
             match &entry.backend {
                 Backend::Core(session) => {
@@ -25,6 +26,8 @@ impl ApplicationRuntime {
                         .saturating_add(stats.lex_token_capacity_bytes)
                         .saturating_add(stats.lex_checkpoint_bytes)
                         .saturating_add(stats.lex_state_bytes);
+                    estimated_facts_bytes =
+                        estimated_facts_bytes.saturating_add(stats.declaration_fact_bytes);
                 }
                 Backend::Outline { .. } => {}
             }
@@ -34,10 +37,12 @@ impl ApplicationRuntime {
             live_source_bytes: self.live_source_bytes,
             estimated_tree_bytes,
             estimated_lex_bytes,
+            estimated_facts_bytes,
             estimated_retained_bytes: self
                 .live_source_bytes
                 .saturating_add(estimated_tree_bytes)
-                .saturating_add(estimated_lex_bytes),
+                .saturating_add(estimated_lex_bytes)
+                .saturating_add(estimated_facts_bytes),
         }
     }
 }

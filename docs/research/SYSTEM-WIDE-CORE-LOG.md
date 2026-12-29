@@ -5549,3 +5549,12 @@ and recovered-then-repaired sessions; helper attempts runtime artifacts for all
 languages including generated and mixed Vue/Svelte before legacy fallback. Three
 new regressions pass; helper default protocol 47/47. Canonical verification
 pending; remaining memory/grammar-dev-profile/TS classification gaps recorded.
+
+### Retained-memory accounting for summary declaration facts (2026-12-29)
+
+Diagnostic summary memory stats now report retained declaration facts count
+and bytes and runtime stats include them in total retained estimates; split
+memory accounting into its own submodule. Added memory/churn regressions; exposed
+logical probe shows facts are a modest fraction of retained summary storage
+(avg ~0.3–1.6 KiB/file, max 12.5 KiB) and remain stable in order after valid
+edits. Development logical evidence only; no formal gate PASS.

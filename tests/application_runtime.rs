@@ -603,3 +603,34 @@ fn core_declaration_cache_reuses_parse_and_invalidates_on_edit() {
         Err(ApplicationError::StaleRevision { .. })
     ));
 }
+
+#[test]
+fn diagnostics_runtime_stats_account_for_fact_bytes_and_close_clears_them() {
+    use std::sync::Arc;
+    let source = "export function alpha(x) { return x + 1; }\nconst value = 2;\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(source))
+        .unwrap();
+    let before = runtime.stats();
+    assert!(before.estimated_facts_bytes > 0);
+    assert!(
+        before.estimated_retained_bytes >= before.live_source_bytes + before.estimated_facts_bytes
+    );
+    let start = source.find("alpha").unwrap() as u32;
+    let updated = runtime
+        .apply_edit(
+            opened.document_id,
+            opened.revision,
+            Edit::new(start, start + 5, "omega"),
+        )
+        .unwrap();
+    let after_edit = runtime.stats();
+    assert!(after_edit.estimated_facts_bytes > 0);
+    runtime
+        .close(updated.document_id, updated.revision)
+        .unwrap();
+    let closed = runtime.stats();
+    assert_eq!(closed.estimated_facts_bytes, 0);
+    assert_eq!(closed.estimated_retained_bytes, 0);
+}
