@@ -15,9 +15,9 @@ pinned independent oracle diagnostics already recorded in the manifest:
 - normalized error location (byte offsets) and intact prefix/suffix regions;
 - oracle invalid diagnostics.
 
-Intact-declaration labels require an independent declaration extractor; until
-the owner freezes one, those labels are emitted with an explicit
-NOT_MEASURED status rather than being guessed from DS output.
+Intact-declaration labels are extracted with pinned Tree-sitter grammars via
+`tree_sitter_declarations.py` (independent of DS output); owner acceptance of
+the extractor/matching rule remains part of formal qualification.
 """
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from tree_sitter_declarations import (  # noqa: E402
+    TreeSitterDeclarations,
+    declaration_extractor_pin,
+)
 ROOT = HERE.parents[1]
 CONTRACT = ROOT / "docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md"
 DEFAULT_MANIFEST = ROOT / ".cache/wave8/holdout/b"
@@ -289,7 +294,8 @@ def source_diff(valid: str, malformed: str) -> tuple[int, int, int]:
     return prefix, mutation_end, suffix
 
 
-def freeze(manifest_dir: pathlib.Path) -> dict:
+def freeze(manifest_dir: pathlib.Path, tslib_dir: pathlib.Path | None = None) -> dict:
+    extractor = TreeSitterDeclarations(tslib_dir)
     valid_path = manifest_dir / "valid-manifest.json"
     malformed_path = manifest_dir / "malformed-manifest.json"
     incremental_path = manifest_dir / "incremental-manifest.json"
@@ -319,6 +325,7 @@ def freeze(manifest_dir: pathlib.Path) -> dict:
             if not item_inventory:
                 item_inventory = {"plain_source": 1}
             item["_inventory"] = item_inventory
+            item["_declarations"] = extractor.extract_declarations(language, data)
 
     source_text_cache: dict[str, str] = {}
     label_languages: dict[str, dict] = {}
@@ -341,9 +348,35 @@ def freeze(manifest_dir: pathlib.Path) -> dict:
                 raise RuntimeError(f"malformed file hash mismatch: {malformed_path}")
             malformed_text = malformed_data.decode("utf-8")
             valid_text = source_text_cache[valid_path_rel]
+            valid_len = len(valid_text.encode("utf-8"))
+            malformed_len = len(malformed_data)
             prefix, mutation_end, suffix = source_diff(valid_text, malformed_text)
             error_range = mutation_error_range(entry.get("label", {}), valid_text, malformed_text)
-            malformed_len = len(malformed_data)
+            intact_declarations = []
+            for declaration in counterpart.get("_declarations", []):
+                if declaration["end"] <= prefix:
+                    intact_declarations.append(
+                        {
+                            **declaration,
+                            "side": "prefix",
+                            "malformed_start": declaration["start"],
+                            "malformed_end": declaration["end"],
+                            "malformed_name_start": declaration["name_start"],
+                            "malformed_name_end": declaration["name_end"],
+                        }
+                    )
+                elif declaration["start"] >= valid_len - suffix:
+                    delta = malformed_len - valid_len
+                    intact_declarations.append(
+                        {
+                            **declaration,
+                            "side": "suffix",
+                            "malformed_start": declaration["start"] + delta,
+                            "malformed_end": declaration["end"] + delta,
+                            "malformed_name_start": declaration["name_start"] + delta,
+                            "malformed_name_end": declaration["name_end"] + delta,
+                        }
+                    )
             malformed_entries.append(
                 {
                     "path": entry["path"],
@@ -372,8 +405,9 @@ def freeze(manifest_dir: pathlib.Path) -> dict:
                         {"start": mutation_end, "end": malformed_len},
                     ],
                     "intact_declaration_labels": {
-                        "status": "NOT_MEASURED",
-                        "reason": "independent_declaration_extractor_not_frozen",
+                        "status": "FROZEN",
+                        "extractor": "tree_sitter_declarations",
+                        "declarations": intact_declarations,
                     },
                 }
             )
@@ -392,6 +426,7 @@ def freeze(manifest_dir: pathlib.Path) -> dict:
                     "stratum": item["stratum"],
                     "oracle_status": item.get("oracle", {}).get("status", "unknown"),
                     "constructs": item.pop("_inventory"),
+                    "declarations": item.pop("_declarations"),
                 }
             )
         aggregate: dict[str, int] = {}
@@ -411,7 +446,8 @@ def freeze(manifest_dir: pathlib.Path) -> dict:
             "malformed": sha256_file(malformed_path),
             "incremental": sha256_file(incremental_path),
         },
-        "label_source": "frozen manifests + source bytes + pinned oracle diagnostics (no DS output)",
+        "label_source": "frozen manifests + source bytes + pinned oracle diagnostics + pinned Tree-sitter declaration ASTs (no DS output)",
+        "declaration_extractor_pin": declaration_extractor_pin(extractor),
         "valid_construct_inventory": valid_inventory,
         "recovery_labels": label_languages,
         "incremental": {
@@ -448,9 +484,15 @@ def main(argv: list[str]) -> int:
         default=None,
         help="labels output path (default: <manifest-dir>/gate-b-labels.json)",
     )
+    parser.add_argument(
+        "--tslib-dir",
+        type=pathlib.Path,
+        default=None,
+        help="directory containing pinned Tree-sitter grammar libraries",
+    )
     args = parser.parse_args(argv)
     out = args.out or (args.manifest_dir / "gate-b-labels.json")
-    doc = freeze(args.manifest_dir)
+    doc = freeze(args.manifest_dir, args.tslib_dir)
     if args.command == "freeze":
         write_json(out, doc)
         print(json.dumps({"labels": str(out), "sha256": sha256_file(out)}, indent=2))

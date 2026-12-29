@@ -17,11 +17,14 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   project references and currently returns explicit `abstain`.
 - `gate_b_labels.py freeze --manifest-dir <dir> --out <file>` freezes
   deterministic Gate B construct inventory and recovery labels from manifest
-  metadata, source bytes and pinned oracle diagnostics only (no DS output);
-  `verify` checks a frozen file against recomputation. Intact-declaration labels
-  remain explicitly `NOT_MEASURED` until an independent declaration extractor is
-  frozen. Run it only on the intended exposed/reserve split directory; reserve
-  manifests are never touched by default.
+  metadata, source bytes, pinned oracle diagnostics and independent pinned
+  Tree-sitter declaration ASTs (no DS output); `verify` checks a frozen file
+  against recomputation. `tree_sitter_declarations.py` loads pinned grammar
+  libraries (default `.cache/wave3/tslibs`, override `--tslib-dir`) and verifies
+  their SHA-256 against `ORACLE-PINS.json`; intact-declaration labels are
+  extracted independently and owner acceptance of the matching rule remains
+  part of formal qualification. Run only on the intended exposed/reserve split
+  directory; reserve manifests are never touched by default.
 - `HOLDOUT-SOURCES.json` is the frozen acquisition lock: 44 projects, 4 per
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.

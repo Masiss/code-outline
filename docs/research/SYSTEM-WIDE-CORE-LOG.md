@@ -5314,3 +5314,17 @@ extractor decision. Owner decision packet recorded at
 `docs/research/WAVE8-OWNER-DECISIONS-20261229.md` (C oracle abstain, Gate F
 package format, Gate B/C labels/reserve, Gate D/E/G contracts). No formal
 B/C/D/E/F/G PASS.
+
+
+### Wave 8 frozen Tree-sitter declaration extractor for Gate B/C (2026-12-29)
+
+`tools/qualification/tree_sitter_declarations.py` loads pinned Tree-sitter
+runtime/grammar libraries, verifies hashes against ORACLE-PINS, and extracts
+declaration labels independently (all 11 languages, Vue/Svelte script regions
+mapped). Gate B label harness now freezes per-valid declaration inventories and
+intact-declaration labels mapped through byte diffs (status FROZEN); exposed
+labels output sha256
+`ed72bfda7d612bb5775313910bdbadf8930ddd859619b6c6fe5565051791aeeb`, verify
+matches. Reserve remains absent/untouched; owner must accept extractor/matching
+rule and authorize a reserve split before formal Gate B/C. No formal
+B/C/D/E/F/G PASS.

@@ -18,8 +18,10 @@ threshold, oracle pin or the independent reserve.
   deterministic construct inventory + recovery labels from frozen manifests,
   source bytes and pinned oracle diagnostics without reading DS output. Exposed
   run output was written only under ignored `.cache/`; no reserve files touched.
-- Intact-declaration labels are explicitly marked `NOT_MEASURED` until an
-  independent declaration extractor is frozen (see §4).
+- Intact-declaration labels are now extracted independently with pinned
+  Tree-sitter grammars (`tools/qualification/tree_sitter_declarations.py`,
+  grammar hashes verified against `ORACLE-PINS.json`); owner acceptance of the
+  extractor/matching rule and reserve split remains pending (see §4).
 
 ## 2. C oracle-abstain source decision (Gate B)
 
@@ -67,18 +69,23 @@ The new label harness freezes:
 - malformed valid counterparts, exact contiguous mutation diff, normalized
   byte error location, intact prefix/suffix regions and pinned oracle
   diagnostics;
-- explicit `intact_declaration_labels.status = NOT_MEASURED` placeholder.
+- `intact_declaration_labels.status = FROZEN` with per-malformed-file intact
+  declarations mapped from the valid counterpart via byte diff and extracted by
+  pinned Tree-sitter grammars (independent of DS output; extractor pin records
+  implementation hash, grammar hashes and ORACLE-PINS hash).
 
 Owner decisions needed before formal Gate B/C:
-1. Freeze an independent declaration extractor/oracle family for intact
-   declaration precision/recall (and its normalization/matching rules).
+1. Accept the frozen Tree-sitter declaration extractor as the independent
+   declaration oracle family and confirm normalization/1-1 matching rules
+   (kind/name/span/owner). A different extractor requires a contract update.
 2. Freeze recovery localization tolerance (mutation point vs synchronization
    range) and judge rubric.
 3. Freeze Gate C positive/negative case acquisition and labeling procedure
    (≥100 positive and ≥100 distinct negative/ambiguous per tier per language,
    minimum 6,600 tier-case labels) and clean-edit set.
-4. Authorize independent reserve split acquisition/use timing. The reserve is
-   still untouched; exposed labels remain regression data only.
+4. Authorize/materialize an independent reserve split and its use timing. The
+   reserve is still untouched and absent; exposed labels remain regression data
+   only, and the harness must not be pointed at a reserve until owner approval.
 
 ## 5. Gate D/E/G decisions still required
 

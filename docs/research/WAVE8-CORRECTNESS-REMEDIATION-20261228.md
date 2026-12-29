@@ -506,3 +506,27 @@ prepared owner/contract decisions covering the remaining C oracle-abstain
 source, Gate F package format, independent declaration extractor, reserve split,
 Rust tuple-struct positional-field representation and Gate C/D/E/G frozen
 contracts. Formal B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### Frozen independent Tree-sitter declaration extractor for Gate B/C labels (2026-12-29)
+
+Added `tools/qualification/tree_sitter_declarations.py`, a ctypes wrapper over
+the pinned Tree-sitter runtime and grammars that verifies every loaded grammar
+library SHA-256 against `ORACLE-PINS.json` and extracts declaration labels
+(kind/name/declaration span/name span) without reading DS output. It covers all
+11 primary languages (Vue/Svelte script regions parsed as TypeScript with
+offset mapping). `gate_b_labels.py` now includes extractor pins, per-valid-file
+declaration inventories and per-malformed-file intact-declaration labels mapped
+from valid counterparts through the byte diff; intact labels status is
+`FROZEN`.
+
+Exposed development run only: labels output
+`.cache/wave8/labels/gate-b-labels.json` sha256
+`ed72bfda7d612bb5775313910bdbadf8930ddd859619b6c6fe5565051791aeeb`,
+verify recomputation matches. Counts: C 10,252 valid declarations / 5,279 intact
+malformed labels; C++ 12,176 / 9,049; Java 2,479 / 957; C# 4,369 / 1,398; Go
+3,799 / 1,772; Rust 4,469 / 1,859; JS 8,302 / 5,363; TS 3,137 / 1,287; Python
+4,645 / 2,310; Vue 633 / 267; Svelte 501 / 198. Owner acceptance of the
+extractor/matching rule and an owner-approved reserve split remain required for
+formal Gate B/C; no reserve manifest exists or was touched. Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN.
