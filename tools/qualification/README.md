@@ -41,6 +41,19 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.
 
+- `gate_d_preflight.py --probe <gate_preflight_probe receipt> [--labels
+  <frozen-label file>] --out <file> [--candidates-out <file>]` validates Gate D
+  frozen-label schema/manifest hashes, reports observed certain/uncertain finding
+  inventories and check-ON versus check-OFF timing (parse-only + snapshot versus
+  parse + snapshot + check only) from the same probe; parser-observed
+  candidates are explicitly marked non-independent and formal Gate D remains
+  NOT_MEASURED.
+- `examples/gate_e_core_probe.rs` plus `gate_e_compare.py --valid-manifest
+  <valid> --incremental-manifest <incremental> --core-probe <receipt> --out
+  <file>` measure Core full-parse and incremental-edit latency on the same files
+  and edit sequences as the pinned Tree-sitter baseline and report per-language
+  ratios. Structural query latency, peak memory, grammar coverage and error
+  recovery remain explicit NOT_MEASURED preflight dimensions.
 - `gate_b_evaluate.py` joins frozen labels with valid/malformed/incremental
   probe receipts and reports per-language coverage, detection/localization,
   intact-declaration recovery (1-1 normalized-name/span matching with explicit

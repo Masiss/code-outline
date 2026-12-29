@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Gate E exposed/development comparison preflight against pinned Tree-sitter.
+
+Runs the pinned Tree-sitter runtime/grammar libraries on the same valid files
+and incremental edit sequences as `examples/gate_e_core_probe.rs`, joins the
+timing receipts and reports per-language latency ratios. This is development
+preflight evidence only: structural query latency, peak memory, grammar
+coverage and error-recovery dimensions remain explicit NOT_MEASURED and no
+formal Gate E PASS is claimed.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import ctypes.util
+import hashlib
+import json
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from tree_sitter_declarations import LANG_CONFIG, TreeSitterDeclarations  # noqa: E402
+
+BENCH_LANG_CONFIG = {
+    **LANG_CONFIG,
+    "vue": ("libtree_sitter_vue.so", "tree_sitter_vue", "vue"),
+    "svelte": ("libtree_sitter_svelte.so", "tree_sitter_svelte", "svelte"),
+}
+
+
+class TSPoint(ctypes.Structure):
+    _fields_ = [("row", ctypes.c_uint32), ("column", ctypes.c_uint32)]
+
+
+class TSInputEdit(ctypes.Structure):
+    _fields_ = [
+        ("start_byte", ctypes.c_uint32),
+        ("old_end_byte", ctypes.c_uint32),
+        ("new_end_byte", ctypes.c_uint32),
+        ("start_point", TSPoint),
+        ("old_end_point", TSPoint),
+        ("new_end_point", TSPoint),
+    ]
+
+
+def sha256_file(path: pathlib.Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def percentile(sorted_values: list[float], fraction: float) -> float:
+    if not sorted_values:
+        return 0.0
+    index = int(-(-(len(sorted_values) - 1) * fraction // 1))
+    return sorted_values[index]
+
+
+def summarize_ns(samples_ns: list[int]) -> dict:
+    ordered = sorted(float(value) for value in samples_ns)
+    return {
+        "samples": len(ordered),
+        "p50_us": percentile(ordered, 0.50) / 1000.0,
+        "p95_us": percentile(ordered, 0.95) / 1000.0,
+    }
+
+
+def char_to_byte(text: str, char_offset: int) -> int:
+    if char_offset == 0:
+        return 0
+    encoded = text[:char_offset].encode("utf-8")
+    return len(encoded)
+
+
+def point_at(data: bytes, offset: int) -> TSPoint:
+    prefix = data[:offset]
+    row = prefix.count(b"\n")
+    last_newline = prefix.rfind(b"\n")
+    column = offset if last_newline < 0 else offset - last_newline - 1
+    return TSPoint(row=row, column=column)
+
+
+class TreeSitterBench:
+    def __init__(self) -> None:
+        self.extractor = TreeSitterDeclarations()
+        self.lib = self.extractor.lib
+        self.lib.ts_tree_edit.argtypes = [ctypes.c_void_p, ctypes.POINTER(TSInputEdit)]
+        self.lib.ts_tree_edit.restype = None
+
+    def grammar(self, language: str):
+        config = BENCH_LANG_CONFIG[language]
+        lib_name, symbol, key = config
+        if key not in self.extractor.grammar_libs:
+            path = self.extractor.tslib_dir / lib_name
+            if not path.is_file():
+                raise RuntimeError(f"missing pinned grammar library: {path}")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            expected = self.extractor.pins["tree_sitter_libs"].get(lib_name)
+            if expected != digest:
+                raise RuntimeError(f"pinned grammar hash mismatch: {lib_name}")
+            grammar = ctypes.CDLL(str(path))
+            grammar_fn = getattr(grammar, symbol)
+            grammar_fn.restype = ctypes.c_void_p
+            grammar_fn.argtypes = []
+            language_ptr = grammar_fn()
+            self.extractor.grammar_libs[key] = grammar
+            self.extractor.grammar_hashes[lib_name] = digest
+            setattr(grammar, "_language_ptr", language_ptr)
+        grammar = self.extractor.grammar_libs[key]
+        return getattr(grammar, "_language_ptr")
+
+    def parser(self, language: str) -> int:
+        parser = self.lib.ts_parser_new()
+        if not parser:
+            raise RuntimeError("tree-sitter parser allocation failed")
+        if not self.lib.ts_parser_set_language(parser, self.grammar(language)):
+            self.lib.ts_parser_delete(parser)
+            raise RuntimeError(f"incompatible tree-sitter language {language}")
+        return parser
+
+    def parse(self, parser: int, data: bytes, old_tree=None) -> int:
+        tree = self.lib.ts_parser_parse_string(parser, old_tree, data, len(data))
+        if not tree:
+            raise RuntimeError("tree-sitter parse returned null")
+        return tree
+
+    def full_parse(self, language: str, source: bytes, iterations: int) -> list[int]:
+        parser = self.parser(language)
+        samples: list[int] = []
+        try:
+            warm = self.parse(parser, source)
+            self.lib.ts_tree_delete(warm)
+            for _ in range(iterations):
+                started = time.perf_counter_ns()
+                tree = self.parse(parser, source)
+                elapsed = time.perf_counter_ns() - started
+                self.lib.ts_tree_delete(tree)
+                samples.append(elapsed)
+        finally:
+            self.lib.ts_parser_delete(parser)
+        return samples
+
+    def incremental(self, language: str, source: bytes, steps: list[dict]) -> list[int]:
+        parser = self.parser(language)
+        tree = self.parse(parser, source)
+        current_text = source.decode("utf-8")
+        current_bytes = source
+        samples: list[int] = []
+        try:
+            for step in steps:
+                start_char = int(step["start"])
+                end_char = int(step["end"])
+                replacement = str(step["replacement"])
+                start_byte = char_to_byte(current_text, start_char)
+                old_end_byte = char_to_byte(current_text, end_char)
+                replacement_bytes = replacement.encode("utf-8")
+                new_end_byte = start_byte + len(replacement_bytes)
+                next_text = current_text[:start_char] + replacement + current_text[end_char:]
+                next_bytes = current_bytes[:start_byte] + replacement_bytes + current_bytes[old_end_byte:]
+                edit = TSInputEdit(
+                    start_byte=start_byte,
+                    old_end_byte=old_end_byte,
+                    new_end_byte=new_end_byte,
+                    start_point=point_at(current_bytes, start_byte),
+                    old_end_point=point_at(current_bytes, old_end_byte),
+                    new_end_point=point_at(next_bytes, new_end_byte),
+                )
+                started = time.perf_counter_ns()
+                self.lib.ts_tree_edit(tree, ctypes.byref(edit))
+                new_tree = self.parse(parser, next_bytes, tree)
+                elapsed = time.perf_counter_ns() - started
+                self.lib.ts_tree_delete(tree)
+                tree = new_tree
+                samples.append(elapsed)
+                current_text = next_text
+                current_bytes = next_bytes
+        finally:
+            if tree:
+                self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+        return samples
+
+
+def ratio(core: float, baseline: float) -> float | None:
+    if baseline <= 0:
+        return None
+    return core / baseline
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--valid-manifest", required=True, type=pathlib.Path)
+    parser.add_argument("--incremental-manifest", required=True, type=pathlib.Path)
+    parser.add_argument("--core-probe", required=True, type=pathlib.Path)
+    parser.add_argument("--out", required=True, type=pathlib.Path)
+    args = parser.parse_args(argv)
+
+    core = json.loads(args.core_probe.read_text(encoding="utf-8"))
+    if core.get("mode") != "gate_e_core_preflight":
+        raise RuntimeError("unexpected core probe mode")
+    valid_manifest = json.loads(args.valid_manifest.read_text(encoding="utf-8"))
+    incremental_manifest = json.loads(args.incremental_manifest.read_text(encoding="utf-8"))
+    valid_base = args.valid_manifest.parent / "valid"
+    iterations = int(core.get("iterations", 5))
+    bench = TreeSitterBench()
+    report: dict[str, dict] = {}
+    used_grammars: dict[str, str] = {}
+
+    for language, core_entry in sorted(core["languages"].items()):
+        files = valid_manifest["languages"][language]["files"]
+        ts_full_samples: list[int] = []
+        bytes_total = 0
+        for entry in files:
+            data = (valid_base / entry["path"]).read_bytes()
+            bytes_total += len(data)
+            ts_full_samples.extend(bench.full_parse(language, data, iterations))
+        ts_full = summarize_ns(ts_full_samples)
+        core_full = core_entry["full_parse"]
+        ratio_p50 = ratio(float(core_full["p50_us"]), float(ts_full["p50_us"]))
+        ratio_p95 = ratio(float(core_full["p95_us"]), float(ts_full["p95_us"]))
+
+        sequences = incremental_manifest["languages"][language]
+        ts_edit_samples: list[int] = []
+        for sequence in sequences:
+            source = (valid_base / sequence["path"]).read_bytes()
+            ts_edit_samples.extend(bench.incremental(language, source, sequence["steps"]))
+        ts_edit = summarize_ns(ts_edit_samples)
+        core_edit = core_entry["incremental"]["timing"]
+        edit_ratio_p50 = ratio(float(core_edit["p50_us"]), float(ts_edit["p50_us"]))
+        edit_ratio_p95 = ratio(float(core_edit["p95_us"]), float(ts_edit["p95_us"]))
+
+        report[language] = {
+            "files": len(files),
+            "source_bytes": bytes_total,
+            "full_parse": {
+                "core": core_full,
+                "tree_sitter": ts_full,
+                "ratio_p50": ratio_p50,
+                "ratio_p95": ratio_p95,
+                "meets_mandatory_preflight": (
+                    ratio_p50 is not None
+                    and ratio_p95 is not None
+                    and ratio_p50 <= 1.0
+                    and ratio_p95 <= 1.0
+                ),
+            },
+            "incremental": {
+                "core": {
+                    **core_edit,
+                    "sequences": core_entry["incremental"]["sequences"],
+                    "edits": core_entry["incremental"]["edits"],
+                    "fallbacks": core_entry["incremental"]["fallbacks"],
+                },
+                "tree_sitter": {
+                    **ts_edit,
+                    "sequences": len(sequences),
+                    "edits": sum(len(sequence["steps"]) for sequence in sequences),
+                },
+                "ratio_p50": edit_ratio_p50,
+                "ratio_p95": edit_ratio_p95,
+                "meets_mandatory_preflight": (
+                    edit_ratio_p50 is not None
+                    and edit_ratio_p95 is not None
+                    and edit_ratio_p50 <= 1.0
+                    and edit_ratio_p95 <= 1.0
+                ),
+            },
+            "dimensions": {
+                "full_parse": "MEASURED_PREFLIGHT",
+                "incremental": "MEASURED_PREFLIGHT",
+                "structural_query": "NOT_MEASURED",
+                "peak_memory": "NOT_MEASURED",
+                "grammar_coverage": "NOT_MEASURED",
+                "error_recovery": "NOT_MEASURED",
+            },
+        }
+
+    for lib_name, digest in sorted(bench.extractor.grammar_hashes.items()):
+        used_grammars[lib_name] = digest
+    runtime_name = ctypes.util.find_library("tree-sitter")
+    runtime_candidates = [
+        pathlib.Path(runtime_name) if runtime_name else None,
+        pathlib.Path("/usr/lib/libtree-sitter.so"),
+        pathlib.Path("/usr/lib/libtree-sitter.so.0.26"),
+    ]
+    runtime_path = next(
+        (path for path in runtime_candidates if path is not None and path.exists()),
+        None,
+    )
+    if runtime_path is None:
+        raise RuntimeError("tree-sitter runtime library path not found")
+    extractor_pins = {
+        "runtime_sha256": sha256_file(runtime_path),
+        "oracle_pins_sha256": sha256_file(HERE / "ORACLE-PINS.json"),
+        "grammar_libs": used_grammars,
+        "lang_config": {key: value[0] for key, value in sorted(BENCH_LANG_CONFIG.items())},
+    }
+    output = {
+        "schema_version": 1,
+        "tool": "gate_e_compare.py",
+        "formal_status": "NOT_MEASURED",
+        "valid_manifest_sha256": sha256_file(args.valid_manifest),
+        "incremental_manifest_sha256": sha256_file(args.incremental_manifest),
+        "core_probe_sha256": sha256_file(args.core_probe),
+        "extractor": extractor_pins,
+        "note": (
+            "Exposed/development Gate E timing preflight only. Full parse and "
+            "incremental edit latency use the same files and edit sequences; "
+            "structural query latency, peak memory, grammar coverage and error "
+            "recovery remain NOT_MEASURED, and no formal Gate E PASS is claimed."
+        ),
+        "languages": report,
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "out": str(args.out),
+        "sha256": sha256_file(args.out),
+        "formal_status": "NOT_MEASURED",
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

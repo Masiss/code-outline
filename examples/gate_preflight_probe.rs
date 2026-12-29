@@ -127,7 +127,9 @@ fn main() -> Result<(), String> {
         let files = entry["files"].as_array().ok_or("files missing")?;
         let mut file_reports = Vec::with_capacity(files.len());
         let mut parse_times = Vec::with_capacity(files.len());
+        let mut snapshot_times = Vec::with_capacity(files.len());
         let mut check_times = Vec::with_capacity(files.len());
+        let mut check_only_times = Vec::with_capacity(files.len());
         let mut certain_findings = 0u64;
         let mut uncertain_findings = 0u64;
         let mut files_with_certain = 0u64;
@@ -171,6 +173,9 @@ fn main() -> Result<(), String> {
                 .collect();
 
             let started = Instant::now();
+            let mut check_findings = Vec::new();
+            let mut check_coverage_uncertain = false;
+            let mut check_truncated = false;
             match source_outline_artifact(language, &source) {
                 Ok(artifact) => {
                     let snapshot = relationship_snapshot(
@@ -179,6 +184,9 @@ fn main() -> Result<(), String> {
                         artifact.as_ref(),
                         code_outline::application::RelationshipLimits::default(),
                     );
+                    let snapshot_elapsed = elapsed_us(started.elapsed());
+                    snapshot_times.push(snapshot_elapsed);
+                    let started_check = Instant::now();
                     let report = code_outline::application::check_file(
                         relative,
                         language,
@@ -186,7 +194,11 @@ fn main() -> Result<(), String> {
                         &[],
                         CheckLimits::default(),
                     );
+                    let check_only_elapsed = elapsed_us(started_check.elapsed());
+                    check_only_times.push(check_only_elapsed);
                     check_times.push(elapsed_us(started.elapsed()));
+                    check_coverage_uncertain = report.coverage_uncertain;
+                    check_truncated = report.truncated;
                     if report.coverage_uncertain {
                         coverage_uncertain_files += 1;
                     }
@@ -198,9 +210,22 @@ fn main() -> Result<(), String> {
                             certain_findings += 1;
                             file_certain += 1;
                         }
-                        *finding_kinds
-                            .entry(format!("{:?}", finding.kind))
-                            .or_default() += 1;
+                        let kind = format!("{:?}", finding.kind);
+                        *finding_kinds.entry(kind.clone()).or_default() += 1;
+                        check_findings.push(json!({
+                            "kind": kind,
+                            "name": finding.name,
+                            "range": {
+                                "start": finding.range.start,
+                                "end": finding.range.end,
+                            },
+                            "uncertain": finding.uncertain,
+                            "related_path": finding.related_path,
+                            "related_range": finding.related_range.map(|range| json!({
+                                "start": range.start,
+                                "end": range.end,
+                            })),
+                        }));
                     }
                     if file_certain > 0 {
                         files_with_certain += 1;
@@ -217,12 +242,19 @@ fn main() -> Result<(), String> {
                 "diagnostics": parsed.diagnostics.len(),
                 "opaque": parsed.opaque_regions.len(),
                 "declarations": declarations,
+                "findings": check_findings,
+                "check_coverage_uncertain": check_coverage_uncertain,
+                "check_truncated": check_truncated,
             }));
         }
         let parse_p50 = percentile_us(&mut parse_times, 0.50);
         let parse_p95 = percentile_us(&mut parse_times, 0.95);
+        let snapshot_p50 = percentile_us(&mut snapshot_times, 0.50);
+        let snapshot_p95 = percentile_us(&mut snapshot_times, 0.95);
         let check_p50 = percentile_us(&mut check_times, 0.50);
         let check_p95 = percentile_us(&mut check_times, 0.95);
+        let check_only_p50 = percentile_us(&mut check_only_times, 0.50);
+        let check_only_p95 = percentile_us(&mut check_only_times, 0.95);
         languages.insert(
             language_name.clone(),
             json!({
@@ -243,6 +275,14 @@ fn main() -> Result<(), String> {
                         "files_with_certain_findings": files_with_certain,
                         "coverage_uncertain_files": coverage_uncertain_files,
                         "kinds": finding_kinds,
+                        "snapshot_us": {
+                            "p50": snapshot_p50,
+                            "p95": snapshot_p95,
+                        },
+                        "check_only_us": {
+                            "p50": check_only_p50,
+                            "p95": check_only_p95,
+                        },
                         "check_us": {
                             "p50": check_p50,
                             "p95": check_p95,

@@ -156,3 +156,71 @@ fn main() {
             .any(|(_, name, parent, _)| name == "run" && *parent == Some(runner))
     );
 }
+
+#[test]
+fn c_generated_lowers_aggregate_trailing_declarators_and_alternate_branches() {
+    let source = r#"typedef enum { RED, GREEN } Color;
+typedef struct { int x; } Point, *PointPtr;
+struct Outer {
+    enum { A, B } field;
+    struct { int y; } nested;
+};
+#if defined(A)
+int first_branch;
+#else
+int skipped_alternate_branch;
+#endif
+"#;
+    let facts = facts_for("c-generated", source);
+    let names: Vec<&str> = facts.iter().map(|(_, name, _, _)| name.as_str()).collect();
+    for expected in [
+        "Color",
+        "RED",
+        "GREEN",
+        "Point",
+        "x",
+        "PointPtr",
+        "Outer",
+        "A",
+        "B",
+        "field",
+        "y",
+        "nested",
+        "first_branch",
+    ] {
+        assert!(names.contains(&expected), "missing {expected}: {facts:?}");
+    }
+    let color = facts
+        .iter()
+        .position(|(kind, name, _, _)| *kind == DeclarationFactKind::Enum && *name == "Color")
+        .unwrap() as u32;
+    assert!(
+        facts
+            .iter()
+            .any(|(_, name, parent, _)| name == "RED" && *parent == Some(color))
+    );
+    let point = facts
+        .iter()
+        .position(|(kind, name, _, _)| *kind == DeclarationFactKind::Class && *name == "Point")
+        .unwrap() as u32;
+    assert!(
+        facts
+            .iter()
+            .any(|(_, name, parent, _)| name == "x" && *parent == Some(point))
+    );
+    assert!(facts.iter().any(|(kind, name, parent, _)| {
+        *kind == DeclarationFactKind::Alias && name == "PointPtr" && parent.is_none()
+    }));
+    let outer = facts
+        .iter()
+        .position(|(kind, name, _, _)| *kind == DeclarationFactKind::Class && *name == "Outer")
+        .unwrap() as u32;
+    for field in ["A", "B", "field", "y", "nested"] {
+        assert!(
+            facts
+                .iter()
+                .any(|(_, name, parent, _)| name == field && *parent == Some(outer)),
+            "missing nested field {field}: {facts:?}"
+        );
+    }
+}

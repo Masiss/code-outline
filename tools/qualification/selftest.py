@@ -17,6 +17,8 @@ sys.path.insert(0, str(HERE))
 import gate_b_evaluate as evaluate  # noqa: E402
 import gate_b_labels as labels  # noqa: E402
 import gate_c_evaluate as gate_c  # noqa: E402
+import gate_d_preflight as gate_d  # noqa: E402
+import gate_e_compare as gate_e  # noqa: E402
 import oracles  # noqa: E402
 from tree_sitter_declarations import TreeSitterDeclarations  # noqa: E402
 
@@ -228,6 +230,44 @@ def test_oracle_distinguishes_valid_and_invalid_rust(tmp_path: pathlib.Path) -> 
     assert result[str(bad)]["status"] == "invalid", result[str(bad)]
 
 
+
+def test_gate_d_label_validation_and_finding_matching() -> None:
+    document = {
+        "schema_version": 1,
+        "label_scope": "seed",
+        "label_source": "selftest_independent_fixture",
+        "manifest_sha256": "0" * 64,
+        "languages": {
+            language: {"findings": [], "clean_files": []}
+            for language in gate_d.LANGUAGES
+        },
+    }
+    gate_d.validate_labels(document)
+    actual = [
+        {
+            "kind": "WrongArity",
+            "name": "f",
+            "range": {"start": 10, "end": 20},
+            "uncertain": False,
+        }
+    ]
+    expected = {
+        "kind": "WrongArity",
+        "name": "f",
+        "range": {"start": 10, "end": 20},
+    }
+    assert gate_d.match_finding(expected, actual) == 0
+    assert gate_d.match_finding({**expected, "kind": "MissingReturn"}, actual) is None
+    assert gate_d.match_finding({**expected, "name": "g"}, actual) is None
+
+
+def test_gate_e_timing_summary_percentiles() -> None:
+    samples = [1000, 2000, 3000, 4000, 5000]
+    summary = gate_e.summarize_ns(samples)
+    assert summary["samples"] == 5
+    assert summary["p50_us"] == 3.0
+    assert summary["p95_us"] == 5.0
+
 def main() -> int:
     test_crlf_offsets_preserve_bytes()
     with tempfile.TemporaryDirectory(prefix="qualification-selftest-") as directory:
@@ -236,6 +276,8 @@ def main() -> int:
         test_oracle_distinguishes_valid_and_invalid_rust(pathlib.Path(directory))
     test_independent_declaration_extractor_scopes()
     test_gate_c_l2_seed_matching_counts_recall_and_negative_overlap()
+    test_gate_d_label_validation_and_finding_matching()
+    test_gate_e_timing_summary_percentiles()
     print("qualification tooling self-tests: PASS")
     return 0
 

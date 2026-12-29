@@ -5,7 +5,7 @@ use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowe
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
-    braced_body_tokens, callable_name, declaration_fact,
+    SyntaxToken, braced_body_tokens, callable_name, declaration_fact,
     declarator_names as shared_declarator_names, enum_member_facts, enum_member_name_spans,
     header_before_body, name_after_keyword, signature_end, syntax_tokens,
 };
@@ -34,6 +34,63 @@ fn previous_statement_has_typedef(source: &str, base: u32) -> bool {
     before[start..]
         .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
         .any(|word| word == "typedef")
+}
+
+/// Split aggregate tokens into the header before the body (`struct Foo`), the
+/// body tokens between `{`/`}`, and the trailing declarator tokens after the
+/// body (`} name, *alias;`). Generated C/C++ aggregate rules keep typedef and
+/// field declarator names in the trailing token list rather than in `header`.
+fn aggregate_parts<'a>(
+    tokens: &'a [SyntaxToken<'a>],
+) -> (
+    &'a [SyntaxToken<'a>],
+    Option<&'a [SyntaxToken<'a>]>,
+    &'a [SyntaxToken<'a>],
+) {
+    let header = header_before_body(tokens);
+    let open = header.len();
+    if tokens.get(open).is_none_or(|token| token.text != "{") {
+        return (header, None, &[]);
+    }
+    let mut depth = 1i32;
+    for (index, token) in tokens.iter().enumerate().skip(open + 1) {
+        match token.text {
+            "{" => depth += 1,
+            "}" => {
+                depth -= 1;
+                if depth == 0 {
+                    return (header, Some(&tokens[open + 1..index]), &tokens[index + 1..]);
+                }
+            }
+            _ => {}
+        }
+    }
+    (header, Some(&tokens[open + 1..]), &[])
+}
+
+/// Declarator names in an aggregate's trailing token list, stopping before a
+/// top-level initializer or statement terminator.
+fn trailing_declarator_names<'a>(tokens: &'a [SyntaxToken<'a>]) -> Vec<SyntaxToken<'a>> {
+    let mut paren = 0i32;
+    let mut bracket = 0i32;
+    let mut brace = 0i32;
+    let mut end = tokens.len();
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text {
+            "(" if paren >= 0 => paren += 1,
+            ")" => paren = (paren - 1).max(0),
+            "[" => bracket += 1,
+            "]" => bracket = (bracket - 1).max(0),
+            "{" => brace += 1,
+            "}" => brace = (brace - 1).max(0),
+            "=" | ";" if paren == 0 && bracket == 0 && brace == 0 => {
+                end = index;
+                break;
+            }
+            _ => {}
+        }
+    }
+    shared_declarator_names(&tokens[..end])
 }
 
 fn walk(
@@ -70,33 +127,66 @@ fn walk(
         }
         "struct_specifier" | "union_specifier" | "enum_specifier" => {
             let keyword = kind.split('_').next().unwrap_or("struct");
-            let name = name_after_keyword(header, &[keyword]);
-            let index = name.map(|token| {
-                let fact_kind = if kind == "enum_specifier" {
-                    DeclarationFactKind::Enum
+            let (aggregate_header, body, trailing_tokens) = aggregate_parts(&tokens);
+            let tag = name_after_keyword(aggregate_header, &[keyword]);
+            let declarators = trailing_declarator_names(trailing_tokens);
+            let is_typedef = previous_statement_has_typedef(source, base);
+            let fact_kind = if kind == "enum_specifier" {
+                DeclarationFactKind::Enum
+            } else {
+                DeclarationFactKind::Class
+            };
+            // A named aggregate, or an anonymous typedef aggregate, owns a
+            // container fact. Anonymous struct/union/enum declarations (for
+            // example `struct { ... } field;`) stay transparent and expose
+            // their trailing declarators as values under the enclosing scope.
+            let container = tag.map(|token| (token.span, token)).or_else(|| {
+                is_typedef
+                    .then(|| declarators.first().map(|token| (token.span, *token)))
+                    .flatten()
+            });
+            let mut consumed_first = false;
+            let index = container.map(|(span, _token)| {
+                consumed_first = tag.is_none();
+                let sig_end = if tag.is_some() {
+                    signature_end(aggregate_header, range.end)
                 } else {
-                    DeclarationFactKind::Class
+                    span.end
                 };
-                let sig_end = signature_end(header, range.end);
                 let index = out.len() as u32;
                 push(
                     out,
                     fact_kind,
-                    token.span,
+                    span,
                     range,
-                    Span::new(start, sig_end),
+                    Span::new(start, sig_end.max(start)),
                     parent,
                 );
                 index
             });
             if kind == "enum_specifier" {
-                if let Some(body) = braced_body_tokens(&tokens) {
+                if let Some(body) = body.or_else(|| braced_body_tokens(&tokens)) {
                     enum_member_facts(body, index.or(parent), false, out);
                 }
-                Some(())
             } else {
-                descend(spec, source, node, base, index.or(parent), out)
+                descend(spec, source, node, base, index.or(parent), out)?;
             }
+            let tag_text = tag.map(|token| token.text);
+            for (position, token) in declarators.into_iter().enumerate() {
+                if consumed_first && position == 0 {
+                    continue;
+                }
+                if tag_text == Some(token.text) {
+                    continue;
+                }
+                let alias_kind = if is_typedef {
+                    DeclarationFactKind::Alias
+                } else {
+                    DeclarationFactKind::Value
+                };
+                push(out, alias_kind, token.span, range, range, parent);
+            }
+            Some(())
         }
         "declaration" => {
             let stop = tokens
@@ -164,12 +254,17 @@ pub(super) fn node_name_spans(
             .collect(),
         "struct_specifier" | "union_specifier" | "enum_specifier" => {
             let keyword = kind.split('_').next().unwrap_or("struct");
-            let mut spans: Vec<Span> = name_after_keyword(header, &[keyword])
-                .map(|token| token.span)
-                .into_iter()
-                .collect();
+            let (aggregate_header, body, trailing_tokens) = aggregate_parts(&tokens);
+            let tag = name_after_keyword(aggregate_header, &[keyword]);
+            let tag_text = tag.map(|token| token.text);
+            let mut spans: Vec<Span> = tag.map(|token| token.span).into_iter().collect();
+            for token in trailing_declarator_names(trailing_tokens) {
+                if tag_text != Some(token.text) {
+                    spans.push(token.span);
+                }
+            }
             if kind == "enum_specifier"
-                && let Some(body) = braced_body_tokens(&tokens)
+                && let Some(body) = body.or_else(|| braced_body_tokens(&tokens))
             {
                 spans.extend(enum_member_name_spans(body, false));
             }

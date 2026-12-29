@@ -219,6 +219,13 @@ compiler fallback.
   not physical RSS). Mutating a returned DTO cannot mutate runtime
   state. Under `analysis`, `RevisionedAnalysis` passes through existing JS/TS
   analysis without upgrading evidence or inventing undefined-variable findings.
+- Generated C declaration lowering treats aggregate trailing declarators
+  (`typedef enum { ... } Color;`, `struct Outer { enum { ... } field; }`) as
+  the container name/alias or field/value fact with the enclosing parent scope,
+  while anonymous non-typedef aggregates remain transparent. C/C++ lexers keep
+  alternate `#else`/`#elif` preprocessor branches as lossless trivia through
+  the matching `#endif` so item boundaries stay balanced; declarations found
+  only in skipped alternate branches remain an explicit Gate C seed gap.
 
 ### 3.2 Workspace index
 

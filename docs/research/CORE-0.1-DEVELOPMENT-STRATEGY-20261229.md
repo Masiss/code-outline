@@ -593,3 +593,89 @@ declaration divergence:
   recall, TypeScript/Vue object-literal method declarations, other Gate B
   intact-recovery dimensions) and Gate D/E/formal-reserve qualification remain
   open and are the next preflight targets.
+
+### 2026-12-30 — C aggregate facts, Gate E timing preflight and Gate D ON/OFF preflight
+
+Closed the C-specific declaration-fact gap exposed by Gate C seed preflight and
+built the remaining Gate E/Gate D preflight harnesses without touching
+`reserve-formal`:
+- C generated aggregate lowering now extracts trailing declarator names after
+  the body (`typedef enum { ... } Color;`, `typedef struct { ... } Point,
+  *PointPtr;`, nested `enum { ... } field;` / `struct { ... } nested;`) from
+  the aggregate node's trailing token list. Anonymous typedef aggregates expose
+  the first declarator as the container fact with body members parented to it;
+  extra declarators become aliases; anonymous non-typedef aggregates stay
+  transparent and expose field/value declarators under the enclosing parent.
+  `node_name_spans` emits the same trailing declarator names. Added regressions
+  `c_generated_lowers_aggregate_trailing_declarators_and_alternate_branches`
+  and kept existing C/C++/wave1 conformance green.
+- Tried also tokenizing C/C++ alternate `#else`/`#elif` branches to recover
+  branch-only declarations; this raised C Gate C seed recall to 150/150 but
+  broke item boundary balancing on malformed/truncated real files (C malformed
+  intact-declaration recall 0.928→0.854, C++ 0.913→0.782), so the skip remains.
+  With only the aggregate fix: exposed C Gate C seed recall rises 115→136/150;
+  C malformed intact-declaration recall rises 0.928→0.945 (precision
+  0.928→0.929); C++ unchanged. Remaining C misses are declarations only in
+  skipped alternate preprocessor branches; TS/Vue seed misses are object-literal
+  methods/local block bindings outside the lowering's document/member scope.
+- Also verified the exposed `b` valid manifest still has one C file
+  (`VisualPng.c`) that Tree-sitter itself reports with a parse error, so the
+  exposed valid 119/120 C number is a manifest/oracle preflight issue rather
+  than a Core clean-parse regression; exposed manifests were not rewritten and
+  formal valid manifests must be revalidated before reserve consumption.
+- Added `examples/gate_e_core_probe.rs` and `tools/qualification/gate_e_compare.py`
+  for per-language full-parse and incremental-edit latency ratios against the
+  pinned Tree-sitter libs on the same exposed valid files and incremental edit
+  sequences. Exposed `b` preflight: Core full-parse p50/p95 ratios are
+  0.10–0.72/0.10–0.73 (all ≤1.0), but incremental p50/p95 ratios are 1.98/1.27
+  C, 1.84/1.28 C++, 2.29/9.82 C#, 4.86/26.75 Go, 4.08/10.03 Java, 1.08/6.74
+  JavaScript, 1.34/2.30 Rust (Python/Svelte/TS/Vue already ≤1.0), with
+  22–151 fallback edits per language—a real Gate E performance/fallback gap.
+  Query latency, peak memory, grammar coverage and error recovery remain
+  NOT_MEASURED in this preflight. Receipts
+  `.cache/review-gate-e-core-b.json` sha256
+  `fe9169c55587c7d2e32923db7f4af4c7c9bc3d8d535ab617cb57fe5c0a0627d8` and
+  `.cache/review-gate-e-compare-b.json` sha256
+  `5959347f1651253a13e4d744849ec49561c770cd0959567e607311f3f97827a1`.
+- Extended `examples/gate_preflight_probe.rs` with per-finding inventories and
+  split artifact/snapshot versus check-only timing; added
+  `tools/qualification/gate_d_preflight.py` to validate frozen-label schema and
+  manifest hashes, emit non-independent parser-observed candidates, and compute
+  check-ON/OFF ratios. Exposed `b` check-only overhead is ~2–5% of check-OFF
+  parse+snapshot p50 with zero check errors; certain/uncertain inventories are
+  emitted for all languages but independent Gate D labels remain absent.
+  Receipts: `.cache/review-gate-preflight-probe-b-stage8.json` sha256
+  `b474657ba861358a1d564e15321c87843b32015b611bdab72b04d8e39633f51e`,
+  Gate C `.cache/review-gate-c-preflight-b-stage8.json` sha256
+  `efec75d878bcbd6415090ec35ac067588a1db87de0adbefbbe2b254fbeb967fb`,
+  Gate D `.cache/review-gate-d-preflight-b-stage8.json` sha256
+  `c3da228c97f06ed5d8f16e60c44765418686a0002294da5a97cd53f4479d162a`,
+  candidates `.cache/review-gate-d-candidates-b-stage8.json` sha256
+  `3597e1fff4b0daaa5de398a14e16bb41a26d94ea88cdcefdfa5b77e97965481b`.
+  Gate B exposed malformed receipt after C fix:
+  `.cache/review-gate-b-malformed-b-stage7b.json` and evaluation
+  `.cache/review-gate-b-evaluation-b-stage7b.json` sha256
+  `91283edd082700ee2fe466f40144913cf7552f5c7c1fc4fe15d3f6de106a0cc6`
+  (C recall 0.945/precision 0.929, localization 60/60; C++ unchanged).
+- Tooling self-tests extended with Gate D label validation/matching and Gate E
+  percentile checks (`python3 tools/qualification/selftest.py` PASS).
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2) exits 0; receipt
+  `.cache/review-vertical-check-stage8.log` sha256
+  `8cbf9a3007172e6f296e226efbffca3607032586c80131748b5f2a0bbda09878`.
+  Exposed malformed probe receipt
+  `.cache/review-gate-b-malformed-b-stage7b.json` sha256
+  `304039f9657c2eef454857a3965e48711c31c82d373698d9c93343ce5733dc33`.
+  Vertical probes remain parity-clean after the C change: receipts
+  `.cache/review-vertical-probe-stage8.json` sha256
+  `dd905bea78dac4378b77ac61926b0aef1f5ce3cb071deb7b25fe2781af87086c` and
+  `.cache/review-vertical-workflow-probe-stage8.json` sha256
+  `5f0d7eebbcf48a3f195f914b00089260c68c6e3891729c431deef5c7c48d7349`.
+  Pi-helper protocol remains 48/48 both profiles (receipts
+  `.cache/review-vertical-helper-default-stage8.log` sha256
+  `3ee443e30c3ed898b09670c06eeb7f3fa5b084f52932e5bd85cdccead6c519db`,
+  `.cache/review-vertical-helper-grammar-stage8.log` sha256
+  `c75d60842fbf71879a5a3dc42f368b945f15c36f389a23d043ace1e26631ed0b`).
+- Remaining open: Gate E incremental fallback performance, query/memory/
+  recovery comparison dimensions, independent Gate D labels, formal fresh
+  disjoint reserve for B/C/D/E/F/G, and residual Gate B/C declaration gaps.
