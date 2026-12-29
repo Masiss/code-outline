@@ -521,3 +521,32 @@ fn diagnostics_plain_runtime_matches_full_core_producer_and_api_order_across_fro
         assert_eq!(declarations_after.len(), expected.len(), "{language:?}");
     }
 }
+
+#[test]
+fn recovered_declarations_fallback_never_publishes_lowered_artifact_by_order() {
+    let source = "export function broken( {\n  return 1;\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared(Language::JavaScript, Arc::from(source))
+        .unwrap();
+    assert_ne!(
+        opened.status,
+        code_outline::application::AppParseStatus::Complete
+    );
+    let declarations = runtime
+        .declarations(opened.document_id, opened.revision)
+        .unwrap();
+    assert!(!declarations.is_empty());
+    assert!(
+        runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .is_none(),
+        "uncertain fallback cache must not be exposed as a lowered artifact"
+    );
+    let cached = runtime
+        .cached_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("declarations fallback artifact is still cached");
+    assert!(cached.is_coverage_uncertain());
+}

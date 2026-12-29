@@ -175,7 +175,8 @@ compiler fallback.
   captured facts materialize the same Core fact artifact on demand through the
   shared Core producer (cached per revision, independent of API order), falling
   back to legacy `parse_outline` only for dirty/opaque/unsupported-lowering
-  items. Stale/
+  items; an uncertain fallback artifact cached by `declarations()` is never
+  exposed as a lowered artifact. Stale/
   unknown revision returns a clear error; rejected edit/
   replacement leaves source and revision unchanged; accepted mutation advances
   once. Close releases session/accounting. Defaults: 8 documents, 4 MiB total

@@ -424,3 +424,52 @@ Pi-helper protocol 48/48 default/`grammar-dev` (receipts
 `.cache/review-vertical-helper-grammar-stage2.log` sha256
 `40647bb12fa4b141123034088e81f59f6c81243ef001edd660f10c66ca8adca7`).
 Formal reserve and qualification gates remain unconsumed/open.
+
+### 2026-12-30 — Recovered/multi-file workflow probe and Gate F preflight
+
+Extended the vertical evidence with `examples/vertical_workflow_probe.rs`
+(required features `application,grammar-dev`), covering:
+- **Recovered/malformed inputs across all 11 frontends:** every recovered case
+  reports identical status/diagnostics/opaque/declaration/coverage outcomes
+  across full runtime, collecting diagnostics, and non-collecting diagnostics
+  paths in both API orders (`lower_outline_artifact` before/after
+  `declarations()`). All 11 cases report `lower_before_present=false`,
+  `lower_after_present=false` after fixing runtime lowering to never expose an
+  uncertain fallback cached by `declarations()` as a lowered artifact; the
+  fallback remains available via `cached_outline_artifact` with uncertainty and
+  declarations still match.
+- **Multi-file L3/L4 workflows:** JavaScript, generated Rust and mixed
+  Svelte→JavaScript producer/consumer import + rename workflows compare
+  `RelationshipWorkspace` edits, fresh-at-after workspace snapshots,
+  `RelationshipIndex` active deltas/cross-file candidates, and lazy
+  workspace lookup. All 3 workflows report matching fresh delta (1 change),
+  2 cross-file affected entries and 1 lazy edited-producer candidate;
+  retained bytes: workspace ~3.0 KiB vs compact index ~0.57 KiB; illustrative
+  update times 53–77 µs workspace / 47–56 µs index.
+- **Memory/RSS and Gate F preflight:** process snapshot rises from ~2.9 MiB
+  RSS/HWM before the probe to ~16.2 MiB HWM after all recovered/workflow
+  delegation work (development observation only, not a product gate). Registry
+  preflight has 13 ids, 0 invalid specs, duplicate registration rejected; the
+  out-of-tree package loader remains explicitly `not_implemented` (Gate F OPEN).
+  Core-vs-legacy declaration signatures remain equal for the sampled JS/Svelte
+  and differ for sampled Rust as already documented.
+
+Probe receipts: `.cache/review-vertical-probe.json` sha256
+`d90307d063858072873050a40147596a50e81d0ad89620a4bbc088aa53129eac`
+(11 frontends, 0 mismatches) and
+`.cache/review-vertical-workflow-probe.json` sha256
+`07d0c0d276bd0f8314976ce54456750eab3c78c14608517675e7900eca1d56da`
+(11 recovered cases + 3 workflows, 0 mismatches). Stage-3 canonical
+verification: `tools/check.sh` exits 0 (receipt
+`.cache/review-vertical-check-stage3.log` sha256
+`cdf6fbc056842111079069845e06efd9cd4c8582bcd985390abecd7dd6bd69d1`);
+Pi-helper protocol 48/48 both profiles (receipts
+`.cache/review-vertical-helper-default-stage3.log` sha256
+`20aa62376d54bef2129c30c25219a0ef14c25791827fe4674fac51075b88d691`,
+`.cache/review-vertical-helper-grammar-stage3.log` sha256
+`3654c8fd3f8705159ffa082c43c5df7048387ee1dd264ec7de3895c610e96223`).
+Added regression
+`recovered_declarations_fallback_never_publishes_lowered_artifact_by_order`.
+Remaining open: formal reserve/qualification gates, Gate F out-of-tree package
+loader, helper legacy policy for non-core-lowering languages, and broader
+resource-scale measurements.

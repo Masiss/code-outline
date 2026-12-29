@@ -178,3 +178,8 @@ required-features = ["application"]
 name = "vertical_consistency_probe"
 path = "examples/vertical_consistency_probe.rs"
 required-features = ["application", "grammar-dev"]
+
+[[example]]
+name = "vertical_workflow_probe"
+path = "examples/vertical_workflow_probe.rs"
+required-features = ["application", "grammar-dev"]

@@ -294,7 +294,9 @@ impl super::ApplicationRuntime {
     ) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
         let entry = self.entry(id)?;
         self.check_revision(id, expected, entry.revision)?;
-        if let Some(parsed) = entry.outline_cache.borrow().clone() {
+        if let Some(parsed) = entry.outline_cache.borrow().clone()
+            && !parsed.is_coverage_uncertain()
+        {
             return Ok(Some(parsed));
         }
         let source = entry.source();
