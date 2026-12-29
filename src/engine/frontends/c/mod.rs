@@ -69,7 +69,7 @@ impl SimpleGeneratedLanguage for CGenerated {
             ),
         );
         diagnostics.extend(
-            crate::engine::frontends::shared::decl_scan::invalid_at_token_diagnostics(
+            crate::engine::frontends::shared::decl_validate::invalid_at_token_diagnostics(
                 source, tokens,
             ),
         );

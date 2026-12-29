@@ -183,3 +183,54 @@ pub(super) fn bare_macro_line_token(source: &str, start: usize, word_end: usize)
         None
     }
 }
+
+pub(super) fn non_sealed_modifier_end(
+    source: &str,
+    start: usize,
+    current: usize,
+    enabled: bool,
+) -> usize {
+    if !enabled
+        || !source
+            .get(start..)
+            .is_some_and(|rest| rest.starts_with("non-sealed"))
+    {
+        return current;
+    }
+    let boundary = source
+        .as_bytes()
+        .get(start + 10)
+        .is_none_or(|byte| !(*byte == b'_' || byte.is_ascii_alphanumeric() || *byte >= 0x80));
+    if boundary { start + 10 } else { current }
+}
+
+pub(super) fn apply_bare_macro_line(
+    source: &str,
+    start: usize,
+    current: usize,
+    enabled: bool,
+) -> (usize, bool) {
+    if !enabled {
+        return (current, false);
+    }
+    match bare_macro_line_token(source, start, current) {
+        Some(end) => (end, true),
+        None => (current, false),
+    }
+}
+
+pub(super) fn template_macro_modifier(source: &str, pos: usize, word: &str) -> bool {
+    if word != "template" {
+        return false;
+    }
+    let rest = source[pos..].trim_start();
+    let keyword: String = rest
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphabetic())
+        .collect();
+    !rest.starts_with('<')
+        && !matches!(
+            keyword.as_str(),
+            "class" | "struct" | "union" | "enum" | "namespace" | "using"
+        )
+}

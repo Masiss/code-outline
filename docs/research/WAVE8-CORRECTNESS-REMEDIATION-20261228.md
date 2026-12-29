@@ -577,3 +577,53 @@ reading DS output or touching the reserve; every case is marked
 seed produced identical hash), validates with 150/150 per language. Formal
 Gate C remains NOT MEASURED/OPEN pending owner taxonomy/review, independent
 L3/L4 cases and an owner-approved reserve split. No formal B/C/D/E/F/G PASS.
+
+### Reserve split acquisition, Gate B preflight fixes, and delegated decisions (2026-12-29)
+
+Owner delegated all pending technical decisions (reserve split, C/C++ oracle
+configuration, extractor/matching rules, Gate F package format, Rust tuple
+representation, methodology) while preserving canonical contracts, thresholds
+and holdout independence. Full decisions and locks are recorded in
+[CORE-0.1-DECISION-RECORD-20261229.md](CORE-0.1-DECISION-RECORD-20261229.md).
+
+Added `tools/qualification/materialize_reserve.py` and
+`RESERVE-SOURCES.json`; materialized a disjoint validation split (`reserve`)
+and then a disjoint `reserve-final` split excluding all development, exposed
+and validation content hashes, with the refined C/C++ oracle rule (pinned
+clang primary; pinned Tree-sitter no-error required when clang abstains on
+project includes). Labels were frozen with `gate_b_labels.py` before each
+split's parser run; reserve tools/harness never consume DS output for labels.
+
+Reserve preflight exposed real implementation gaps; fixed without changing
+product/gate contracts:
+- C lexer: conditional `@` diagnostic now tracks `#if/#ifdef/#elif/#else`
+  depth; C macro line/argument/preprocessor-continuation rules retained.
+- Rust: macro balanced scanning skips `r#"... "#` and `br#` raw strings.
+- Python: match-statement detection accepts parenthesized/tuple/attribute
+  subjects (e.g. `match token.split_contents():`).
+- TypeScript/JS: `const enum` handling, parameter decorators, decorated classes
+  in statement blocks, object type predicate `is { ... }`, `as const` before
+  ternary/comma, empty type-annotation diagnostics.
+- Java: `non-sealed` lexed as one modifier.
+- C#: bodyless primary-constructor classes (`class X(...): Base(...);`),
+  delegate declaration facts, bodyless record/class variants.
+- C++: `template` followed by a macro/declaration (not `<`/type keyword) is
+  modifier trivia; template declarations with macro-prefixed explicit
+  instantiation parse clean without grammar conflicts.
+- Go: generic type declarations (`type T[...] struct`), generic composite
+  element keys/values, dotted-leading numeric literals (`.001`), channel
+  conversions `(chan T)(nil)`, generic call instantiation; grammar regenerated.
+- Vue/Svelte template: dynamic slot shorthand `#[...]`, `@`/`#`/`:` expression
+  attributes invalid-token validation with correct absolute spans.
+- TS reuse correctness: reject reusing an item boundary immediately after a
+  bare `declare` item (edit can merge it with following declaration), fixing
+  incremental/fresh mismatch on same-width `const` reversions.
+- Shared preprocessor validation: diagnose unmatched `<...` in `#include`;
+  type annotations with no type tokens diagnose MissingToken.
+
+Validation split after fixes: valid C 117/120 (three oracle-abstain invalid C
+sources subsequently excluded by refined C/C++ oracle rule), C++ 120/120, Go
+119/120, other 8 languages 120/120; malformed 660/660; incremental 600/600 all
+languages. `reserve-final` preflight results are recorded in the decision record
+and remain below Gate B PASS (C/C++/Go/TS/other recovery dimensions still to
+close); formal qualification remains NOT MEASURED/OPEN.

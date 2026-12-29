@@ -133,13 +133,42 @@ impl<'a> PyParser<'a> {
             && matches!(self.cursor.peek_text(2), Some("=" | "["))
     }
     pub(super) fn is_match_statement(&self) -> bool {
-        self.at("match")
-            && !self.at_n(1, "=")
-            && !self.at_n(1, "(")
-            && !matches!(
-                self.cursor.peek_text(1),
-                Some("," | "." | ";" | ":" | "[" | "]" | ")" | "}" | "+" | "-" | "*" | "/")
-            )
+        if !self.at("match") {
+            return false;
+        }
+        let mut depth = 0i32;
+        let mut n = 1usize;
+        while let Some(token) = self.cursor.peek(n) {
+            let Some(text) = self.cursor.peek_text(n) else {
+                return false;
+            };
+            if n > 1
+                && depth == 0
+                && token
+                    .flags
+                    .contains(crate::engine::schema::TokenFlags::LINE_BREAK_BEFORE)
+            {
+                return false;
+            }
+            match text {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => {
+                    if depth == 0 {
+                        return false;
+                    }
+                    depth -= 1;
+                }
+                ":" if depth == 0 => return true,
+                "=" | "." if depth == 0 && n == 1 => return false,
+                ";" if depth == 0 => return false,
+                _ => {}
+            }
+            n += 1;
+            if n > 256 {
+                return false;
+            }
+        }
+        false
     }
     pub(super) fn next_green_parts(
         &mut self,

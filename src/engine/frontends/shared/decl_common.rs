@@ -79,7 +79,6 @@ pub static TOKEN_KINDS: [TokenKindSpec; 11] = [
         is_trivia: true,
     },
 ];
-
 /// Language-specific lexical policy consumed by the shared lexer. Only syntax
 /// feature switches and keyword categories are language-owned.
 pub trait DeclLexerLanguage: Send + Sync + 'static {
@@ -99,10 +98,12 @@ pub trait DeclLexerLanguage: Send + Sync + 'static {
     /// Treat bare uppercase macro-directive lines (e.g. FMT_BEGIN_NAMESPACE)
     /// as lossless modifier trivia.
     const CPP_BARE_MACRO_TRIVIA: bool = false;
+    /// Treat `template` followed by a macro/declaration (not `<`, class-like)
+    /// as lossless modifier trivia.
+    const CPP_TEMPLATE_MODIFIER: bool = false;
     /// Fold a C macro-decorated name like \`PREFIX(name)\` before \`(\`.
     const C_FOLD_FUNCTION_MACRO: bool = false;
 }
-
 pub struct DeclLexer<'a, L: DeclLexerLanguage> {
     source: &'a str,
     pos: usize,
@@ -110,7 +111,6 @@ pub struct DeclLexer<'a, L: DeclLexerLanguage> {
     examined: u32,
     marker: PhantomData<fn() -> L>,
 }
-
 impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
     pub fn new(source: &'a str) -> Self {
         Self {
@@ -121,7 +121,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
             marker: PhantomData,
         }
     }
-
     pub fn tokenize(source: &'a str) -> LexedSource {
         let mut lexer = Self::new(source);
         let mut tokens = Vec::new();
@@ -134,20 +133,16 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
             diagnostics: lexer.diagnostics,
         }
     }
-
     fn peek(&self) -> Option<u8> {
         self.source.as_bytes().get(self.pos).copied()
     }
-
     fn peek_at(&self, offset: usize) -> Option<u8> {
         self.source.as_bytes().get(self.pos + offset).copied()
     }
-
     fn token(&mut self, kind: TokenKindId, start: usize, flags: TokenFlags) -> LosslessToken {
         self.examined = self.examined.max(self.pos as u32);
         LosslessToken::new(kind, Span::new(start as u32, self.pos as u32), flags)
     }
-
     fn error(&mut self, start: usize, kind: DiagnosticKind) -> LosslessToken {
         if self.pos == start {
             let w = self
@@ -506,6 +501,12 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             if L::CPP_OPERATOR_NAMES {
                 self.pos = super::decl_cpp::operator_name_end(self.source, start, self.pos);
             }
+            self.pos = super::decl_cpp::non_sealed_modifier_end(
+                self.source,
+                start,
+                self.pos,
+                L::MODIFIERS.contains(&"non-sealed"),
+            );
             let word = &self.source[start..self.pos];
             let access_label = L::CPP_ACCESS_LABELS
                 && matches!(word, "public" | "private" | "protected")
@@ -513,19 +514,20 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             if access_label {
                 self.pos += 1;
             }
-            let bare_macro_line = if L::CPP_BARE_MACRO_TRIVIA {
-                if let Some(end) =
-                    super::decl_cpp::bare_macro_line_token(self.source, start, self.pos)
-                {
-                    self.pos = end;
-                    true
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
-            let kind = if bare_macro_line || access_label || L::MODIFIERS.contains(&word) {
+            let (next_pos, bare_macro_line) = super::decl_cpp::apply_bare_macro_line(
+                self.source,
+                start,
+                self.pos,
+                L::CPP_BARE_MACRO_TRIVIA,
+            );
+            self.pos = next_pos;
+            let template_modifier = L::CPP_TEMPLATE_MODIFIER
+                && super::decl_cpp::template_macro_modifier(self.source, self.pos, word);
+            let kind = if bare_macro_line
+                || access_label
+                || template_modifier
+                || L::MODIFIERS.contains(&word)
+            {
                 TOK_MODIFIER
             } else if L::KEYWORDS.contains(&word) {
                 TOK_KEYWORD

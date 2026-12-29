@@ -138,6 +138,8 @@ class TreeSitterDeclarations:
         lib.ts_node_child_by_field_name.restype = TSNode
         lib.ts_node_is_null.argtypes = [TSNode]
         lib.ts_node_is_null.restype = ctypes.c_bool
+        lib.ts_node_has_error.argtypes = [TSNode]
+        lib.ts_node_has_error.restype = ctypes.c_bool
 
     def _grammar(self, grammar_key: str):
         lang = next(
@@ -249,6 +251,17 @@ class TreeSitterDeclarations:
             self.lib.ts_parser_delete(parser)
         out.sort(key=lambda item: (item["start"], item["end"], item["name"]))
         return out
+
+    def has_parse_error(self, language: str, data: bytes) -> bool:
+        if language not in LANG_CONFIG:
+            return False
+        grammar_key = LANG_CONFIG[language][2]
+        parser, tree, root = self._parse(grammar_key, data)
+        try:
+            return bool(self.lib.ts_node_has_error(root))
+        finally:
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
 
     def extract_declarations(self, language: str, data: bytes) -> list[dict]:
         if language in ("vue", "svelte"):

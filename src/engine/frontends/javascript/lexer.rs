@@ -21,6 +21,14 @@ impl JsFrontend {
         };
         let next = tokens[index];
         let text = next.text(source);
+        let previous = tokens[..after_raw]
+            .iter()
+            .rev()
+            .find(|token| !token.is_trivia())
+            .map(|token| token.text(source));
+        if previous == Some("declare") {
+            return false;
+        }
         if next.kind == TOK_IDENT
             && matches!(
                 text,

@@ -286,8 +286,9 @@ fn validate_tag_attributes(source: &str, tag_start: usize, tag_end: usize) -> Ve
         }
         if matches!(byte, b'@' | b'#' | b':') {
             let next = bytes.get(pos + 1).copied();
-            if !next.is_some_and(|b| b == b'_' || b == b'$' || b.is_ascii_alphabetic() || b >= 0x80)
-            {
+            if !next.is_some_and(|b| {
+                b == b'_' || b == b'$' || b == b'[' || b.is_ascii_alphabetic() || b >= 0x80
+            }) {
                 let start = tag_start + pos;
                 diagnostics.push(CoreDiagnostic::new(
                     DiagnosticKind::UnexpectedToken,
@@ -305,12 +306,18 @@ fn validate_tag_attributes(source: &str, tag_start: usize, tag_end: usize) -> Ve
             pos = skip_braced(bytes, pos);
             continue;
         }
+        let attr_start = pos;
         while pos < bytes.len()
             && !bytes[pos].is_ascii_whitespace()
             && !matches!(bytes[pos], b'=' | b'>' | b'/' | b'{' | b'"' | b'\'')
         {
             pos += 1;
         }
+        let attr_name = &bytes[attr_start..pos];
+        let expression_attr = attr_name
+            .first()
+            .is_some_and(|b| matches!(b, b'@' | b':' | b'#'))
+            || attr_name.starts_with(b"v-");
         while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
             pos += 1;
         }
@@ -321,7 +328,22 @@ fn validate_tag_attributes(source: &str, tag_start: usize, tag_end: usize) -> Ve
             }
             if pos < bytes.len() {
                 match bytes[pos] {
-                    b'"' | b'\'' => pos = skip_quoted(bytes, pos),
+                    b'"' | b'\'' => {
+                        let value_start = pos + 1;
+                        let value_end = skip_quoted(bytes, pos);
+                        if expression_attr
+                            && let Some(offset) = bytes[value_start.min(value_end)..value_end]
+                                .windows(3)
+                                .position(|w| w == b"@@@")
+                        {
+                            let start = tag_start + value_start + offset;
+                            diagnostics.push(CoreDiagnostic::new(
+                                DiagnosticKind::UnexpectedToken,
+                                Span::new(start as u32, (start + 3) as u32),
+                            ));
+                        }
+                        pos = value_end;
+                    }
                     b'{' => pos = skip_braced(bytes, pos),
                     _ => {
                         while pos < bytes.len()

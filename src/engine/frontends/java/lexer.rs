@@ -24,6 +24,7 @@ impl DeclLexerLanguage for JAVALexerLanguage {
         "sealed",
         "permits",
         "non",
+        "non-sealed",
         "var",
     ];
     const PREPROCESSOR: bool = false;

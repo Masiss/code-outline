@@ -5362,3 +5362,20 @@ negative per language), validates schema/counts and enforces
 `.cache/wave8/labels/gate-c-l2-seed.json` sha256
 `282634d9ebe9ee079a30a029d5a27ec04472081819dad61edb25abbad8c2bcf4` (repeat
 identical), reserve untouched. No formal B/C/D/E/F/G PASS.
+
+### Wave 8 owner-delegated decisions, reserve materialization, and reservation preflight fixes (2026-12-29)
+
+Owner delegated all pending decisions; decision record
+`CORE-0.1-DECISION-RECORD-20261229.md` fixes C/C++ oracle fallback to pinned
+Tree-sitter cleanliness when clang abstains on project includes, accepts the
+pinned Tree-sitter declaration extractor/matching rules, materializes disjoint
+validation and `reserve-final` splits from frozen independent projects plus
+pinned reserve sources, selects a bounded versioned Gate F package loader
+contract, keeps Rust tuple-struct positional fields outside synthetic L2 spans,
+and preserves all gate thresholds. `reserve` and `reserve-final` labels were
+frozen before parser runs. Reserve-driven general fixes closed JS/TS/Python/
+Java/C#/C++/Go/Vue/Rust parser gaps listed in the remediation record; validation
+split after fixes: C117 (invalid abstains), C++120, Go119, others120; malformed
+660/660; incremental 600/600 all. `reserve-final` preflight exposes remaining
+to-close gaps (valid C++118, Go112, TS119; malformed Svelte57/TS59/Vue59;
+incremental C#598/Go597/Rust599); no formal PASS claimed.

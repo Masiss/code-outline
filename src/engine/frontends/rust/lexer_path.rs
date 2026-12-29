@@ -36,3 +36,36 @@ pub(super) fn path_macro_open(
     }
     matches!(bytes.get(p), Some(b'(' | b'[' | b'{')).then_some(p)
 }
+
+/// End offset of a Rust raw string starting at `pos` (`r#"..."#`, `br#"..."#`).
+pub(super) fn raw_string_end(source: &str, pos: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut p = pos;
+    if bytes.get(p) == Some(&b'b') && bytes.get(p + 1) == Some(&b'r') {
+        p += 2;
+    } else if bytes.get(p) == Some(&b'r') {
+        p += 1;
+    } else {
+        return None;
+    }
+    let mut hashes = 0usize;
+    while bytes.get(p) == Some(&b'#') {
+        p += 1;
+        hashes += 1;
+    }
+    if bytes.get(p) != Some(&b'"') {
+        return None;
+    }
+    p += 1;
+    while p < bytes.len() {
+        if bytes[p] == b'"'
+            && bytes
+                .get(p + 1..p + 1 + hashes)
+                .is_some_and(|trail| trail.iter().all(|b| *b == b'#'))
+        {
+            return Some(p + 1 + hashes);
+        }
+        p += 1;
+    }
+    Some(bytes.len())
+}

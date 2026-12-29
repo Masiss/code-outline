@@ -348,49 +348,6 @@ pub(crate) fn trailing_operator_diagnostics(
     diagnostics
 }
 
-/// Flag standalone `@` punctuation outside strings/comments/directives.
-/// This is never valid C/C++ syntax and would otherwise be accepted by the
-/// bounded token-group item grammar as Complete.
-fn directive_keyword(text: &str) -> Option<&str> {
-    let rest = text.trim_start().strip_prefix('#')?.trim_start();
-    let end = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
-    (end > 0).then_some(&rest[..end])
-}
-
-pub(crate) fn invalid_at_token_diagnostics(
-    source: &str,
-    tokens: &[crate::engine::lex::LosslessToken],
-) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
-    use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
-    let mut diagnostics = Vec::new();
-    let mut conditional_depth = 0i32;
-    for token in tokens {
-        if token.kind == super::decl_common::TOK_DIRECTIVE {
-            let text = source
-                .get(token.span.start as usize..token.span.end as usize)
-                .unwrap_or("");
-            match directive_keyword(text) {
-                Some("if" | "ifdef" | "ifndef") => conditional_depth += 1,
-                Some("endif") => conditional_depth = (conditional_depth - 1).max(0),
-                // Alternate-branch directives consume through their matching
-                // `#endif` token in the lexer, so they close the conditional.
-                Some("else" | "elif" | "elifdef" | "elifndef") => {
-                    conditional_depth = (conditional_depth - 1).max(0);
-                }
-                _ => {}
-            }
-            continue;
-        }
-        if !token.is_trivia() && token.text(source) == "@" && conditional_depth == 0 {
-            diagnostics.push(CoreDiagnostic::new(
-                DiagnosticKind::UnexpectedToken,
-                token.span,
-            ));
-        }
-    }
-    diagnostics
-}
-
 pub(crate) fn preprocessor_diagnostics(
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],
@@ -486,6 +443,17 @@ pub(crate) fn preprocessor_diagnostics(
                     conditional_starts.push(line_start);
                 } else if name == "endif" {
                     conditional_starts.pop();
+                }
+                if matches!(name, "include" | "include_next") {
+                    let segment = &bytes[p..line_end];
+                    if let Some(open) = segment.iter().position(|b| *b == b'<')
+                        && !segment[open + 1..].contains(&b'>')
+                    {
+                        diagnostics.push(CoreDiagnostic::new(
+                            DiagnosticKind::UnclosedDelimiter,
+                            Span::new((p + open) as u32, line_end as u32),
+                        ));
+                    }
                 }
             }
             let mut scan = p;

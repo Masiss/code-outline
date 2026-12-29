@@ -440,6 +440,9 @@ impl<'a> JsParser<'a> {
         flags: NodeFlags,
     ) {
         self.open(buffer, budget, ENUM_DECLARATION, 0, flags);
+        if self.at("const") && self.at_n(1, "enum") {
+            self.consume(buffer, budget);
+        }
         self.consume(buffer, budget);
         if self.peek_ident_at(0) {
             self.parse_identifier_node(buffer, budget, FIELD_NAME);

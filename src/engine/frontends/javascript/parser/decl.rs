@@ -18,6 +18,7 @@ impl<'a> JsParser<'a> {
             "class" | "abstract" => {
                 self.parse_class_declaration(buffer, budget, 0, NodeFlags::TOP_ITEM)
             }
+            "const" if self.at_n(1, "enum") => self.parse_enum(buffer, budget, NodeFlags::TOP_ITEM),
             "const" | "let" | "var" => {
                 self.parse_variable_declaration(buffer, budget, 0, NodeFlags::TOP_ITEM)
             }
@@ -120,6 +121,7 @@ impl<'a> JsParser<'a> {
                 "class" | "abstract" => {
                     self.parse_class_declaration(buffer, budget, 0, NodeFlags::NONE)
                 }
+                "const" if self.at_n(1, "enum") => self.parse_enum(buffer, budget, NodeFlags::NONE),
                 "const" | "let" | "var" => {
                     self.parse_variable_declaration(buffer, budget, 0, NodeFlags::NONE)
                 }
@@ -678,6 +680,9 @@ impl<'a> JsParser<'a> {
             self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
         }
         while !budget.is_halted() && !self.cursor.at_eof() && !self.at(")") {
+            while self.at("@") && !budget.is_halted() && !self.cursor.at_eof() {
+                self.parse_decorator(buffer, budget);
+            }
             while matches!(
                 self.cursor.peek_text(0),
                 Some("public" | "private" | "protected" | "readonly" | "override")

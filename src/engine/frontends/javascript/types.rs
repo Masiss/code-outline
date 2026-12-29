@@ -112,6 +112,7 @@ impl<'a> JsParser<'a> {
                         | "keyof"
                         | "typeof"
                         | "infer"
+                        | "is"
                 )
             {
                 break;
@@ -155,7 +156,8 @@ impl<'a> JsParser<'a> {
         }
         if angle > 0 || paren > 0 || bracket > 0 || brace > 0 {
             self.recover_here(buffer, budget, DiagnosticKind::UnclosedDelimiter);
-        } else if pending_conditional
+        } else if consumed == 0
+            || pending_conditional
             || (consumed > 0
                 && self.cursor.at_eof()
                 && matches!(

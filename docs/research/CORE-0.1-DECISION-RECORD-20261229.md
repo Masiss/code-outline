@@ -1,0 +1,72 @@
+# Core 0.1 — Owner-delegated technical decisions and reserve preflight (2026-12-29)
+
+**Type:** dated decision and verification record (non-normative). Normative
+sources remain [PRODUCT.md](../../PRODUCT.md), [DESIGN.md](../../DESIGN.md),
+[ARCHITECTURE.md](../../ARCHITECTURE.md), [AGENTS.md](../../AGENTS.md).
+
+## 1. Delegation and fixed constraints
+
+The owner delegated all pending technical decisions to DS while preserving
+canonical contracts, mandatory targets, gate thresholds and independent holdout
+independence. No merge to main, release publication or gate lowering is
+authorized or performed.
+
+## 2. Decisions recorded
+
+1. **C/C++ oracle configuration:** pinned clang remains the primary syntax
+   oracle. When clang abstains solely because project headers/configuration are
+   unavailable, the pinned Tree-sitter C/C++ grammar must parse the file without
+   syntax errors before it enters a valid reserve corpus; clang-invalid files
+   are rejected. Both oracle outcomes are recorded in manifests. Exposed
+   historical manifests remain unchanged.
+2. **Independent declaration extractor and matching rules:** the frozen
+   `tools/qualification/tree_sitter_declarations.py` extractor (pinned
+   Tree-sitter runtime/grammar libraries verified against `ORACLE-PINS.json`) is
+   the independent declaration-label oracle for Gate B/C label tooling. Labels
+   are matched 1-1 by language, file, name and declaration span; malformed
+   intact declarations are those valid-counterpart declarations wholly inside
+   the intact prefix/suffix mapped through the exact byte diff. Gate B recovery
+   comparison still reports all contract dimensions separately.
+3. **Reserve split:** `reserve` in `.cache/wave8/holdout/` is the validation
+   split used to expose and repair implementation gaps. A disjoint
+   `reserve-final` split was materialized from the frozen independent projects
+   and additional pinned projects in `tools/qualification/RESERVE-SOURCES.json`,
+   excluding all development and exposed/validation content hashes and using the
+   refined C/C++ oracle rule above. Its labels were frozen before its parser run.
+   If repairs are made after viewing `reserve-final` results, a further disjoint
+   reserve must confirm the repairs before a formal PASS claim.
+4. **Gate F package format:** choose a bounded versioned data-package loader
+   contract for generated package artifacts (schema/version validation,
+   deterministic rejection, fault isolation, explicit package-root discovery),
+   with no arbitrary-code ABI. Implementation remains pending this record.
+5. **Rust tuple-struct positional fields:** keep them outside L2 named
+   declaration facts for Core 0.1 unless neutral fact/DTO representation is
+   extended to carry synthetic positional names; source `Span`-only `name`
+   invariants and legacy outline ranges remain intact. Tuple-struct fields are
+   represented as syntax/query structure rather than fabricated source spans.
+6. **Gate C/D/E/G:** keep frozen thresholds/denominators and mandatory targets;
+   L2 seed labels remain explicitly unreviewed seed until independent review and
+   L3/L4 extraction are completed.
+
+## 3. Reserve manifest locks (preflight)
+
+`RESERVE-SOURCES.json` sha256
+`43e928b9fbc846ff4c4c94ff4e5b0797a270d0cf05e61ba451ced3247e7503bb`. Validation split manifests:
+- valid `5fb8932644d126cf90508d6458853c62efaaa5f87d1aefd2c8dfc48eaa886b92`
+- malformed `8fac32a00ed72c3627167bd1f84e8b97df1919a046314f3f25de4ae6ef08f573`
+- incremental `7a39aabdc512da04cb27802c4e5eb588df09e5ad0092f8c23886828e69b50d44`
+- labels `a325311d73e26bcfd80b7a32395015300d1d758a0b1be29acd99b46f75a52a0e`
+
+Disjoint `reserve-final` manifests (labels frozen before parser run):
+- valid `2415beab0c01b9abf8f688790ace7d4c03cbc2e1111518fc63e795bc6033fedc`
+- malformed `2b7e0e717c959bd45758e0843e960cfcc8761686ced0bf61b8d0f9e09868ba05`
+- incremental `82965854f795dce845dccb54e311f37b58e1b717033d88aee33eb06a9a510d95`
+- labels `16c9d02f558e512e8dc19f2a7f93b48502fe0a12ee69bed79e68d3c383c93d3a`
+
+`reserve-final` preflight after parser fixes exposed remaining gaps and is not a
+PASS: valid clean reach 120/120 for C, C#, Java, JavaScript, Python, Rust,
+Svelte, Vue; 119/120 TypeScript; 118/120 C++; 112/120 Go. Malformed detection
+is 60/60 for 8 languages, Svelte 57/60, TypeScript 59/60, Vue 59/60;
+incremental is 600/600 for 8 languages, C# 598/600, Go 597/600, Rust 599/600.
+See raw receipts under ignored `.cache/wave8/results/reserve-final/`. Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN.

@@ -1482,3 +1482,106 @@ fn csharp_delegate_declaration_lowers_with_full_and_summary_parity() {
     assert_eq!(lowered.signature.start(), delegate.signature_range.start);
     assert_eq!(lowered.signature.end(), delegate.signature_range.end);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn reserve_validation_regressions_parse_clean() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "rust-generated",
+            "fn f() { rgtest!(r156, |dir: Dir, mut cmd: TestCommand| { let s = r#\"#parse(\"x\") { }\"#; cmd.arg(s); }); }\n",
+        ),
+        (
+            "python",
+            "def f(left, right):\n    match (left, right):\n        case (_, Approx()):\n            yield 1\n        case (Approx(), _):\n            yield 2\n",
+        ),
+        (
+            "typescript",
+            "const enum Foo { X = 100, Y = 2., }\nlet x = Foo.Y;\n",
+        ),
+        (
+            "typescript",
+            "class A { constructor(@Inject(DOCUMENT) doc: Document) {} }\n",
+        ),
+        (
+            "typescript",
+            "class Filter { public isHttpError(err: any): err is { statusCode: number; message: string } { return true; } }\n",
+        ),
+        (
+            "typescript",
+            "function setup() { @Pipe({ name: 'x' }) class MultiplyPipe implements PipeTransform { transform(v: number): number { return v; } } return MultiplyPipe; }\n",
+        ),
+        (
+            "java-generated",
+            "class A { private non-sealed static class B extends A {} }\n",
+        ),
+        (
+            "csharp-generated",
+            "public class A { private sealed class B(DbDataReader reader) : Base(null, reader); }\n",
+        ),
+        (
+            "cpp-generated",
+            "template FMT_API auto locale_ref::get<std::locale>() const -> std::locale;\n",
+        ),
+        (
+            "vue",
+            "<template><template v-for=\"step, i in steps\" #[`step-${i}`]=\"slotProps\"></template></template>\n",
+        ),
+        (
+            "go-generated",
+            "package p\ntype intValue[T int | int8 | int16] struct {\n\tval *T\n}\nvar x = map[string][]int{{}: {}}\nvar y = .001\nvar z = (chan int)(nil)\n",
+        ),
+    ];
+    for (language, source) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            result.status,
+            ParseStatus::Complete,
+            "{language}: {:?} {:?}",
+            source,
+            result.diagnostics
+        );
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+    }
+    for (language, source) in [
+        (
+            "cpp-generated",
+            "// truncated include\n#include <catch2/matchers/catch_matchers.hpp",
+        ),
+        ("typescript", "declare const logger: "),
+        (
+            "vue",
+            "<template><div v-for=\"x in [\n@@@\n'x']\"></div></template>\n",
+        ),
+    ] {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_ne!(
+            result.status,
+            ParseStatus::Complete,
+            "{language}: {source:?}"
+        );
+        assert!(!result.diagnostics.is_empty(), "{language}: {source:?}");
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+    }
+}

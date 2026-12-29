@@ -115,6 +115,10 @@ impl<'a> RustLexer<'a> {
         let mut stack = vec![open];
         self.pos += 1;
         while let Some(byte) = self.peek() {
+            if let Some(pos) = super::lexer_path::raw_string_end(self.source, self.pos) {
+                self.pos = pos;
+                continue;
+            }
             match byte {
                 b'/' if self.peek_at(1) == Some(b'/') => {
                     while let Some(b) = self.peek() {

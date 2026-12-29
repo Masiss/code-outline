@@ -14,6 +14,7 @@ impl<'a> JsParser<'a> {
         }
         match self.cursor.peek_text(0).unwrap_or("") {
             "{" => self.parse_block(buffer, budget, 0),
+            "const" if self.at_n(1, "enum") => self.parse_enum(buffer, budget, NodeFlags::NONE),
             "const" | "let" | "var" => {
                 self.parse_variable_declaration(buffer, budget, 0, NodeFlags::NONE)
             }
@@ -34,6 +35,7 @@ impl<'a> JsParser<'a> {
             }
             "declare" => self.parse_declare(buffer, budget, NodeFlags::NONE),
             "export" => self.parse_export(buffer, budget, NodeFlags::NONE),
+            "@" => self.parse_decorated_top(buffer, budget),
             "if" => self.parse_if(buffer, budget, 0, NodeFlags::NONE),
             "for" => self.parse_for(buffer, budget, 0, NodeFlags::NONE),
             "while" => self.parse_while(buffer, budget, 0, NodeFlags::NONE),

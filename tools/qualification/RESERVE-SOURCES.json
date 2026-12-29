@@ -1,0 +1,798 @@
+{
+  "contract_sha256": "ff378a0201e1768dcaa9e71ca3fe79d0ec6a5ffd0467d025442ca6fb7c8853ad",
+  "exposed_sources_sha256": "2a05e20bac9b6f266b28f2fcd821e0456673dee83df2b03daffdaef3ebfd5788",
+  "languages": {
+    "c": [
+      {
+        "commit": "c2b9400db02290aeb4bcf0e3bcb1261ca50ec5ba",
+        "language": "c",
+        "license": {
+          "name": "NOASSERTION",
+          "path": "COPYING",
+          "sha256": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681",
+          "url": "https://raw.githubusercontent.com/curl/curl/c2b9400db02290aeb4bcf0e3bcb1261ca50ec5ba/COPYING"
+        },
+        "project": "curl",
+        "url": "https://github.com/curl/curl"
+      },
+      {
+        "commit": "b8df996a24bc06948c56486b388fbc1434fcb18b",
+        "language": "c",
+        "license": {
+          "name": "LGPL",
+          "path": "COPYING",
+          "sha256": "5b2198d1645f767585e8a88ac0499b04472164c0d2da22e75ecf97ef443ab32e",
+          "url": "https://raw.githubusercontent.com/git/git/b8df996a24bc06948c56486b388fbc1434fcb18b/COPYING"
+        },
+        "project": "git",
+        "url": "https://github.com/git/git"
+      },
+      {
+        "commit": "fcdb953df4be9088f9e07ed513364329639e2a06",
+        "language": "c",
+        "license": {
+          "name": "MIT",
+          "path": "COPYING",
+          "sha256": "73cc92f80889ab23c7287b1a11dd50fdec190c3f26ebe5938c579043817d651e",
+          "url": "https://raw.githubusercontent.com/libexpat/libexpat/fcdb953df4be9088f9e07ed513364329639e2a06/COPYING"
+        },
+        "project": "libexpat",
+        "url": "https://github.com/libexpat/libexpat"
+      },
+      {
+        "commit": "cd08bc1a156bbea2a981977936c7405d985a06f6",
+        "language": "c",
+        "license": {
+          "name": "libpng-2.0",
+          "path": "LICENSE.md",
+          "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+          "url": "https://raw.githubusercontent.com/pnggroup/libpng/cd08bc1a156bbea2a981977936c7405d985a06f6/LICENSE.md"
+        },
+        "project": "libpng",
+        "url": "https://github.com/pnggroup/libpng"
+      },
+      {
+        "commit": "f95747b462de672b6f8dbdeb478245ddf061ca53",
+        "language": "c",
+        "license": {
+          "name": "BSD-2-Clause",
+          "path": "COPYING",
+          "sha256": "70ba5469ea0bab6e18a32d7009068f996503168d27be57747e08da34337ff26f",
+          "url": "https://raw.githubusercontent.com/kkos/oniguruma/f95747b462de672b6f8dbdeb478245ddf061ca53/COPYING"
+        },
+        "project": "oniguruma",
+        "url": "https://github.com/kkos/oniguruma"
+      },
+      {
+        "commit": "cc59d184b7afbaf6c19afa975d33222b668a69e7",
+        "language": "c",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+          "url": "https://raw.githubusercontent.com/openssl/openssl/cc59d184b7afbaf6c19afa975d33222b668a69e7/LICENSE.txt"
+        },
+        "project": "openssl",
+        "url": "https://github.com/openssl/openssl"
+      },
+      {
+        "commit": "3e14ddad960a2a723c627213a90282323c12d03a",
+        "language": "c",
+        "license": {
+          "name": "GPL",
+          "path": "LICENSE.txt",
+          "sha256": "4a0e416b9537688f30dfe69ddaceb2ca64d96b7df02a0a6760d376890ddc4e40",
+          "url": "https://raw.githubusercontent.com/redis/redis/3e14ddad960a2a723c627213a90282323c12d03a/LICENSE.txt"
+        },
+        "project": "redis",
+        "url": "https://github.com/redis/redis"
+      }
+    ],
+    "cpp": [
+      {
+        "commit": "12dc2822284d23dae8cada9783a5aada50ceb1b8",
+        "language": "cpp",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.txt",
+          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+          "url": "https://raw.githubusercontent.com/catchorg/Catch2/12dc2822284d23dae8cada9783a5aada50ceb1b8/LICENSE.txt"
+        },
+        "project": "Catch2",
+        "url": "https://github.com/catchorg/Catch2"
+      },
+      {
+        "commit": "44fe2bc08fd94dc07c531b8aa8c839e49f1314fc",
+        "language": "cpp",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/google/benchmark/44fe2bc08fd94dc07c531b8aa8c839e49f1314fc/LICENSE"
+        },
+        "project": "benchmark",
+        "url": "https://github.com/google/benchmark"
+      },
+      {
+        "commit": "efb638441aaba10140d5f5946de433f55b2ff4fd",
+        "language": "cpp",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "a65fcc5a1095fc33cc37e4fff69366e49d7e92f613558a2b95ed1b70e33758b4",
+          "url": "https://raw.githubusercontent.com/fmtlib/fmt/efb638441aaba10140d5f5946de433f55b2ff4fd/LICENSE"
+        },
+        "project": "fmt",
+        "url": "https://github.com/fmtlib/fmt"
+      },
+      {
+        "commit": "163739d459d87f4ff3b7ca3095309dea461e1d70",
+        "language": "cpp",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "9702de7e4117a8e2b20dafab11ffda58c198aede066406496bef670d40a22138",
+          "url": "https://raw.githubusercontent.com/google/googletest/163739d459d87f4ff3b7ca3095309dea461e1d70/LICENSE"
+        },
+        "project": "googletest",
+        "url": "https://github.com/google/googletest"
+      },
+      {
+        "commit": "bc086f01bc0c909ddc18254ac40f7a6047ba5eed",
+        "language": "cpp",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+          "url": "https://raw.githubusercontent.com/protocolbuffers/protobuf/bc086f01bc0c909ddc18254ac40f7a6047ba5eed/LICENSE"
+        },
+        "project": "protobuf",
+        "url": "https://github.com/protocolbuffers/protobuf"
+      },
+      {
+        "commit": "200139f9d3086e2de3275b8af65ebbcd6b61e590",
+        "language": "cpp",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "5fa8894e890bd77958f93b165433e0fb0dffa5bc982bfb147e4748e95bad24e5",
+          "url": "https://raw.githubusercontent.com/simdjson/simdjson/200139f9d3086e2de3275b8af65ebbcd6b61e590/LICENSE"
+        },
+        "project": "simdjson",
+        "url": "https://github.com/simdjson/simdjson"
+      }
+    ],
+    "csharp": [
+      {
+        "commit": "6fb123e235695267d63355a5871773c206db200b",
+        "language": "csharp",
+        "license": {
+          "name": "RPL-1.5",
+          "path": "LICENSE.md",
+          "sha256": "1ea27c7931fc1af3e35de99b491d7654a6f760ae786904652accd37297e0d029",
+          "url": "https://raw.githubusercontent.com/AutoMapper/AutoMapper/6fb123e235695267d63355a5871773c206db200b/LICENSE.md"
+        },
+        "project": "AutoMapper",
+        "url": "https://github.com/AutoMapper/AutoMapper"
+      },
+      {
+        "commit": "a0407f36ec3feaeee5619b8aab4db7407646618e",
+        "language": "csharp",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "License.txt",
+          "sha256": "9148ebecf47ce49421b0adc69192384b0619bcdc22c67b8bb30d26882b8a7db9",
+          "url": "https://raw.githubusercontent.com/DapperLib/Dapper/a0407f36ec3feaeee5619b8aab4db7407646618e/License.txt"
+        },
+        "project": "Dapper",
+        "url": "https://github.com/DapperLib/Dapper"
+      },
+      {
+        "commit": "52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa",
+        "language": "csharp",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.md",
+          "sha256": "d7f83bbea3264a8e23d7739e44d9db1a4994b357274df6f00876eb2e623827ad",
+          "url": "https://raw.githubusercontent.com/JamesNK/Newtonsoft.Json/52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa/LICENSE.md"
+        },
+        "project": "Newtonsoft.Json",
+        "url": "https://github.com/JamesNK/Newtonsoft.Json"
+      },
+      {
+        "commit": "63b0c8b820679e060cfa7414ad91a85805643cb9",
+        "language": "csharp",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "1a99e4b057fa759e4c45c45d4e2f6c3051b460723067143c70fe3ba5621d2b63",
+          "url": "https://raw.githubusercontent.com/App-vNext/Polly/63b0c8b820679e060cfa7414ad91a85805643cb9/LICENSE"
+        },
+        "project": "Polly",
+        "url": "https://github.com/App-vNext/Polly"
+      },
+      {
+        "commit": "f951c20cbccf2154eb09920437bd95e8b37f75c0",
+        "language": "csharp",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",
+          "url": "https://raw.githubusercontent.com/serilog/serilog/f951c20cbccf2154eb09920437bd95e8b37f75c0/LICENSE"
+        },
+        "project": "serilog",
+        "url": "https://github.com/serilog/serilog"
+      }
+    ],
+    "go": [
+      {
+        "commit": "97d3ac38dfa055e0540b2d25b18d0a1f44a60c94",
+        "language": "go",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "85695dfe027cabaf97c7fea77c45a01a36c0815e52df9219894b1ba031ee72f0",
+          "url": "https://raw.githubusercontent.com/urfave/cli/97d3ac38dfa055e0540b2d25b18d0a1f44a60c94/LICENSE"
+        },
+        "project": "cli",
+        "url": "https://github.com/urfave/cli"
+      },
+      {
+        "commit": "7e347144575b042e329f09a3d14110197f6d293a",
+        "language": "go",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283",
+          "url": "https://raw.githubusercontent.com/spf13/cobra/7e347144575b042e329f09a3d14110197f6d293a/LICENSE.txt"
+        },
+        "project": "cobra",
+        "url": "https://github.com/spf13/cobra"
+      },
+      {
+        "commit": "f0d9b47d7afd4352f4a891ced1c6625fabac3f18",
+        "language": "go",
+        "license": {
+          "name": "NOASSERTION",
+          "path": "LICENSE",
+          "sha256": "5bfd82bbe39c2716c084807738e04a2c40ce187eaec9c5d5d90bda865e5dd879",
+          "url": "https://raw.githubusercontent.com/hashicorp/consul/f0d9b47d7afd4352f4a891ced1c6625fabac3f18/LICENSE"
+        },
+        "project": "consul",
+        "url": "https://github.com/hashicorp/consul"
+      },
+      {
+        "commit": "83c3daf63456e7c05774e27678c345cad2f11a8d",
+        "language": "go",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "b104efb2c7700691650f27034e8541c5ae0ed9af54d884287f19a7467ca2fe7f",
+          "url": "https://raw.githubusercontent.com/gin-gonic/gin/83c3daf63456e7c05774e27678c345cad2f11a8d/LICENSE"
+        },
+        "project": "gin",
+        "url": "https://github.com/gin-gonic/gin"
+      },
+      {
+        "commit": "87a7b9d57689f6579db2da795ab8deeab29cb724",
+        "language": "go",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "f8e536c1c7b695810427095dc85f5f80d44ff7c10535e8a9486cf393e2599189",
+          "url": "https://raw.githubusercontent.com/stretchr/testify/87a7b9d57689f6579db2da795ab8deeab29cb724/LICENSE"
+        },
+        "project": "testify",
+        "url": "https://github.com/stretchr/testify"
+      },
+      {
+        "commit": "8daa387cc473dbca4749ec00602b6d16f98a5235",
+        "language": "go",
+        "license": {
+          "name": "NOASSERTION",
+          "path": "LICENSE",
+          "sha256": "45f5550c3bf6df29cd3bd8811857dcd8fbb266d319736a11939c32b60d67da64",
+          "url": "https://raw.githubusercontent.com/hashicorp/vault/8daa387cc473dbca4749ec00602b6d16f98a5235/LICENSE"
+        },
+        "project": "vault",
+        "url": "https://github.com/hashicorp/vault"
+      }
+    ],
+    "java": [
+      {
+        "commit": "94a8bf51b9c902ab55f39371e16e93077ee19c18",
+        "language": "java",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/assertj/assertj-core/94a8bf51b9c902ab55f39371e16e93077ee19c18/LICENSE.txt"
+        },
+        "project": "assertj-core",
+        "url": "https://github.com/assertj/assertj-core"
+      },
+      {
+        "commit": "ad45beb22d0434a849b9beb71645e62e61c96729",
+        "language": "java",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "c1d1a38c99c48ccad170890ade6066e2e240bb6ce59861d4eb7f672eddd2a4c6",
+          "url": "https://raw.githubusercontent.com/apache/commons-io/ad45beb22d0434a849b9beb71645e62e61c96729/LICENSE.txt"
+        },
+        "project": "commons-io",
+        "url": "https://github.com/apache/commons-io"
+      },
+      {
+        "commit": "346015ad58e631032eeaaacca472d2eb81673555",
+        "language": "java",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "b1d2870f1a00e4d7f56576e5f0870cba109e041f8af66866cf5b499478e654e7",
+          "url": "https://raw.githubusercontent.com/apache/commons-lang/346015ad58e631032eeaaacca472d2eb81673555/LICENSE.txt"
+        },
+        "project": "commons-lang",
+        "url": "https://github.com/apache/commons-lang"
+      },
+      {
+        "commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+        "language": "java",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/google/gson/e44a74aa314719656369f5f6773fe0d358f8a8cd/LICENSE"
+        },
+        "project": "gson",
+        "url": "https://github.com/google/gson"
+      },
+      {
+        "commit": "890f3c972647de378f25e7271d8fbbd9d3456b79",
+        "language": "java",
+        "license": {
+          "name": "EPL-1.0",
+          "path": "LICENSE-junit.txt",
+          "sha256": "9648bb2891b9813970bddb68d4be8a5e6ec8280d0180a53dfb29236b579c55bb",
+          "url": "https://raw.githubusercontent.com/junit-team/junit4/890f3c972647de378f25e7271d8fbbd9d3456b79/LICENSE-junit.txt"
+        },
+        "project": "junit4",
+        "url": "https://github.com/junit-team/junit4"
+      }
+    ],
+    "javascript": [
+      {
+        "commit": "b95f34fbad08ece3eecfb075acdc899635a5f482",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.md",
+          "sha256": "41a84aa2caba645f966a18d9c2056b73e6d3a81d80bc0046bc0011a2634d4cce",
+          "url": "https://raw.githubusercontent.com/chartjs/Chart.js/b95f34fbad08ece3eecfb075acdc899635a5f482/LICENSE.md"
+        },
+        "project": "Chart.js",
+        "url": "https://github.com/chartjs/Chart.js"
+      },
+      {
+        "commit": "42e4161cddb3195520102ca73fa2932160fa13d9",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "3b6be04f862a077a4b97929dbf247299360824d9365f8603c263769303ace18c",
+          "url": "https://raw.githubusercontent.com/eslint/eslint/42e4161cddb3195520102ca73fa2932160fa13d9/LICENSE"
+        },
+        "project": "eslint",
+        "url": "https://github.com/eslint/eslint"
+      },
+      {
+        "commit": "1bb74a971d615351d3b9af62ef8a0f0e4b1a6286",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.txt",
+          "sha256": "d4db9ebe6f29f5168eac45ad713f055623ac5d0dcd5ba92da23d650ae012020d",
+          "url": "https://raw.githubusercontent.com/jquery/jquery/1bb74a971d615351d3b9af62ef8a0f0e4b1a6286/LICENSE.txt"
+        },
+        "project": "jquery",
+        "url": "https://github.com/jquery/jquery"
+      },
+      {
+        "commit": "2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "f71e8ed126b46346494aad5486874cd8f0aafe95092ed67d2e3cb6110f939abc",
+          "url": "https://raw.githubusercontent.com/lodash/lodash/2b5e6f7399a7b48005140b5d5c6bc6c0e62919a8/LICENSE"
+        },
+        "project": "lodash",
+        "url": "https://github.com/lodash/lodash"
+      },
+      {
+        "commit": "c2a703a4d84aa57ee2722ff8fb4a8016279fb3c4",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "64419cc68debfd9b7c27e9cd926c756181e0857709d2701094874e0fb1a41d28",
+          "url": "https://raw.githubusercontent.com/moment/moment/c2a703a4d84aa57ee2722ff8fb4a8016279fb3c4/LICENSE"
+        },
+        "project": "moment",
+        "url": "https://github.com/moment/moment"
+      },
+      {
+        "commit": "34693e5a7ac29e004b2d6efa47e9cb0cbe426819",
+        "language": "javascript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "9068a8782d2fb4c6e432cfa25334efa56f722822180570802bf86e71b6003b1e",
+          "url": "https://raw.githubusercontent.com/webpack/webpack/34693e5a7ac29e004b2d6efa47e9cb0cbe426819/LICENSE"
+        },
+        "project": "webpack",
+        "url": "https://github.com/webpack/webpack"
+      }
+    ],
+    "python": [
+      {
+        "commit": "a81ddb86eb84ee395cc776ee18caa4b226ffcfc5",
+        "language": "python",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "c358cdf77f28bbab50d4a754e123118339c15230349e82bf66489cece3ac093a",
+          "url": "https://raw.githubusercontent.com/celery/celery/a81ddb86eb84ee395cc776ee18caa4b226ffcfc5/LICENSE"
+        },
+        "project": "celery",
+        "url": "https://github.com/celery/celery"
+      },
+      {
+        "commit": "e93b008b14dcace4415d8a03e9a2004395ccb823",
+        "language": "python",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "b846415d1b514e9c1dff14a22deb906d794bc546ca6129f950a18cd091e2a669",
+          "url": "https://raw.githubusercontent.com/django/django/e93b008b14dcace4415d8a03e9a2004395ccb823/LICENSE"
+        },
+        "project": "django",
+        "url": "https://github.com/django/django"
+      },
+      {
+        "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+        "language": "python",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE.txt",
+          "sha256": "489a8e1108509ed98a37bb983e11e0f7e1d31f0bd8f99a79c8448e7ff37d07ea",
+          "url": "https://raw.githubusercontent.com/pallets/flask/49943b5a94413a530761350f04e896f76e8d620e/LICENSE.txt"
+        },
+        "project": "flask",
+        "url": "https://github.com/pallets/flask"
+      },
+      {
+        "commit": "784e1bab7bf51a49de967e02395e9bd6352886be",
+        "language": "python",
+        "license": {
+          "name": "BSD-3-Clause",
+          "path": "LICENSE",
+          "sha256": "9850f6b5bdef7346503065807b878deb8058b976c5c329f4c4d23bf4796ce9ae",
+          "url": "https://raw.githubusercontent.com/pandas-dev/pandas/784e1bab7bf51a49de967e02395e9bd6352886be/LICENSE"
+        },
+        "project": "pandas",
+        "url": "https://github.com/pandas-dev/pandas"
+      },
+      {
+        "commit": "388af09fdd1f55bcac815cb725cbfe5e2887f3be",
+        "language": "python",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "ca836a5f9ecca3b2f350230faa20a48fb8b145653b5568d784862df864706b9b",
+          "url": "https://raw.githubusercontent.com/pytest-dev/pytest/388af09fdd1f55bcac815cb725cbfe5e2887f3be/LICENSE"
+        },
+        "project": "pytest",
+        "url": "https://github.com/pytest-dev/pytest"
+      },
+      {
+        "commit": "411597aec6a58dd07c89e27edfd3c092fc5a9cb8",
+        "language": "python",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "url": "https://raw.githubusercontent.com/psf/requests/411597aec6a58dd07c89e27edfd3c092fc5a9cb8/LICENSE"
+        },
+        "project": "requests",
+        "url": "https://github.com/psf/requests"
+      },
+      {
+        "commit": "f33348ac54a4a406ceb1031050d389d9ad0c05c6",
+        "language": "python",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "e862bb5b904fb5513c3e14288d7a25a12eb0ecc7847a0a965d310e9a955e7cb9",
+          "url": "https://raw.githubusercontent.com/sqlalchemy/sqlalchemy/f33348ac54a4a406ceb1031050d389d9ad0c05c6/LICENSE"
+        },
+        "project": "sqlalchemy",
+        "url": "https://github.com/sqlalchemy/sqlalchemy"
+      }
+    ],
+    "rust": [
+      {
+        "commit": "67edc2b999d669eb4f471aff576e213dbcb58871",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "45f522cacecb1023856e46df79ca625dfc550c94910078bd8aec6e02880b3d42",
+          "url": "https://raw.githubusercontent.com/tokio-rs/bytes/67edc2b999d669eb4f471aff576e213dbcb58871/LICENSE"
+        },
+        "project": "bytes",
+        "url": "https://github.com/tokio-rs/bytes"
+      },
+      {
+        "commit": "07d08f62d3ac0f694c50fa14bd67c07cbcc7b770",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://raw.githubusercontent.com/rust-lang/cargo/07d08f62d3ac0f694c50fa14bd67c07cbcc7b770/LICENSE-MIT"
+        },
+        "project": "cargo",
+        "url": "https://github.com/rust-lang/cargo"
+      },
+      {
+        "commit": "275db34ea9ac56b0f07bba784ab77a535bb492cc",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6",
+          "url": "https://raw.githubusercontent.com/clap-rs/clap/275db34ea9ac56b0f07bba784ab77a535bb492cc/LICENSE-MIT"
+        },
+        "project": "clap",
+        "url": "https://github.com/clap-rs/clap"
+      },
+      {
+        "commit": "496a9db8afade4e21334133af92fabff15f7cf4e",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f",
+          "url": "https://raw.githubusercontent.com/BurntSushi/ripgrep/496a9db8afade4e21334133af92fabff15f7cf4e/LICENSE-MIT"
+        },
+        "project": "ripgrep",
+        "url": "https://github.com/BurntSushi/ripgrep"
+      },
+      {
+        "commit": "8efca92505350244fc238dedb719d9d28b00bb21",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "url": "https://raw.githubusercontent.com/serde-rs/serde/8efca92505350244fc238dedb719d9d28b00bb21/LICENSE-MIT"
+        },
+        "project": "serde",
+        "url": "https://github.com/serde-rs/serde"
+      },
+      {
+        "commit": "c7f82858a4200b5d401b3d4793ce7d0022cc13a8",
+        "language": "rust",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552",
+          "url": "https://raw.githubusercontent.com/tokio-rs/tokio/c7f82858a4200b5d401b3d4793ce7d0022cc13a8/LICENSE"
+        },
+        "project": "tokio",
+        "url": "https://github.com/tokio-rs/tokio"
+      }
+    ],
+    "svelte": [
+      {
+        "commit": "43734b66b6f3281e2d7044219b9f37b65a872219",
+        "language": "svelte",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "ddbc663c5406c796b7fd364f09a89d02ad3d052c7121a270d0b180d861426b02",
+          "url": "https://raw.githubusercontent.com/huntabyte/bits-ui/43734b66b6f3281e2d7044219b9f37b65a872219/LICENSE"
+        },
+        "project": "bits-ui",
+        "url": "https://github.com/huntabyte/bits-ui"
+      },
+      {
+        "commit": "ea9550e5df5a8f79fce3d24da17d883d511def5a",
+        "language": "svelte",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE",
+          "sha256": "b90ab404d0632dbae72a9f4c0675b76bf5d7390c8385a58ffb561baf1113682d",
+          "url": "https://raw.githubusercontent.com/carbon-design-system/carbon-components-svelte/ea9550e5df5a8f79fce3d24da17d883d511def5a/LICENSE"
+        },
+        "project": "carbon-components-svelte",
+        "url": "https://github.com/carbon-design-system/carbon-components-svelte"
+      },
+      {
+        "commit": "8899c49721efad3d456942684fbf2efc0af18694",
+        "language": "svelte",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+          "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/8899c49721efad3d456942684fbf2efc0af18694/LICENSE"
+        },
+        "project": "llama.cpp",
+        "url": "https://github.com/ggml-org/llama.cpp"
+      },
+      {
+        "commit": "bca34ee5996de4a66df8be376961b09a1d95cdb2",
+        "language": "svelte",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.md",
+          "sha256": "230594c9dedb06fb0759381a520b449c1b47b0f63b95fc88ef9d7e851e2540a9",
+          "url": "https://raw.githubusercontent.com/huntabyte/shadcn-svelte/bca34ee5996de4a66df8be376961b09a1d95cdb2/LICENSE.md"
+        },
+        "project": "shadcn-svelte",
+        "url": "https://github.com/huntabyte/shadcn-svelte"
+      },
+      {
+        "commit": "3e8a773097f65885f6d8a9e7e006b4ac0663529c",
+        "language": "svelte",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.md",
+          "sha256": "ed402323cd03e1bd096ad620548e05437207069df96272e2d9a98276aa443533",
+          "url": "https://raw.githubusercontent.com/sveltejs/svelte/3e8a773097f65885f6d8a9e7e006b4ac0663529c/LICENSE.md"
+        },
+        "project": "svelte",
+        "url": "https://github.com/sveltejs/svelte"
+      }
+    ],
+    "typescript": [
+      {
+        "commit": "89f33179f4362995cc4a9d523e49493f52127b31",
+        "language": "typescript",
+        "license": {
+          "name": "Apache-2.0",
+          "path": "LICENSE.txt",
+          "sha256": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+          "url": "https://raw.githubusercontent.com/microsoft/TypeScript/89f33179f4362995cc4a9d523e49493f52127b31/LICENSE.txt"
+        },
+        "project": "TypeScript",
+        "url": "https://github.com/microsoft/TypeScript"
+      },
+      {
+        "commit": "712a14a9a12f0ae80bfca94a35e28ce813f2f477",
+        "language": "typescript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "15e77c4692114f87c2020353626c868472c23954a4ed37ecc4c1522d14be1eb7",
+          "url": "https://raw.githubusercontent.com/angular/angular/712a14a9a12f0ae80bfca94a35e28ce813f2f477/LICENSE"
+        },
+        "project": "angular",
+        "url": "https://github.com/angular/angular"
+      },
+      {
+        "commit": "14638d786b972a58a501e90638ef3beded50dadd",
+        "language": "typescript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "56967de93525b12a30717e4446ccef3bbe32fafdbe2350f143c1cc6971b19ed3",
+          "url": "https://raw.githubusercontent.com/nestjs/nest/14638d786b972a58a501e90638ef3beded50dadd/LICENSE"
+        },
+        "project": "nest",
+        "url": "https://github.com/nestjs/nest"
+      },
+      {
+        "commit": "69820b1eeba213891b8b32c113358c8b748801c6",
+        "language": "typescript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
+          "url": "https://raw.githubusercontent.com/reduxjs/redux-toolkit/69820b1eeba213891b8b32c113358c8b748801c6/LICENSE"
+        },
+        "project": "redux-toolkit",
+        "url": "https://github.com/reduxjs/redux-toolkit"
+      },
+      {
+        "commit": "43ef1883df72bf73116cd49c5f9e5be057a6ced1",
+        "language": "typescript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
+          "url": "https://raw.githubusercontent.com/colinhacks/zod/43ef1883df72bf73116cd49c5f9e5be057a6ced1/LICENSE"
+        },
+        "project": "zod",
+        "url": "https://github.com/colinhacks/zod"
+      },
+      {
+        "commit": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+        "language": "typescript",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "c1e6e266563517467b1bf874817d23e426f3149252bd7d42758cd697514b8417",
+          "url": "https://raw.githubusercontent.com/pmndrs/zustand/6fd8b3920fcfeab8d3b977db40e548ff66e5264b/LICENSE"
+        },
+        "project": "zustand",
+        "url": "https://github.com/pmndrs/zustand"
+      }
+    ],
+    "vue": [
+      {
+        "commit": "d2d7112f80b2dc1c2c6b5fb142ae45a726cac07a",
+        "language": "vue",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "0790118bb4d66681db1d63181f72ef68e632d632f6db0373ef87cf328561af27",
+          "url": "https://raw.githubusercontent.com/element-plus/element-plus/d2d7112f80b2dc1c2c6b5fb142ae45a726cac07a/LICENSE"
+        },
+        "project": "element-plus",
+        "url": "https://github.com/element-plus/element-plus"
+      },
+      {
+        "commit": "4c61d3cab007ad052834e0886938280415452ef0",
+        "language": "vue",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "830424149e83c3b9caa4243c36e73ac1b024b501fea99f8a22138b86eedc8d47",
+          "url": "https://raw.githubusercontent.com/quasarframework/quasar/4c61d3cab007ad052834e0886938280415452ef0/LICENSE"
+        },
+        "project": "quasar",
+        "url": "https://github.com/quasarframework/quasar"
+      },
+      {
+        "commit": "c5c014f666ca69cb0a65a34a5ba14a23db75f68b",
+        "language": "vue",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE",
+          "sha256": "b3dbcb89dcf4a11abf1b70d043795a3da0c458af16fefd2ff315d9ff5875312f",
+          "url": "https://raw.githubusercontent.com/Tencent/tdesign-vue-next/c5c014f666ca69cb0a65a34a5ba14a23db75f68b/LICENSE"
+        },
+        "project": "tdesign-vue-next",
+        "url": "https://github.com/Tencent/tdesign-vue-next"
+      },
+      {
+        "commit": "bb9d7baa41bb9a032de39c3d4b528975e93d6a24",
+        "language": "vue",
+        "license": {
+          "name": "MIT",
+          "path": "LICENSE.MD",
+          "sha256": "c44258bd026d8749142ac1b2cf0309f0b52655b3181c5ee4bfb6bd89103ab370",
+          "url": "https://raw.githubusercontent.com/epicmaxco/vuestic-ui/bb9d7baa41bb9a032de39c3d4b528975e93d6a24/LICENSE.MD"
+        },
+        "project": "vuestic-ui",
+        "url": "https://github.com/epicmaxco/vuestic-ui"
+      },
+      {
+        "commit": "91bdc61b688ef8e42fac35e5365bf60ac3839b90",
+        "language": "vue",
+        "license": {
+          "name": "MIT",
+          "path": "packages/vuetify/LICENSE.md",
+          "pointer_from": "LICENSE.md",
+          "sha256": "70bfef859a7eed41e630a7257ee3772cd98345d21219e3ae3c3e75f91ff55e9c",
+          "url": "https://raw.githubusercontent.com/vuetifyjs/vuetify/91bdc61b688ef8e42fac35e5365bf60ac3839b90/packages/vuetify/LICENSE.md"
+        },
+        "project": "vuetify",
+        "url": "https://github.com/vuetifyjs/vuetify"
+      }
+    ]
+  },
+  "schema_version": 1
+}

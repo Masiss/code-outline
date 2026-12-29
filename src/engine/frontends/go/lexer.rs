@@ -359,6 +359,9 @@ impl<'a> IncrementalLexer<'a> for GoLexer<'a> {
                 self.pos += 1;
                 self.scan_raw_string(start)
             }
+            b'.' if self.peek_at(1).is_some_and(|byte| byte.is_ascii_digit()) => {
+                self.scan_number(start)
+            }
             byte if byte.is_ascii_digit() => self.scan_number(start),
             _ => {
                 let ch = self.source.get(self.pos..).and_then(|s| s.chars().next())?;
