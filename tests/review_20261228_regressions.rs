@@ -713,3 +713,20 @@ fn typescript_export_import_and_accessor_return_types_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn csharp_record_struct_and_class_declarations_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("csharp-generated").expect("frontend");
+    let source = "public readonly record struct Point(int X, int Y);\npublic record class Person(string Name);\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}

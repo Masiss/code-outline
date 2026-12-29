@@ -5093,3 +5093,9 @@ and incremental 600/600 unchanged. No B PASS.
 Added generic type parameters on object-literal method shorthand; TS valid
 clean rises 105/120. Malformed 660/660 and incremental 600/600 unchanged.
 No B PASS.
+
+### Wave 8 C# record declarations step (2026-12-28)
+
+Added C# `record struct` and `record class` grammar forms (with/without body);
+C# valid clean rises 85→87/120; malformed 660/660 and incremental 600/600
+unchanged. No B PASS.

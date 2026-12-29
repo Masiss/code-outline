@@ -197,9 +197,9 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `52c8a7e921d122d36d4f40492142a69a2aaeb763dd6c79e331800e90b94a04bd`,
+`b-valid.json` sha256 `54443ca11d43eac711b13a3b4da9bc59ec731953093d8f1d9d45cc9853347237`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `1df1cff780ff2f0021cccf86cd056f3b29737dc235b15615db29e46cc83c5bf7`.
+`b-incremental.json` sha256 `dc037d46607fad969512d6082ea3b208038daed30bc785ab73be236e8b3596df`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
