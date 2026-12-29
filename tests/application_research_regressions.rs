@@ -1349,3 +1349,109 @@ fn summary_lowering_preserves_declaration_facts_across_lower_and_edit() {
     second_names.sort();
     assert_eq!(second_names, vec!["omega".to_owned(), "value".to_owned()]);
 }
+
+#[test]
+fn relationship_coverage_preserves_explicit_artifact_uncertainty() {
+    let source = "export function alpha() { return 1; }\n";
+    let mut parsed = parse_outline(source, Language::JavaScript).unwrap();
+    parsed.coverage_uncertain = true;
+    let snapshot = relationship_snapshot(
+        source,
+        Language::JavaScript,
+        &parsed,
+        RelationshipLimits::default(),
+    );
+    assert!(snapshot.coverage.parse_uncertain);
+    assert!(snapshot.coverage.truncated());
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn runtime_lowers_generated_and_mixed_artifacts_across_edits() {
+    use std::sync::Arc;
+    let cases = [
+        (
+            Language::CSharp,
+            "class A { int F() { return 1; } }\n",
+            "F",
+            "G",
+        ),
+        (
+            Language::Vue,
+            "<template><div /></template>\n<script>\nexport function alpha(x) { return x; }\n</script>\n",
+            "alpha",
+            "omega",
+        ),
+    ];
+    for (language, source, anchor, replacement) in cases {
+        let mut runtime = ApplicationRuntime::with_defaults();
+        let opened = runtime
+            .open_shared(language, Arc::from(source))
+            .expect("open generated/mixed");
+        let first = runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .expect("lower call")
+            .expect("initial generated/mixed artifact");
+        assert!(
+            first
+                .declarations
+                .iter()
+                .filter_map(|declaration| declaration.name.text(source))
+                .any(|name| name == anchor),
+            "{language:?}: missing {anchor}"
+        );
+        let start = source.find(anchor).unwrap() as u32;
+        let updated = runtime
+            .apply_edit(
+                opened.document_id,
+                opened.revision,
+                Edit::new(start, start + anchor.len() as u32, replacement),
+            )
+            .unwrap();
+        let edited = source.replace(anchor, replacement);
+        let second = runtime
+            .lower_outline_artifact(updated.document_id, updated.revision)
+            .expect("lower after edit")
+            .expect("edited generated/mixed artifact");
+        assert!(
+            second
+                .declarations
+                .iter()
+                .filter_map(|declaration| declaration.name.text(&edited))
+                .any(|name| name == replacement),
+            "{language:?}: missing {replacement}"
+        );
+    }
+}
+
+#[test]
+fn recovered_core_document_does_not_publish_cached_lowered_artifact() {
+    use std::sync::Arc;
+    let source = "export function alpha() { return 1; }\n@@@\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(source))
+        .unwrap();
+    assert_ne!(opened.status, AppParseStatus::Complete);
+    assert!(
+        runtime
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .is_none()
+    );
+    let start = source.find("@@@").unwrap() as u32;
+    let updated = runtime
+        .apply_edit(
+            opened.document_id,
+            opened.revision,
+            Edit::new(start, start + 3, ""),
+        )
+        .unwrap();
+    assert_eq!(updated.status, AppParseStatus::Complete);
+    assert!(
+        runtime
+            .lower_outline_artifact(updated.document_id, updated.revision)
+            .unwrap()
+            .is_some()
+    );
+}

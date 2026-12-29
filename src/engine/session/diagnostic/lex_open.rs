@@ -15,6 +15,26 @@ impl DiagnosticSession {
         Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, true, None)
     }
 
+    /// Borrow captured frontend-owned declaration facts without consuming or
+    /// cloning the summary state.
+    #[must_use]
+    pub fn declaration_facts_ref(&self) -> Option<&[DeclarationFact]> {
+        let State::Summary(summary) = &self.state else {
+            return None;
+        };
+        summary.declaration_facts.as_deref()
+    }
+
+    /// Lower declaration facts from a clean full session, or clone retained
+    /// summary facts, without consuming session state.
+    #[must_use]
+    pub fn declaration_facts(&self) -> Option<Vec<DeclarationFact>> {
+        match &self.state {
+            State::Summary(summary) => summary.declaration_facts.clone(),
+            State::Full(session) => session.declaration_facts(),
+        }
+    }
+
     /// Clone captured frontend-owned declaration facts without consuming the
     /// summary state, so later edits keep updating facts incrementally and can
     /// lower them again into an outline artifact cache.

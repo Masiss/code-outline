@@ -343,8 +343,13 @@ fn unsupported_by_core_frontend_is_reported_as_outline_only_not_empty_success() 
         json!({"path": "src/example.cpp"}),
     );
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["backend"], "outline_only");
-    assert_eq!(response["result"]["status"]["status"], "outline_only");
+    let (backend, status) = if cfg!(feature = "grammar-dev") {
+        ("incremental_core", "complete")
+    } else {
+        ("outline_only", "outline_only")
+    };
+    assert_eq!(response["result"]["backend"], backend);
+    assert_eq!(response["result"]["status"]["status"], status);
     fs::remove_dir_all(root).unwrap();
 }
 

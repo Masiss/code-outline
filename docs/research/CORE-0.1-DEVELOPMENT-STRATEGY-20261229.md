@@ -211,9 +211,13 @@ expansion:
    consumers. Carry explicit coverage/uncertainty metadata (or a bound artifact
    wrapper) and preserve runtime revision/source checks.
 3. Helper `core_lowering_allowed` currently limits Core summary lowering to
-   Python/JS/TS; generated C/C++/Java/C#/Go/Rust and mixed Vue/Svelte still
-   follow legacy fallback on update. Extend runtime artifact lowering from Core
-   trees and embedded script lowering to these frontends with parity tests.
+   Python/JS/TS; runtime artifact lowering now also covers retained Core trees
+   and mixed script delegation (C#/Vue regressions pass) and helper runtime
+   artifact attempts extend to generated/mixed before legacy fallback. Helper
+   grammar-dev protocol expectation was updated to expect `incremental_core` /
+   `complete` for Core-backed C++ instead of the default-feature `outline_only`
+   profile; both helper profiles now pass 47/47. Remaining: generated/mixed
+   parity profiling and TS field/cast classification policy.
 4. Add recovered/partial + cached-artifact regressions: stale legacy fallback
    cached into runtime must not mask Core uncertainty or revision changes;
    partial/recovered edits must preserve explicit unknown/uncertain coverage.
@@ -223,3 +227,30 @@ expansion:
 Vertical slice 1 canonical verification: `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-vertical-facts.log` sha256
 `bf1bb9cd1449e758ae47a88a4c1ab329f3e61651d532624cf512014ca596455b`).
+
+### 2026-12-29 — Vertical slice 1b: borrow facts, coverage metadata, generated/mixed path
+
+Closed the first evidenced gaps from slice 1:
+- Added `DiagnosticSession::declaration_facts_ref` and changed
+  `outline_from_facts` to accept `&[DeclarationFact]`; runtime artifact lowering
+  no longer clones all facts before materializing the outline. `ParseResult`
+  now carries `coverage_uncertain`; relationship extraction folds it into
+  `coverage.parse_uncertain`, and helper legacy fallbacks mark it when runtime
+  status/diagnostics are not Complete.
+- `ApplicationRuntime::lower_outline_artifact` now also lowers from retained
+  clean Core full trees (`Backend::Core`) and from a repaired full diagnostic
+  session after recovery; helper open/update paths attempt runtime artifacts for
+  all languages (generated C#/C++/etc and mixed Vue/Svelte included) before
+  legacy fallback.
+- Added regressions: `relationship_coverage_preserves_explicit_artifact_uncertainty`,
+  `runtime_lowers_generated_and_mixed_artifacts_across_edits` (C# and Vue),
+  `recovered_core_document_does_not_publish_cached_lowered_artifact`; all pass;
+  default Pi-helper protocol suite remains 47/47. Remaining known limits:
+  `DiagnosticSession` summary facts still persist for session lifetime (memory
+  not yet profiled), helper grammar-dev protocol test retains its old
+  outline-only expectation for C++ (separate feature-profile issue), and
+  Core-vs-legacy TS field/cast classification parity remains documented.
+
+Vertical slice 1b canonical verification: `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-vertical-borrow-coverage.log` sha256
+`3cd58520c39363dc74311998e51ddbd1dfd7d22f71bc540c862a5377ab444b64`).

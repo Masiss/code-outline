@@ -154,6 +154,7 @@ pub(super) fn insert_declaration_line(
         declarations: output,
         documentation_fragments: documentation,
         diagnostics: Vec::new(),
+        coverage_uncertain: false,
     })
 }
 
@@ -319,5 +320,6 @@ pub(super) fn delete_declaration_line(
         declarations: output,
         documentation_fragments: documentation,
         diagnostics: Vec::new(),
+        coverage_uncertain: false,
     })
 }

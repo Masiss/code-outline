@@ -5539,3 +5539,13 @@ passes. Exposed 66-file JS/TS/Python development probe: edit-path 79,695 µs
 0/74 and Python 0/612 mismatches ignoring scope indices, TypeScript 2/86
 (Value vs legacy Function classification) recorded for consumer review. No
 formal gate PASS claimed.
+
+### Vertical slice 1b: borrowed facts, coverage metadata, generated/mixed artifacts (2026-12-29)
+
+Borrowed declaration-fact lowering removes clone on artifact materialization;
+`ParseResult.coverage_uncertain` now propagates through relationship coverage and
+helper fallback marking. Runtime artifact lowering handles retained Core trees
+and recovered-then-repaired sessions; helper attempts runtime artifacts for all
+languages including generated and mixed Vue/Svelte before legacy fallback. Three
+new regressions pass; helper default protocol 47/47. Canonical verification
+pending; remaining memory/grammar-dev-profile/TS classification gaps recorded.

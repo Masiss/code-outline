@@ -204,6 +204,7 @@ fn local_declaration_slice_parse(
         declarations,
         documentation_fragments: before.documentation_fragments.clone(),
         diagnostics: before.diagnostics.clone(),
+        coverage_uncertain: before.coverage_uncertain,
     })
 }
 

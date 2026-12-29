@@ -298,13 +298,23 @@ impl super::ApplicationRuntime {
             return Ok(Some(parsed));
         }
         let entry = self.documents.get_mut(&id).expect("entry checked above");
-        let Backend::CoreDiagnostics(session) = &mut entry.backend else {
+        let parsed = match &entry.backend {
+            Backend::CoreDiagnostics(session) => session
+                .declaration_facts_ref()
+                .map(|facts| Arc::new(outline_from_facts(facts)))
+                .or_else(|| {
+                    session
+                        .declaration_facts()
+                        .map(|facts| Arc::new(outline_from_facts(&facts)))
+                }),
+            Backend::Core(session) => session
+                .declaration_facts()
+                .map(|facts| Arc::new(outline_from_facts(&facts))),
+            Backend::Outline { .. } => None,
+        };
+        let Some(parsed) = parsed else {
             return Ok(None);
         };
-        let Some(facts) = session.declaration_facts_snapshot() else {
-            return Ok(None);
-        };
-        let parsed = Arc::new(outline_from_facts(facts));
         *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
         Ok(Some(parsed))
     }
@@ -337,19 +347,21 @@ pub(super) fn declaration_artifact(
     if let Backend::Core(session) = backend
         && let Some(facts) = session.declaration_facts()
     {
-        return Ok(Arc::new(outline_from_facts(facts)));
+        return Ok(Arc::new(outline_from_facts(&facts)));
     }
-    Ok(Arc::new(crate::parse_outline(source, language)?))
+    let mut parsed = crate::parse_outline(source, language)?;
+    parsed.coverage_uncertain = true;
+    Ok(Arc::new(parsed))
 }
 
-pub(super) fn outline_from_facts(facts: Vec<DeclarationFact>) -> ParseResult {
+pub(super) fn outline_from_facts(facts: &[DeclarationFact]) -> ParseResult {
     use crate::outline::{
         Declaration, ParseResult as OutlineResult, ScopeId, SymbolKind, TextRange,
     };
     let range =
         |span: crate::span::Span| TextRange::from_usize(span.start as usize, span.end as usize);
     let mut declarations = Vec::with_capacity(facts.len());
-    for (index, fact) in facts.into_iter().enumerate() {
+    for (index, fact) in facts.iter().enumerate() {
         let kind = match fact.kind {
             DeclarationFactKind::Function => SymbolKind::Function,
             DeclarationFactKind::Class => SymbolKind::Class,
@@ -375,5 +387,6 @@ pub(super) fn outline_from_facts(facts: Vec<DeclarationFact>) -> ParseResult {
         declarations,
         documentation_fragments: Vec::new(),
         diagnostics: Vec::new(),
+        coverage_uncertain: false,
     }
 }

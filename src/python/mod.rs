@@ -51,6 +51,7 @@ pub(super) fn parse(source: &str) -> ParseResult {
                 kind: DiagnosticKind::UnclosedDelimiter,
             })
             .collect(),
+        coverage_uncertain: false,
     }
 }
 

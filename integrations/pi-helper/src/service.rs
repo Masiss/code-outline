@@ -1035,17 +1035,29 @@ impl Service {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
             let mut effective_parsed = parsed.clone();
-            if effective_parsed.is_none() && core_lowering_allowed(language, source.len()) {
-                if let Some(lowered) = self
+            if effective_parsed.is_none() {
+                effective_parsed = self
                     .runtime
-                    .lower_outline_artifact(snapshot.document_id, snapshot.revision)
+                    .cached_outline_artifact(snapshot.document_id, snapshot.revision)
                     .ok()
                     .flatten()
+                    .or_else(|| {
+                        self.runtime
+                            .lower_outline_artifact(snapshot.document_id, snapshot.revision)
+                            .ok()
+                            .flatten()
+                    });
+                if effective_parsed.is_none()
+                    && let Some(mut legacy) = worker_parsed
+                        .or_else(|| parse_outline(&source, language).ok().map(Arc::new))
                 {
-                    effective_parsed = Some(lowered);
-                } else if let Some(legacy) = worker_parsed.or_else(|| {
-                    parse_outline(&source, language).ok().map(Arc::new)
-                }) {
+                    if snapshot.status != code_outline::application::AppParseStatus::Complete
+                        || !snapshot.diagnostics.is_empty()
+                    {
+                        let mut updated = (*legacy).clone();
+                        updated.coverage_uncertain = true;
+                        legacy = Arc::new(updated);
+                    }
                     let _ = self.runtime.cache_outline_artifact_shared(
                         snapshot.document_id,
                         snapshot.revision,
@@ -1150,16 +1162,19 @@ impl Service {
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
         let old_parse = cached_old_parse
             .or_else(|| {
-                if core_lowering_allowed(language, old_source.len()) {
-                    self.runtime
-                        .lower_outline_artifact(id, revision)
-                        .ok()
-                        .flatten()
-                } else {
-                    None
-                }
+                self.runtime
+                    .lower_outline_artifact(id, revision)
+                    .ok()
+                    .flatten()
             })
-            .or_else(|| parse_outline(&old_source, language).ok().map(Arc::new));
+            .or_else(|| {
+                parse_outline(&old_source, language).ok().map(|mut parsed| {
+                    parsed.coverage_uncertain =
+                        before.status != code_outline::application::AppParseStatus::Complete
+                            || !before.diagnostics.is_empty();
+                    Arc::new(parsed)
+                })
+            });
         let edit = minimal_edit(&old_source, &source)?;
         let applied = self.runtime.apply_edit_with_source_shared(
             id,
@@ -1221,19 +1236,18 @@ impl Service {
                 .ok()
                 .flatten()
                 .or_else(|| {
-                    if core_lowering_allowed(language, source.len()) {
-                        self.runtime
-                            .lower_outline_artifact(id, after.revision)
-                            .ok()
-                            .flatten()
-                    } else {
-                        None
-                    }
-                });
+                self.runtime
+                    .lower_outline_artifact(id, after.revision)
+                    .ok()
+                    .flatten()
+            });
         }
         if new_parse.is_none()
-            && let Ok(legacy) = parse_outline(&source, language)
+            && let Ok(mut legacy) = parse_outline(&source, language)
         {
+            legacy.coverage_uncertain =
+                after.status != code_outline::application::AppParseStatus::Complete
+                    || !after.diagnostics.is_empty();
             let legacy = Arc::new(legacy);
             let _ = self.runtime.cache_outline_artifact_shared(
                 id,

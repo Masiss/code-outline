@@ -125,6 +125,10 @@ pub struct ParseResult {
     pub declarations: Vec<Declaration>,
     pub documentation_fragments: Vec<DocumentationFragment>,
     pub diagnostics: Vec<Diagnostic>,
+    /// True when the producing path has uncertain Core/recovery/coverage
+    /// status that consumers must preserve instead of treating the outline as
+    /// confirmed-complete.
+    pub coverage_uncertain: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

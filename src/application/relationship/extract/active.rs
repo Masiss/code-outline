@@ -240,7 +240,7 @@ pub(in crate::application::relationship) fn active_snapshot_with_identity_and_to
         exports_truncated,
         bindings_truncated,
         semantics_truncated,
-        parse_uncertain: !parsed.diagnostics.is_empty(),
+        parse_uncertain: parsed.coverage_uncertain || !parsed.diagnostics.is_empty(),
     };
     let snapshot = ActiveSnapshot::from_columns(
         u32::try_from(source.len()).unwrap_or(u32::MAX),
