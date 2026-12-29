@@ -503,5 +503,6 @@ ignored `.cache/wave8/labels/` (sha256
 independent reserve manifest was touched or consumed. See
 [WAVE8-OWNER-DECISIONS-20261229.md](WAVE8-OWNER-DECISIONS-20261229.md) for the
 prepared owner/contract decisions covering the remaining C oracle-abstain
-source, Gate F package format, independent declaration extractor, reserve split
-and Gate C/D/E/G frozen contracts. Formal B/C/D/E/F/G remain NOT MEASURED/OPEN.
+source, Gate F package format, independent declaration extractor, reserve split,
+Rust tuple-struct positional-field representation and Gate C/D/E/G frozen
+contracts. Formal B/C/D/E/F/G remain NOT MEASURED/OPEN.

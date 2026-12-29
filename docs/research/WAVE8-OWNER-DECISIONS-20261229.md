@@ -89,3 +89,23 @@ Owner decisions needed before formal Gate B/C:
   recovery rubric and host/measurement acceptance policy.
 - Gate G: final integrated SHA, canonical/full-serial scope, host-load policy
   and final resource remeasurement (historical PASS is not current evidence).
+
+## 6. Rust tuple-struct positional-field representation decision (L2)
+
+Rust tuple structs (`struct Point(i32, i32);`) have positional fields without
+source-backed identifier names. `DeclarationFact` currently represents `name`
+only as a source `Span`; legacy outline `Declaration` likewise represents names
+by ranges. Emitting synthetic `"0"`/`"1"` names would therefore require a
+representation decision that affects neutral facts, outline artifacts and
+application DTOs rather than a language-local lowering patch. Options:
+- Option A: add an explicit optional positional/synthetic name field to
+  `DeclarationFact` (and propagate to DTOs, keeping legacy outline behavior
+  documented), so tuple-struct positional fields can become L2 facts plus
+  full/summary/relationship parity tests.
+- Option B: keep positional fields as non-declaration syntax/query facts and
+  explicitly record them outside L2 declaration facts (current behavior; no
+  synthetic spans/source-slice invariants violated).
+
+Recommendation for this checkpoint: retain Option B until owner chooses the
+neutral fact shape; no tuple-struct names were synthesized from type tokens or
+empty spans.
