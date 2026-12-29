@@ -197,23 +197,23 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `54443ca11d43eac711b13a3b4da9bc59ec731953093d8f1d9d45cc9853347237`,
+`b-valid.json` sha256 `ecd26cb51b2fec7058f81b21c82d1da99c802b2077e89be5c0675067ee75e783`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `dc037d46607fad969512d6082ea3b208038daed30bc785ab73be236e8b3596df`.
+`b-incremental.json` sha256 `f5cf4a6b32ba0779e7771dda9087b2f98ea5c807805a748e9028b48665f7d6e0`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
 ### Valid coverage/lossless/schema (120 files/language, oracle-filtered, mixed-aware Vue/Svelte)
 - c: clean 108/120 (90.0%), recovered 12, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - cpp: clean 94/120 (78.3%), recovered 26, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- csharp: clean 85/120 (70.8%), recovered 35, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- go: clean 99/120 (82.5%), recovered 21, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- csharp: clean 87/120 (72.5%), recovered 33, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- go: clean 107/120 (89.2%), recovered 13, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - java: clean 112/120 (93.3%), recovered 8, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - javascript: clean 110/120 (91.7%), recovered 10, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - rust: clean 115/120 (95.8%), recovered 5, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- svelte: clean 0/120 (0.0%), recovered 7, partial 0, opaque/unqualified 120, lossless/schema 120/120 120/120
-- typescript: clean 80/120 (66.7%), recovered 24, partial 16, opaque/unqualified 14, lossless/schema 120/120 120/120
+- svelte: clean 0/120 (0.0%), recovered 1, partial 0, opaque/unqualified 120, lossless/schema 120/120 120/120
+- typescript: clean 105/120 (87.5%), recovered 1, partial 14, opaque/unqualified 14, lossless/schema 120/120 120/120
 - vue: clean 1/120 (0.8%), recovered 5, partial 0, opaque/unqualified 119, lossless/schema 120/120 120/120
 
 Valid selection now invokes the pinned independent oracle and rejects oracle-invalid
@@ -234,7 +234,7 @@ This is exposed holdout evidence and remains OPEN, not PASS.
 - python: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 - rust: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 - svelte: detected 60/60 (100.0%), lossless/schema 60/60 60/60
-- typescript: detected 59/60 (98.3%), lossless/schema 60/60 60/60
+- typescript: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 - vue: detected 60/60 (100.0%), lossless/schema 60/60 60/60
 
 All 660 malformed files are oracle-confirmed invalid and lossless/schema-valid.
@@ -263,3 +263,9 @@ Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F
 out-of-tree package/query evidence, and final Gate G remeasurement remain
 NOT MEASURED / OPEN. No formal PASS is claimed.
 
+### Current-source canonical check
+
+After TypeScript/C# coverage steps, Go per-item validation fix, and file-size
+refactoring, canonical `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-current.log`
+sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run remains: valid Go 107/120, C# 87/120, TS 105/120;
+malformed 660/660; incremental 600/600 per language. No B/C/D/E/G PASS.

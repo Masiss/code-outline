@@ -334,7 +334,10 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
         let syntax: Vec<&LosslessToken> =
             tokens.iter().filter(|token| !token.is_trivia()).collect();
         let mut diagnostics = Vec::new();
-        if syntax.first().map(|token| token.text(source)) != Some("package") {
+        // A package clause is required only at the start of a document/item
+        // slice; per-item validation receives slices starting after it.
+        let starts_document = tokens.first().is_none_or(|token| token.span.start == 0);
+        if starts_document && syntax.first().map(|token| token.text(source)) != Some("package") {
             let span = syntax
                 .first()
                 .map_or_else(|| Span::new(0, 0), |token| token.span);

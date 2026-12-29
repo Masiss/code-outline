@@ -8,6 +8,7 @@ use crate::engine::frontend::{Frontend, ItemParse};
 use crate::engine::frontends::common::BuiltNode;
 
 mod core;
+mod core_balanced;
 pub(super) mod declarations;
 mod declarations_classes;
 mod declarations_stream;

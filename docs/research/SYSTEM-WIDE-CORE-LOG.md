@@ -5099,3 +5099,12 @@ No B PASS.
 Added C# `record struct` and `record class` grammar forms (with/without body);
 C# valid clean rises 85→87/120; malformed 660/660 and incremental 600/600
 unchanged. No B PASS.
+
+### Wave 8 Go item validation and canonical gate step (2026-12-28)
+
+Fixed Go per-item validation incorrectly requiring a package clause on item
+slices after byte 0; Go valid clean rises 99→107/120. Split JS parser helpers
+to satisfy the file-size budget and aligned Go tests with disabled stateful
+checkpoints. Canonical `tools/check.sh` exits 0 (log sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B
+valid Go 107/120, C# 87/120, TS 105/120; malformed 660/660; incremental 600/600
+per language. No B/C/D/E/G PASS.

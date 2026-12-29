@@ -707,7 +707,7 @@ fn core_artifact_declarations_keep_evidence_and_revision_bound_dtos() {
 
 #[test]
 fn diagnostic_summary_initial_lowering_preserves_cross_item_ownership() {
-    let go = "type Server struct{}\nfunc (s *Server) Start() {}\n";
+    let go = "package p\n\ntype Server struct{}\nfunc (s *Server) Start() {}\n";
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
     let opened = runtime
         .open_shared_with_declaration_lowering(Language::Go, Arc::from(go))

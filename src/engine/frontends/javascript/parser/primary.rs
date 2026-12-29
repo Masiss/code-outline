@@ -250,10 +250,8 @@ impl<'a> JsParser<'a> {
         let mut bracket = 0i32;
         while !budget.is_halted() && !self.cursor.at_eof() {
             let text = self.cursor.peek_text(0).unwrap_or("");
-            if angle == 0 && paren == 0 && bracket == 0 {
-                if matches!(text, "{" | "," | "}" | ";") {
-                    break;
-                }
+            if angle == 0 && paren == 0 && bracket == 0 && matches!(text, "{" | "," | "}" | ";") {
+                break;
             }
             match text {
                 "<" => angle += 1,

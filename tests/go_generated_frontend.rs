@@ -229,10 +229,18 @@ fn go_incremental_session_matches_fresh_parse_across_plans() {
     );
     let updated = session.apply_edit(edit).unwrap();
     assert_eq!(updated.status, ParseStatus::Complete);
+    let fresh = parse(
+        frontend(),
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(updated.tree.structural_dump(), fresh.tree.structural_dump());
     let stats = session.incremental_state_stats();
-    assert!(
-        stats.checkpoint_resumes > 0,
-        "expected a session checkpoint resume for an edit inside the method body: {stats:?}"
+    assert_eq!(
+        stats.checkpoint_resumes, 0,
+        "Go stateful session checkpoints are disabled: {stats:?}"
     );
 }
 
