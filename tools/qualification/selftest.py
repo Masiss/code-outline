@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE))
 import gate_b_evaluate as evaluate  # noqa: E402
 import gate_b_labels as labels  # noqa: E402
 import oracles  # noqa: E402
+from tree_sitter_declarations import TreeSitterDeclarations  # noqa: E402
 
 
 def test_crlf_offsets_preserve_bytes() -> None:
@@ -84,6 +85,35 @@ def test_gate_b_evaluation_matching_and_localization() -> None:
     assert evaluate.match_declarations(expected_tolerant, tolerant, 20, 20)["matched"] == 1
 
 
+def test_independent_declaration_extractor_scopes() -> None:
+    extractor = TreeSitterDeclarations()
+    js = extractor.extract_declarations(
+        "javascript",
+        b"const { toString, iterator: it } = Object.prototype;\n"
+        b"class A { field = 1; method() { const local = 2; } }\n",
+    )
+    assert {(item["kind"], item["name"]) for item in js} == {
+        ("variable_declarator", "toString"),
+        ("variable_declarator", "it"),
+        ("class_declaration", "A"),
+        ("field_definition", "field"),
+        ("method_definition", "method"),
+    }
+    cs = extractor.extract_declarations(
+        "csharp", b"class C { private int _cache; void M() { var local = 1; } }\n"
+    )
+    assert ("field_declaration", "_cache") in {
+        (item["kind"], item["name"]) for item in cs
+    }
+    python = extractor.extract_declarations(
+        "python", b"__all__ = [1]\ndef f():\n    local = 2\n"
+    )
+    assert ("assignment", "__all__") in {
+        (item["kind"], item["name"]) for item in python
+    }
+    assert all(item["name"] != "local" for item in python)
+
+
 def test_localization_sync_windows(tmp_path: pathlib.Path) -> None:
     valid = b"<template>\n  x\n</template>\n<script>\n</script>\n"
     malformed = valid[: valid.index(b"</template>")] + valid[valid.index(b"</template>") + 11 :]
@@ -145,6 +175,7 @@ def main() -> int:
         test_raw_file_materialization_keeps_crlf(pathlib.Path(directory))
     with tempfile.TemporaryDirectory(prefix="qualification-selftest-") as directory:
         test_oracle_distinguishes_valid_and_invalid_rust(pathlib.Path(directory))
+    test_independent_declaration_extractor_scopes()
     print("qualification tooling self-tests: PASS")
     return 0
 

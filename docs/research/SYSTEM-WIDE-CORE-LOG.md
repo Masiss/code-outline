@@ -5478,3 +5478,13 @@ before execution (new sha256 `946a5ad4...`). Exposed reserve-qual C recall
 rises to 460/520 (precision 0.90) and C++ recall to 546/571 (precision 0.83),
 with valid/detection/incremental/localization still 100%; Gate B remains OPEN
 on residual declaration precision/recall gaps and reserve-formal is unconsumed.
+
+### Wave 8 JS/TS destructuring declaration labels (2026-12-29)
+
+Emit per-binding declaration labels for JS/TS object/array destructuring
+patterns and add extractor scope self-tests; re-froze reserve-formal labels
+before execution (new sha256 `8089ad52...`). Exposed reserve-qual now gives
+Svelte 220/241 recall precision 0.97, Vue 166/173 precision 0.95 and JS 261/339
+precision 0.77 with C/C++/C#/Go/Java/Python/Rust/TS unchanged or slightly
+better; valid/detection/incremental/localization remain 100%. Gate B remains
+OPEN on residual declaration dimensions; reserve-formal is unconsumed.

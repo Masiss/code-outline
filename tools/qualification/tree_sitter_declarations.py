@@ -243,6 +243,37 @@ class TreeSitterDeclarations:
                     return nested
         return None
 
+    def _binding_name_nodes(self, node: TSNode, depth: int = 0) -> list[TSNode]:
+        if depth > 16:
+            return []
+        node_type = self._node_type(node)
+        if node_type in (
+            "identifier",
+            "shorthand_property_identifier_pattern",
+            "shorthand_property_identifier",
+        ):
+            return [node]
+        if node_type == "pair_pattern":
+            value = self.lib.ts_node_child_by_field_name(node, b"value", 5)
+            return [] if self.lib.ts_node_is_null(value) else self._binding_name_nodes(value, depth + 1)
+        if node_type == "assignment_pattern":
+            left = self.lib.ts_node_child_by_field_name(node, b"left", 4)
+            return [] if self.lib.ts_node_is_null(left) else self._binding_name_nodes(left, depth + 1)
+        if node_type == "object_assignment_pattern":
+            left = self.lib.ts_node_child_by_field_name(node, b"left", 4)
+            return [] if self.lib.ts_node_is_null(left) else self._binding_name_nodes(left, depth + 1)
+        if node_type in ("computed_property_name", "property_identifier"):
+            return []
+        out = []
+        count = self.lib.ts_node_child_count(node)
+        for index in range(count):
+            child = self.lib.ts_node_child(node, index)
+            child_type = self._node_type(child)
+            if child_type in ("{", "}", "[", "]", ",", ":", "=", "...", "(" , ")"):
+                continue
+            out.extend(self._binding_name_nodes(child, depth + 1))
+        return out
+
     def extract_identifiers(self, language: str, data: bytes) -> list[dict]:
         if language in ("vue", "svelte"):
             labels = []
@@ -342,8 +373,24 @@ class TreeSitterDeclarations:
                                     (self.lib.ts_node_child(node, index), depth + 1)
                                 )
                             continue
-                    name_node = self._find_name_node(node)
-                    if name_node is not None:
+                    if node_type == "variable_declarator":
+                        binding = self.lib.ts_node_child_by_field_name(node, b"name", 4)
+                        name_nodes = (
+                            []
+                            if self.lib.ts_node_is_null(binding)
+                            else [binding]
+                            if self._node_type(binding)
+                            in (
+                                "identifier",
+                                "shorthand_property_identifier_pattern",
+                                "shorthand_property_identifier",
+                            )
+                            else self._binding_name_nodes(binding)
+                        )
+                    else:
+                        found = self._find_name_node(node)
+                        name_nodes = [] if found is None else [found]
+                    for name_node in name_nodes:
                         name = self._node_text(data, name_node)
                         if name and not name.startswith("<"):
                             out.append(

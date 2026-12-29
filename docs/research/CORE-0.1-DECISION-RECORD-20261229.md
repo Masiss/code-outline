@@ -366,3 +366,29 @@ JavaScript 242/324 (0.72), Python 977/1059 (0.88), Rust 1081/1084 (0.99),
 Svelte 155/176 (0.69), TypeScript 448/606 (0.94), Vue 154/161 (0.89). Gate B
 remains OPEN on residual declaration recovery/precision gaps (notably
 JavaScript/C/C++/Svelte); `reserve-formal` has not been measured.
+
+## 13. JavaScript/TypeScript destructuring binding labels (2026-12-29)
+
+The independent declaration label extractor now selects the `name` binding
+pattern of JS/TS `variable_declarator` nodes and emits one label per bound
+identifier for object/array destructuring (including renamed pairs, defaults and
+rest), instead of treating the initializer as a single name. New self-test
+fixtures cover JS destructuring/class fields, C# fields and Python assignments,
+and callable-body-local declarations remain excluded. `reserve-formal` labels
+were re-frozen before any parser execution (previous `946a5ad4...` superseded;
+reserve still unconsumed):
+- `reserve-formal` labels sha256
+  `8089ad52d9495eef36d7a70ee6163fd379a951680a121d94f4d65b40fa3d9eda`
+- `reserve-qual` validation labels sha256
+  `30719a0e7ff7cc8698d3097cc7a21c3d953b241105c67f0a20e8b5845546b94f`
+
+Exposed reserve-qual evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-26.json` sha256
+`1a31cb3530d9ecfb29b23caa30e01c8c35a2583ee74d7e481c79541975adfe7c`): valid
+120/120, detection 60/60, incremental 600/600, localization 60/60 all
+languages; declaration recall/precision C 460/520 (0.90), C++ 546/571 (0.83),
+C# 784/794 (0.92), Go 1505/1505 (0.99), Java 459/479 (0.91), JavaScript
+261/339 (0.77), Python 977/1059 (0.88), Rust 1081/1084 (0.99), Svelte 220/241
+(0.97), TypeScript 452/608 (0.95), Vue 166/173 (0.95). Svelte/Vue/JS
+declaration precision/recall improved materially; Gate B remains OPEN on the
+residual declaration dimensions and `reserve-formal` has not been measured.
