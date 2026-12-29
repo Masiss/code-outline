@@ -298,13 +298,21 @@ impl super::ApplicationRuntime {
             return Ok(Some(parsed));
         }
         let source = entry.source();
-        let Some(parsed) = materialize_outline_artifact(
+        let parsed = match materialize_outline_artifact(
             &entry.backend,
             &source,
             entry.language,
             entry.declaration_facts,
-        )?
-        else {
+        )? {
+            Some(parsed) => Some(parsed),
+            None if backend_is_clean(&entry.backend)
+                && core_language_id(entry.language).is_some() =>
+            {
+                core_fact_artifact(entry.language, &source)?
+            }
+            None => None,
+        };
+        let Some(parsed) = parsed else {
             return Ok(None);
         };
         *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
@@ -357,6 +365,45 @@ pub(super) fn materialize_outline_artifact(
     Ok(parsed.map(Arc::new))
 }
 
+fn backend_is_clean(backend: &Backend) -> bool {
+    use crate::engine::diagnostics::ParseStatus;
+    match backend {
+        Backend::Core(session) => {
+            let snapshot = session.snapshot();
+            snapshot.status == ParseStatus::Complete
+                && snapshot.diagnostics.is_empty()
+                && snapshot.opaque_regions.is_empty()
+        }
+        Backend::CoreDiagnostics(session) => {
+            let snapshot = session.snapshot();
+            snapshot.status == ParseStatus::Complete
+                && snapshot.diagnostics.is_empty()
+                && snapshot.opaque_regions.is_empty()
+        }
+        Backend::Outline { .. } => false,
+    }
+}
+
+fn core_fact_artifact(
+    language: Language,
+    source: &str,
+) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
+    if core_language_id(language).is_none() {
+        return Ok(None);
+    }
+    let source: Arc<str> = Arc::from(source);
+    let backend = open_backend(
+        language,
+        Arc::clone(&source),
+        RuntimeLimits::default(),
+        None,
+        false,
+        true,
+        None,
+    )?;
+    materialize_outline_artifact(&backend, &source, language, true)
+}
+
 fn backend_coverage_uncertain(backend: &Backend) -> bool {
     use crate::engine::diagnostics::ParseStatus;
     match backend {
@@ -385,6 +432,9 @@ pub(super) fn declaration_artifact(
     if let Some(parsed) =
         materialize_outline_artifact(backend, source, language, declaration_facts)?
     {
+        return Ok(parsed);
+    }
+    if let Some(parsed) = core_fact_artifact(language, source)? {
         return Ok(parsed);
     }
     let mut parsed = crate::parse_outline(source, language)?;

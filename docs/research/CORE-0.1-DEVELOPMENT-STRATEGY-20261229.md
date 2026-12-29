@@ -370,3 +370,57 @@ Closed the reproduced vertical findings from the independent review at
 - Remaining open work is unchanged: formal reserve/qualification gates C/D/E/F/G
   and the broader Core 0.1 gate matrix still need valid contract evidence;
   exposed development results are not formal PASS.
+
+### 2026-12-30 — Vertical L1–L4 parity/performance probe and runtime producer closure
+
+Added `examples/vertical_consistency_probe.rs` (required features
+`application,grammar-dev`) covering all 11 frontends across procedural,
+generated and mixed groups at 5 iterations each. The probe measures tokenize,
+fresh parse, runtime full, diagnostics collecting/plain, mixed parse,
+relationship snapshot, edit/lowering and cold/warm lazy-workspace paths; it
+checks L2 declaration and relationship parity across full, diagnostics summary,
+API-order, edit-history and cache-residency paths, and records work counters and
+p50/p95 timings. It also exposes materialization misses/cache hits and reports
+Core-vs-legacy inventory differences explicitly instead of asserting parity for
+the documented TS/Rust/legacy policy differences.
+
+First probe run exposed 65 mismatches: all non-collecting clean Core diagnostic
+runtimes still produced legacy outline artifacts (and marked them uncertain),
+so `declarations()`, `lower_outline_artifact()` and relationship consumers
+varied by API order/open mode and by frontend (Python/C++/C#/Rust counts
+differed). Closed the shared cause in runtime artifact materialization:
+- Clean Core diagnostic sessions without captured facts now materialize the
+  same Core fact artifact through a shared `core_fact_artifact` producer when
+  `declarations()` or `lower_outline_artifact()` is requested, caching the
+  revision artifact in both orders. Recovered/unsupported-lowering sessions
+  still keep their explicit `None`/uncertainty behavior.
+- Added cross-frontend regression
+  `diagnostics_plain_runtime_matches_full_core_producer_and_api_order_across_frontends`
+  covering all 11 fixtures and both API orders; the probe now reports
+  `parity_ok=true`, `mismatches=0`, 11 languages × 5 iterations.
+- Helper integration keeps its explicit `core_lowering_allowed`/mixed policy
+  for legacy-fallback languages (verified 48/48 in both profiles) so existing
+  helper range/focus contracts are preserved; the runtime itself now has one
+  Core artifact producer for clean L2 requests.
+
+Probe output receipt `.cache/review-vertical-probe.json` sha256
+`3d2f81497acd929a057d7ade5c1fc7019dd30426265f94c518cf15c276bdc97f` (55
+samples/operation across 11 languages; mixed parse 10 samples): illustrative
+p95 µs on this host — tokenize 54, fresh parse 2283, runtime full open+lower
+267, diagnostics collect open+declarations 310, diagnostics plain
+open+declarations 474, edit+lowering 196, relationship snapshot 205, lazy lookup
+cold 6 / warm 2, mixed parse 268. Logical counts: every language reports 1
+direct tokenize call, 1 fresh parse call, 6 runtime opens, 8 declarations
+calls, 4 materialization misses and 4 cache hits for the measured paths (4
+materialization misses include the two explicit non-collecting/ordering
+paths). These are development measurements, not formal qualification evidence.
+
+Stage-2 verification: `tools/check.sh` exits 0 (receipt
+`.cache/review-vertical-check-stage2.log` sha256
+`2e1946accadbe866963d7c41d0c393e261ca214eb74897c1e5968ad3c3eafa14`);
+Pi-helper protocol 48/48 default/`grammar-dev` (receipts
+`.cache/review-vertical-helper-default-stage2.log` sha256
+`81ce0abe7908f43f1aba8692c3788f0b68ebba4ddca35b60c50b9889b4d8dbdd`,
+`.cache/review-vertical-helper-grammar-stage2.log` sha256
+`40647bb12fa4b141123034088e81f59f6c81243ef001edd660f10c66ca8adca7`).
+Formal reserve and qualification gates remain unconsumed/open.

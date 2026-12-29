@@ -399,3 +399,125 @@ fn javascript_var_is_function_scoped_while_let_and_const_remain_block_scoped() {
         RelationshipEvidence::LocalBinding
     );
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn diagnostics_plain_runtime_matches_full_core_producer_and_api_order_across_frontends() {
+    let cases = [
+        (
+            Language::JavaScript,
+            "tests/fixtures/real_world/javascript_supported.js",
+        ),
+        (
+            Language::TypeScript,
+            "tests/fixtures/m7/conformance/typescript/representative.ts",
+        ),
+        (
+            Language::Python,
+            "tests/fixtures/real_world/python_supported.py",
+        ),
+        (
+            Language::C,
+            "tests/fixtures/m9/conformance/c/representative.c",
+        ),
+        (
+            Language::Cpp,
+            "tests/fixtures/m9/conformance/cpp/representative.cpp",
+        ),
+        (
+            Language::Java,
+            "tests/fixtures/m9/conformance/java/Representative.java",
+        ),
+        (
+            Language::CSharp,
+            "tests/fixtures/m7/conformance/csharp/representative.cs",
+        ),
+        (Language::Go, "tests/fixtures/real_world/go_supported.go"),
+        (
+            Language::Rust,
+            "tests/fixtures/m7/conformance/rust/representative.rs",
+        ),
+        (
+            Language::Vue,
+            "tests/fixtures/m11/conformance/vue/Representative.vue",
+        ),
+        (
+            Language::Svelte,
+            "tests/fixtures/m11/conformance/svelte/Representative.svelte",
+        ),
+    ];
+    fn signature(parsed: &code_outline::ParseResult, source: &str) -> Vec<String> {
+        parsed
+            .declarations
+            .iter()
+            .map(|declaration| {
+                format!(
+                    "{:?}|{}|{}-{}|{}-{}|{:?}|{:?}|{}-{}|{}",
+                    declaration.kind,
+                    declaration.name.text(source).unwrap_or(""),
+                    declaration.range.start(),
+                    declaration.range.end(),
+                    declaration.name.start(),
+                    declaration.name.end(),
+                    declaration.parent_scope.map(|scope| scope.index()),
+                    declaration.own_scope.map(|scope| scope.index()),
+                    declaration.signature.start(),
+                    declaration.signature.end(),
+                    declaration.signature.text(source).unwrap_or(""),
+                )
+            })
+            .collect()
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for (language, fixture) in cases {
+        let source = std::fs::read_to_string(root.join(fixture)).unwrap();
+        let source = Arc::<str>::from(source);
+        let mut full = ApplicationRuntime::with_defaults();
+        let full_open = full.open_shared(language, Arc::clone(&source)).unwrap();
+        let full_artifact = full
+            .lower_outline_artifact(full_open.document_id, full_open.revision)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{language:?}: full runtime artifact missing"));
+        let expected = signature(full_artifact.as_ref(), &source);
+
+        let mut declarations_first = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+        let opened = declarations_first
+            .open_shared(language, Arc::clone(&source))
+            .unwrap();
+        let declarations = declarations_first
+            .declarations(opened.document_id, opened.revision)
+            .unwrap();
+        let artifact = declarations_first
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{language:?}: diagnostics artifact missing"));
+        assert_eq!(declarations.len(), expected.len(), "{language:?}");
+        assert_eq!(
+            signature(artifact.as_ref(), &source),
+            expected,
+            "{language:?}"
+        );
+        assert_eq!(
+            artifact.coverage_uncertain, full_artifact.coverage_uncertain,
+            "{language:?}"
+        );
+
+        let mut lower_first = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+        let opened = lower_first
+            .open_shared(language, Arc::clone(&source))
+            .unwrap();
+        let artifact = lower_first
+            .lower_outline_artifact(opened.document_id, opened.revision)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{language:?}: lower-first artifact missing"));
+        assert_eq!(
+            signature(artifact.as_ref(), &source),
+            expected,
+            "{language:?}"
+        );
+        let declarations_after = lower_first
+            .declarations(opened.document_id, opened.revision)
+            .unwrap();
+        assert_eq!(declarations_after.len(), expected.len(), "{language:?}");
+    }
+}

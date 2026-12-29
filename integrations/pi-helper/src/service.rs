@@ -27,6 +27,11 @@ fn core_lowering_allowed(language: Language, source_len: usize) -> bool {
         _ => false,
     }
 }
+fn runtime_artifact_allowed(language: Language, source_len: usize) -> bool {
+    core_lowering_allowed(language, source_len)
+        || matches!(language, Language::Vue | Language::Svelte)
+}
+
 use serde_json::{Value, json};
 
 use crate::protocol::{
@@ -796,18 +801,26 @@ impl Service {
     }
 
     fn current_outline_artifact(&mut self, relative: &str) -> Option<Arc<ParseResult>> {
-        let (id, revision) = {
+        let (id, revision, allow_lowering) = {
             let state = self.documents.get(relative)?;
-            (state.id, state.revision)
+            (
+                state.id,
+                state.revision,
+                runtime_artifact_allowed(state.language, state.source.len()),
+            )
         };
         self.runtime
             .cached_outline_artifact(id, revision)
             .ok()
             .flatten()
             .or_else(|| {
-                self.runtime
-                    .lower_outline_artifact(id, revision)
-                    .ok()
+                allow_lowering
+                    .then(|| {
+                        self.runtime
+                            .lower_outline_artifact(id, revision)
+                            .ok()
+                            .flatten()
+                    })
                     .flatten()
             })
     }
@@ -881,15 +894,20 @@ impl Service {
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
+            let allow_lowering = runtime_artifact_allowed(language, source.len());
             let mut effective_parsed = self
                 .runtime
                 .cached_outline_artifact(snapshot.document_id, snapshot.revision)
                 .ok()
                 .flatten()
                 .or_else(|| {
-                    self.runtime
-                        .lower_outline_artifact(snapshot.document_id, snapshot.revision)
-                        .ok()
+                    allow_lowering
+                        .then(|| {
+                            self.runtime
+                                .lower_outline_artifact(snapshot.document_id, snapshot.revision)
+                                .ok()
+                                .flatten()
+                        })
                         .flatten()
                 });
             if effective_parsed.is_none()
@@ -1000,11 +1018,16 @@ impl Service {
             .runtime
             .snapshot(id)
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
+        let allow_old_lowering = runtime_artifact_allowed(language, old_source.len());
         let old_parse = cached_old_parse
             .or_else(|| {
-                self.runtime
-                    .lower_outline_artifact(id, revision)
-                    .ok()
+                allow_old_lowering
+                    .then(|| {
+                        self.runtime
+                            .lower_outline_artifact(id, revision)
+                            .ok()
+                            .flatten()
+                    })
                     .flatten()
             })
             .or_else(|| {
@@ -1073,15 +1096,20 @@ impl Service {
                 "analysis update was rolled back after resource exhaustion/cancellation",
             ));
         }
+        let allow_new_lowering = runtime_artifact_allowed(language, source.len());
         let mut new_parse = self
             .runtime
             .cached_outline_artifact(id, after.revision)
             .ok()
             .flatten()
             .or_else(|| {
-                self.runtime
-                    .lower_outline_artifact(id, after.revision)
-                    .ok()
+                allow_new_lowering
+                    .then(|| {
+                        self.runtime
+                            .lower_outline_artifact(id, after.revision)
+                            .ok()
+                            .flatten()
+                    })
                     .flatten()
             });
         if new_parse.is_none()
