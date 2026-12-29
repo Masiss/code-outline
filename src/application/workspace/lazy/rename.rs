@@ -224,12 +224,18 @@ impl SourceBackedWorkspaceIndex {
         if self.rejected.remove(&id).is_some() {
             self.rejected_files = self.rejected_files.saturating_sub(1);
         }
+        let coverage_uncertain = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|file| file.coverage_uncertain);
         self.files[id as usize] = Some(LFile {
             language,
             revision,
             identity,
             names: new_front,
             declaration_count: declarations,
+            coverage_uncertain,
         });
         self.revision = self.revision.saturating_add(1);
         Ok(Some(IndexOutcome::Indexed {

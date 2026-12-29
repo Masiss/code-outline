@@ -6,6 +6,7 @@ mod incremental;
 mod name_index;
 mod query;
 mod query_support;
+mod rejection;
 mod storage;
 mod symbolize;
 mod symbols;
@@ -47,6 +48,7 @@ pub struct WorkspaceIndex {
     rejected_files: usize,
     retained_bytes: usize,
     declarations: usize,
+    uncertain_files: usize,
 }
 
 impl WorkspaceIndex {
@@ -63,6 +65,7 @@ impl WorkspaceIndex {
             rejected_files: 0,
             retained_bytes: 0,
             declarations: 0,
+            uncertain_files: 0,
         }
     }
 
@@ -283,11 +286,21 @@ impl WorkspaceIndex {
                             && symbol.name(&entry.name_arena) == name
                     })
             {
+                let previous_uncertain = self
+                    .files
+                    .get(&path)
+                    .is_some_and(|entry| entry.coverage_uncertain);
+                let coverage_uncertain = parsed.is_coverage_uncertain();
                 if let Some(entry) = self.files.get_mut(&path) {
                     entry.revision = revision;
                     entry.source_identity = source_identity.as_u128();
                     entry.state = FileState::Indexed;
+                    entry.coverage_uncertain = coverage_uncertain;
                 }
+                self.uncertain_files = self
+                    .uncertain_files
+                    .saturating_sub(usize::from(previous_uncertain))
+                    .saturating_add(usize::from(coverage_uncertain));
                 self.revision = workspace_revision;
                 return Ok(IndexOutcome::Indexed {
                     revision,
@@ -353,6 +366,10 @@ impl WorkspaceIndex {
             .files
             .get(&path)
             .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
+        let previous_uncertain = self.files.get(&path).is_some_and(|entry| {
+            matches!(entry.state, FileState::Indexed) && entry.coverage_uncertain
+        });
+        let coverage_uncertain = parsed.is_coverage_uncertain();
         self.remove_name_refs(&path);
         let entry = FileEntry {
             id: new_id,
@@ -362,6 +379,7 @@ impl WorkspaceIndex {
             symbols,
             name_arena,
             state: FileState::Indexed,
+            coverage_uncertain,
         };
         let file_id = u32::try_from(entry.id).expect("file id fits u32");
         let references: Vec<(u32, IndexRef)> = entry
@@ -389,6 +407,10 @@ impl WorkspaceIndex {
         }
         self.retained_bytes = projected;
         self.declarations = new_total;
+        self.uncertain_files = self
+            .uncertain_files
+            .saturating_sub(usize::from(previous_uncertain))
+            .saturating_add(usize::from(coverage_uncertain));
         self.revision = workspace_revision;
         Ok(IndexOutcome::Indexed {
             revision,
@@ -408,42 +430,8 @@ impl WorkspaceIndex {
         self.rejected_files = 0;
         self.retained_bytes = 0;
         self.declarations = 0;
+        self.uncertain_files = 0;
         self.revision = next_revision;
-        Ok(())
-    }
-
-    fn install_rejected(
-        &mut self,
-        path: WorkspacePath,
-        id: u64,
-        language: Language,
-        revision: FileRevision,
-        workspace_revision: WorkspaceRevision,
-        reason: IndexRejection,
-    ) -> Result<(), WorkspaceError> {
-        let projected = self.projected_retained_bytes(&path, None, "");
-        let previous_symbols = self.files.get(&path).map_or(0, |entry| entry.symbols.len());
-        let was_rejected = self
-            .files
-            .get(&path)
-            .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
-        self.remove_name_refs(&path);
-        let entry = FileEntry {
-            id,
-            language,
-            revision,
-            source_identity: 0,
-            symbols: Symbols::empty(),
-            name_arena: Box::from(""),
-            state: FileState::Rejected(reason),
-        };
-        self.files.insert(path, entry);
-        if !was_rejected {
-            self.rejected_files = self.rejected_files.saturating_add(1);
-        }
-        self.retained_bytes = projected;
-        self.declarations = self.declarations.saturating_sub(previous_symbols);
-        self.revision = workspace_revision;
         Ok(())
     }
 

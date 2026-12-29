@@ -137,6 +137,15 @@ pub enum ParseError {
     UnsupportedLanguage(Language),
 }
 
+impl ParseResult {
+    /// Whether this outline carries explicit recovery/parse uncertainty or
+    /// diagnostics that consumers must surface rather than treating as clean.
+    #[must_use]
+    pub fn is_coverage_uncertain(&self) -> bool {
+        self.coverage_uncertain || !self.diagnostics.is_empty()
+    }
+}
+
 impl fmt::Display for ParseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

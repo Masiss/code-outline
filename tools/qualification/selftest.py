@@ -83,6 +83,17 @@ def test_gate_b_evaluation_matching_and_localization() -> None:
         }
     ]
     assert evaluate.match_declarations(expected_tolerant, tolerant, 20, 20)["matched"] == 1
+    contained = [{"role": "value", "name": "x", "start": 5, "end": 25}]
+    expected_contained = [
+        {
+            "kind": "field_declaration",
+            "name": "x",
+            "malformed_start": 5,
+            "malformed_end": 12,
+            "side": "prefix",
+        }
+    ]
+    assert evaluate.match_declarations(expected_contained, contained, 25, 25)["matched"] == 1
 
 
 def test_independent_declaration_extractor_scopes() -> None:

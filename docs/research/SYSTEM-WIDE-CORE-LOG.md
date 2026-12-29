@@ -5565,3 +5565,18 @@ TypeScript prefix `<...>` arrow detection now routes directly to generic arrow
 construction, fixing class-field/initializer generic arrows lowering as
 `Function` instead of `Value` (`TYPE_ANNOTATION` wrapper). Added regression;
 cast-arrow classification remains Core-authoritative Value policy.
+
+### Workspace/index coverage uncertainty propagation (2026-12-30)
+
+Propagated artifact uncertainty through SymbolCandidate, LookupCoverage and
+lazy/eager workspace counters with shared ParseResult predicate; added eager and
+source-backed lazy transition/removal regressions. Development evidence only;
+no formal gate PASS.
+
+### TypeScript decorated/ambient declaration recovery (2026-12-30)
+
+Fixed Core parser/lowering gaps for decorated classes/members and ambient
+module/global declarations; exposed reserve-qual malformed declaration recall
+TS rose 455/608→553/608 with detection 60/60, valid 120/120 and incremental
+600/600 preserved. Development evidence only; remaining nested type-literal
+members and formal gates C/D/E/F/G stay open; reserve-formal unconsumed.

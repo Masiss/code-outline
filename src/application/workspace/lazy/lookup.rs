@@ -107,6 +107,7 @@ impl SourceBackedWorkspaceIndex {
             },
             parent_scope_index: declaration.parent_scope.map(|scope| scope.index()),
             own_scope_index: declaration.own_scope.map(|scope| scope.index()),
+            coverage_uncertain: file.coverage_uncertain,
             file_id: u64::from(id),
             symbol_index,
         })
@@ -172,6 +173,7 @@ impl SourceBackedWorkspaceIndex {
             rejected_files: self.rejected_files,
             rejected_registrations_at_file_limit: self.rejected_at_file_limit,
             complete_for_registered_inputs: true,
+            uncertain_files: self.uncertain_files,
         };
         let empty = |qualified: bool, syntax_issue: Option<QualifiedSyntaxIssue>, query: String| {
             QualifiedLookupResult {

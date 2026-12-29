@@ -15,6 +15,7 @@ pub(super) struct FileEntry {
     pub(super) symbols: Symbols,
     pub(super) name_arena: Box<str>,
     pub(super) state: FileState,
+    pub(super) coverage_uncertain: bool,
 }
 
 impl FileEntry {

@@ -150,6 +150,9 @@ pub struct SymbolCandidate {
     pub signature_range: ByteRange,
     pub parent_scope_index: Option<u32>,
     pub own_scope_index: Option<u32>,
+    /// True when the source's declaration artifact had recovery/diagnostic
+    /// uncertainty; keeps candidate evidence from being presented as clean.
+    pub coverage_uncertain: bool,
     pub(super) file_id: u64,
     pub(super) symbol_index: usize,
 }
@@ -164,6 +167,8 @@ pub struct LookupCoverage {
     /// False means even the explicitly registered set has an incomplete update.
     /// True still does not assert that the caller registered every workspace file.
     pub complete_for_registered_inputs: bool,
+    /// Indexed files whose declaration artifact had parse/recovery uncertainty.
+    pub uncertain_files: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

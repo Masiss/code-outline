@@ -360,6 +360,7 @@ pub(super) fn lower_namespace(
     let mut offset = base;
     let mut child_decls: Vec<(&GreenNode, u32, &str)> = Vec::new();
     let mut name: Option<Span> = None;
+    let mut direct_string_name: Option<Span> = None;
     let mut body: Option<(&GreenNode, u32)> = None;
     let mut name_node_span: Option<Span> = None;
     for child in node.children.as_slice() {
@@ -384,6 +385,12 @@ pub(super) fn lower_namespace(
             GreenChild::Token(token) => {
                 let span = Span::new(offset, offset.saturating_add(token.width));
                 offset = span.end;
+                if body.is_none()
+                    && matches!(spec.token_name(token.kind), Some("string"))
+                    && direct_string_name.is_none()
+                {
+                    direct_string_name = Some(span);
+                }
                 if let Some(current) = name_node_span.as_mut()
                     && span.start >= current.end
                     && body.is_none()
@@ -401,10 +408,34 @@ pub(super) fn lower_namespace(
             spec, source, child, child_base, start, parent, None, out,
         );
     }
-    if !child_decls.is_empty() || name.is_none() || body.is_none() {
+    if !child_decls.is_empty() || body.is_none() {
         return None;
     }
-    let name = name?;
+    let name = name.or(direct_string_name);
+    let Some(name) = name else {
+        // Ambient `declare global` blocks carry declarations without a module name.
+        let (body_node, body_start) = body?;
+        let mut body_offset = body_start;
+        for child in body_node.children.as_slice() {
+            match child {
+                GreenChild::Node { node: nested, .. } => {
+                    super::declarations::lower_item_with_doc(
+                        spec,
+                        source,
+                        nested,
+                        body_offset,
+                        body_offset,
+                        parent,
+                        None,
+                        out,
+                    )?;
+                    body_offset = body_offset.saturating_add(nested.width);
+                }
+                GreenChild::Token(token) => body_offset = body_offset.saturating_add(token.width),
+            }
+        }
+        return Some(());
+    };
     let (body_node, body_start) = body?;
     let range_end = base.saturating_add(node.width);
     let signature_end = trim_end(source, body_start).max(name.end);

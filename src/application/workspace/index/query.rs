@@ -23,9 +23,16 @@ impl WorkspaceIndex {
             .files
             .get(&path)
             .is_some_and(|entry| matches!(entry.state, FileState::Rejected(_)));
+        let was_uncertain = self
+            .files
+            .get(&path)
+            .is_some_and(|entry| entry.coverage_uncertain);
         if self.files.remove(&path).is_some() {
             if was_rejected {
                 self.rejected_files = self.rejected_files.saturating_sub(1);
+            }
+            if was_uncertain {
+                self.uncertain_files = self.uncertain_files.saturating_sub(1);
             }
             self.retained_bytes = projected
                 .saturating_sub(path_storage_bytes(path.as_str()))
@@ -472,6 +479,7 @@ impl WorkspaceIndex {
             signature_range: symbol.signature_range(),
             parent_scope_index: symbol.parent_scope_index(),
             own_scope_index: symbol.own_scope_index(),
+            coverage_uncertain: entry.coverage_uncertain,
             file_id: entry.id,
             symbol_index: reference.symbol_index as usize,
         })
@@ -484,6 +492,7 @@ impl WorkspaceIndex {
             rejected_files,
             rejected_registrations_at_file_limit: self.rejected_at_file_limit,
             complete_for_registered_inputs: rejected_files == 0 && self.rejected_at_file_limit == 0,
+            uncertain_files: self.uncertain_files,
         }
     }
 

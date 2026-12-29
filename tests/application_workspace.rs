@@ -892,3 +892,29 @@ fn workspace_adaptive_symbol_tiers_preserve_names_ranges_and_context() {
     assert_eq!(index.stats().declarations, 4);
     assert!(index.stats().retained_logical_bytes <= limits.max_retained_logical_bytes);
 }
+
+#[test]
+fn workspace_propagates_artifact_coverage_uncertainty() {
+    let root = WorkspaceRoot::new("coverage-uncertain").unwrap();
+    let mut index = WorkspaceIndex::with_defaults(root);
+    let source = "pub fn alpha() {}\n";
+    let mut parsed = parse_outline(source, Language::Rust).unwrap();
+    parsed.coverage_uncertain = true;
+    index
+        .upsert_parsed("src/lib.rs", Language::Rust, source, &parsed)
+        .unwrap();
+    let lookup = index.lookup("alpha");
+    assert_eq!(lookup.coverage.uncertain_files, 1);
+    assert!(lookup.candidates[0].coverage_uncertain);
+    let context = index.context(&lookup.candidates[0], source).unwrap();
+    assert!(context.candidate.coverage_uncertain);
+    let clean = parse_outline(source, Language::Rust).unwrap();
+    index
+        .upsert_parsed("src/lib.rs", Language::Rust, source, &clean)
+        .unwrap();
+    let lookup = index.lookup("alpha");
+    assert_eq!(lookup.coverage.uncertain_files, 0);
+    assert!(!lookup.candidates[0].coverage_uncertain);
+    index.remove("src/lib.rs").unwrap();
+    assert_eq!(index.lookup("alpha").coverage.uncertain_files, 0);
+}

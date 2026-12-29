@@ -584,3 +584,41 @@ fn lazy_index_incremental_rename_updates_wide_refs() {
     }
     let _ = std::fs::remove_dir_all(root_path);
 }
+
+#[test]
+fn source_backed_workspace_propagates_coverage_uncertainty() {
+    let root_path = std::env::temp_dir().join(format!(
+        "code-outline-workspace-lazy-coverage-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root_path);
+    std::fs::create_dir_all(root_path.join("src")).unwrap();
+    std::fs::write(root_path.join("src/lib.rs"), "pub fn alpha() {}\n").unwrap();
+    let root = WorkspaceRoot::new(root_path.to_str().unwrap()).unwrap();
+    let mut lazy =
+        SourceBackedWorkspaceIndex::new_filesystem(&root, IndexLimits::default(), 1024 * 1024);
+    let source = "pub fn alpha() {}\n";
+    let mut parsed = parse_outline(source, Language::Rust).unwrap();
+    parsed.coverage_uncertain = true;
+    lazy.upsert_parsed("src/lib.rs", Language::Rust, source, &parsed)
+        .unwrap();
+    lazy.finalize();
+    let lookup = lazy.lookup_query_in_path("alpha", None).unwrap();
+    assert_eq!(lookup.coverage.uncertain_files, 1);
+    assert!(lookup.candidates[0].candidate.coverage_uncertain);
+    let clean = parse_outline(source, Language::Rust).unwrap();
+    lazy.upsert_parsed("src/lib.rs", Language::Rust, source, &clean)
+        .unwrap();
+    let lookup = lazy.lookup_query_in_path("alpha", None).unwrap();
+    assert_eq!(lookup.coverage.uncertain_files, 0);
+    assert!(!lookup.candidates[0].candidate.coverage_uncertain);
+    assert!(lazy.remove("src/lib.rs"));
+    assert_eq!(
+        lazy.lookup_query_in_path("alpha", None)
+            .unwrap()
+            .coverage
+            .uncertain_files,
+        0
+    );
+    let _ = std::fs::remove_dir_all(root_path);
+}

@@ -240,7 +240,7 @@ pub(super) fn snapshot_impl(
                 exports_truncated,
                 bindings_truncated,
                 semantics_truncated,
-                parse_uncertain: parsed.coverage_uncertain || !parsed.diagnostics.is_empty(),
+                parse_uncertain: parsed.is_coverage_uncertain(),
             },
         },
         total_usages,

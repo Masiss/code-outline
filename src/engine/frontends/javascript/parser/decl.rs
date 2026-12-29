@@ -32,7 +32,11 @@ impl<'a> JsParser<'a> {
                 self.parse_type_alias(buffer, budget, NodeFlags::TOP_ITEM)
             }
             "enum" => self.parse_enum(buffer, budget, NodeFlags::TOP_ITEM),
-            "namespace" | "module" if self.peek_ident_at(1) => {
+            "namespace" | "module"
+                if self.peek_ident_at(1)
+                    || (self.typescript
+                        && self.cursor.peek(1).is_some_and(|t| t.kind == TOK_STRING)) =>
+            {
                 self.parse_namespace(buffer, budget, NodeFlags::TOP_ITEM)
             }
             "@" => self.parse_decorated_top(buffer, budget),
@@ -155,7 +159,11 @@ impl<'a> JsParser<'a> {
                         }
                     }
                 }
-                "namespace" | "module" if self.peek_ident_at(1) => {
+                "namespace" | "module"
+                    if self.peek_ident_at(1)
+                        || (self.typescript
+                            && self.cursor.peek(1).is_some_and(|t| t.kind == TOK_STRING)) =>
+                {
                     self.parse_namespace(buffer, budget, NodeFlags::NONE)
                 }
                 "import" => self.parse_import(buffer, budget, NodeFlags::NONE),
@@ -466,6 +474,13 @@ impl<'a> JsParser<'a> {
         self.consume(buffer, budget);
         if self.peek_ident_at(0) {
             self.parse_identifier_node(buffer, budget, FIELD_NAME);
+        } else if self.typescript
+            && self
+                .cursor
+                .peek(0)
+                .is_some_and(|token| token.kind == TOK_STRING)
+        {
+            self.consume(buffer, budget);
         }
         while self.at(".") && !budget.is_halted() {
             self.consume(buffer, budget);

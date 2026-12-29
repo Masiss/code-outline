@@ -119,6 +119,7 @@ impl SourceBackedWorkspaceIndex {
         self.rejected_files = 0;
         self.rejected_at_file_limit = 0;
         self.declarations = 0;
+        self.uncertain_files = 0;
         self.cache.clear();
         self.cache_order.clear();
         self.cache_bytes = 0;

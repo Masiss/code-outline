@@ -475,7 +475,31 @@ fn lower_root_item(
         "namespace_declaration" => {
             super::declarations_types::lower_namespace(spec, source, node, base, start, parent, out)
         }
-        "decorated_declaration" => None,
+        "decorated_declaration" => {
+            let mut offset = base;
+            let mut declaration: Option<(&GreenNode, u32)> = None;
+            for child in node.children.as_slice() {
+                match child {
+                    GreenChild::Node {
+                        node: child_node, ..
+                    } => {
+                        let child_name = spec.node_name(child_node.kind)?;
+                        if child_name != "decorator" {
+                            if declaration.is_some() {
+                                return None;
+                            }
+                            declaration = Some((child_node, offset));
+                        }
+                        offset = offset.saturating_add(child_node.width);
+                    }
+                    GreenChild::Token(token) => offset = offset.saturating_add(token.width),
+                }
+            }
+            let Some((child, child_base)) = declaration else {
+                return Some(());
+            };
+            lower_root_item(spec, source, child, child_base, child_base, parent, out)
+        }
         "export_statement" => {
             let mut offset = base;
             let mut child_decl: Option<(&GreenNode, u32)> = None;

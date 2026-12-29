@@ -30,11 +30,18 @@ impl<'a> JsParser<'a> {
                 self.parse_type_alias(buffer, budget, NodeFlags::NONE)
             }
             "enum" => self.parse_enum(buffer, budget, NodeFlags::NONE),
-            "namespace" | "module" if self.peek_ident_at(1) => {
+            "namespace" | "module"
+                if self.peek_ident_at(1)
+                    || (self.typescript
+                        && self.cursor.peek(1).is_some_and(|t| t.kind == TOK_STRING)) =>
+            {
                 self.parse_namespace(buffer, budget, NodeFlags::NONE)
             }
-            "declare" => self.parse_declare(buffer, budget, NodeFlags::NONE),
-            "export" => self.parse_export(buffer, budget, NodeFlags::NONE),
+            "declare" if self.typescript => self.parse_declare(buffer, budget, NodeFlags::NONE),
+            "export" if self.typescript => self.parse_export(buffer, budget, NodeFlags::NONE),
+            "import" if self.typescript && !self.at_n(1, "(") && !self.at_n(1, ".") => {
+                self.parse_import(buffer, budget, NodeFlags::NONE)
+            }
             "@" => self.parse_decorated_top(buffer, budget),
             "if" => self.parse_if(buffer, budget, 0, NodeFlags::NONE),
             "for" => self.parse_for(buffer, budget, 0, NodeFlags::NONE),

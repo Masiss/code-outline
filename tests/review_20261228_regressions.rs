@@ -2049,3 +2049,63 @@ fn typescript_generic_arrows_in_class_fields_and_initializers_are_functions() {
         assert_eq!(declaration.kind, expected_kind, "{name}");
     }
 }
+
+#[test]
+fn typescript_decorated_and_ambient_modules_lower_declarations() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    use code_outline::engine::facts::{
+        declaration_facts_from_recovered_tree, declaration_facts_from_tree,
+    };
+
+    let source = "import {Component} from '@angular/core';\n\
+@Component({selector: 'x'})\nexport class User {\n  logoUrl = '/logo.svg';\n  @Input()\n  set order(value: number) { this._order = value; }\n  get order(): number { return this._order; }\n}\n\
+declare module \"pkg\" {\n  interface Options {\n    port: number;\n  }\n}\n\
+declare global {\n  interface Window {\n    custom: string;\n  }\n}\n";
+    let frontend = find("typescript").expect("frontend");
+    let parsed = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("parse");
+    assert_eq!(
+        parsed.status,
+        ParseStatus::Complete,
+        "{:?}",
+        parsed.diagnostics
+    );
+    let facts =
+        declaration_facts_from_tree(frontend, source, &parsed.tree).expect("typescript lowering");
+    let names: Vec<&str> = facts
+        .iter()
+        .filter_map(|fact| source.get(fact.name.start as usize..fact.name.end as usize))
+        .collect();
+    for expected in [
+        "User", "logoUrl", "order", "\"pkg\"", "Options", "port", "Window", "custom",
+    ] {
+        assert!(names.contains(&expected), "missing {expected}: {names:?}");
+    }
+
+    let malformed = format!("{source}\n@@@\n");
+    let recovered = parse(
+        frontend,
+        &malformed,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("recovered parse");
+    assert_ne!(recovered.status, ParseStatus::Complete);
+    let recovered_facts =
+        declaration_facts_from_recovered_tree(frontend, &malformed, &recovered.tree);
+    let recovered_names: Vec<&str> = recovered_facts
+        .iter()
+        .filter_map(|fact| malformed.get(fact.name.start as usize..fact.name.end as usize))
+        .collect();
+    for expected in ["User", "order", "Options", "port", "Window", "custom"] {
+        assert!(
+            recovered_names.contains(&expected),
+            "missing recovered {expected}: {recovered_names:?}"
+        );
+    }
+}

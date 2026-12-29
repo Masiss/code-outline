@@ -102,8 +102,16 @@ impl SourceBackedWorkspaceIndex {
             .map(|file| file.revision)
             .or_else(|| self.rejected.get(&id).map(|(revision, _)| *revision))
             .unwrap_or(0);
+        let previous_uncertain = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|file| file.coverage_uncertain);
         if let Some(Some(old)) = self.files.get(id as usize) {
             self.declarations = self.declarations.saturating_sub(old.declaration_count);
+        }
+        if previous_uncertain {
+            self.uncertain_files = self.uncertain_files.saturating_sub(1);
         }
         self.cache_order.retain(|item| *item != id);
         if let Some(entry) = self.cache.remove(&id) {
@@ -362,13 +370,24 @@ impl SourceBackedWorkspaceIndex {
             .declarations
             .saturating_sub(old_declarations)
             .saturating_add(parsed.declarations.len());
+        let previous_uncertain = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|file| file.coverage_uncertain);
+        let coverage_uncertain = parsed.is_coverage_uncertain();
         self.files[id as usize] = Some(LFile {
             language,
             revision: old_revision + 1,
             identity,
             names: front,
             declaration_count: parsed.declarations.len(),
+            coverage_uncertain,
         });
+        self.uncertain_files = self
+            .uncertain_files
+            .saturating_sub(usize::from(previous_uncertain))
+            .saturating_add(usize::from(coverage_uncertain));
         self.revision = self.revision.saturating_add(1);
         Ok(IndexOutcome::Indexed {
             revision: FileRevision(old_revision + 1),
@@ -396,8 +415,16 @@ impl SourceBackedWorkspaceIndex {
             return false;
         };
         let had_rejected = self.rejected.remove(&id).is_some();
+        let previous_uncertain = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|file| file.coverage_uncertain);
         if let Some(Some(old)) = self.files.get(id as usize) {
             self.declarations = self.declarations.saturating_sub(old.declaration_count);
+        }
+        if previous_uncertain {
+            self.uncertain_files = self.uncertain_files.saturating_sub(1);
         }
         self.cache_order.retain(|item| *item != id);
         if let Some(entry) = self.cache.remove(&id) {

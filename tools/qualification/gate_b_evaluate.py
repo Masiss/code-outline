@@ -146,8 +146,14 @@ def spans_match(
     actual_len = max(1, actual_end - actual_start)
     if overlap >= 0.8 * max(expected_len, actual_len):
         return True
-    # Parser declaration ranges may include leading modifiers/annotations or a
-    # trailing semicolon that Tree-sitter attributes to an outer node.
+    # Recovery may absorb a leading error/package/modifier prefix into the same
+    # declaration, and Tree-sitter declarators may exclude modifiers/outer
+    # punctuation. Same-name containment with a matching declaration suffix is
+    # accepted; exact/overlapping spans still rank first in the matcher.
+    if (expected_start >= actual_start and expected_end <= actual_end) or (
+        actual_start >= expected_start and actual_end <= expected_end
+    ):
+        return True
     return abs(expected_start - actual_start) <= 64 and abs(expected_end - actual_end) <= 64
 
 

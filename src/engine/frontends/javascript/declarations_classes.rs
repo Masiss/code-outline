@@ -67,6 +67,11 @@ pub(super) fn lower_class(
         match child {
             GreenChild::Node { node: member, .. } => {
                 let member_start = body_offset;
+                if spec.node_name(member.kind) == Some("decorator") {
+                    pending_doc = None;
+                    body_offset = member_start.saturating_add(member.width);
+                    continue;
+                }
                 let before = out.len();
                 lower_class_member(
                     spec,

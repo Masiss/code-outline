@@ -278,3 +278,50 @@ This is logical retained accounting on exposed files, not formal measured RSS.
 Retained-memory slice canonical verification: `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-vertical-memory.log` sha256
 `f7eaf7f0d04690d1fbbf684e2f5a9d9fe8892c437076f152d51ddcc6faae423a`).
+
+### 2026-12-30 — Workspace/index coverage uncertainty propagation
+
+Extended `ParseResult::is_coverage_uncertain()` to a shared predicate used by
+relationship extraction; `WorkspaceIndex`/`SourceBackedWorkspaceIndex` now carry
+per-file uncertainty into `SymbolCandidate.coverage_uncertain` and
+`LookupCoverage.uncertain_files`, updating counters across upsert, incremental
+replace, rejection, rename and removal. New regressions
+`workspace_propagates_artifact_coverage_uncertainty` and
+`source_backed_workspace_propagates_coverage_uncertainty` verify clean->uncertain
+->clean transitions and removal. This closes the vertical artifact/enumeration
+coverage propagation gap; formal reserve and remaining qualification harnesses
+still remain.
+
+### 2026-12-30 — Gate B TypeScript decorated/ambient declaration recovery
+
+Closed a concrete Gate B/vertical declaration gap: Core parser and TypeScript
+declaration lowering previously dropped decorated top-level declarations and
+all class members behind member decorators, and failed to name/lower ambient
+`declare module`/`module "x"` blocks with nested declarations. Added parser
+support for string module names and TypeScript import/export/declare statements
+inside ambient/namespace blocks, plus lowering for decorated wrappers, member
+decorator skipping, direct string module names, and unnamed `declare global`
+blocks. Regression `typescript_decorated_and_ambient_modules_lower_declarations`
+covers clean and recovered trees. Exposed reserve-qual malformed declaration
+recall now TS 553/608 (was 455/608), Svelte 221/241 (was 220/241), all languages
+detect 60/60; valid remains 120/120 and incremental 600/600 per language.
+Remaining TS misses are 52 property signatures and 2 method signatures inside
+inline object types/type-literal members plus 1 object-literal method, outside
+the bounded declaration-lowering subset (legacy parity baseline also omits
+these). Overall Gate B declaration/precision gaps in C/C++/JS/Python/Svelte and
+all formal Gates C/D/E/F/G remain open; reserve-formal remains unconsumed.
+
+### 2026-12-30 — Checkpoint handoff (pause point)
+
+Current branch `research/system-wide-core` contains workspace/index coverage
+dependency propagation and TypeScript decorated/ambient declaration recovery;
+canonical `tools/check.sh` exited 0, receipt
+`.cache/wave8/tools-check-workspace-ts-recovery.log` sha256
+`052bc768a51ff3e91a66dd52618444e66e5cd0641ea5cb3ef3962500c3b22910`.
+Next session resume directly from this checkpoint: keep `reserve-formal`
+unconsumed; remaining development gaps are TS inline object/type-literal member
+declarations (exposed reserve-qual TS recall 553/608), other Gate B
+declaration/precision gaps (C/C++/JS/Python/Svelte), and formal Gate C/D/E/F/G
+harnesses/implementation (Gate F bounded out-of-tree package loader still
+unimplemented). Do not treat exposed reserve-qual results or this checkpoint
+check as formal PASS.

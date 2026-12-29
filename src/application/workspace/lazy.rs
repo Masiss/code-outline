@@ -83,6 +83,7 @@ pub(super) struct LFile {
     identity: u128,
     names: FrontNames,
     declaration_count: usize,
+    coverage_uncertain: bool,
 }
 pub(super) struct CachedParse {
     identity: u128,
@@ -115,6 +116,7 @@ pub struct SourceBackedWorkspaceIndex {
     rejected_files: usize,
     rejected_at_file_limit: u64,
     declarations: usize,
+    uncertain_files: usize,
     cache: HashMap<u32, CachedParse>,
     cache_order: VecDeque<u32>,
     cache_bytes: usize,
@@ -150,6 +152,7 @@ impl SourceBackedWorkspaceIndex {
             rejected_files: 0,
             rejected_at_file_limit: 0,
             declarations: 0,
+            uncertain_files: 0,
             cache: HashMap::new(),
             cache_order: VecDeque::new(),
             cache_bytes: 0,

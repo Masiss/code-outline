@@ -418,3 +418,22 @@ arrow in `TYPE_ANNOTATION`; class field `x = <U>(a: U): U => ...` and
 `const f = <T>(x: T): T => ...` lower as `Function`. Regression
 `typescript_generic_arrows_in_class_fields_and_initializers_are_functions`
 passes; cast-arrow `gc` remains Core `Value` per §14 policy.
+
+## 15. Gate B declaration matcher containment clarification (2026-12-30)
+
+Before consuming `reserve-formal`, the exposed Gate B evaluator matching rule
+was corrected to accept same-name spans where one declaration range contains
+the other (for example a whole `export`/decorated wrapper or statement range
+containing a declarator/member range, or a field range containing the
+independent label's punctuation-excluded span). Exact/equal spans still rank
+first, names must match through the existing qualified-leaf rules, and the
+containment case has a tooling self-test; no labels or receipts were altered.
+This is development tooling evidence only and does not change any formal gate
+status; the frozen matcher digest must be recorded in the final formal scope.
+
+## 16. Checkpoint close (2026-12-30, pause requested)
+
+All current changes are committed and pushed on `research/system-wide-core` at
+owner request; no new slice or formal gate was opened. `reserve-formal` remains
+unconsumed. Canonical check receipt is recorded in `docs/EVIDENCE.md`; next
+session should resume from this checkpoint's strategy handoff.
