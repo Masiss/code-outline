@@ -58,7 +58,9 @@ impl SimpleGeneratedLanguage for RustGenerated {
         source: &str,
         tokens: &[crate::engine::lex::LosslessToken],
     ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
-        crate::engine::frontends::shared::decl_scan::trailing_operator_diagnostics(source, tokens)
+        crate::engine::frontends::shared::decl_scan::trailing_operator_diagnostics(
+            source, tokens, false,
+        )
     }
 
     fn synthetic_kind() -> TokenKindId {

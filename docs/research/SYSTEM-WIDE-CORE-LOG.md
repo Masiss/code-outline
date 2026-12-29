@@ -5213,3 +5213,20 @@ preflight valid/malformed/incremental receipts and invariants unchanged
 (receipt `.cache/wave8/tools-check-structural-depth.log` sha256
 `f2fd2ec72e9b28b1a9f93681e82619ed1a1e358c8abfe6a4658e762a63abea5f`). No formal
 B/C/D/E/F/G PASS; no holdout reserve consumed.
+
+
+### Wave 8 C macro-line/macro-argument fixes and Gate B contract decision (2026-12-29)
+
+C bare uppercase macro lines become lossless trivia; C/C++ trailing-operator
+validation skips arbitrary call-like macro argument token lists while
+control-flow/non-macro code stays strict; preprocessor continuation lines
+starting with `#` are not treated as new directives. Exposed frozen B C valid
+clean rises 116→118/120 (C++/C#/Go/Svelte 119, others 120; lossless/schema
+120/120), malformed 660/660 and incremental 600/600 unchanged (valid receipt
+`af2acdae...`, malformed `1f4edb73...`, incremental `7ceeb209...`). The two
+remaining C files are recorded contract decisions in the remediation record:
+invalid oracle-abstain `VisualPng.c` and `#ifdef THIS_IS_THE_PROFORMA` `@`
+template text in `pngvalid.c`; both stay in the denominator, no fixture
+special-casing, Gate B remains OPEN/NOT PASS. Canonical `tools/check.sh` exits
+0 (receipt `.cache/wave8/tools-check-c-macro.log` sha256
+`770637c8d84d7340b45295191c54a41fc9224d0a50fc57d3b2b1fbc2f277a238`).

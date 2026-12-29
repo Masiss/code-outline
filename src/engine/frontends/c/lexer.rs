@@ -39,6 +39,7 @@ impl DeclLexerLanguage for CLexerLanguage {
     const CPP_RAW_STRINGS: bool = false;
     const JAVA_TEXT_BLOCKS: bool = false;
     const C_FOLD_FUNCTION_MACRO: bool = true;
+    const CPP_BARE_MACRO_TRIVIA: bool = true;
 }
 
 pub type CLexer<'a> = DeclLexer<'a, CLexerLanguage>;

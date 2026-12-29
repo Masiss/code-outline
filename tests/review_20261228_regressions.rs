@@ -1166,3 +1166,51 @@ fn structural_body_pass_structures_language_specific_control_flow() {
         }
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn c_macro_lines_macro_arguments_and_preprocessor_continuations_validate_correctly() {
+    let frontend = find("c-generated").expect("c frontend");
+    for source in [
+        "END_TEST\n\ntypedef struct {\n  int x;\n} Thing;\n",
+        "int f(int err, int limit) { if (debugonly(err > limit ||) !(err >= 0)) { return 1; } return 0; }\n",
+        "#define IT(name) \\\n  static int ITSTRUCT_##name = \\\n  #name, \\\n  1\nint f(void) { return 0; }\n",
+    ] {
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            result.status,
+            ParseStatus::Complete,
+            "{source:?}: {:?}",
+            result.diagnostics
+        );
+        assert!(
+            result.diagnostics.is_empty(),
+            "{source:?}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+    }
+    for source in [
+        "int f(int x) { if (x || ) { return 1; } return 0; }\n",
+        "int f(void) { return 1 +; }\n",
+    ] {
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_ne!(result.status, ParseStatus::Complete, "{source:?}");
+        assert!(!result.diagnostics.is_empty(), "{source:?}");
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+    }
+}

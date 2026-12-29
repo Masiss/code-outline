@@ -1009,7 +1009,12 @@ until independent qualification (see gap matrix and owner decision).
   compiler AST. Member facts exist for Rust fields/variants, C/C++/Java/C# enum
   constants and Java/C# record components, and Python direct module/class
   assignments, and Python control-flow-nested/chained/destructuring
-  assignments remain bindings rather than declarations. Vue/Svelte
+  assignments remain bindings rather than declarations. C/C++ preprocessor
+  lines are lossless trivia; C additionally treats bare uppercase macro lines
+  as trivia, and C/C++ trailing-operator validation allows arbitrary call-like
+  macro argument token sequences while keeping control headers/non-macro code
+  strict. Preprocessor `#ifdef` symbols are not evaluated, so disabled
+  template branches remain tokenized and validated. Vue/Svelte
   template markup is structured shared component markup; CSS-family style
   regions parse into structured style nodes, while unsupported dialects remain
   explicit descriptors. This is not a structured declaration

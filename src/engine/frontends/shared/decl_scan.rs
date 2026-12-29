@@ -214,9 +214,42 @@ pub(super) fn line_continuation_end(source: &str, start: usize) -> usize {
 /// groups. Deliberately excludes `<`, `>`, shifts and arrows because those
 /// appear in valid generic/template/arrow syntax; only unambiguously binary
 /// operators whose right-hand operand is absent before a closer are flagged.
+fn is_call_like_identifier(text: &str) -> bool {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first == '_' || first.is_alphabetic())
+        || !chars.all(|ch| ch == '_' || ch.is_alphanumeric())
+    {
+        return false;
+    }
+    !matches!(
+        text,
+        "if" | "while"
+            | "for"
+            | "switch"
+            | "catch"
+            | "return"
+            | "sizeof"
+            | "alignof"
+            | "_Alignof"
+            | "_Generic"
+            | "_Static_assert"
+            | "static_assert"
+            | "typeof"
+            | "__typeof__"
+            | "decltype"
+            | "noexcept"
+            | "constexpr"
+            | "when"
+    )
+}
+
 pub(crate) fn trailing_operator_diagnostics(
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],
+    allow_macro_arguments: bool,
 ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
     use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
     let syntax: Vec<&crate::engine::lex::LosslessToken> = tokens
@@ -250,6 +283,28 @@ pub(crate) fn trailing_operator_diagnostics(
                 | ">>="
         )
     };
+    let mut macro_argument = vec![false; syntax.len()];
+    if allow_macro_arguments {
+        let mut stack: Vec<bool> = Vec::new();
+        let mut macro_depth = 0usize;
+        for (index, token) in syntax.iter().enumerate() {
+            macro_argument[index] = macro_depth > 0;
+            match token.text(source) {
+                "(" => {
+                    let is_macro =
+                        index > 0 && is_call_like_identifier(syntax[index - 1].text(source));
+                    stack.push(is_macro);
+                    if is_macro {
+                        macro_depth += 1;
+                    }
+                }
+                ")" if stack.pop() == Some(true) => {
+                    macro_depth = macro_depth.saturating_sub(1);
+                }
+                _ => {}
+            }
+        }
+    }
     let mut diagnostics = Vec::new();
     let postfix_double = |index: usize| {
         index > 0
@@ -270,7 +325,7 @@ pub(crate) fn trailing_operator_diagnostics(
             && !lambda_capture_default
             && !scope_colon_pair
             && matches!(right, "}" | ")" | "]" | "," | ";" | ":");
-        if is_operator(left) && missing_rhs && !postfix_double(index) {
+        if is_operator(left) && missing_rhs && !macro_argument[index] && !postfix_double(index) {
             diagnostics.push(CoreDiagnostic::new(
                 DiagnosticKind::UnexpectedToken,
                 window[0].span,
@@ -280,6 +335,7 @@ pub(crate) fn trailing_operator_diagnostics(
     if let Some(last) = syntax.last() {
         let index = syntax.len() - 1;
         if is_operator(last.text(source))
+            && !macro_argument[index]
             && !matches!(last.text(source), "*" | "&")
             && !postfix_double(index)
         {
@@ -325,6 +381,7 @@ pub(crate) fn preprocessor_diagnostics(
     }
     let mut diagnostics = Vec::new();
     let mut conditional_starts: Vec<usize> = Vec::new();
+    let mut directive_active = false;
     let mut pos = 0usize;
     while pos <= bytes.len() {
         let line_start = pos;
@@ -351,52 +408,57 @@ pub(crate) fn preprocessor_diagnostics(
             p += 1;
         }
         let in_opaque = opaque.iter().any(|&(start, end)| start <= p && p < end);
-        if p < line_end && bytes[p] == b'#' && !in_opaque {
-            let mut q = p + 1;
-            while q < line_end && matches!(bytes[q], b' ' | b'\t') {
-                q += 1;
-            }
-            let name_start = q;
-            while q < line_end && bytes[q].is_ascii_alphabetic() {
-                q += 1;
-            }
-            let name = &source[name_start..q];
-            if name.is_empty() {
-                // Numeric line markers (`# 1 "file"`) and null directives are
-                // allowed; nothing to validate here.
-            } else if !matches!(
-                name,
-                "if" | "ifdef"
-                    | "ifndef"
-                    | "elif"
-                    | "elifdef"
-                    | "elifndef"
-                    | "else"
-                    | "endif"
-                    | "define"
-                    | "undef"
-                    | "include"
-                    | "include_next"
-                    | "import"
-                    | "line"
-                    | "error"
-                    | "warning"
-                    | "pragma"
-                    | "embed"
-                    | "ident"
-                    | "sccs"
-                    | "assert"
-                    | "unassert"
-            ) {
-                diagnostics.push(CoreDiagnostic::new(
-                    DiagnosticKind::UnexpectedToken,
-                    Span::new(name_start as u32, q as u32),
-                ));
-            }
-            if matches!(name, "if" | "ifdef" | "ifndef") {
-                conditional_starts.push(line_start);
-            } else if name == "endif" {
-                conditional_starts.pop();
+        let continuation = directive_active;
+        let directive_header = p < line_end && bytes[p] == b'#' && !in_opaque && !continuation;
+        let in_directive = directive_header || (continuation && !in_opaque);
+        if in_directive {
+            if directive_header {
+                let mut q = p + 1;
+                while q < line_end && matches!(bytes[q], b' ' | b'\t') {
+                    q += 1;
+                }
+                let name_start = q;
+                while q < line_end && bytes[q].is_ascii_alphabetic() {
+                    q += 1;
+                }
+                let name = &source[name_start..q];
+                if name.is_empty() {
+                    // Numeric line markers (`# 1 "file"`) and null directives are
+                    // allowed; nothing to validate here.
+                } else if !matches!(
+                    name,
+                    "if" | "ifdef"
+                        | "ifndef"
+                        | "elif"
+                        | "elifdef"
+                        | "elifndef"
+                        | "else"
+                        | "endif"
+                        | "define"
+                        | "undef"
+                        | "include"
+                        | "include_next"
+                        | "import"
+                        | "line"
+                        | "error"
+                        | "warning"
+                        | "pragma"
+                        | "embed"
+                        | "ident"
+                        | "sccs"
+                        | "assert"
+                        | "unassert"
+                ) {
+                    diagnostics.push(CoreDiagnostic::new(
+                        DiagnosticKind::UnexpectedToken,
+                        Span::new(name_start as u32, q as u32),
+                    ));
+                }
+                if matches!(name, "if" | "ifdef" | "ifndef") {
+                    conditional_starts.push(line_start);
+                } else if name == "endif" {
+                    conditional_starts.pop();
+                }
             }
             let mut scan = p;
             while scan < line_end {
@@ -453,6 +515,12 @@ pub(crate) fn preprocessor_diagnostics(
                 scan += 1;
             }
         }
+        let mut trimmed_end = line_end;
+        while trimmed_end > line_start && matches!(bytes[trimmed_end - 1], b' ' | b'\t') {
+            trimmed_end -= 1;
+        }
+        directive_active =
+            in_directive && trimmed_end > line_start && bytes[trimmed_end - 1] == b'\\';
         if next == line_start {
             break;
         }

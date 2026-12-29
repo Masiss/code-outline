@@ -65,7 +65,7 @@ impl SimpleGeneratedLanguage for CGenerated {
             crate::engine::frontends::shared::decl_scan::preprocessor_diagnostics(source, tokens);
         diagnostics.extend(
             crate::engine::frontends::shared::decl_scan::trailing_operator_diagnostics(
-                source, tokens,
+                source, tokens, true,
             ),
         );
         diagnostics.extend(

@@ -328,3 +328,45 @@ constructs (`tests/review_20261228_regressions.rs`). Canonical `tools/check.sh`
 exits 0 (receipt `.cache/wave8/tools-check-structural-depth.log` sha256
 `f2fd2ec72e9b28b1a9f93681e82619ed1a1e358c8abfe6a4658e762a63abea5f`). No formal
 B/C/D/E/F/G PASS; no holdout reserve consumed.
+
+
+### C preprocessor macro lines/arguments and exposed Gate B contract decision (2026-12-29)
+
+C now lexes bare uppercase macro lines (for example `END_TEST`) as lossless
+modifier trivia, matching the existing C++ policy. Shared trailing-operator
+validation accepts an explicit preprocessor-language policy: C/C++ call-like
+parenthesis argument lists may contain arbitrary macro argument tokens, so a
+trailing operator before a macro-call closer/comma is not diagnosed, while
+control-flow headers and non-macro code still report missing operands
+(Java/C#/Rust keep the strict policy). Preprocessor continuation lines that
+begin with `#` (for example macro stringification) are no longer reclassified
+as new directive headers during validation. Regression coverage is in
+`tests/review_20261228_regressions.rs`.
+
+Exposed frozen B development preflight (not formal PASS): C valid clean rises
+116→118/120; C++/C#/Go/Svelte 119/120; other languages 120/120; all lossless/
+schema 120/120. Malformed remains 660/660 and incremental 600/600 per language
+(receipts: valid `af2acdae45fdf0fb74286d6d02bee895d999dcc51f66888a4da40d3ec083779e`,
+malformed `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
+incremental `7ceeb2098acd91b9347ee712d879dc42a883047347b1540da4d3b44d5471eeac`).
+
+Remaining exposed C failures and frozen-contract decision (not silently
+dropped; both stay in the 120-file denominator):
+- `c/libpng/contrib/visupng/VisualPng.c`: source contains a malformed C
+  declaration/statement (`MessageBox (...;` around lines 729-733) from an
+  oracle-abstain clang fixture (missing project include configuration). It is
+  retained as an oracle-abstain/unresolved source; no parser relaxation is
+  made for syntactically invalid C.
+- `c/libpng/contrib/libtests/pngvalid.c`: contains `@` tokens in the
+  `#ifdef THIS_IS_THE_PROFORMA` template block. The source is preprocessor-
+  conditional on an external symbol; the C frontend does not evaluate
+  `#ifdef` symbols, so the branch remains tokenized and `@` remains an
+  explicit invalid-C diagnostic. This is retained as preprocessor-conditional
+  unresolved evidence, not dropped or special-cased.
+
+Therefore C exposed valid clean is 118/120 (98.3%), still below the frozen
+≥99% Gate B valid threshold; Gate B remains **OPEN / NOT PASS**. Canonical
+`tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-c-macro.log` sha256
+`770637c8d84d7340b45295191c54a41fc9224d0a50fc57d3b2b1fbc2f277a238`). No formal
+B/C/D/E/F/G PASS; exposed labels remain regressions and independent reserve
+must confirm any future fix.
