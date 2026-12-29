@@ -84,14 +84,10 @@ pub(crate) fn unmatched_bracket_diagnostics(
     for token in tokens.iter().filter(|token| !token.is_trivia()) {
         match token.text(source) {
             "[" => stack.push(token.span),
-            "]" => {
-                if stack.pop().is_none() {
-                    diagnostics.push(CoreDiagnostic::new(
-                        DiagnosticKind::UnexpectedToken,
-                        token.span,
-                    ));
-                }
-            }
+            "]" if stack.pop().is_none() => diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnexpectedToken,
+                token.span,
+            )),
             _ => {}
         }
     }

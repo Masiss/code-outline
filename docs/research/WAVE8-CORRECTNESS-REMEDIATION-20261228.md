@@ -265,7 +265,5 @@ NOT MEASURED / OPEN. No formal PASS is claimed.
 
 ### Current-source canonical check
 
-After TypeScript/C# coverage steps, JavaScript empty-statement fix, Go per-item
-validation fix, and file-size refactoring, canonical `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-current.log`
-sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run: valid Python/JavaScript/Java/Rust 120/120, C# 119/120, C 114/120, Go 107/120, C++ 104/120, TS 105/120;
-malformed 660/660; incremental 600/600 per language. No B/C/D/E/G PASS.
+After TypeScript/C#/Go/Java/Rust/C/C++ coverage fixes and the clippy-clean bracket validator, canonical `tools/check.sh` exits 0 over the full matrix (receipt `.cache/wave8/tools-check-final.log`
+sha256 `4a29cb486368da24d1da5fee032f19bed09a1eb60f819abcf89ad44b6c51d231`). Frozen B results: valid clean 120/120 for Python, JavaScript, Java and Rust; C# 119/120; C 114/120; Go 107/120; C++ 104/120; TS 105/120; Vue 1/120 and Svelte 0/120 remain mixed-region gated. Malformed 660/660; incremental 600/600 per language; all lossless/schema valid. No B/C/D/E/G PASS claimed.
