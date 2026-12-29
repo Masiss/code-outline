@@ -434,3 +434,32 @@ malformed, `7ceeb209...` incremental). Canonical `tools/check.sh` exits 0
 `716bd0621ba760d48795cfc89b3603cac89b8a617f82490d2e20c457c077296e`). This closes
 part of the Wave 3 Python assignment-lowering gap; formal B/C/D/E/F/G remain
 NOT MEASURED/OPEN.
+
+
+### C conditional-branch `@` validation and exposed Gate B valid closure (2026-12-29)
+
+Standalone `@` invalid-token diagnostics now track `#if`/`#ifdef`/`#ifndef`
+conditional depth from directive tokens and apply only outside conditional
+regions; alternate-branch directives consumed through `#endif` close the depth
+correctly. This reflects macro-template/proforma spellings that occur in
+conditional branches while keeping `@` rejected in active/non-conditional C
+code (regression confirms `int f(void) { return @; }` still reports and
+recovers). The invalid oracle-abstain `VisualPng.c` source remains the only C
+valid failure.
+
+Exposed frozen B development preflight (not formal PASS): C valid clean rises
+118→119/120 (99.2%), so **all 11 languages now meet the exposed ≥99% valid
+clean threshold** (C++/C#/Go/Svelte 119/120, other six 120/120; lossless/schema
+120/120). Malformed remains 660/660 and incremental 600/600 per language.
+Receipts: valid `463b94d88774b6feccf4046f77567596d96508fc95767a6191ddebaa493190a2`,
+malformed `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
+incremental `814f1249d7b7a0510ded477e9397b37a5930212a68b5ef610ea98b25c83fb4e4`.
+Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-c-conditional-at.log` sha256
+`b7233f73ea914ddbf3e9e05b498c5ebdc59d450c039aa515b189547149c20a3e`).
+
+Contract status: this is exposed development/regression evidence only. Formal
+Gate B remains **NOT MEASURED/OPEN** because the independent reserve split,
+frozen construct inventory, malformed intact-declaration/location labels,
+recovery comparator dimensions and owner decision on the remaining
+oracle-abstain invalid source are not yet closed. No reserve was consumed.

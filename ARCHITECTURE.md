@@ -1015,8 +1015,10 @@ until independent qualification (see gap matrix and owner decision).
   lines are lossless trivia; C additionally treats bare uppercase macro lines
   as trivia, and C/C++ trailing-operator validation allows arbitrary call-like
   macro argument token sequences while keeping control headers/non-macro code
-  strict. Preprocessor `#ifdef` symbols are not evaluated, so disabled
-  template branches remain tokenized and validated. Vue/Svelte
+  strict. Preprocessor `#ifdef` symbols are not evaluated, so conditional
+  branches remain tokenized and syntactically validated, but standalone `@`
+  invalid-token diagnostics apply only outside conditional directive regions
+  (macro-template spellings may occur in conditional branches). Vue/Svelte
   template markup is structured shared component markup; CSS-family style
   regions parse into structured style nodes, while unsupported dialects remain
   explicit descriptors. This is not a structured declaration

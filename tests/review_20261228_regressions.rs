@@ -1182,6 +1182,7 @@ fn c_macro_lines_macro_arguments_and_preprocessor_continuations_validate_correct
         "END_TEST\n\ntypedef struct {\n  int x;\n} Thing;\n",
         "int f(int err, int limit) { if (debugonly(err > limit ||) !(err >= 0)) { return 1; } return 0; }\n",
         "#define IT(name) \\\n  static int ITSTRUCT_##name = \\\n  #name, \\\n  1\nint f(void) { return 0; }\n",
+        "#ifdef PROFORMA_TEMPLATE\nstatic void f_@_(void) {}\nIT(@);\n#endif\nint f(void) { return 0; }\n",
     ] {
         let result = parse(
             frontend,
@@ -1207,6 +1208,7 @@ fn c_macro_lines_macro_arguments_and_preprocessor_continuations_validate_correct
     for source in [
         "int f(int x) { if (x || ) { return 1; } return 0; }\n",
         "int f(void) { return 1 +; }\n",
+        "int f(void) { return @; }\n",
     ] {
         let result = parse(
             frontend,

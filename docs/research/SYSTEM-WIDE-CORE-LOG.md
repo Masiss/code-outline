@@ -5271,3 +5271,18 @@ regressions added in `tests/review_20261228_regressions.rs` and
 `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-python-assign.log`
 sha256 `716bd0621ba760d48795cfc89b3603cac89b8a617f82490d2e20c457c077296e`). No
 formal B/C/D/E/F/G PASS.
+
+
+### Wave 8 C conditional `@` validation closes exposed valid threshold (2026-12-29)
+
+C `@` invalid-token validation is now conditional-depth aware: active code still
+rejects `@`, conditional branches may contain macro-template spellings, and
+lexer alternate-branch directives close depth through `#endif`. Exposed frozen
+B C valid clean rises 118→119/120 (99.2%), so all 11 languages meet the exposed
+≥99% valid threshold; malformed 660/660 and incremental 600/600 per language
+remain (valid receipt `463b94d8...`, malformed `1f4edb73...`, incremental
+`814f1249...`). Formal Gate B remains NOT MEASURED/OPEN pending independent
+reserve, labels/oracle config and owner decision on invalid oracle-abstain
+`VisualPng.c`; no reserve consumed. Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-c-conditional-at.log` sha256
+`b7233f73ea914ddbf3e9e05b498c5ebdc59d450c039aa515b189547149c20a3e`).
