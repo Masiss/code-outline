@@ -8,8 +8,8 @@ use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
     SyntaxToken, braced_body_tokens, callable_name, declaration_fact, enum_member_facts,
-    header_before_body, last_identifier_before, name_after_keyword, record_component_facts,
-    signature_end, syntax_tokens,
+    enum_member_name_spans, header_before_body, last_identifier_before, name_after_keyword,
+    record_component_facts, record_component_name_spans, signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -187,10 +187,19 @@ pub(super) fn node_name_spans(
         | "interface_declaration"
         | "enum_declaration"
         | "record_declaration" => {
-            name_after_keyword(header, &[kind.split('_').next().unwrap_or("class")])
-                .map(|token| token.span)
-                .into_iter()
-                .collect()
+            let mut spans: Vec<Span> =
+                name_after_keyword(header, &[kind.split('_').next().unwrap_or("class")])
+                    .map(|token| token.span)
+                    .into_iter()
+                    .collect();
+            if kind == "enum_declaration"
+                && let Some(body) = braced_body_tokens(&tokens)
+            {
+                spans.extend(enum_member_name_spans(body, true));
+            } else if kind == "record_declaration" {
+                spans.extend(record_component_name_spans(header));
+            }
+            spans
         }
         "method_declaration" => callable_name(header)
             .map(|token| token.span)

@@ -6,8 +6,8 @@ use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
     braced_body_tokens, callable_name, declaration_fact,
-    declarator_names as shared_declarator_names, enum_member_facts, header_before_body,
-    name_after_keyword, signature_end, syntax_tokens,
+    declarator_names as shared_declarator_names, enum_member_facts, enum_member_name_spans,
+    header_before_body, name_after_keyword, signature_end, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -164,10 +164,16 @@ pub(super) fn node_name_spans(
             .collect(),
         "struct_specifier" | "union_specifier" | "enum_specifier" => {
             let keyword = kind.split('_').next().unwrap_or("struct");
-            name_after_keyword(header, &[keyword])
+            let mut spans: Vec<Span> = name_after_keyword(header, &[keyword])
                 .map(|token| token.span)
                 .into_iter()
-                .collect()
+                .collect();
+            if kind == "enum_specifier"
+                && let Some(body) = braced_body_tokens(&tokens)
+            {
+                spans.extend(enum_member_name_spans(body, false));
+            }
+            spans
         }
         "declaration" => {
             let stop = tokens

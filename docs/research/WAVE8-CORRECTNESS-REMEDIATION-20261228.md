@@ -530,3 +530,19 @@ malformed labels; C++ 12,176 / 9,049; Java 2,479 / 957; C# 4,369 / 1,398; Go
 extractor/matching rule and an owner-approved reserve split remain required for
 formal Gate B/C; no reserve manifest exists or was touched. Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### C-family enum/record member name-node completion (2026-12-29)
+
+Extended the language-owned C-family name-node pass to wrap C/C++/Java/C#
+enum member names and Java/C# positional record component names into schema
+`identifier` nodes with the `name` field, reusing shared enum-member/record
+component token slicing (record component extraction refactored into one shared
+helper to stay under the 600-line review band). Existing L2 facts/lowering and
+C-family queryable name-node regression were extended (enum constants and
+record components now queryable), while full/summary and L4 relationship suites
+retain parity. Frozen B receipts unchanged (`463b94d8...`, `1f4edb73...`,
+`814f1249...`). Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-c-family-member-names.log` sha256
+`624cb05a9dae6841641fd15b0e6a79b3e8334e0f28652182d6dc67b5907580b6`). Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN; reserve remains absent/untouched.

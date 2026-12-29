@@ -6,8 +6,8 @@ use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
     SyntaxToken, braced_body_tokens, callable_name, declaration_fact,
-    declarator_names as shared_declarator_names, enum_member_facts, header_before_body,
-    header_signature_end, name_after_keyword, syntax_tokens,
+    declarator_names as shared_declarator_names, enum_member_facts, enum_member_name_spans,
+    header_before_body, header_signature_end, name_after_keyword, syntax_tokens,
 };
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -225,10 +225,16 @@ pub(super) fn node_name_spans(
         "namespace_definition" => namespace_name(header).into_iter().collect(),
         "struct_specifier" | "union_specifier" | "class_specifier" | "enum_specifier" => {
             let keyword = kind.split('_').next().unwrap_or("class");
-            name_after_keyword(header, &[keyword])
+            let mut spans: Vec<Span> = name_after_keyword(header, &[keyword])
                 .map(|token| token.span)
                 .into_iter()
-                .collect()
+                .collect();
+            if kind == "enum_specifier"
+                && let Some(body) = braced_body_tokens(&tokens)
+            {
+                spans.extend(enum_member_name_spans(body, false));
+            }
+            spans
         }
         "function_definition" | "function_declaration" => callable_name(header)
             .map(|token| token.span)

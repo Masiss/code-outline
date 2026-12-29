@@ -434,6 +434,21 @@ pub(crate) fn token_slice_span(tokens: &[SyntaxToken<'_>]) -> Option<Span> {
 /// Emit enum constant/member facts from flattened enum body tokens. When
 /// `stop_at_semicolon` is set (Java), only the leading constant list before a
 /// top-level `;` is scanned.
+pub(crate) fn enum_member_name_spans(
+    tokens: &[SyntaxToken<'_>],
+    stop_at_semicolon: bool,
+) -> Vec<Span> {
+    let body = if stop_at_semicolon {
+        tokens_before_top_level_semicolon(tokens)
+    } else {
+        tokens
+    };
+    split_top_level(body, ",")
+        .into_iter()
+        .filter_map(|segment| member_name(segment).map(|(_, name)| name.span))
+        .collect()
+}
+
 pub(crate) fn enum_member_facts(
     tokens: &[SyntaxToken<'_>],
     parent: Option<u32>,
@@ -509,31 +524,48 @@ fn skip_balanced(
 }
 
 /// Emit positional record component facts from a record header token slice.
-pub(crate) fn record_component_facts(
-    tokens: &[SyntaxToken<'_>],
-    parent: Option<u32>,
-    out: &mut Vec<DeclarationFact>,
-) {
-    let Some(open) = tokens.iter().position(|token| token.text == "(") else {
-        return;
-    };
+fn record_component_tokens<'a>(tokens: &'a [SyntaxToken<'a>]) -> Option<&'a [SyntaxToken<'a>]> {
+    let open = tokens.iter().position(|token| token.text == "(")?;
     let mut depth = 0i32;
-    let mut close = None;
     for (index, token) in tokens.iter().enumerate().skip(open) {
         if token.text == "(" {
             depth += 1;
         } else if token.text == ")" {
             depth -= 1;
             if depth == 0 {
-                close = Some(index);
-                break;
+                return Some(&tokens[open + 1..index]);
             }
         }
     }
-    let Some(close) = close else {
+    None
+}
+
+pub(crate) fn record_component_name_spans(tokens: &[SyntaxToken<'_>]) -> Vec<Span> {
+    let Some(inner) = record_component_tokens(tokens) else {
+        return Vec::new();
+    };
+    split_top_level(inner, ",")
+        .into_iter()
+        .filter_map(|segment| {
+            let (start_index, _) = member_name(segment)?;
+            segment[start_index..]
+                .iter()
+                .rev()
+                .find(|token| token.is_identifier)
+                .map(|token| token.span)
+        })
+        .collect()
+}
+
+pub(crate) fn record_component_facts(
+    tokens: &[SyntaxToken<'_>],
+    parent: Option<u32>,
+    out: &mut Vec<DeclarationFact>,
+) {
+    let Some(inner) = record_component_tokens(tokens) else {
         return;
     };
-    for segment in split_top_level(&tokens[open + 1..close], ",") {
+    for segment in split_top_level(inner, ",") {
         let Some((start_index, _)) = member_name(segment) else {
             continue;
         };

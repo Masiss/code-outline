@@ -5328,3 +5328,15 @@ labels output sha256
 matches. Reserve remains absent/untouched; owner must accept extractor/matching
 rule and authorize a reserve split before formal Gate B/C. No formal
 B/C/D/E/F/G PASS.
+
+
+### Wave 8 C-family enum/record member name nodes (2026-12-29)
+
+C/C++/Java/C# enum member names and Java/C# record component names now receive
+schema identifier/name nodes through the shared structural name pass; record
+component token slicing is one shared helper within the 600-line budget.
+Regression extended; frozen B receipts unchanged (valid `463b94d8...`,
+malformed `1f4edb73...`, incremental `814f1249...`). Canonical `tools/check.sh`
+exits 0 (receipt `.cache/wave8/tools-check-c-family-member-names.log` sha256
+`624cb05a9dae6841641fd15b0e6a79b3e8334e0f28652182d6dc67b5907580b6`). No formal
+B/C/D/E/F/G PASS; reserve untouched.

@@ -1348,23 +1348,45 @@ fn c_family_declaration_name_nodes_are_queryable_and_lossless() {
     let cases: &[(&str, &str, &[&str])] = &[
         (
             "c-generated",
-            "int value = 1;\nstruct Point { int x; void (*cb)(int); };\nint add(int a) { return a; }\n",
-            &["value", "Point", "x", "cb", "add"],
+            "int value = 1;\nstruct Point { int x; void (*cb)(int); };\nenum Mode { READY, BUSY = 2 };\nint add(int a) { return a; }\n",
+            &["value", "Point", "x", "cb", "Mode", "READY", "BUSY", "add"],
         ),
         (
             "cpp-generated",
-            "namespace demo::inventory { class Box { public: int value_; void add(int v); }; }\n",
-            &["demo::inventory", "Box", "value_", "add"],
+            "namespace demo::inventory { class Box { public: int value_; void add(int v); }; enum Kind { Ready, Busy = 4 }; }\n",
+            &[
+                "demo::inventory",
+                "Box",
+                "value_",
+                "add",
+                "Kind",
+                "Ready",
+                "Busy",
+            ],
         ),
         (
             "java-generated",
-            "class Repo { int count; void add(int v) {} }\n",
-            &["Repo", "count", "add"],
+            "class Repo { int count; void add(int v) {} }\nenum Mode { READY, BUSY(2); }\nrecord Point(int x, int y) {}\n",
+            &[
+                "Repo", "count", "add", "Mode", "READY", "BUSY", "Point", "x", "y",
+            ],
         ),
         (
             "csharp-generated",
-            "namespace Demo.Inventory;\nclass Store { int count; void Add(int v) {} int Total { get; } }\n",
-            &["Demo.Inventory", "Store", "count", "Add", "Total"],
+            "namespace Demo.Inventory;\nclass Store { int count; void Add(int v) {} int Total { get; } }\nenum Status { Ready, Busy = 2 }\nrecord Item(string Name, int Size);\n",
+            &[
+                "Demo.Inventory",
+                "Store",
+                "count",
+                "Add",
+                "Total",
+                "Status",
+                "Ready",
+                "Busy",
+                "Item",
+                "Name",
+                "Size",
+            ],
         ),
     ];
     for (language, source, expected) in cases {

@@ -999,8 +999,9 @@ until independent qualification (see gap matrix and owner decision).
   structural body post-pass upgrades clean common statements/expressions into
   schema nodes for C/C++/Java/C#/Rust, and clean C/C++/Java/C# declaration
   names are wrapped into schema `identifier` nodes carrying the `name` field
-  (including C/C++ function-pointer declarators) while token-header lowering
-  still owns fact classification/signatures. Each frontend owns its structural keyword
+  (including C/C++ function-pointer declarators, C/C++/Java/C# enum member names
+  and Java/C# record component names) while token-header lowering still owns
+  fact classification/signatures. Each frontend owns its structural keyword
   and schema-role policy; the shared parser owns statement/expression shape
   (`if`/`while`/`for`/`do`/`switch`/`case`/`try`/`catch`/`return`/`break`/
   `continue`, Rust `loop`/`match`/arms, local declarations, calls/members/
