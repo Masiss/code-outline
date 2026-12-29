@@ -5121,3 +5121,9 @@ Folded spaced operator symbols, added qualified trailing return types with a
 clean constructor-list split, and accepted repeated parameter groups for macro
 function headers; C++ valid clean rises 94→104/120. Malformed 660/660 and
 incremental 600/600 unchanged; receipts updated. No B/C/D/E/G PASS.
+
+### Wave 8 Java annotation-type and initializer step (2026-12-28)
+
+Recognized `@interface` annotation type declarations and standalone `>` in
+field initializers; Java valid clean rises 112→120/120. Malformed 660/660 and
+incremental 600/600 unchanged; receipts updated. No B/C/D/E/G PASS.

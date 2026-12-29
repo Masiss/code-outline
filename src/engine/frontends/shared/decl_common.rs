@@ -427,7 +427,19 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             self.pos = end;
             self.token(TOK_DIRECTIVE, start, TokenFlags::TRIVIA)
         } else if L::ANNOTATIONS && byte == b'@' {
-            if self.scan_annotation() {
+            let interface_keyword = self
+                .source
+                .get(start..start + "@interface".len())
+                .is_some_and(|text| text == "@interface")
+                && self
+                    .source
+                    .get(start + "@interface".len()..)
+                    .and_then(|rest| rest.chars().next())
+                    .is_none_or(|ch| ch != '_' && !ch.is_alphanumeric());
+            if interface_keyword {
+                self.pos = start + "@interface".len();
+                self.token(TOK_KEYWORD, start, TokenFlags::NONE)
+            } else if self.scan_annotation() {
                 self.token(TOK_ANNOTATION, start, TokenFlags::TRIVIA)
             } else {
                 self.pos = start + 1;

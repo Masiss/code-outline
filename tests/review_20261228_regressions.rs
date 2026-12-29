@@ -764,3 +764,20 @@ fn cpp_spaced_operators_qualified_returns_and_macro_function_headers_parse_clean
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn java_annotation_type_and_lambda_initializer_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("java-generated").expect("frontend");
+    let source = "@Target(ElementType.TYPE)\npublic @interface After {\n  String value() default \"x\";\n}\nclass Holder {\n  private static final Consumer<String> C = name -> use(name);\n  private static final Comparator<String> R = String::compareTo;\n}\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}

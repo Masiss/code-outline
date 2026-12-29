@@ -101,7 +101,6 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         "java_subset_grammar_only",
         "full_expression_semantics_not_in_subset",
         "annotations_modifiers_are_explicit_trivia",
-        "annotation_type_declarations_not_in_subset",
     ],
 };
 

@@ -3,7 +3,6 @@ package-name Java subset (generated)
 unsupported java_subset_grammar_only
 unsupported full_expression_semantics_not_in_subset
 unsupported annotations_modifiers_are_explicit_trivia
-unsupported annotation_type_declarations_not_in_subset
 entry compilation_unit
 error-node error
 error-node-flags ERROR
@@ -20,6 +19,7 @@ terminal PACKAGE kind keyword text package
 terminal IMPORT kind keyword text import
 terminal CLASS kind keyword text class
 terminal INTERFACE kind keyword text interface
+terminal AT_INTERFACE kind keyword text @interface
 terminal ENUM kind keyword text enum
 terminal RECORD kind keyword text record
 terminal SEMI kind punct text ;
