@@ -27,9 +27,11 @@ fn core_lowering_allowed(language: Language, source_len: usize) -> bool {
         _ => false,
     }
 }
-fn runtime_artifact_allowed(language: Language, source_len: usize) -> bool {
-    core_lowering_allowed(language, source_len)
-        || matches!(language, Language::Vue | Language::Svelte)
+fn runtime_artifact_allowed(_language: Language, _source_len: usize) -> bool {
+    // The runtime owns artifact producer selection for the active revision;
+    // helper consumers reuse that artifact instead of switching producers by
+    // language or size.
+    true
 }
 
 use serde_json::{Value, json};

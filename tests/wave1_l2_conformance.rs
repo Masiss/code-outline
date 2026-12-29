@@ -324,8 +324,8 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
     assert_exact_span(
         &parsed,
         0,
-        "struct Store<K, V> {\n    values: HashMap<K, V>,\n    limit: usize,\n}",
-        "struct Store<K, V>",
+        "pub struct Store<K, V> {\n    values: HashMap<K, V>,\n    limit: usize,\n}",
+        "pub struct Store<K, V>",
     );
     assert_eq!(
         slice(&parsed.source, parsed.facts[1].range),
@@ -334,7 +334,7 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
     assert_eq!(slice(&parsed.source, parsed.facts[2].range), "limit: usize");
     assert_eq!(
         slice(&parsed.source, parsed.facts[3].signature),
-        "trait Lookup<K, V>"
+        "pub trait Lookup<K, V>"
     );
     assert_eq!(
         slice(&parsed.source, parsed.facts[8].range),
@@ -343,11 +343,11 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
     assert_eq!(slice(&parsed.source, parsed.facts[9].range), "code: T");
     assert_eq!(
         slice(&parsed.source, parsed.facts[10].signature),
-        "async fn load<'a, K, V>(store: &'a Store<K, V>, key: &K, limit: usize) -> Result<&'a V, LoadError<usize>>"
+        "pub async fn load<'a, K, V>(store: &'a Store<K, V>, key: &K, limit: usize) -> Result<&'a V, LoadError<usize>>"
     );
     assert_eq!(
         slice(&parsed.source, parsed.facts[13].signature),
-        "fn visible() -> bool"
+        "pub fn visible() -> bool"
     );
 }
 

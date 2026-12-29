@@ -58,6 +58,16 @@ impl SchemaDeclarationRules for RustDeclarationRules {
         true
     }
 
+    fn declaration_range_start(
+        &self,
+        _spec: &LanguageSpec,
+        source: &str,
+        _node: &GreenNode,
+        base: u32,
+    ) -> u32 {
+        rust_modifier_start(source, base)
+    }
+
     fn scope_signature_end(
         &self,
         spec: &LanguageSpec,
@@ -354,4 +364,69 @@ fn skip_angle_group(tokens: &[SyntaxToken<'_>], index: &mut usize) {
         }
         *index += 1;
     }
+}
+
+/// Expand a generated Rust item's base over lexer-trivia visibility modifiers
+/// (`pub`, `pub(crate)`, `pub(in path)`) on the same line, keeping outer
+/// attributes excluded and matching the documented declaration range contract.
+fn rust_modifier_start(source: &str, base: u32) -> u32 {
+    let bytes = source.as_bytes();
+    let mut cursor = (base as usize).min(bytes.len());
+    let mut start = cursor;
+    loop {
+        let mut before = cursor;
+        while before > 0 && matches!(bytes[before - 1], b' ' | b'\t') {
+            before -= 1;
+        }
+        if before == 0 || before == cursor || matches!(bytes[before - 1], b'\n' | b'\r') {
+            break;
+        }
+        if bytes[before - 1] == b')' {
+            let mut depth = 1i32;
+            let mut open = before - 1;
+            while open > 0 {
+                open -= 1;
+                match bytes[open] {
+                    b')' => depth += 1,
+                    b'(' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if depth != 0 {
+                break;
+            }
+            let mut word_end = open;
+            while word_end > 0
+                && (bytes[word_end - 1].is_ascii_alphanumeric() || bytes[word_end - 1] == b'_')
+            {
+                word_end -= 1;
+            }
+            if source.get(word_end..open) != Some("pub") {
+                break;
+            }
+            start = word_end;
+            cursor = word_end;
+            continue;
+        }
+        let mut word_start = before;
+        while word_start > 0
+            && (bytes[word_start - 1].is_ascii_alphanumeric() || bytes[word_start - 1] == b'_')
+        {
+            word_start -= 1;
+        }
+        if source.get(word_start..before) == Some("pub") {
+            start = word_start;
+            cursor = word_start;
+            // Continue to allow `pub` chains separated by whitespace (e.g.
+            // malformed double modifiers); normal items stop next iteration.
+            continue;
+        }
+        break;
+    }
+    u32::try_from(start).unwrap_or(base)
 }

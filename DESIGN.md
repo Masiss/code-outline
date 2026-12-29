@@ -250,34 +250,17 @@ compiler fallback.
   only when source identity matches, so helper document refresh/relationship
   consumers reuse one parsed artifact instead of reparsing the same source;
   helper `context`/`outline` also reuse the live-check result computed during
-  document open when relationship state matches the verified source. For clean
-  Python Core documents <=256 KiB, helper open collects frontend-owned neutral
-  declaration facts during the existing Core item parse and lowers them into
-  the runtime shared outline artifact (signature/parent/own-scope/docstring and
-  leading-comment documentation compatible) without a separate legacy outline
-  parse; same-line header-comment
-  quirks, non-clean summaries, edits and larger files fall back to the legacy
-  parse and share that artifact through the same cache. JavaScript/TypeScript
-  use the same neutral lowering path for bounded clean top-level
-  function/variable/class/interface/enum/type-alias/namespace declarations and
-  export/declare wrappers, including multiple declarators, simple object/array
-  destructuring bindings, arrow-function/function-expression/TypeScript-
-  annotated variables, multiline class methods/fields with inline comment
-  spans, interface members, enum members, simple module.exports/module
-  assignment statements and legacy declaration documentation spans (6 MiB
-  bound); module-block/arrow-body or chained semicolon-less module statements,
-  cross-item legacy function headers, JSX/opaque regions and
-  non-clean/ambiguous forms fall back to legacy parse with exact response
-  parity. Default (bounded)
-  helper mode retains the eager in-memory index. Both modes preserve the same
-  lookup, qualification, rejection/coverage, revision, freshness and context
-  semantics. Rejected/oversized
-  updates invalidate prior facts for that path and mark coverage incomplete.
-  Helper declaration refresh may reuse a cached legacy outline only when a
-  same-length identifier-byte edit inside one top-level declaration is
-  revalidated by parsing that declaration slice with the language-owned outline
-  parser and matches the previous structural declaration block; otherwise it
-  performs a full outline parse.
+  document open when relationship state matches the verified source. Helper
+  active-document artifact consumers always take the runtime-owned artifact for
+  the active revision (cached or lowered) regardless of language or size:
+  clean Core documents materialize the same Core fact artifact on demand when
+  facts were not eagerly collected, while recovered/opaque/unsupported-lowering
+  documents fall back to the legacy outline parser with explicit uncertainty.
+  Eager fact collection during helper open remains bounded by language/size
+  policy, but does not change producer identity; no legacy pre-parse precedes
+  runtime edit application. Core Rust declaration ranges/signatures include
+  leading lexer-trivia visibility modifiers (`pub`, `pub(...)`) to preserve the
+  documented first-modifier range contract alongside legacy parity.
   Caller-supplied `ParseResult` variants (`open_with_parsed`/
   `apply_edit_with_parsed`/`upsert_parsed`) carry a trusted-caller precondition:
   the parse must correspond to the exact supplied source/language/revision;

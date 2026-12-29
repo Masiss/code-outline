@@ -29,6 +29,20 @@ pub(crate) trait SchemaDeclarationRules: Send + Sync {
         false
     }
 
+    /// Optional language-specific declaration range start (inclusive).
+    /// Defaults to the node base; languages whose lexer treats leading item
+    /// modifiers (for example Rust `pub`) as trivia override this so fact
+    /// ranges/signatures still begin at the first modifier.
+    fn declaration_range_start(
+        &self,
+        _spec: &LanguageSpec,
+        _source: &str,
+        _node: &GreenNode,
+        base: u32,
+    ) -> u32 {
+        base
+    }
+
     /// Optional language-specific declaration range end (exclusive). Defaults
     /// to the node end; languages whose item nodes retain trailing layout
     /// trivia override this to keep ranges equal to syntax ownership.
@@ -203,7 +217,8 @@ fn walk<R: SchemaDeclarationRules>(
     let body_field = field_id(spec, "body");
     if let Some(kind) = rules.classify(spec, source, node, base) {
         let names = name_spans(spec, source, node, base, name_field);
-        let range = Span::new(base, rules.declaration_range_end(source, node, base));
+        let range_start = rules.declaration_range_start(spec, source, node, base);
+        let range = Span::new(range_start, rules.declaration_range_end(source, node, base));
         let opens_scope = matches!(
             kind,
             DeclarationFactKind::Function
@@ -238,7 +253,7 @@ fn walk<R: SchemaDeclarationRules>(
                 kind,
                 name,
                 range,
-                signature: Span::new(base, signature_end),
+                signature: Span::new(range_start, signature_end),
                 parent,
                 opens_scope,
                 documentation: if position == 0 { *pending_doc } else { None },

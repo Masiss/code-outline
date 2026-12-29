@@ -558,3 +558,38 @@ Implemented the bounded versioned data-package loader authorized by
   qualification/formal reserve evidence, broader package ecosystem obligations
   (unqualified parts listed above) and fresh disjoint qualification runs are
   still required.
+
+### 2026-12-30 — Helper producer policy and Rust modifier range alignment
+
+Closed the remaining helper producer split and one contract-level Core/legacy
+declaration divergence:
+- Helper active-document consumers now always use the runtime-owned artifact
+  (`runtime_artifact_allowed` no longer gates by language/size); open-time
+  eager fact collection bounds remain a performance policy only, and
+  recovered/unsupported-lowering paths keep the explicit uncertain legacy
+  fallback. Helper protocol passes 48/48 in both default and `grammar-dev`
+  profiles without legacy/Core switching by language.
+- Rust generated declaration lowering now expands range/signature starts over
+  leading lexer-trivia visibility modifiers (`pub`, `pub(crate)`,
+  `pub(in path)`) via a shared `SchemaDeclarationRules` start hook, matching the
+  documented first-modifier range contract and legacy Rust outline ranges;
+  wave1 Rust fact expectations updated to assert `pub ...` spans. Remaining
+  Core-vs-legacy differences are language-policy/representation differences
+  (e.g. TypeScript accessor classification) rather than range artifacts.
+- Verification: `tools/check.sh` exits 0; receipt
+  `.cache/review-vertical-check-stage6.log` sha256
+  `190af531638e1d494381c5700b8424c04f4b5acbf3fca69c4de21e541bf5ab6e`.
+  Pi-helper protocol 48/48 default/`grammar-dev` (receipts
+  `.cache/review-vertical-helper-default-stage6.log` sha256
+  `1570b79af23d5e46c513a0ea77212c0eb575a30e5318080eb12807e4ceac7ed9`,
+  `.cache/review-vertical-helper-grammar-stage6.log` sha256
+  `d2606e4d9ad32298bff299486906aa7eaa23580f3295ba9a774d0063f2465e39`).
+  Vertical probes remain parity-clean updated receipts:
+  `.cache/review-vertical-probe.json` sha256
+  `7e34aeb588e29fa68ffa2af2c66ea93ebddac27198d30d3a92c028ace7cc117b` and
+  `.cache/review-vertical-workflow-probe.json` sha256
+  `ae99e4cc5db02535b8e4e57dc17ec1063d5abcaee5cd5004c74d7e5d743e2466`.
+- Remaining exposed Gate B/C gaps (C preprocessor alternate-branch declaration
+  recall, TypeScript/Vue object-literal method declarations, other Gate B
+  intact-recovery dimensions) and Gate D/E/formal-reserve qualification remain
+  open and are the next preflight targets.
