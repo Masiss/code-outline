@@ -373,7 +373,11 @@ impl RelationshipWorkspace {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.snapshots.get(path) {
-            if cached.language == language && cached.source_identity == source.identity() {
+            if cached.language == language
+                && cached.source_identity == source.identity()
+                && cached.snapshot.coverage.parse_uncertain == parsed.is_coverage_uncertain()
+                && extract::declarations_match_parsed(&cached.snapshot, text, language, parsed)
+            {
                 let cached_other_files = self.snapshots.len().saturating_sub(1);
                 if let Some(cached) = self.snapshots.get_mut(path) {
                     cached.revision = revision;

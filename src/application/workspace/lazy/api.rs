@@ -227,7 +227,7 @@ impl SourceBackedWorkspaceIndex {
         let Some(stamp) = self.provider.stamp(path.as_str()) else {
             return Ok(());
         };
-        self.insert_cache(id, identity.as_u128(), Some(stamp), source_text, parsed);
+        self.insert_cache(id, identity.as_u128(), Some(stamp), parsed);
         Ok(())
     }
 
@@ -289,22 +289,7 @@ impl SourceBackedWorkspaceIndex {
         if file.identity != identity.as_u128() {
             return Err(WorkspaceError::SourceMismatch);
         }
-        let language = file.language;
-        let cached = self
-            .cache
-            .get(&id)
-            .filter(|entry| entry.identity == identity.as_u128())
-            .map(|entry| std::sync::Arc::clone(&entry.parsed));
-        let parsed_owned;
-        let parsed: &crate::outline::ParseResult = match cached.as_deref() {
-            Some(parsed) => parsed,
-            None => {
-                parsed_owned = crate::parse_outline(source_text, language)
-                    .map_err(|_| WorkspaceError::SourceMismatch)?;
-                &parsed_owned
-            }
-        };
-        let declaration = parsed
+        let declaration = file
             .declarations
             .get(candidate.symbol_index)
             .ok_or(WorkspaceError::StaleCandidate)?;
@@ -324,8 +309,8 @@ impl SourceBackedWorkspaceIndex {
             || kind != candidate.kind
             || declaration_range != candidate.declaration_range
             || signature_range != candidate.signature_range
-            || declaration.parent_scope.map(|scope| scope.index()) != candidate.parent_scope_index
-            || declaration.own_scope.map(|scope| scope.index()) != candidate.own_scope_index
+            || declaration.parent_scope != candidate.parent_scope_index
+            || declaration.own_scope != candidate.own_scope_index
         {
             return Err(WorkspaceError::StaleCandidate);
         }
@@ -342,7 +327,7 @@ impl SourceBackedWorkspaceIndex {
                 scope_path_truncated = true;
                 break;
             }
-            let Some(parent) = parsed.declarations.get(index as usize) else {
+            let Some(parent) = file.declarations.get(index as usize) else {
                 break;
             };
             let Some(parent_name) = parent.name.text(source_text) else {
@@ -356,7 +341,7 @@ impl SourceBackedWorkspaceIndex {
                     end: parent.range.end(),
                 },
             });
-            scope_index = parent.parent_scope.map(|scope| scope.index());
+            scope_index = parent.parent_scope;
         }
         scopes.reverse();
         Ok(WorkspaceContext {

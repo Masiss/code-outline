@@ -38,7 +38,7 @@ pub use relationship::{
     import_resolves_to, relationship_delta, relationship_snapshot,
     relationship_snapshot_cancellable, resolve_call_target,
 };
-pub use runtime::ApplicationRuntime;
+pub use runtime::{ApplicationRuntime, source_outline_artifact};
 pub use source_identity::{SourceIdentity, VerifiedSource};
 pub use types::{
     AppDiagnostic, AppDiagnosticKind, AppParseStatus, AppSymbolKind, ApplicationError,

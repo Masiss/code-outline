@@ -134,6 +134,39 @@ impl FrontNames {
             out.extend_from_slice(&self.data[begin + 1..end]);
         }
     }
+    pub(super) fn find_name(&self, name: &str) -> Option<usize> {
+        let mut found = None;
+        let mut index = 0usize;
+        self.for_each_name(|candidate| {
+            if found.is_none() && candidate == name.as_bytes() {
+                found = Some(index);
+            }
+            index += 1;
+        });
+        found
+    }
+    pub(super) fn name_id_map(&self, new: &FrontNames) -> Vec<Option<u32>> {
+        let mut map = vec![None; self.count()];
+        let mut left = 0usize;
+        let mut right = 0usize;
+        let mut left_buf = Vec::new();
+        let mut right_buf = Vec::new();
+        while left < self.count() && right < new.count() {
+            self.decode(left, &mut left_buf);
+            new.decode(right, &mut right_buf);
+            match left_buf.cmp(&right_buf) {
+                std::cmp::Ordering::Less => left += 1,
+                std::cmp::Ordering::Greater => right += 1,
+                std::cmp::Ordering::Equal => {
+                    map[left] = Some(right as u32);
+                    left += 1;
+                    right += 1;
+                }
+            }
+        }
+        map
+    }
+
     pub(super) fn count(&self) -> usize {
         self.offsets.len() - 1
     }

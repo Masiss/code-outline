@@ -411,26 +411,9 @@ impl Service {
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
-        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
-        let feedback = self.update_document(
-            relative,
-            language,
-            Arc::clone(&source),
-            parsed.clone(),
-            verified,
-        )?;
-        let parsed = match parsed {
-            Some(parsed) => Some(parsed),
-            None => {
-                let state = self.documents.get(relative).ok_or_else(|| {
-                    ServiceError::new("document_unavailable", "document was not opened")
-                })?;
-                self.runtime
-                    .cached_outline_artifact(state.id, state.revision)
-                    .ok()
-                    .flatten()
-            }
-        };
+        let feedback =
+            self.update_document(relative, language, Arc::clone(&source), verified)?;
+        let parsed = self.current_outline_artifact(relative);
         let opened_checks = feedback
             .get("opened")
             .and_then(Value::as_bool)
@@ -582,26 +565,9 @@ impl Service {
         let (language, source) = self.load_source(relative)?;
         let source: Arc<str> = Arc::from(source);
         let verified = VerifiedSource::new(&source);
-        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
-        let feedback = self.update_document(
-            relative,
-            language,
-            Arc::clone(&source),
-            parsed.clone(),
-            verified,
-        )?;
-        let parsed = match parsed {
-            Some(parsed) => Some(parsed),
-            None => {
-                let state = self.documents.get(relative).ok_or_else(|| {
-                    ServiceError::new("document_unavailable", "document was not opened")
-                })?;
-                self.runtime
-                    .cached_outline_artifact(state.id, state.revision)
-                    .ok()
-                    .flatten()
-            }
-        };
+        let feedback =
+            self.update_document(relative, language, Arc::clone(&source), verified)?;
+        let parsed = self.current_outline_artifact(relative);
         let opened_checks = feedback
             .get("opened")
             .and_then(Value::as_bool)
@@ -794,26 +760,9 @@ impl Service {
                 .flatten()
                 .map(|parsed| (Arc::clone(&state.source), parsed))
         });
-        let parsed = self.optional_parse_for_refresh(relative, language, &source, verified);
-        let feedback = self.update_document(
-            relative,
-            language,
-            Arc::clone(&source),
-            parsed.clone(),
-            verified,
-        )?;
-        let parsed = match parsed {
-            Some(parsed) => Some(parsed),
-            None => {
-                let state = self.documents.get(relative).ok_or_else(|| {
-                    ServiceError::new("document_unavailable", "document was not opened")
-                })?;
-                self.runtime
-                    .cached_outline_artifact(state.id, state.revision)
-                    .ok()
-                    .flatten()
-            }
-        };
+        let feedback =
+            self.update_document(relative, language, Arc::clone(&source), verified)?;
+        let parsed = self.current_outline_artifact(relative);
         let index_outcome = self.index_source_parsed_with_before_verified(
             relative,
             language,
@@ -846,52 +795,21 @@ impl Service {
         }))
     }
 
-    fn optional_parse_for_refresh(
-        &self,
-        relative: &str,
-        language: Language,
-        source: &str,
-        verified: VerifiedSource<'_>,
-    ) -> Option<Arc<ParseResult>> {
-        let document_current = self
-            .documents
-            .get(relative)
-            .is_some_and(|state| state.source.as_ref() == source);
-        if document_current {
-            return None;
-        }
-        if let Some(parsed) = self.index.cached_parsed_verified(relative, verified) {
-            return Some(parsed);
-        }
-        if core_lowering_allowed(language, source.len())
-            && self.documents.get(relative).is_none()
-        {
-            return None;
-        }
-        if let Some(state) = self.documents.get(relative)
-            && state.language == language
-        {
-            let previous_parsed = self
-                .runtime
-                .cached_outline_artifact(state.id, state.revision)
-                .ok()
-                .flatten();
-            if let Some(parsed) = previous_parsed.as_deref()
-                && let Ok(edit) = crate::protocol::minimal_edit(&state.source, source)
-                && let Some(updated) = code_outline::application::incremental_outline_parse(
-                    language,
-                    &state.source,
-                    parsed,
-                    &edit,
-                    source,
-                )
-            {
-                return Some(Arc::new(updated));
-            }
-            parse_outline(source, language).ok().map(Arc::new)
-        } else {
-            parse_outline(source, language).ok().map(Arc::new)
-        }
+    fn current_outline_artifact(&mut self, relative: &str) -> Option<Arc<ParseResult>> {
+        let (id, revision) = {
+            let state = self.documents.get(relative)?;
+            (state.id, state.revision)
+        };
+        self.runtime
+            .cached_outline_artifact(id, revision)
+            .ok()
+            .flatten()
+            .or_else(|| {
+                self.runtime
+                    .lower_outline_artifact(id, revision)
+                    .ok()
+                    .flatten()
+            })
     }
 
     fn evict_live_document_if_needed(&mut self) {
@@ -943,7 +861,6 @@ impl Service {
         relative: &str,
         language: Language,
         source: Arc<str>,
-        parsed: Option<Arc<ParseResult>>,
         verified: VerifiedSource<'_>,
     ) -> Result<Value, ServiceError> {
         let before_identity = self
@@ -953,168 +870,91 @@ impl Service {
             .flatten();
         let Some(state) = self.documents.get(relative) else {
             self.evict_live_document_if_needed();
-            let parallel_open = parsed.is_none()
-                && core_lowering_allowed(language, source.len())
-                && matches!(language, Language::JavaScript | Language::TypeScript)
-                && source.len() >= 512 * 1024;
-            let (opened, worker_parsed, parallel_relationship) = if parallel_open {
-                let precomputed_lex = code_outline::engine::registry::frontend_for_language(language)
-                    .map(|frontend| {
-                        Arc::new(
-                            code_outline::engine::frontend::Frontend::tokenize_document(
-                                frontend,
-                                &source,
-                            ),
-                        )
-                    });
-                let runtime = &mut self.runtime;
-                let relationship = &mut self.relationship;
-                let root = &self.root;
-                let worker_source = Arc::clone(&source);
-                let worker_lex = precomputed_lex.clone();
-                std::thread::scope(|scope| {
-                    let worker = scope.spawn(move || {
-                        let parsed_worker =
-                            parse_outline(&worker_source, language).ok().map(Arc::new);
-                        let relationship_update = match parsed_worker.as_deref() {
-                            Some(parsed_worker) => {
-                                let provider = |path: &str| {
-                                    std::fs::read_to_string(root.join(path)).ok()
-                                };
-                                relationship
-                                    .upsert_active_parsed_verified(
-                                        relative,
-                                        language,
-                                        1,
-                                        verified,
-                                        None,
-                                        parsed_worker,
-                                        worker_lex.as_deref().map(|lex| lex.lexed.tokens.as_slice()),
-                                        RelationshipUpdateContext {
-                                            before: None,
-                                            source_provider: &provider,
-                                        },
-                                    )
-                                    .ok()
-                            }
-                            None => None,
-                        };
-                        (parsed_worker, relationship_update)
-                    });
-                    let opened = match precomputed_lex {
-                        Some(lex) => runtime
-                            .open_shared_with_declaration_lowering_with_lex(
-                                language,
-                                Arc::clone(&source),
-                                lex,
-                            ),
-                        None => runtime.open_shared_with_declaration_lowering(
-                            language,
-                            Arc::clone(&source),
-                        ),
-                    };
-                    let (worker_parsed, relationship_update) =
-                        worker.join().unwrap_or((None, None));
-                    (opened, worker_parsed, Some(relationship_update))
-                })
+            let opened = if core_lowering_allowed(language, source.len()) {
+                self.runtime.open_shared_with_declaration_lowering(
+                    language,
+                    Arc::clone(&source),
+                )
             } else {
-                let opened = match parsed.as_ref() {
-                    Some(parsed) => self.runtime.open_with_bound_parsed_shared(
-                        language,
-                        Arc::clone(&source),
-                        Arc::clone(parsed),
-                    ),
-                    None if core_lowering_allowed(language, source.len()) => self
-                        .runtime
-                        .open_shared_with_declaration_lowering(language, Arc::clone(&source)),
-                    None => self.runtime.open_shared(language, Arc::clone(&source)),
-                };
-                (opened, None, None)
+                self.runtime.open_shared(language, Arc::clone(&source))
             };
             let snapshot = opened.map_err(|_| {
                 ServiceError::new("resource_limit", "document open failed or limit reached")
             })?;
-            let mut effective_parsed = parsed.clone();
-            if effective_parsed.is_none() {
-                effective_parsed = self
-                    .runtime
-                    .cached_outline_artifact(snapshot.document_id, snapshot.revision)
-                    .ok()
-                    .flatten()
-                    .or_else(|| {
-                        self.runtime
-                            .lower_outline_artifact(snapshot.document_id, snapshot.revision)
-                            .ok()
-                            .flatten()
-                    });
-                if effective_parsed.is_none()
-                    && let Some(mut legacy) = worker_parsed
-                        .or_else(|| parse_outline(&source, language).ok().map(Arc::new))
-                {
-                    if snapshot.status != code_outline::application::AppParseStatus::Complete
-                        || !snapshot.diagnostics.is_empty()
-                    {
-                        let mut updated = (*legacy).clone();
-                        updated.coverage_uncertain = true;
-                        legacy = Arc::new(updated);
-                    }
-                    let _ = self.runtime.cache_outline_artifact_shared(
-                        snapshot.document_id,
-                        snapshot.revision,
-                        Arc::clone(&legacy),
-                    );
-                    effective_parsed = Some(legacy);
-                }
-            }
-            let relationship = match parallel_relationship {
-                Some(Some(update)) => Some(update),
-                _ => {
-                    let runtime_tokens = self
-                        .runtime
-                        .core_lexed_tokens(snapshot.document_id, snapshot.revision)
+            let mut effective_parsed = self
+                .runtime
+                .cached_outline_artifact(snapshot.document_id, snapshot.revision)
+                .ok()
+                .flatten()
+                .or_else(|| {
+                    self.runtime
+                        .lower_outline_artifact(snapshot.document_id, snapshot.revision)
                         .ok()
-                        .flatten();
-                    match effective_parsed.as_deref() {
-                        Some(parsed) => {
-                            let root = &self.root;
-                            let provider =
-                                |path: &str| std::fs::read_to_string(root.join(path)).ok();
-                            self.relationship
-                                .upsert_active_parsed_verified(
-                                    relative,
-                                    language,
-                                    snapshot.revision.0,
-                                    verified,
-                                    None,
-                                    parsed,
-                                    runtime_tokens,
-                                    RelationshipUpdateContext {
-                                        before: None,
-                                        source_provider: &provider,
-                                    },
-                                )
-                                .ok()
-                        }
-                        None => match self.relationship.index_snapshot_verified(
+                        .flatten()
+                });
+            if effective_parsed.is_none()
+                && let Ok(mut legacy) = parse_outline(&source, language)
+            {
+                if snapshot.status != code_outline::application::AppParseStatus::Complete
+                    || !snapshot.diagnostics.is_empty()
+                    || code_outline::engine::regions::unsupported_region_reason(
+                        language, &source,
+                    )
+                    .is_some()
+                {
+                    legacy.coverage_uncertain = true;
+                }
+                let legacy = Arc::new(legacy);
+                let _ = self.runtime.cache_outline_artifact_shared(
+                    snapshot.document_id,
+                    snapshot.revision,
+                    Arc::clone(&legacy),
+                );
+                effective_parsed = Some(legacy);
+            }
+            let runtime_tokens = self
+                .runtime
+                .core_lexed_tokens(snapshot.document_id, snapshot.revision)
+                .ok()
+                .flatten();
+            let relationship = match effective_parsed.as_deref() {
+                Some(parsed) => {
+                    let root = &self.root;
+                    let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                    self.relationship
+                        .upsert_active_parsed_verified(
                             relative,
                             language,
                             snapshot.revision.0,
                             verified,
-                        ) {
-                            Ok(()) => Some(code_outline::application::RelationshipUpdate {
-                                path: relative.to_owned(),
-                                revision: snapshot.revision.0,
-                                changed: false,
-                                recomputed: true,
-                                delta: RelationshipDelta::default(),
-                                cross_file_affected: Vec::new(),
-                                cross_file_truncated: false,
-                                cached_other_files: 0,
-                            }),
-                            Err(_) => None,
-                        },
-                    }
+                            None,
+                            parsed,
+                            runtime_tokens,
+                            RelationshipUpdateContext {
+                                before: None,
+                                source_provider: &provider,
+                            },
+                        )
+                        .ok()
                 }
+                None => match self.relationship.index_snapshot_verified(
+                    relative,
+                    language,
+                    snapshot.revision.0,
+                    verified,
+                ) {
+                    Ok(()) => Some(code_outline::application::RelationshipUpdate {
+                        path: relative.to_owned(),
+                        revision: snapshot.revision.0,
+                        changed: false,
+                        recomputed: true,
+                        delta: RelationshipDelta::default(),
+                        cross_file_affected: Vec::new(),
+                        cross_file_truncated: false,
+                        cached_other_files: 0,
+                    }),
+                    Err(_) => None,
+                },
             };
             let identity = verified.identity();
             let evidence_revision = snapshot.revision.0;
@@ -1139,7 +979,7 @@ impl Service {
             return Ok(json!({
                 "changed": false,
                 "opened": true,
-                "relationship_delta": compact_relationship(relationship.as_ref(), parsed.is_some()),
+                "relationship_delta": compact_relationship(relationship.as_ref(), true),
                 "checks": checks_json,
             }));
         };
@@ -1171,7 +1011,12 @@ impl Service {
                 parse_outline(&old_source, language).ok().map(|mut parsed| {
                     parsed.coverage_uncertain =
                         before.status != code_outline::application::AppParseStatus::Complete
-                            || !before.diagnostics.is_empty();
+                            || !before.diagnostics.is_empty()
+                            || code_outline::engine::regions::unsupported_region_reason(
+                                language,
+                                old_source.as_ref(),
+                            )
+                            .is_some();
                     Arc::new(parsed)
                 })
             });
@@ -1181,7 +1026,7 @@ impl Service {
             revision,
             edit.clone(),
             Arc::clone(&source),
-            parsed.clone(),
+            None,
         );
         let after = match applied {
             Ok(after) => after,
@@ -1228,26 +1073,27 @@ impl Service {
                 "analysis update was rolled back after resource exhaustion/cancellation",
             ));
         }
-        let mut new_parse = parsed;
-        if new_parse.is_none() {
-            new_parse = self
-                .runtime
-                .cached_outline_artifact(id, after.revision)
-                .ok()
-                .flatten()
-                .or_else(|| {
+        let mut new_parse = self
+            .runtime
+            .cached_outline_artifact(id, after.revision)
+            .ok()
+            .flatten()
+            .or_else(|| {
                 self.runtime
                     .lower_outline_artifact(id, after.revision)
                     .ok()
                     .flatten()
             });
-        }
         if new_parse.is_none()
             && let Ok(mut legacy) = parse_outline(&source, language)
         {
             legacy.coverage_uncertain =
                 after.status != code_outline::application::AppParseStatus::Complete
-                    || !after.diagnostics.is_empty();
+                    || !after.diagnostics.is_empty()
+                    || code_outline::engine::regions::unsupported_region_reason(
+                        language, &source,
+                    )
+                    .is_some();
             let legacy = Arc::new(legacy);
             let _ = self.runtime.cache_outline_artifact_shared(
                 id,
@@ -1260,7 +1106,7 @@ impl Service {
             (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
                 code_outline::application::StructuralDelta {
                     changes: Vec::new(),
-                    coverage_uncertain: !old.diagnostics.is_empty(),
+                    coverage_uncertain: old.is_coverage_uncertain(),
                 }
             }
             (Some(old), Some(new)) => structural_delta(&old_source, old, &source, new),
@@ -1269,6 +1115,11 @@ impl Service {
                 coverage_uncertain: true,
             },
         };
+        let runtime_tokens = self
+            .runtime
+            .core_lexed_tokens(id, after.revision)
+            .ok()
+            .flatten();
         let relationship = match new_parse.as_deref() {
             Some(new) => {
                 let root = &self.root;
@@ -1281,7 +1132,7 @@ impl Service {
                         verified,
                         before_identity,
                         new,
-                        None,
+                        runtime_tokens,
                         RelationshipUpdateContext {
                             before: old_parse
                                 .as_deref()

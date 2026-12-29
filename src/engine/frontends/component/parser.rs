@@ -1,6 +1,6 @@
 //! Document-level item parser and region extraction for Vue/Svelte.
 
-use super::lexer::{TagKind, tag_kind_of_open};
+use super::lexer::tag_kind_of_open;
 use super::tokens::{
     TOK_CLOSE_TAG, TOK_OPEN_TAG, TOK_SCRIPT_CONTENT, TOK_STYLE_CONTENT, TOK_TEMPLATE_CONTENT,
 };
@@ -14,7 +14,8 @@ use crate::engine::frontend::{Frontend, ItemParse};
 use crate::engine::lex::{LexedSource, LosslessToken};
 use crate::engine::lex_incremental::{IncrementalLex, LexDocument};
 use crate::engine::parse_plan::ParsePlan;
-use crate::engine::regions::{DocumentRegion, EmbeddedRegionKind};
+use crate::engine::regions::DocumentRegion;
+use crate::engine::regions::TagKind;
 use crate::engine::schema::{NodeFlags, TokenFlags};
 use crate::engine::tree::{GreenChild, GreenNode, GreenToken};
 use crate::span::Span;
@@ -234,152 +235,6 @@ pub(crate) fn parse_component_item(
     })
 }
 
-pub(super) fn script_language(open_text: &str) -> (Option<&'static str>, Option<&'static str>) {
-    match attribute_value(open_text, "lang") {
-        None => (Some("javascript"), None),
-        Some(value) => match value.to_ascii_lowercase().as_str() {
-            "" | "js" | "javascript" | "jsx" => (Some("javascript"), None),
-            "ts" | "typescript" | "tsx" => (Some("typescript"), None),
-            _ => (None, Some("unsupported_script_language")),
-        },
-    }
-}
-
-fn style_language(open_text: &str) -> (Option<&'static str>, Option<&'static str>) {
-    match attribute_value(open_text, "lang") {
-        None => (Some("css"), None),
-        Some(value)
-            if value.is_empty()
-                || matches!(
-                    value.to_ascii_lowercase().as_str(),
-                    "css" | "scss" | "less" | "sass"
-                ) =>
-        {
-            (Some("css"), None)
-        }
-        Some(_) => (None, Some("unsupported_style_language")),
-    }
-}
-
-/// Extract a simple HTML-style attribute value from an opening tag.
-fn attribute_value<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let bytes = tag.as_bytes();
-    let mut index = 0usize;
-    while index + name.len() <= bytes.len() {
-        if tag[index..].to_ascii_lowercase().starts_with(name) {
-            let before_ok = index == 0 || bytes[index - 1].is_ascii_whitespace();
-            let after = index + name.len();
-            let mut cursor = after;
-            while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
-                cursor += 1;
-            }
-            if before_ok && bytes.get(cursor) == Some(&b'=') {
-                cursor += 1;
-                while bytes.get(cursor).is_some_and(u8::is_ascii_whitespace) {
-                    cursor += 1;
-                }
-                let quote = bytes
-                    .get(cursor)
-                    .copied()
-                    .filter(|b| *b == b'"' || *b == b'\'');
-                if quote.is_some() {
-                    cursor += 1;
-                }
-                let start = cursor;
-                while let Some(byte) = bytes.get(cursor).copied() {
-                    if let Some(quote) = quote {
-                        if byte == quote {
-                            break;
-                        }
-                    } else if byte.is_ascii_whitespace() || byte == b'>' {
-                        break;
-                    }
-                    cursor += 1;
-                }
-                return tag.get(start..cursor);
-            }
-        }
-        index += 1;
-    }
-    None
-}
-
-pub(crate) fn component_regions<K: ComponentLanguage>(source: &str) -> Vec<DocumentRegion> {
-    let lexed = super::lexer::tokenize::<K>(source);
-    let tokens = &lexed.tokens;
-    let mut regions = Vec::new();
-    let mut index = 0usize;
-    while let Some(token) = tokens.get(index).copied() {
-        if token.kind == TOK_TEMPLATE_CONTENT {
-            regions.push(DocumentRegion {
-                kind: EmbeddedRegionKind::Template,
-                span: token.span,
-                content_span: token.span,
-                language_id: None,
-                unsupported: None,
-            });
-            index += 1;
-            continue;
-        }
-        if token.kind != TOK_OPEN_TAG {
-            index += 1;
-            continue;
-        }
-        let Some(tag) = tag_kind_of_open(source, token) else {
-            index += 1;
-            continue;
-        };
-        let open_text = token.text(source);
-        let mut next = index + 1;
-        let mut content_span = Span::new(token.span.end, token.span.end);
-        let mut content_token = None;
-        if let Some(content) = tokens.get(next).copied()
-            && content.kind == content_kind(tag)
-        {
-            content_span = content.span;
-            content_token = Some(content);
-            next += 1;
-        }
-        let close = tokens
-            .get(next)
-            .copied()
-            .filter(|t| t.kind == TOK_CLOSE_TAG);
-        if close.is_some() {
-            next += 1;
-        }
-        if content_token.is_none()
-            && let Some(close) = close
-        {
-            content_span = Span::new(token.span.end, close.span.start);
-        }
-        let span_end = close.map_or_else(
-            || content_token.map_or(token.span.end, |t| t.span.end),
-            |c| c.span.end,
-        );
-        let span = Span::new(token.span.start, span_end);
-        let (kind, language_id, unsupported) = match tag {
-            TagKind::Script => {
-                let (language, unsupported) = script_language(open_text);
-                (EmbeddedRegionKind::Script, language, unsupported)
-            }
-            TagKind::Style => {
-                let (language, unsupported) = style_language(open_text);
-                (EmbeddedRegionKind::Style, language, unsupported)
-            }
-            TagKind::Template => (EmbeddedRegionKind::Template, None, None),
-        };
-        regions.push(DocumentRegion {
-            kind,
-            span,
-            content_span,
-            language_id,
-            unsupported,
-        });
-        index = next;
-    }
-    regions
-}
-
 impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
     fn spec(&self) -> &'static crate::engine::schema::LanguageSpec {
         K::SPEC
@@ -434,6 +289,6 @@ impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
     }
 
     fn document_regions(&self, source: &str) -> Vec<DocumentRegion> {
-        component_regions::<K>(source)
+        crate::engine::regions::component_regions(source, K::SVELTE)
     }
 }

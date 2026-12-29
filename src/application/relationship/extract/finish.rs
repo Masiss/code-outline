@@ -2,9 +2,8 @@
 
 use crate::application::relationship::types::{
     AssignmentFact, DeclarationTypeFact, FunctionFlowFact, HeritageFact, NullableAccessFact,
-    RelationshipBinding, RelationshipEvidence, RelationshipExport, RelationshipImport,
-    RelationshipLimits, RelationshipUsage, ReturnExprFact, ReturnFact, UnreachableFact,
-    VariableFact,
+    RelationshipBinding, RelationshipEvidence, RelationshipLimits, RelationshipUsage,
+    ReturnExprFact, ReturnFact, UnreachableFact, VariableFact,
 };
 
 use std::collections::HashMap;
@@ -114,8 +113,6 @@ pub(super) fn apply_binding_evidence(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn clear_name_only(
-    imports: &mut Vec<RelationshipImport>,
-    exports: &mut Vec<RelationshipExport>,
     bindings: &mut Vec<RelationshipBinding>,
     bindings_truncated: &mut bool,
     returns: &mut Vec<ReturnFact>,
@@ -128,8 +125,6 @@ pub(super) fn clear_name_only(
     heritage: &mut Vec<HeritageFact>,
     nullable_accesses: &mut Vec<NullableAccessFact>,
 ) {
-    imports.clear();
-    exports.clear();
     bindings.clear();
     *bindings_truncated = false;
     returns.clear();

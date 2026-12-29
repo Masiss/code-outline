@@ -70,7 +70,7 @@ impl DeclarationLowering for ComponentDeclarationLowering {
         let Some(open_text) = open_text else {
             return Some(Vec::new());
         };
-        let (language, unsupported) = super::parser::script_language(open_text);
+        let (language, unsupported) = crate::engine::regions::script_language(open_text);
         let Some(language) = language else {
             let _ = unsupported;
             return Some(Vec::new());

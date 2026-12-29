@@ -211,7 +211,7 @@ pub fn structural_delta(
         if unique {
             return StructuralDelta {
                 changes: Vec::new(),
-                coverage_uncertain: !before.diagnostics.is_empty() || !after.diagnostics.is_empty(),
+                coverage_uncertain: before.is_coverage_uncertain() || after.is_coverage_uncertain(),
             };
         }
     }
@@ -317,8 +317,8 @@ pub fn structural_delta(
             {
                 return StructuralDelta {
                     changes,
-                    coverage_uncertain: !before.diagnostics.is_empty()
-                        || !after.diagnostics.is_empty(),
+                    coverage_uncertain: before.is_coverage_uncertain()
+                        || after.is_coverage_uncertain(),
                 };
             }
         }
@@ -327,7 +327,7 @@ pub fn structural_delta(
     {
         return StructuralDelta {
             changes,
-            coverage_uncertain: !before.diagnostics.is_empty() || !after.diagnostics.is_empty(),
+            coverage_uncertain: before.is_coverage_uncertain() || after.is_coverage_uncertain(),
         };
     }
 
@@ -509,6 +509,6 @@ pub fn structural_delta(
     });
     StructuralDelta {
         changes,
-        coverage_uncertain: !before.diagnostics.is_empty() || !after.diagnostics.is_empty(),
+        coverage_uncertain: before.is_coverage_uncertain() || after.is_coverage_uncertain(),
     }
 }

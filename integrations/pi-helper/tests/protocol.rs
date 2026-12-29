@@ -2026,3 +2026,31 @@ fn rejected_index_sync_does_not_publish_candidate_revision() {
     assert_eq!(stats["result"]["relationships"]["complete_for_indexed_inputs"], true);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn active_python_assignment_edit_keeps_core_declarations_in_context() {
+    let root = workspace();
+    let path = root.join("src/a.py");
+    fs::write(&path, "x = 1\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/a.py"}));
+    assert_eq!(opened["ok"], true);
+    assert_eq!(opened["result"]["revision"], 1);
+    assert_eq!(opened["result"]["declaration_count"], 1);
+    assert_eq!(opened["result"]["focus"]["name"], "x");
+
+    fs::write(&path, "x = 2\n").unwrap();
+    let edited = call(&mut service, 2, "context", json!({"path": "src/a.py"}));
+    assert_eq!(edited["ok"], true);
+    assert_eq!(edited["result"]["revision"], 2);
+    assert_eq!(edited["result"]["declaration_count"], 1);
+    assert_eq!(edited["result"]["focus"]["name"], "x");
+
+    fs::write(&path, "xx = 3\n").unwrap();
+    let renamed = call(&mut service, 3, "context", json!({"path": "src/a.py"}));
+    assert_eq!(renamed["ok"], true);
+    assert_eq!(renamed["result"]["revision"], 3);
+    assert_eq!(renamed["result"]["declaration_count"], 1);
+    assert_eq!(renamed["result"]["focus"]["name"], "xx");
+    fs::remove_dir_all(root).unwrap();
+}

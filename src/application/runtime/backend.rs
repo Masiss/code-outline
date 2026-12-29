@@ -23,6 +23,7 @@ pub(super) struct DocumentEntry {
     pub(super) observed_source_bytes: u32,
     pub(super) observed_is_current: bool,
     pub(super) backend: Backend,
+    pub(super) declaration_facts: bool,
     pub(super) outline_cache: std::cell::RefCell<Option<Arc<ParseResult>>>,
 }
 
@@ -283,10 +284,9 @@ impl super::ApplicationRuntime {
         self.open_internal_arc(language, source, None, true, Some(lex))
     }
 
-    /// Lower declaration facts captured by a Python diagnostic summary into a
-    /// shared legacy-shaped outline artifact and cache it in the runtime.
-    /// Returns `None` when the session has no captured facts or required
-    /// legacy fallback.
+    /// Lower declaration facts captured by a Core session into a shared
+    /// legacy-shaped outline artifact and cache it in the runtime. Returns
+    /// `None` when the session has no captured clean facts.
     pub fn lower_outline_artifact(
         &mut self,
         id: DocumentId,
@@ -297,22 +297,14 @@ impl super::ApplicationRuntime {
         if let Some(parsed) = entry.outline_cache.borrow().clone() {
             return Ok(Some(parsed));
         }
-        let entry = self.documents.get_mut(&id).expect("entry checked above");
-        let parsed = match &entry.backend {
-            Backend::CoreDiagnostics(session) => session
-                .declaration_facts_ref()
-                .map(|facts| Arc::new(outline_from_facts(facts)))
-                .or_else(|| {
-                    session
-                        .declaration_facts()
-                        .map(|facts| Arc::new(outline_from_facts(&facts)))
-                }),
-            Backend::Core(session) => session
-                .declaration_facts()
-                .map(|facts| Arc::new(outline_from_facts(&facts))),
-            Backend::Outline { .. } => None,
-        };
-        let Some(parsed) = parsed else {
+        let source = entry.source();
+        let Some(parsed) = materialize_outline_artifact(
+            &entry.backend,
+            &source,
+            entry.language,
+            entry.declaration_facts,
+        )?
+        else {
             return Ok(None);
         };
         *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
@@ -339,22 +331,71 @@ impl super::ApplicationRuntime {
     }
 }
 
+pub(super) fn materialize_outline_artifact(
+    backend: &Backend,
+    source: &str,
+    language: Language,
+    declaration_facts: bool,
+) -> Result<Option<Arc<ParseResult>>, ApplicationError> {
+    let uncertain = backend_coverage_uncertain(backend)
+        || crate::engine::regions::unsupported_region_reason(language, source).is_some();
+    let parsed = match backend {
+        Backend::CoreDiagnostics(session) if declaration_facts => session
+            .declaration_facts_ref()
+            .map(|facts| outline_from_facts(facts, uncertain))
+            .or_else(|| {
+                session
+                    .declaration_facts()
+                    .map(|facts| outline_from_facts(&facts, uncertain))
+            }),
+        Backend::CoreDiagnostics(_) => None,
+        Backend::Core(session) => session
+            .declaration_facts()
+            .map(|facts| outline_from_facts(&facts, uncertain)),
+        Backend::Outline { .. } => None,
+    };
+    Ok(parsed.map(Arc::new))
+}
+
+fn backend_coverage_uncertain(backend: &Backend) -> bool {
+    use crate::engine::diagnostics::ParseStatus;
+    match backend {
+        Backend::Core(session) => {
+            let snapshot = session.snapshot();
+            snapshot.status != ParseStatus::Complete
+                || !snapshot.diagnostics.is_empty()
+                || !snapshot.opaque_regions.is_empty()
+        }
+        Backend::CoreDiagnostics(session) => {
+            let snapshot = session.snapshot();
+            snapshot.status != ParseStatus::Complete
+                || !snapshot.diagnostics.is_empty()
+                || !snapshot.opaque_regions.is_empty()
+        }
+        Backend::Outline { .. } => false,
+    }
+}
+
 pub(super) fn declaration_artifact(
     backend: &Backend,
     source: &str,
     language: Language,
+    declaration_facts: bool,
 ) -> Result<Arc<ParseResult>, ApplicationError> {
-    if let Backend::Core(session) = backend
-        && let Some(facts) = session.declaration_facts()
+    if let Some(parsed) =
+        materialize_outline_artifact(backend, source, language, declaration_facts)?
     {
-        return Ok(Arc::new(outline_from_facts(&facts)));
+        return Ok(parsed);
     }
     let mut parsed = crate::parse_outline(source, language)?;
     parsed.coverage_uncertain = true;
     Ok(Arc::new(parsed))
 }
 
-pub(super) fn outline_from_facts(facts: &[DeclarationFact]) -> ParseResult {
+pub(super) fn outline_from_facts(
+    facts: &[DeclarationFact],
+    coverage_uncertain: bool,
+) -> ParseResult {
     use crate::outline::{
         Declaration, ParseResult as OutlineResult, ScopeId, SymbolKind, TextRange,
     };
@@ -387,6 +428,31 @@ pub(super) fn outline_from_facts(facts: &[DeclarationFact]) -> ParseResult {
         declarations,
         documentation_fragments: Vec::new(),
         diagnostics: Vec::new(),
-        coverage_uncertain: false,
+        coverage_uncertain,
     }
+}
+
+pub(super) fn source_outline_artifact(
+    language: Language,
+    source: &str,
+) -> Result<Arc<ParseResult>, ApplicationError> {
+    let source: Arc<str> = Arc::from(source);
+    let backend = open_backend(
+        language,
+        Arc::clone(&source),
+        RuntimeLimits::default(),
+        None,
+        false,
+        true,
+        None,
+    )?;
+    if let Some(parsed) = materialize_outline_artifact(&backend, &source, language, true)? {
+        return Ok(parsed);
+    }
+    if let Backend::Outline { parsed, .. } = backend {
+        return Ok(parsed);
+    }
+    let mut parsed = crate::parse_outline(&source, language)?;
+    parsed.coverage_uncertain = true;
+    Ok(Arc::new(parsed))
 }

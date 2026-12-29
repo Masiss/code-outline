@@ -456,3 +456,76 @@ pub(crate) fn catch_binding_name(
         .map(|(offset, _)| open + 1 + offset)
         .last()
 }
+
+pub(crate) fn js_brace_starts_function_body(
+    tokens: TokenSlice<'_>,
+    source: &str,
+    brace_index: usize,
+) -> bool {
+    if brace_index == 0 {
+        return false;
+    }
+    let previous = tokens.at(brace_index - 1);
+    if previous.kind != TokenKind::Punct {
+        return false;
+    }
+    match previous.text(source) {
+        "=>" => return true,
+        ")" => {}
+        _ => return false,
+    }
+    let mut depth = 1usize;
+    let mut cursor = brace_index - 1;
+    let mut open = None;
+    while cursor > 0 {
+        cursor -= 1;
+        let token = tokens.at(cursor);
+        if token.kind != TokenKind::Punct {
+            continue;
+        }
+        match token.text(source) {
+            ")" => depth += 1,
+            "(" => {
+                depth -= 1;
+                if depth == 0 {
+                    open = Some(cursor);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(open) = open else {
+        return false;
+    };
+    if open == 0 {
+        return false;
+    }
+    let before = tokens.at(open - 1);
+    if before.kind != TokenKind::Ident {
+        return true;
+    }
+    let word = before.text(source);
+    if matches!(word, "if" | "for" | "while" | "switch" | "catch" | "with") {
+        return false;
+    }
+    if word == "await"
+        && open >= 2
+        && tokens.at(open - 2).kind == TokenKind::Ident
+        && tokens.at(open - 2).text(source) == "for"
+    {
+        return false;
+    }
+    if word == "function" {
+        return true;
+    }
+    if open >= 2
+        && tokens.at(open - 2).kind == TokenKind::Ident
+        && tokens.at(open - 2).text(source) == "function"
+    {
+        return true;
+    }
+    // Method/accessor definitions `name(...) {` are function scopes; calls
+    // followed by a block are not valid expressions anyway.
+    true
+}

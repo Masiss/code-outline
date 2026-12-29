@@ -318,12 +318,23 @@ pub(in crate::application::relationship) fn tokenize(
 ) -> TokenStream<'static> {
     let mut tokens = Vec::new();
     if matches!(language, Language::Vue | Language::Svelte) {
-        for (start, end, is_ts) in script_ranges(source) {
-            let profile = if is_ts {
-                Language::TypeScript
-            } else {
-                Language::JavaScript
+        let svelte = language == Language::Svelte;
+        for region in crate::engine::regions::component_regions(source, svelte) {
+            if region.kind != crate::engine::regions::EmbeddedRegionKind::Script
+                || region.unsupported.is_some()
+            {
+                continue;
+            }
+            let profile = match region.language_id {
+                Some("typescript") => Language::TypeScript,
+                Some("javascript") => Language::JavaScript,
+                _ => continue,
             };
+            let start = region.content_span.start as usize;
+            let end = region.content_span.end as usize;
+            if end <= start || end > source.len() {
+                continue;
+            }
             let mut scanner = Scanner {
                 source,
                 language: profile,
@@ -342,68 +353,4 @@ pub(in crate::application::relationship) fn tokenize(
         tokens = scanner.tokens;
     }
     TokenStream::owned(tokens)
-}
-
-pub(super) fn script_ranges(source: &str) -> Vec<(usize, usize, bool)> {
-    let mut ranges = Vec::new();
-    let bytes = source.as_bytes();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        if bytes[index] == b'<'
-            && source[index..].len() >= 7
-            && source[index..index + 7].eq_ignore_ascii_case("<script")
-        {
-            let open_start = index;
-            index += 7;
-            let mut quote = None;
-            let mut tag_end = index;
-            while index < bytes.len() {
-                let byte = bytes[index];
-                match quote {
-                    Some(active) => {
-                        if byte == active {
-                            quote = None;
-                        }
-                    }
-                    None => {
-                        if byte == b'"' || byte == b'\'' {
-                            quote = Some(byte);
-                        } else if byte == b'>' {
-                            tag_end = index;
-                            break;
-                        }
-                    }
-                }
-                index += 1;
-            }
-            if tag_end == index && bytes.get(index) != Some(&b'>') {
-                break;
-            }
-            let open_tag = &source[open_start..index];
-            let is_ts = open_tag
-                .split(|ch: char| ch.is_whitespace() || ch == '=')
-                .any(|part| {
-                    part.trim_matches('"')
-                        .trim_matches('\'')
-                        .eq_ignore_ascii_case("ts")
-                })
-                || open_tag.to_ascii_lowercase().contains("lang=\"ts\"")
-                || open_tag.to_ascii_lowercase().contains("lang='ts'");
-            let body_start = index + 1;
-            let mut cursor = body_start;
-            while cursor + 8 <= bytes.len() {
-                if bytes[cursor] == b'<'
-                    && source[cursor..cursor + 8].eq_ignore_ascii_case("</script")
-                {
-                    break;
-                }
-                cursor += 1;
-            }
-            ranges.push((body_start, cursor.min(source.len()), is_ts));
-            index = (cursor + 8).min(bytes.len());
-        } else {
-            index += 1;
-        }
-    }
-    ranges
 }

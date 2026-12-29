@@ -10,9 +10,10 @@ use super::super::types::{BindingKind, RelationshipDeclaration, RelationshipLimi
 use super::imports::scan_imports;
 use super::syntax::{
     BindingToken, c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
-    is_brace_language, is_js_like, is_keyword, is_primitive_type, js_declarator_names,
-    parameter_names_for_declaration_in_range_into, parameter_names_for_declaration_into,
-    python_assignment_names, python_for_names, rust_pattern_names,
+    is_brace_language, is_js_like, is_keyword, is_primitive_type, js_brace_starts_function_body,
+    js_declarator_names, parameter_names_for_declaration_in_range_into,
+    parameter_names_for_declaration_into, python_assignment_names, python_for_names,
+    rust_pattern_names,
 };
 use super::token::{TokenKind, TokenSlice, TokenStream};
 
@@ -120,6 +121,7 @@ struct Analyzer<'s, 't, 'c> {
     brace_scopes: Vec<HashMap<String, ()>>,
     brace_scope_starts: Vec<u32>,
     brace_scope_bindings: Vec<Vec<usize>>,
+    brace_scope_functions: Vec<bool>,
     bindings: Vec<RawBinding>,
     bindings_truncated: bool,
     max_bindings: usize,
@@ -197,6 +199,10 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                             self.brace_scopes.push(HashMap::new());
                             self.brace_scope_starts.push(token.start);
                             self.brace_scope_bindings.push(Vec::new());
+                            self.brace_scope_functions.push(
+                                is_js_like(language)
+                                    && js_brace_starts_function_body(tokens, source, index),
+                            );
                         }
                         chain.clear();
                         expect_member = false;
@@ -208,6 +214,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                         if is_brace_language(language) && self.brace_scopes.len() > 1 {
                             self.brace_scopes.pop();
                             self.brace_scope_starts.pop();
+                            self.brace_scope_functions.pop();
                             if let Some(indices) = self.brace_scope_bindings.pop() {
                                 for index in indices {
                                     if let Some(binding) = self.bindings.get_mut(index) {
@@ -277,9 +284,10 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
                 continue;
             }
             if is_js_like(language) && matches!(word, "let" | "const" | "var") {
+                let function_scoped = word == "var";
                 let bindings = js_declarator_names(tokens, source, index + 1);
                 for binding in &bindings {
-                    self.add_binding(binding);
+                    self.add_binding_kind_scoped(binding, BindingKind::Local, function_scoped);
                 }
                 if bindings.is_empty() {
                     // No declarators; still skip the keyword as reserved.

@@ -187,6 +187,9 @@ compiler fallback.
   query materialization. The Pi helper uses `diagnostics_only`; snapshots,
   diagnostics, declarations and query results preserve the same observable
   contract, while clean documents report zero retained tree bytes.
+- Non-active consumers can call `application::source_outline_artifact(language,
+  source)` to obtain the same Core-backed outline producer decision used by
+  runtime document artifacts instead of selecting legacy parsing locally.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes

@@ -238,7 +238,10 @@ impl RelationshipIndex {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.files.get(path) {
-            if cached.language == language && self.matches_source_verified(path, source) {
+            if cached.language == language
+                && self.matches_source_verified(path, source)
+                && cached.coverage_uncertain == parsed.is_coverage_uncertain()
+            {
                 let cached_other_files = self.files.len().saturating_sub(1);
                 if let Some(cached) = self.files.get_mut(path) {
                     cached.revision = revision;
@@ -356,13 +359,16 @@ impl RelationshipIndex {
         let (after_remote, delta, stored_usage_count) = if declarations_unchanged {
             let (after, indexed_usage_count) =
                 extract::remote_name_index(source_text, language, parsed, self.limits);
-            let before_diagnostics =
-                before.is_some_and(|(_, old_parsed)| !old_parsed.diagnostics.is_empty());
-            let delta = RelationshipDelta {
-                coverage_uncertain: before_diagnostics
-                    || !after.coverage.lexical_usages
-                    || after.coverage.truncated(),
-                ..RelationshipDelta::default()
+            let delta = match before {
+                Some((old_source, old_parsed)) => {
+                    let (old, _) =
+                        extract::remote_name_index(old_source, language, old_parsed, self.limits);
+                    super::delta::delta_between(&old, &after, self.limits)
+                }
+                None => RelationshipDelta {
+                    coverage_uncertain: true,
+                    ..RelationshipDelta::default()
+                },
             };
             (after, delta, indexed_usage_count)
         } else {

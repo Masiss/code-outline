@@ -119,6 +119,7 @@ impl ApplicationRuntime {
             precomputed_lex,
         )?;
         let source_bytes = backend_source_len(&backend);
+        let declaration_facts = collect_declaration_facts || matches!(backend, Backend::Core(_));
         let entry = DocumentEntry {
             language,
             revision: DocumentRevision(1),
@@ -126,6 +127,7 @@ impl ApplicationRuntime {
             observed_source_bytes: u32::try_from(source_bytes).unwrap_or(u32::MAX),
             observed_is_current: true,
             backend,
+            declaration_facts,
             outline_cache: RefCell::new(cache_parsed),
         };
         self.live_source_bytes += source_bytes;
@@ -365,8 +367,12 @@ impl ApplicationRuntime {
                 let parsed = if let Some(parsed) = entry.outline_cache.borrow().clone() {
                     parsed
                 } else {
-                    let parsed =
-                        backend::declaration_artifact(&entry.backend, &source, entry.language)?;
+                    let parsed = backend::declaration_artifact(
+                        &entry.backend,
+                        &source,
+                        entry.language,
+                        entry.declaration_facts,
+                    )?;
                     *entry.outline_cache.borrow_mut() = Some(Arc::clone(&parsed));
                     parsed
                 };
@@ -557,4 +563,14 @@ pub struct RevisionedAnalysis {
     pub language_id: &'static str,
     pub parse_status: AppParseStatus,
     pub result: crate::analysis::AnalysisResult,
+}
+
+/// Produce a Core-backed outline artifact for one source outside an active
+/// document runtime. Workspace and helper consumers use the same producer
+/// decision as active documents instead of selecting legacy parsing locally.
+pub fn source_outline_artifact(
+    language: Language,
+    source: &str,
+) -> Result<Arc<crate::outline::ParseResult>, ApplicationError> {
+    backend::source_outline_artifact(language, source)
 }

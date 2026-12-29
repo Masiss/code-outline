@@ -4,42 +4,43 @@ use super::super::types::{
     FileRevision, QualifiedCandidate, QualifiedLookupResult, QualifiedMatchKind,
     QualifiedSyntaxIssue, SymbolCandidate, WorkspaceError, WorkspaceRevision,
 };
-use super::SourceBackedWorkspaceIndex;
-use super::names::{candidate_path, chain_names, hash_name, hash_qualifier, supports_separator};
+use super::names::{candidate_path, hash_name, hash_qualifier, supports_separator};
+use super::{LDeclaration, LFile, SourceBackedWorkspaceIndex};
 use crate::application::types::{ByteRange, EvidenceLevel, language_id};
 use std::collections::BTreeSet;
 
 impl SourceBackedWorkspaceIndex {
-    fn matching_files(&self, name: &str, path_filter: Option<&str>) -> Vec<u32> {
+    fn matching_files(&self, name: &str, path_filter: Option<&str>) -> Vec<(u32, usize)> {
         let hash = hash_name(name);
         let start = self.refs.partition_point(|item| item.hash < hash);
         let end = self.refs.partition_point(|item| item.hash <= hash);
         let mut scratch = Vec::new();
-        let mut ids = Vec::new();
+        let mut ids: Vec<(u32, usize)> = Vec::new();
         let wide_start = self.wide_refs.partition_point(|item| item.hash < hash);
         let wide_end = self.wide_refs.partition_point(|item| item.hash <= hash);
-        let mut push_ref = |id: usize, nid: usize, skip_dirty: bool, ids: &mut Vec<u32>| {
-            if skip_dirty && self.dirty_files.contains(&(id as u32)) {
-                return;
-            }
-            let Some(Some(file)) = self.files.get(id) else {
-                return;
+        let mut push_ref =
+            |id: usize, nid: usize, skip_dirty: bool, ids: &mut Vec<(u32, usize)>| {
+                if skip_dirty && self.dirty_files.contains(&(id as u32)) {
+                    return;
+                }
+                let Some(Some(file)) = self.files.get(id) else {
+                    return;
+                };
+                if nid >= file.names.count() {
+                    return;
+                }
+                file.names.decode(nid, &mut scratch);
+                if scratch.as_slice() != name.as_bytes() {
+                    return;
+                }
+                let Some(path) = self.stored_path(id) else {
+                    return;
+                };
+                if path_filter.is_some_and(|filter| path != filter) {
+                    return;
+                }
+                ids.push((id as u32, nid));
             };
-            if nid >= file.names.count() {
-                return;
-            }
-            file.names.decode(nid, &mut scratch);
-            if scratch.as_slice() != name.as_bytes() {
-                return;
-            }
-            let Some(path) = self.stored_path(id) else {
-                return;
-            };
-            if path_filter.is_some_and(|filter| path != filter) {
-                return;
-            }
-            ids.push(id as u32);
-        };
         for item in &self.refs[start..end] {
             push_ref(
                 (item.packed >> 16) as usize,
@@ -73,10 +74,11 @@ impl SourceBackedWorkspaceIndex {
                 &mut ids,
             );
         }
-        ids.sort_unstable_by(|a, b| {
-            self.stored_path(*a as usize)
-                .cmp(&self.stored_path(*b as usize))
+        ids.sort_unstable_by(|(left_id, _), (right_id, _)| {
+            self.stored_path(*left_id as usize)
+                .cmp(&self.stored_path(*right_id as usize))
         });
+        ids.dedup();
         ids
     }
 
@@ -84,14 +86,13 @@ impl SourceBackedWorkspaceIndex {
         &self,
         id: u32,
         path: &str,
-        file: &super::LFile,
-        declaration: &crate::outline::Declaration,
-        source: &str,
+        file: &LFile,
+        declaration: &LDeclaration,
+        name: &str,
         symbol_index: usize,
-    ) -> Option<SymbolCandidate> {
-        let name = declaration.name.text(source)?;
-        Some(SymbolCandidate {
-            path: candidate_path(path)?,
+    ) -> SymbolCandidate {
+        SymbolCandidate {
+            path: candidate_path(path).expect("stored path was validated"),
             file_revision: FileRevision(file.revision),
             language_id: language_id(file.language),
             evidence: EvidenceLevel::Candidate,
@@ -105,12 +106,12 @@ impl SourceBackedWorkspaceIndex {
                 start: declaration.signature.start(),
                 end: declaration.signature.end(),
             },
-            parent_scope_index: declaration.parent_scope.map(|scope| scope.index()),
-            own_scope_index: declaration.own_scope.map(|scope| scope.index()),
+            parent_scope_index: declaration.parent_scope,
+            own_scope_index: declaration.own_scope,
             coverage_uncertain: file.coverage_uncertain,
             file_id: u64::from(id),
             symbol_index,
-        })
+        }
     }
 
     fn lookup_exact(
@@ -122,25 +123,23 @@ impl SourceBackedWorkspaceIndex {
         let ids = self.matching_files(name, path_filter);
         let mut out = Vec::new();
         let mut truncated = false;
-        for (index, id) in ids.iter().enumerate() {
-            let (source, parsed) = self.load_file(*id)?;
-            let file = self.files[*id as usize].as_ref().expect("file exists");
-            let path = self
-                .stored_path(*id as usize)
-                .expect("path exists")
-                .to_owned();
-            for (di, declaration) in parsed.declarations.iter().enumerate() {
-                if declaration.name.text(source.as_ref()) != Some(name) {
-                    continue;
-                }
-                if out.len() >= limit {
-                    truncated = true;
-                    break;
-                }
-                if let Some(candidate) =
-                    self.candidate_for(*id, &path, file, declaration, source.as_ref(), di)
-                {
-                    out.push(candidate);
+        for (index, &(id, nid)) in ids.iter().enumerate() {
+            self.ensure_file_fresh(id)?;
+            {
+                let file = self.files[id as usize].as_ref().expect("file exists");
+                let path = self
+                    .stored_path(id as usize)
+                    .expect("path exists")
+                    .to_owned();
+                for (di, declaration) in file.declarations.iter().enumerate() {
+                    if declaration.name_id as usize != nid {
+                        continue;
+                    }
+                    if out.len() >= limit {
+                        truncated = true;
+                        break;
+                    }
+                    out.push(self.candidate_for(id, &path, file, declaration, name, di));
                 }
             }
             if truncated {
@@ -272,24 +271,28 @@ impl SourceBackedWorkspaceIndex {
         let mut matched: Vec<(String, usize, SymbolCandidate, QualifiedMatchKind)> = Vec::new();
         let mut seen_decls = BTreeSet::new();
         for id in file_ids {
-            let language = self.files[id as usize]
-                .as_ref()
-                .expect("file exists")
-                .language;
-            if !supports_separator(language, separator) {
-                continue;
-            }
-            let (source, parsed) = self.load_file(id)?;
-            let file = self.files[id as usize].as_ref().expect("file exists");
-            let path = self
-                .stored_path(id as usize)
-                .expect("path exists")
-                .to_owned();
-            for (di, declaration) in parsed.declarations.iter().enumerate() {
-                if declaration.name.text(source.as_ref()) != Some(last) {
+            let (nid, path) = {
+                let file = self.files[id as usize].as_ref().expect("file exists");
+                if !supports_separator(file.language, separator) {
                     continue;
                 }
-                let chain = chain_names(&parsed, &source, di);
+                let Some(nid) = file.names.find_name(last) else {
+                    continue;
+                };
+                (
+                    nid,
+                    self.stored_path(id as usize)
+                        .expect("path exists")
+                        .to_owned(),
+                )
+            };
+            self.ensure_file_fresh(id)?;
+            let file = self.files[id as usize].as_ref().expect("file exists");
+            for (di, declaration) in file.declarations.iter().enumerate() {
+                if declaration.name_id as usize != nid {
+                    continue;
+                }
+                let chain = chain_names_from_file(file, di);
                 if chain.len() < qualifier.len() {
                     continue;
                 }
@@ -304,11 +307,12 @@ impl SourceBackedWorkspaceIndex {
                 } else {
                     QualifiedMatchKind::Suffix
                 };
-                if let Some(candidate) =
-                    self.candidate_for(id, &path, file, declaration, source.as_ref(), di)
-                {
-                    matched.push((path.clone(), di, candidate, kind));
-                }
+                matched.push((
+                    path.clone(),
+                    di,
+                    self.candidate_for(id, &path, file, declaration, last, di),
+                    kind,
+                ));
             }
         }
         if matched.is_empty() {
@@ -351,4 +355,29 @@ impl SourceBackedWorkspaceIndex {
             coverage,
         })
     }
+}
+
+fn chain_names_from_file(file: &LFile, index: usize) -> Vec<String> {
+    let mut chain = Vec::new();
+    let mut parent = file
+        .declarations
+        .get(index)
+        .and_then(|item| item.parent_scope);
+    let mut scratch = Vec::new();
+    while let Some(scope) = parent {
+        let Some(declaration) = file.declarations.get(scope as usize) else {
+            break;
+        };
+        let Some(name_id) = usize::try_from(declaration.name_id).ok() else {
+            break;
+        };
+        file.names.decode(name_id, &mut scratch);
+        let Ok(name) = std::str::from_utf8(&scratch) else {
+            break;
+        };
+        chain.push(name.to_owned());
+        parent = declaration.parent_scope;
+    }
+    chain.reverse();
+    chain
 }

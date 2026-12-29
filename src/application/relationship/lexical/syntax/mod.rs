@@ -19,7 +19,8 @@ pub(in crate::application::relationship) use params::{
 };
 pub(super) use patterns::{
     c_like_decl_name, catch_binding_name, go_short_binding_names, go_var_names,
-    js_declarator_names, python_assignment_names, python_for_names, rust_pattern_names,
+    js_brace_starts_function_body, js_declarator_names, python_assignment_names, python_for_names,
+    rust_pattern_names,
 };
 
 pub(super) struct BindingToken {

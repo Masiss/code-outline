@@ -325,3 +325,48 @@ declaration/precision gaps (C/C++/JS/Python/Svelte), and formal Gate C/D/E/F/G
 harnesses/implementation (Gate F bounded out-of-tree package loader still
 unimplemented). Do not treat exposed reserve-qual results or this checkpoint
 check as formal PASS.
+
+### 2026-12-30 — Review-driven L1–L4 consistency consolidation
+
+Closed the reproduced vertical findings from the independent review at
+`45ae057` without changing product contracts or consuming the formal reserve:
+- Mixed regions now share byte-safe component descriptors and dialect routing
+  (`engine::regions`, `engine::regions::component`) across Core mixed parsing,
+  declaration lowering and relationship tokenization. Fixed the Vue UTF-8
+  slicing panic, stopped tokenizing unsupported script dialects, and propagated
+  unsupported region uncertainty through runtime artifacts, relationship
+  snapshots and helper fallbacks while keeping host document completeness
+  separate from embedded-script coverage.
+- Runtime artifact lowering is centralized: `declarations()` and
+  `lower_outline_artifact()` share one materializer, both Core full and
+  diagnostic-fact sessions are covered, and artifact producer choice is tracked
+  per document so edits cannot switch between legacy and Core facts
+  inconsistently. Added `application::source_outline_artifact` as the same
+  Core-backed producer entry for non-active consumers; helper updates no longer
+  pre-parse legacy outlines before applying runtime edits, use runtime artifacts
+  for structural/workspace/relationship updates, pass runtime tokens, and the
+  large-JS parallel legacy relationship path was removed.
+- Relationship compact updates now compare imports/exports as well as
+  declarations, so module-specifier-only edits report both `ImportChanged`
+  changes. Coverage predicates use `ParseResult::is_coverage_uncertain` across
+  structural deltas, relationship workspace/index caches and incremental active
+  patches; lazy workspace updates and single renames refresh coverage metadata
+  and retain compact per-declaration metadata so lookup/context are independent
+  of cache residency while still checking source freshness. JavaScript `var`
+  bindings are function-scoped while `let`/`const` remain block-scoped.
+- Added `tests/review_vertical_consistency.rs` (8 tests covering mixed
+  Unicode/unsupported scripts, API-order artifact parity, compact import delta,
+  coverage propagation, cold/seeded lazy lookup, incremental/rename coverage,
+  and JS `var` scope) plus helper protocol regression
+  `active_python_assignment_edit_keeps_core_declarations_in_context`.
+- Verification: `tools/check.sh` exits 0 (receipt
+  `.cache/review-vertical-check.log` sha256
+  `9a60a1e2b0e3be175b1f3d8a7624186548917061b23494d48766743ce542c962`);
+  Pi-helper protocol 48/48 in both default and `grammar-dev` profiles (receipts
+  `.cache/review-vertical-helper-default.log` sha256
+  `fc530631e99069e07cbbafe8ac2d1b3a73825e2129129219fde22531982b6563` and
+  `.cache/review-vertical-helper-grammar.log` sha256
+  `ebf01b06679241292589d2e93120d50b034277f75a5dfbb71a439e959c00faa9`).
+- Remaining open work is unchanged: formal reserve/qualification gates C/D/E/F/G
+  and the broader Core 0.1 gate matrix still need valid contract evidence;
+  exposed development results are not formal PASS.

@@ -177,6 +177,7 @@ impl<'s, 't, 'c> Analyzer<'s, 't, 'c> {
             brace_scopes: vec![HashMap::new()],
             brace_scope_starts: vec![0],
             brace_scope_bindings: vec![Vec::new()],
+            brace_scope_functions: vec![false],
             bindings,
             bindings_truncated,
             max_bindings,

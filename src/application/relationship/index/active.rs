@@ -66,10 +66,11 @@ impl RelationshipIndex {
             return None;
         }
         let cached_revision = cached.revision;
-        let before_diagnostics = !old_parsed.diagnostics.is_empty();
         // Same-shape numeric literal edit: remote names and usage counts are
         // unchanged and no full snapshot is needed.
         if old_parsed.declarations == parsed.declarations
+            && cached.coverage_uncertain == old_parsed.is_coverage_uncertain()
+            && old_parsed.is_coverage_uncertain() == parsed.is_coverage_uncertain()
             && !edit.replacement.contains('\n')
             && edit.end - edit.start == edit.replacement.len() as u32
             && edit.replacement.bytes().all(|byte| byte.is_ascii_digit())
@@ -89,8 +90,7 @@ impl RelationshipIndex {
                 })
             {
                 let lexical = extract::lexical_supported(language);
-                let coverage_uncertain =
-                    before_diagnostics || !lexical || cached.coverage_uncertain;
+                let coverage_uncertain = !lexical || cached.coverage_uncertain;
                 if let Some(cached) = self.files.get_mut(path) {
                     cached.revision = revision;
                     cached.source_bytes = u32::try_from(source.len()).unwrap_or(u32::MAX);
@@ -144,7 +144,7 @@ impl RelationshipIndex {
                 };
                 if !expected_matches
                     && (!snapshot.declarations_match_parsed(source, language, parsed)
-                        || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
+                        || snapshot.coverage.parse_uncertain != parsed.is_coverage_uncertain())
                 {
                     return None;
                 }
@@ -178,7 +178,7 @@ impl RelationshipIndex {
                 let (delta, recomputed, changed_names) = outcome?;
                 if !expected_matches
                     && (!extract::declarations_match_parsed(&snapshot, source, language, parsed)
-                        || snapshot.coverage.parse_uncertain != !parsed.diagnostics.is_empty())
+                        || snapshot.coverage.parse_uncertain != parsed.is_coverage_uncertain())
                 {
                     return None;
                 }

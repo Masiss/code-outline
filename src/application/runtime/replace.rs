@@ -38,8 +38,10 @@ impl ApplicationRuntime {
             None,
         )?;
         let new_len = backend_source_len(&backend);
+        let declaration_facts = matches!(backend, Backend::Core(_));
         let entry = self.documents.get_mut(&id).expect("entry checked above");
         entry.backend = backend;
+        entry.declaration_facts = declaration_facts;
         entry.revision = revision;
         entry.observed_revision = observed_revision;
         entry.observed_source_bytes = u32::try_from(new_len).unwrap_or(u32::MAX);

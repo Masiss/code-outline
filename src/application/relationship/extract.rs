@@ -54,8 +54,8 @@ pub(super) fn snapshot_impl(
     let mut usages_truncated = false;
     let mut total_usages = 0usize;
     let (
-        mut imports,
-        mut exports,
+        imports,
+        exports,
         mut bindings,
         imports_truncated,
         exports_truncated,
@@ -178,8 +178,6 @@ pub(super) fn snapshot_impl(
     };
     if names_only {
         finish::clear_name_only(
-            &mut imports,
-            &mut exports,
             &mut bindings,
             &mut bindings_truncated,
             &mut returns,
@@ -240,7 +238,9 @@ pub(super) fn snapshot_impl(
                 exports_truncated,
                 bindings_truncated,
                 semantics_truncated,
-                parse_uncertain: parsed.is_coverage_uncertain(),
+                parse_uncertain: parsed.is_coverage_uncertain()
+                    || crate::engine::regions::unsupported_region_reason(language, source)
+                        .is_some(),
             },
         },
         total_usages,

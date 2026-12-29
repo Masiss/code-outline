@@ -13,9 +13,8 @@ use std::time::SystemTime;
 
 use crate::application::source_identity::VerifiedSource;
 use crate::language::Language;
-use crate::outline::{ParseResult, TextRange};
+use crate::outline::{ParseResult, SymbolKind, TextRange};
 
-use super::WorkspaceIndex;
 use super::types::{IndexLimits, IndexRejection, WorkspaceError, WorkspacePath, WorkspaceRoot};
 use names::{FrontNames, chain_names, hash_name, hash_qualifier, path_hash};
 
@@ -77,18 +76,65 @@ struct QualRef {
     hash: u64,
     packed: u32,
 }
+#[derive(Clone, Copy)]
+pub(super) struct LDeclaration {
+    pub(super) kind: SymbolKind,
+    pub(super) name_id: u32,
+    pub(super) name: TextRange,
+    pub(super) range: TextRange,
+    pub(super) signature: TextRange,
+    pub(super) parent_scope: Option<u32>,
+    pub(super) own_scope: Option<u32>,
+}
+
 pub(super) struct LFile {
-    language: Language,
-    revision: u64,
-    identity: u128,
+    pub(super) language: Language,
+    pub(super) revision: u64,
+    pub(super) identity: u128,
     names: FrontNames,
+    declarations: Box<[LDeclaration]>,
     declaration_count: usize,
     coverage_uncertain: bool,
+}
+
+impl LFile {
+    pub(super) fn bytes(&self) -> usize {
+        self.names.bytes().saturating_add(
+            self.declarations
+                .len()
+                .saturating_mul(std::mem::size_of::<LDeclaration>()),
+        )
+    }
+}
+
+fn declaration_metadata(
+    parsed: &ParseResult,
+    source: &str,
+    sorted_names: &[&str],
+) -> Result<Box<[LDeclaration]>, WorkspaceError> {
+    let mut declarations = Vec::with_capacity(parsed.declarations.len());
+    for declaration in &parsed.declarations {
+        let Some(name) = declaration.name.text(source) else {
+            return Err(WorkspaceError::SourceMismatch);
+        };
+        let Ok(name_id) = sorted_names.binary_search(&name) else {
+            return Err(WorkspaceError::SourceMismatch);
+        };
+        declarations.push(LDeclaration {
+            kind: declaration.kind,
+            name_id: u32::try_from(name_id).unwrap_or(u32::MAX),
+            name: declaration.name,
+            range: declaration.range,
+            signature: declaration.signature,
+            parent_scope: declaration.parent_scope.map(|scope| scope.index()),
+            own_scope: declaration.own_scope.map(|scope| scope.index()),
+        });
+    }
+    Ok(declarations.into_boxed_slice())
 }
 pub(super) struct CachedParse {
     identity: u128,
     stamp: Option<WorkspaceSourceStamp>,
-    source: Arc<str>,
     parsed: Arc<ParseResult>,
     bytes: usize,
 }
@@ -173,12 +219,7 @@ impl SourceBackedWorkspaceIndex {
     }
 
     pub fn retained_bytes(&self) -> usize {
-        let names: usize = self
-            .files
-            .iter()
-            .flatten()
-            .map(|file| file.names.bytes())
-            .sum();
+        let names: usize = self.files.iter().flatten().map(LFile::bytes).sum();
         let other = self.path_arena.capacity()
             + self.path_spans.capacity() * std::mem::size_of::<Option<(u32, u32)>>()
             + self.path_hashes.capacity() * 4
@@ -392,10 +433,7 @@ impl SourceBackedWorkspaceIndex {
         self.files.iter().filter(|entry| entry.is_some()).count() + self.rejected.len()
     }
 
-    pub(super) fn load_file(
-        &mut self,
-        id: u32,
-    ) -> Result<(Arc<str>, Arc<ParseResult>), WorkspaceError> {
+    pub(super) fn ensure_file_fresh(&mut self, id: u32) -> Result<(), WorkspaceError> {
         let (path, language, identity) = {
             let Some(file) = self.files.get(id as usize).and_then(Option::as_ref) else {
                 return Err(WorkspaceError::StaleCandidate);
@@ -408,30 +446,25 @@ impl SourceBackedWorkspaceIndex {
         let stamp = self.provider.stamp(&path);
         if let Some(hit) = self.cache.get(&id)
             && hit.identity == identity
+            && hit.stamp.is_some()
             && hit.stamp == stamp
-            && stamp.is_some()
         {
-            return Ok((Arc::clone(&hit.source), Arc::clone(&hit.parsed)));
+            return Ok(());
         }
         let source = self
             .provider
             .read(&path)
             .ok_or(WorkspaceError::SourceMismatch)?;
-        if WorkspaceIndex::source_identity(&source) != identity {
+        if VerifiedSource::new(&source).identity().as_u128() != identity {
             return Err(WorkspaceError::SourceMismatch);
         }
-        let source: Arc<str> = Arc::from(source.into_boxed_str());
-        let parsed = Arc::new(
-            crate::parse_outline(&source, language).map_err(|_| WorkspaceError::SourceMismatch)?,
-        );
-        self.insert_cache(
-            id,
-            identity,
-            stamp,
-            Arc::clone(&source),
-            Arc::clone(&parsed),
-        );
-        Ok((source, parsed))
+        if self.cache_limit > 0
+            && stamp.is_none_or(|stamp| stamp.len <= self.cache_limit as u64)
+            && let Ok(parsed) = crate::application::source_outline_artifact(language, &source)
+        {
+            self.insert_cache(id, identity, stamp, parsed);
+        }
+        Ok(())
     }
 
     pub(super) fn insert_cache(
@@ -439,12 +472,9 @@ impl SourceBackedWorkspaceIndex {
         id: u32,
         identity: u128,
         stamp: Option<WorkspaceSourceStamp>,
-        source: Arc<str>,
         parsed: Arc<ParseResult>,
     ) {
-        let bytes = source
-            .len()
-            .saturating_add(std::mem::size_of::<ParseResult>())
+        let bytes = std::mem::size_of::<ParseResult>()
             .saturating_add(
                 parsed
                     .declarations
@@ -479,7 +509,6 @@ impl SourceBackedWorkspaceIndex {
             CachedParse {
                 identity,
                 stamp,
-                source,
                 parsed,
                 bytes,
             },

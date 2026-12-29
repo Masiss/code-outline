@@ -4,10 +4,10 @@ use crate::language::Language;
 
 use super::super::types::{FileRevision, IndexOutcome, WorkspaceError};
 use super::HashRef;
-use super::LFile;
 use super::SourceBackedWorkspaceIndex;
 use super::WideRef;
 use super::names::{FrontNames, FrontNamesBuilder, hash_name};
+use super::{LDeclaration, LFile};
 use crate::outline::ParseResult;
 
 pub(super) enum NameDelta {
@@ -178,11 +178,13 @@ impl SourceBackedWorkspaceIndex {
         language: Language,
         identity: u128,
         revision: u64,
-        declarations: usize,
+        parsed: &ParseResult,
+        source: &str,
         old_name: &str,
         new_name: &str,
         remove_old: bool,
         insert_new: bool,
+        coverage_uncertain: bool,
     ) -> Result<Option<IndexOutcome>, WorkspaceError> {
         if new_name.len() > self.limits.max_name_bytes {
             return Ok(None);
@@ -195,15 +197,49 @@ impl SourceBackedWorkspaceIndex {
         }) else {
             return Ok(None);
         };
-        let old_name_bytes = self
+        let Some(new_declarations) = (|| -> Option<Box<[LDeclaration]>> {
+            let file = self.files.get(id as usize)?.as_ref()?;
+            let new_named_id = new_front.find_name(new_name)?;
+            let id_map = file.names.name_id_map(&new_front);
+            let mut declarations = Vec::with_capacity(parsed.declarations.len());
+            for (index, declaration) in parsed.declarations.iter().enumerate() {
+                let name = declaration.name.text(source)?;
+                let name_id = if name == new_name {
+                    new_named_id
+                } else {
+                    let old = file.declarations.get(index)?;
+                    id_map.get(old.name_id as usize).copied().flatten()? as usize
+                };
+                if name_id >= new_front.count() {
+                    return None;
+                }
+                declarations.push(LDeclaration {
+                    kind: declaration.kind,
+                    name_id: name_id as u32,
+                    name: declaration.name,
+                    range: declaration.range,
+                    signature: declaration.signature,
+                    parent_scope: declaration.parent_scope.map(|scope| scope.index()),
+                    own_scope: declaration.own_scope.map(|scope| scope.index()),
+                });
+            }
+            Some(declarations.into_boxed_slice())
+        })() else {
+            return Ok(None);
+        };
+        let old_file_bytes = self
             .files
             .get(id as usize)
             .and_then(Option::as_ref)
-            .map_or(0, |file| file.names.bytes());
+            .map_or(0, LFile::bytes);
+        let declarations_count = new_declarations.len();
+        let new_file_bytes = new_front
+            .bytes()
+            .saturating_add(declarations_count.saturating_mul(std::mem::size_of::<LDeclaration>()));
         let projected = self
             .retained_bytes()
-            .saturating_sub(old_name_bytes)
-            .saturating_add(new_front.bytes());
+            .saturating_sub(old_file_bytes)
+            .saturating_add(new_file_bytes);
         if projected > self.limits.max_retained_logical_bytes {
             return Ok(None);
         }
@@ -224,7 +260,7 @@ impl SourceBackedWorkspaceIndex {
         if self.rejected.remove(&id).is_some() {
             self.rejected_files = self.rejected_files.saturating_sub(1);
         }
-        let coverage_uncertain = self
+        let previous_uncertain = self
             .files
             .get(id as usize)
             .and_then(Option::as_ref)
@@ -234,13 +270,18 @@ impl SourceBackedWorkspaceIndex {
             revision,
             identity,
             names: new_front,
-            declaration_count: declarations,
+            declarations: new_declarations,
+            declaration_count: declarations_count,
             coverage_uncertain,
         });
+        self.uncertain_files = self
+            .uncertain_files
+            .saturating_sub(usize::from(previous_uncertain))
+            .saturating_add(usize::from(coverage_uncertain));
         self.revision = self.revision.saturating_add(1);
         Ok(Some(IndexOutcome::Indexed {
             revision: FileRevision(revision),
-            declarations,
+            declarations: declarations_count,
         }))
     }
 }

@@ -33,3 +33,12 @@ pub struct DocumentRegion {
     /// Explicit reason when this region's embedded syntax is not qualified.
     pub unsupported: Option<&'static str>,
 }
+
+mod component;
+
+#[cfg(feature = "grammar-dev")]
+pub(crate) use component::{
+    TagKind, close_tag_at, find_close_tag, find_comment_end, find_marker, find_template_close,
+    script_language, tag_at,
+};
+pub use component::{component_regions, unsupported_region_reason};

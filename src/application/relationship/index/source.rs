@@ -106,7 +106,12 @@ impl RelationshipIndex {
             return Err(RelationshipError::SourceTooLarge);
         }
         if let Some(cached) = self.files.get(path) {
-            if cached.language == language && self.matches_source_verified(path, source) {
+            if cached.language == language
+                && self.matches_source_verified(path, source)
+                && parsed.is_none_or(|parsed| {
+                    cached.coverage_uncertain == parsed.is_coverage_uncertain()
+                })
+            {
                 if let Some(cached) = self.files.get_mut(path) {
                     cached.revision = revision;
                 }

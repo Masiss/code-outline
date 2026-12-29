@@ -7,11 +7,11 @@ use crate::outline::ParseResult;
 use super::super::types::{
     FileRevision, IndexOutcome, IndexRejection, WorkspaceError, WorkspacePath,
 };
-use super::LFile;
 use super::SourceBackedWorkspaceIndex;
 use super::WideRef;
 use super::names::{FrontNames, hash_name, path_hash};
 use super::rename::{NameDelta, classify_name_delta};
+use super::{LDeclaration, LFile, declaration_metadata};
 
 impl SourceBackedWorkspaceIndex {
     pub(super) fn purge_pending(&mut self, id: u32) {
@@ -148,26 +148,64 @@ impl SourceBackedWorkspaceIndex {
         self.upsert_parsed_verified(path, language, VerifiedSource::new(source), parsed)
     }
 
-    fn advance_identity_only(
+    fn advance_metadata_only(
         &mut self,
         id: u32,
+        language: Language,
         identity: u128,
         revision: u64,
-        declarations: usize,
+        declarations: Box<[LDeclaration]>,
+        coverage_uncertain: bool,
     ) -> IndexOutcome {
         self.cache_order.retain(|item| *item != id);
         if let Some(entry) = self.cache.remove(&id) {
             self.cache_bytes = self.cache_bytes.saturating_sub(entry.bytes);
         }
+        let previous_uncertain = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .is_some_and(|file| file.coverage_uncertain);
+        let declaration_count = declarations.len();
         if let Some(Some(file)) = self.files.get_mut(id as usize) {
+            file.language = language;
             file.identity = identity;
             file.revision = revision;
+            file.declarations = declarations;
+            file.declaration_count = declaration_count;
+            file.coverage_uncertain = coverage_uncertain;
         }
+        self.uncertain_files = self
+            .uncertain_files
+            .saturating_sub(usize::from(previous_uncertain))
+            .saturating_add(usize::from(coverage_uncertain));
         self.revision = self.revision.saturating_add(1);
         IndexOutcome::Indexed {
             revision: FileRevision(revision),
-            declarations,
+            declarations: declaration_count,
         }
+    }
+
+    fn copy_declaration_metadata(
+        old: &[LDeclaration],
+        parsed: &ParseResult,
+    ) -> Option<Box<[LDeclaration]>> {
+        if old.len() != parsed.declarations.len() {
+            return None;
+        }
+        let mut declarations = Vec::with_capacity(parsed.declarations.len());
+        for (old, declaration) in old.iter().zip(&parsed.declarations) {
+            declarations.push(LDeclaration {
+                kind: declaration.kind,
+                name_id: old.name_id,
+                name: declaration.name,
+                range: declaration.range,
+                signature: declaration.signature,
+                parent_scope: declaration.parent_scope.map(|scope| scope.index()),
+                own_scope: declaration.own_scope.map(|scope| scope.index()),
+            });
+        }
+        Some(declarations.into_boxed_slice())
     }
 
     /// Incrementally advance a file when declaration names/parent scopes are
@@ -213,6 +251,15 @@ impl SourceBackedWorkspaceIndex {
             .checked_add(1)
             .ok_or(WorkspaceError::RevisionExhausted)?;
         let identity = source.identity().as_u128();
+        let coverage_uncertain = parsed.is_coverage_uncertain();
+        let old_declarations = self
+            .files
+            .get(id as usize)
+            .and_then(Option::as_ref)
+            .map(|file| file.declarations.clone());
+        let Some(old_declarations) = old_declarations else {
+            return Ok(None);
+        };
         let NameDelta::Rename {
             old_name,
             new_name,
@@ -220,31 +267,31 @@ impl SourceBackedWorkspaceIndex {
             insert_new,
         } = delta
         else {
-            return Ok(Some(self.advance_identity_only(
+            let Some(declarations) = Self::copy_declaration_metadata(&old_declarations, parsed)
+            else {
+                return Ok(None);
+            };
+            return Ok(Some(self.advance_metadata_only(
                 id,
+                language,
                 identity,
                 new_revision,
-                parsed.declarations.len(),
+                declarations,
+                coverage_uncertain,
             )));
         };
-        if !remove_old && !insert_new {
-            return Ok(Some(self.advance_identity_only(
-                id,
-                identity,
-                new_revision,
-                parsed.declarations.len(),
-            )));
-        }
         self.apply_single_rename(
             id,
             language,
             identity,
             new_revision,
-            parsed.declarations.len(),
+            parsed,
+            source_text,
             &old_name,
             &new_name,
             remove_old,
             insert_new,
+            coverage_uncertain,
         )
     }
 
@@ -308,15 +355,21 @@ impl SourceBackedWorkspaceIndex {
         {
             return self.install_rejected(path, IndexRejection::DeclarationLimit);
         }
-        let old_name_bytes = self
+        let old_file_bytes = self
             .files
             .get(id as usize)
             .and_then(Option::as_ref)
-            .map_or(0, |file| file.names.bytes());
+            .map_or(0, LFile::bytes);
+        let declarations = declaration_metadata(parsed, source_text, &sorted)?;
+        let new_file_bytes = front.bytes().saturating_add(
+            declarations
+                .len()
+                .saturating_mul(std::mem::size_of::<LDeclaration>()),
+        );
         let projected = self
             .retained_bytes()
-            .saturating_sub(old_name_bytes)
-            .saturating_add(front.bytes());
+            .saturating_sub(old_file_bytes)
+            .saturating_add(new_file_bytes);
         if projected > self.limits.max_retained_logical_bytes {
             return self.install_rejected(path, IndexRejection::RetainedBytesLimit);
         }
@@ -381,6 +434,7 @@ impl SourceBackedWorkspaceIndex {
             revision: old_revision + 1,
             identity,
             names: front,
+            declarations,
             declaration_count: parsed.declarations.len(),
             coverage_uncertain,
         });
