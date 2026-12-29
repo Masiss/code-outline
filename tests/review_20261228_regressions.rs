@@ -1340,3 +1340,80 @@ fn python_chained_destructuring_and_nested_assignment_facts_match_full_and_summa
         );
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn c_family_declaration_name_nodes_are_queryable_and_lossless() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str, &[&str])] = &[
+        (
+            "c-generated",
+            "int value = 1;\nstruct Point { int x; void (*cb)(int); };\nint add(int a) { return a; }\n",
+            &["value", "Point", "x", "cb", "add"],
+        ),
+        (
+            "cpp-generated",
+            "namespace demo::inventory { class Box { public: int value_; void add(int v); }; }\n",
+            &["demo::inventory", "Box", "value_", "add"],
+        ),
+        (
+            "java-generated",
+            "class Repo { int count; void add(int v) {} }\n",
+            &["Repo", "count", "add"],
+        ),
+        (
+            "csharp-generated",
+            "namespace Demo.Inventory;\nclass Store { int count; void Add(int v) {} int Total { get; } }\n",
+            &["Demo.Inventory", "Store", "count", "Add", "Total"],
+        ),
+    ];
+    for (language, source, expected) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        let spec = frontend.spec();
+        let identifier = spec
+            .node_kinds
+            .iter()
+            .find(|kind| kind.name == "identifier")
+            .map(|kind| kind.id)
+            .expect("identifier kind");
+        let name_field = spec
+            .fields
+            .iter()
+            .find(|field| field.name == "name")
+            .map(|field| field.id)
+            .expect("name field");
+        let captures = query(
+            &result.tree,
+            &SyntaxQuery::single(
+                Pattern::node(identifier)
+                    .with_field(name_field)
+                    .with_capture("name"),
+            ),
+        );
+        let names: Vec<&str> = captures
+            .iter()
+            .map(|capture| &source[capture.span.start as usize..capture.span.end as usize])
+            .collect();
+        for expected_name in *expected {
+            assert!(
+                names.contains(expected_name),
+                "{language}: missing name node {expected_name:?}; got {names:?}"
+            );
+        }
+    }
+}

@@ -10,6 +10,7 @@ use crate::engine::budget::ParseBudget;
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TokenFlags};
 use crate::engine::tree::leaf_cache::LeafCache;
 use crate::engine::tree::{GreenChild, GreenNode, GreenToken};
+use crate::span::Span;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -121,6 +122,15 @@ pub(crate) trait StructuralLanguage: Send + Sync {
     fn is_macro_invocation(&self, _token_kind: u16) -> bool {
         false
     }
+    fn declaration_name_spans(
+        &self,
+        _spec: &LanguageSpec,
+        _source: &str,
+        _node: &GreenNode,
+        _base: u32,
+    ) -> Vec<Span> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -157,6 +167,7 @@ pub(super) struct StructuralKinds {
     pub match_arm: Option<NodeKindId>,
     pub macro_invocation: Option<NodeKindId>,
     pub try_expression: Option<NodeKindId>,
+    pub name_field: u16,
 }
 
 fn lookup_kind(spec: &LanguageSpec, name: &str) -> Option<NodeKindId> {
@@ -203,6 +214,11 @@ impl StructuralKinds {
             match_arm: optional(StructuralRole::MatchArm),
             macro_invocation: optional(StructuralRole::MacroInvocation),
             try_expression: optional(StructuralRole::TryExpression),
+            name_field: spec
+                .fields
+                .iter()
+                .find(|field| field.name == "name")
+                .map_or(0, |field| field.id),
         })
     }
 }
@@ -218,11 +234,12 @@ pub(crate) fn transform_tree(
     let Some(kinds) = StructuralKinds::resolve(spec, language) else {
         return node;
     };
-    transform_node(source, &node, base, &kinds, language, budget)
+    transform_node(source, spec, &node, base, &kinds, language, budget)
 }
 
 fn transform_node(
     source: &str,
+    spec: &LanguageSpec,
     node: &Arc<GreenNode>,
     base: u32,
     kinds: &StructuralKinds,
@@ -231,7 +248,7 @@ fn transform_node(
 ) -> Arc<GreenNode> {
     if node.kind == kinds.block
         && let Some(block_children) =
-            transform_block_children(source, &node.children, base, kinds, language, budget)
+            transform_block_children(source, spec, &node.children, base, kinds, language, budget)
     {
         return Arc::new(GreenNode::new(
             node.kind,
@@ -250,7 +267,8 @@ fn transform_node(
                 offset = offset.saturating_add(token.width);
             }
             GreenChild::Node { field, node: child } => {
-                let transformed = transform_node(source, child, offset, kinds, language, budget);
+                let transformed =
+                    transform_node(source, spec, child, offset, kinds, language, budget);
                 if !Arc::ptr_eq(&transformed, child) {
                     changed = true;
                 }
@@ -263,6 +281,23 @@ fn transform_node(
             }
         }
     }
+    let name_spans = if kinds.name_field != 0 {
+        language.declaration_name_spans(spec, source, node, base)
+    } else {
+        Vec::new()
+    };
+    if !name_spans.is_empty()
+        && let Some(wrapped) = wrap_name_spans(
+            &children,
+            base,
+            &name_spans,
+            kinds.identifier,
+            kinds.name_field,
+        )
+    {
+        children = wrapped;
+        changed = true;
+    }
     if changed {
         Arc::new(GreenNode::new(node.kind, node.width, node.flags, children))
     } else {
@@ -270,8 +305,111 @@ fn transform_node(
     }
 }
 
+fn child_width(child: &GreenChild) -> u32 {
+    match child {
+        GreenChild::Token(token) => token.width,
+        GreenChild::Node { node, .. } => node.width,
+    }
+}
+
+fn wrap_name_spans(
+    children: &[GreenChild],
+    base: u32,
+    spans: &[Span],
+    identifier_kind: NodeKindId,
+    name_field: u16,
+) -> Option<Vec<GreenChild>> {
+    let mut out = Vec::with_capacity(children.len());
+    let mut offset = base;
+    let mut index = 0usize;
+    while index < children.len() {
+        let child = &children[index];
+        let width = child_width(child);
+        let end = offset.saturating_add(width);
+        if let Some(span) = spans
+            .iter()
+            .find(|span| span.start == offset && span.end > span.start)
+        {
+            if let GreenChild::Node { node, .. } = child
+                && node.kind == identifier_kind
+                && span.end == end
+            {
+                out.push(child.clone());
+                index += 1;
+                offset = end;
+                continue;
+            }
+            let mut grouped = Vec::new();
+            let mut cursor = offset;
+            let mut next = index;
+            let mut complete = false;
+            while next < children.len() && cursor < span.end {
+                let part = &children[next];
+                let part_width = child_width(part);
+                grouped.push(part.clone());
+                cursor = cursor.saturating_add(part_width);
+                next += 1;
+                if cursor == span.end {
+                    complete = true;
+                    break;
+                }
+                if cursor > span.end {
+                    break;
+                }
+            }
+            if complete {
+                let node = Arc::new(GreenNode::new(
+                    identifier_kind,
+                    span.end.saturating_sub(span.start),
+                    NodeFlags::NONE,
+                    grouped,
+                ));
+                out.push(GreenChild::Node {
+                    field: name_field,
+                    node,
+                });
+                index = next;
+                offset = cursor;
+                continue;
+            }
+        }
+        if let GreenChild::Node { field, node } = child {
+            let inner: Vec<Span> = spans
+                .iter()
+                .filter(|span| {
+                    span.start >= offset
+                        && span.end <= end
+                        && (span.start > offset || span.end < end)
+                })
+                .cloned()
+                .collect();
+            if !inner.is_empty() {
+                let wrapped = wrap_name_spans(
+                    node.children.as_slice(),
+                    offset,
+                    &inner,
+                    identifier_kind,
+                    name_field,
+                )?;
+                out.push(GreenChild::Node {
+                    field: *field,
+                    node: Arc::new(GreenNode::new(node.kind, node.width, node.flags, wrapped)),
+                });
+                index += 1;
+                offset = end;
+                continue;
+            }
+        }
+        out.push(child.clone());
+        index += 1;
+        offset = end;
+    }
+    Some(out)
+}
+
 fn transform_block_children(
     source: &str,
+    _spec: &LanguageSpec,
     children: &[GreenChild],
     base: u32,
     kinds: &StructuralKinds,

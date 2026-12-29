@@ -171,6 +171,45 @@ fn descend_children(
     Some(())
 }
 
+pub(super) fn node_name_spans(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+) -> Vec<Span> {
+    let Some(kind) = spec.node_name(node.kind) else {
+        return Vec::new();
+    };
+    let tokens = syntax_tokens(spec, source, node, base);
+    let header = header_before_body(&tokens);
+    match kind {
+        "class_declaration"
+        | "interface_declaration"
+        | "enum_declaration"
+        | "record_declaration" => {
+            name_after_keyword(header, &[kind.split('_').next().unwrap_or("class")])
+                .map(|token| token.span)
+                .into_iter()
+                .collect()
+        }
+        "method_declaration" => callable_name(header)
+            .map(|token| token.span)
+            .into_iter()
+            .collect(),
+        "field_declaration" => {
+            let stop = tokens
+                .iter()
+                .position(|token| matches!(token.text, "=" | ";"));
+            let field_header = stop.map_or(tokens.as_slice(), |end| &tokens[..end]);
+            last_identifier_before(field_header, &[])
+                .map(|token| token.span)
+                .into_iter()
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 impl DeclarationLowering for JavaDeclarationLowering {
     fn item_declaration_facts(
         &self,

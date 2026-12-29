@@ -124,6 +124,28 @@ pub(crate) fn callable_name<'a>(header: &[SyntaxToken<'a>]) -> Option<SyntaxToke
         }
     }
     let open = open_paren?;
+    if header.get(open + 1).is_some_and(|token| token.text == "*") {
+        let mut depth = 1i32;
+        let mut close = None;
+        for (index, token) in header.iter().enumerate().skip(open + 1) {
+            match token.text {
+                "(" => depth += 1,
+                ")" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(index);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(close) = close
+            && let Some(name) = last_identifier_before(&header[open + 1..close], &[])
+        {
+            return Some(name);
+        }
+    }
     let mut end = open.checked_sub(1)?;
     if header[end].text == ">" {
         let mut depth = 0i32;

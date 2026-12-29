@@ -31,4 +31,14 @@ impl StructuralLanguage for Language {
     fn supports_ternary(&self) -> bool {
         true
     }
+
+    fn declaration_name_spans(
+        &self,
+        spec: &crate::engine::schema::LanguageSpec,
+        source: &str,
+        node: &crate::engine::tree::GreenNode,
+        base: u32,
+    ) -> Vec<crate::span::Span> {
+        super::declarations::node_name_spans(spec, source, node, base)
+    }
 }

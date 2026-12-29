@@ -463,3 +463,26 @@ Gate B remains **NOT MEASURED/OPEN** because the independent reserve split,
 frozen construct inventory, malformed intact-declaration/location labels,
 recovery comparator dimensions and owner decision on the remaining
 oracle-abstain invalid source are not yet closed. No reserve was consumed.
+
+
+### L2 syntax consolidation: C-family declaration name nodes (2026-12-29)
+
+Clean C/C++/Java/C# declarations now expose their declaration names as schema
+`identifier` nodes with the `name` field, produced by a language-owned
+shared-structural post-pass (C/C++/Java/C# each supply their own name spans;
+function, type/namespace, method and field/property declarations are covered,
+including C/C++ function-pointer declarators and C# qualified namespace paths).
+The pass preserves lossless/schema invariants and token-header lowering remains
+the source of fact classification, ranges and signatures. Shared
+`callable_name` also recognizes `ret (*name)(...)` pointer declarators instead
+of misnaming them after the return type.
+
+Regression `c_family_declaration_name_nodes_are_queryable_and_lossless` verifies
+queryable `identifier`/`name` captures on C/C++/Java/C# and lossless/schema
+validity; existing L2 full/summary and L4 relationship suites retain parity
+(`wave1_l2_conformance` 10, `wave2_vertical_roles` 13). Frozen B receipts remain
+unchanged (`463b94d8...` valid, `1f4edb73...` malformed, `814f1249...`
+incremental). Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-c-family-name-nodes.log` sha256
+`f5c2e74955abac28bb12038395fc49858b90b75fb5adc0734d5006c258904fdd`). Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN.

@@ -184,6 +184,65 @@ fn descend(
     Some(())
 }
 
+pub(super) fn node_name_spans(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+) -> Vec<Span> {
+    let Some(kind) = spec.node_name(node.kind) else {
+        return Vec::new();
+    };
+    let tokens = syntax_tokens(spec, source, node, base);
+    let header = header_tokens(&tokens);
+    match kind {
+        "namespace_declaration" => header
+            .iter()
+            .position(|token| token.text == "namespace")
+            .and_then(|keyword| {
+                let path: Vec<_> = header[keyword + 1..]
+                    .iter()
+                    .copied()
+                    .take_while(|token| !matches!(token.text, "{" | ";"))
+                    .collect();
+                path.first()
+                    .zip(path.last())
+                    .map(|(first, last)| Span::new(first.span.start, last.span.end))
+            })
+            .into_iter()
+            .collect(),
+        "class_declaration"
+        | "struct_declaration"
+        | "interface_declaration"
+        | "enum_declaration"
+        | "record_declaration" => {
+            name_after_keyword(header, &[kind.split('_').next().unwrap_or("class")])
+                .map(|token| token.span)
+                .into_iter()
+                .collect()
+        }
+        "method_declaration" => callable_name(header)
+            .map(|token| token.span)
+            .into_iter()
+            .collect(),
+        "property_declaration" | "field_declaration" => {
+            let stop = if kind == "field_declaration" {
+                header
+                    .iter()
+                    .position(|token| matches!(token.text, "=" | ";"))
+                    .unwrap_or(header.len())
+            } else {
+                header.len()
+            };
+            last_identifier_before(&header[..stop], &[])
+                .map(|token| token.span)
+                .into_iter()
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 impl DeclarationLowering for CSharpDeclarationLowering {
     fn item_declaration_facts(
         &self,

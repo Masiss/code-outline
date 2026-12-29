@@ -210,6 +210,48 @@ fn descend_with_start(
     Some(())
 }
 
+pub(super) fn node_name_spans(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+) -> Vec<Span> {
+    let Some(kind) = spec.node_name(node.kind) else {
+        return Vec::new();
+    };
+    let tokens = syntax_tokens(spec, source, node, base);
+    let header = header_before_body(&tokens);
+    match kind {
+        "namespace_definition" => namespace_name(header).into_iter().collect(),
+        "struct_specifier" | "union_specifier" | "class_specifier" | "enum_specifier" => {
+            let keyword = kind.split('_').next().unwrap_or("class");
+            name_after_keyword(header, &[keyword])
+                .map(|token| token.span)
+                .into_iter()
+                .collect()
+        }
+        "function_definition" | "function_declaration" => callable_name(header)
+            .map(|token| token.span)
+            .into_iter()
+            .collect(),
+        "using_declaration" => name_after_keyword(header, &["using"])
+            .map(|token| token.span)
+            .into_iter()
+            .collect(),
+        "declaration" => {
+            let stop = tokens
+                .iter()
+                .position(|token| matches!(token.text, "=" | ";"));
+            let names_header = stop.map_or(tokens.as_slice(), |end| &tokens[..end]);
+            shared_declarator_names(names_header)
+                .into_iter()
+                .map(|name| name.span)
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 impl DeclarationLowering for CppDeclarationLowering {
     fn item_declaration_facts(
         &self,

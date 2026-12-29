@@ -5286,3 +5286,17 @@ reserve, labels/oracle config and owner decision on invalid oracle-abstain
 `VisualPng.c`; no reserve consumed. Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-c-conditional-at.log` sha256
 `b7233f73ea914ddbf3e9e05b498c5ebdc59d450c039aa515b189547149c20a3e`).
+
+
+### Wave 8 C-family declaration name-node consolidation (2026-12-29)
+
+Shared structural pass now wraps clean C/C++/Java/C# declaration names into
+schema identifier nodes with the name field using language-owned name spans;
+callable_name handles C/C++ function-pointer declarators (`ret (*name)(...)`).
+Existing token-header lowering stays authoritative for fact kinds/ranges/
+signatures; full/summary and L4 relationship suites retain parity. Frozen B
+receipts unchanged (valid `463b94d8...`, malformed `1f4edb73...`, incremental
+`814f1249...`). Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-c-family-name-nodes.log` sha256
+`f5c2e74955abac28bb12038395fc49858b90b75fb5adc0734d5006c258904fdd`). No formal
+B/C/D/E/F/G PASS.
