@@ -455,20 +455,7 @@ fn transform_block_children(
     let start = base as usize;
     let end = start.checked_add(width as usize)?;
     let block_source = source.get(start..end)?;
-    let mut first = 0xcbf2_9ce4_8422_2325u64;
-    let mut second = 0x9e37_79b9_7f4a_7c15u64;
-    for byte in block_source.as_bytes() {
-        first ^= u64::from(*byte);
-        first = first.wrapping_mul(0x0000_0100_0000_01b3);
-        second = second
-            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-            .wrapping_add(u64::from(*byte));
-    }
-    let key = StructuralBlockKey {
-        bytes: width,
-        first,
-        second,
-    };
+    let key = StructuralBlockKey::for_source(width, block_source.as_bytes());
     if let Some(cached) = budget.structural_block_cache_get(&key) {
         return Some(cached);
     }

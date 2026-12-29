@@ -5,6 +5,7 @@
 use super::lexer::JAVALexerLanguage;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
+use crate::engine::frontends::shared::decl_header::syntax_header_tokens;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
     SyntaxToken, braced_body_tokens, callable_name, declaration_fact, enum_member_facts,
@@ -180,7 +181,11 @@ pub(super) fn node_name_spans(
     let Some(kind) = spec.node_name(node.kind) else {
         return Vec::new();
     };
-    let tokens = syntax_tokens(spec, source, node, base);
+    let tokens = if kind == "enum_declaration" {
+        syntax_tokens(spec, source, node, base)
+    } else {
+        syntax_header_tokens(spec, source, node, base)
+    };
     let header = header_before_body(&tokens);
     match kind {
         "class_declaration"

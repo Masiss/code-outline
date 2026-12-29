@@ -987,17 +987,23 @@ reverted per frozen criteria. Receipt:
   44/120 exposed Go files previously bypassed localization), reuses unchanged
   recovered/error prefix/suffix items when diagnostics remain attributable, and
   treats strategy diagnostics as half-open over the reparsed region. Exposed
-  `b` Gate E final incremental p50/p95 ratios: C 0.97/0.57, C++ 0.91/0.51, C#
-  1.51/4.03, Go 1.66/6.96, Java 2.46/4.41, JS 0.86/8.69, Python 0.38/0.55,
-  Rust 0.96/1.11, Svelte 0.21/0.21, TS 0.44/0.48, Vue 0.48/0.51, with fresh
+  `b` Gate E final incremental p50/p95 ratios: C 0.99/0.57, C++ 0.90/0.46, C#
+  1.37/3.50, Go 1.66/6.78, Java 2.27/3.72, JS 0.84/5.85, Python 0.36/0.53,
+  Rust 0.91/1.02, Svelte 0.21/0.19, TS 0.41/0.45, Vue 0.48/0.49, with fresh
   equivalence 600/600 all languages (receipt
   `.cache/review-gate-e-compare-b-final.json` sha256
-  `c9e290f2e389d8d37c37b4eb3b2297062fa6fe8a6440b7564b2500426927e1b1`).
+  `c0838034ddbadbaf0bc8624a345ff10cb3ad4d048bc87c17f2646fa52de1559f`).
   Incremental fallback counts dropped on C 9→6, C# 55→43, Go 72→16, Java
   12→6, Rust 44→38, TS 125→123 while Go incremental p50 improved 90.9→53.8 us
   and p95 3393→1163 us. Go session checkpoints remained disabled: localized
   reuse plus checkpoint overhead was measured slower than localized-only on
-  the exposed corpus.
+  the exposed corpus. Further shared structural fast paths: declaration name
+  spans use header-only token traversal stopping at body/initializer
+  boundaries (full traversal retained for enum members and C aggregate
+  trailing declarators); schema kind/field/token lookups use direct-index or
+  binary-search fast paths with linear fallback; block content hashing mixes
+  8-byte chunks. Full-parse p50 ratios improved to 0.07–0.57 and incremental
+  C#/Java p50 ratios improved to 1.37/2.27 with 600/600 fresh equivalence.
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

@@ -7,6 +7,8 @@ pub mod decl_common;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod decl_cpp;
 #[cfg(feature = "grammar-dev")]
+pub(crate) mod decl_header;
+#[cfg(feature = "grammar-dev")]
 pub(crate) mod decl_lowering;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod decl_scan;

@@ -196,6 +196,12 @@ pub struct LanguageSpec {
 impl LanguageSpec {
     #[must_use]
     pub fn node_name(&self, id: NodeKindId) -> Option<&'static str> {
+        if let Some(index) = id.checked_sub(1)
+            && let Some(kind) = self.node_kinds.get(index as usize)
+            && kind.id == id
+        {
+            return Some(kind.name);
+        }
         self.node_kinds
             .iter()
             .find(|kind| kind.id == id)
@@ -207,6 +213,12 @@ impl LanguageSpec {
         if id == 0 {
             return Some("");
         }
+        if let Some(index) = id.checked_sub(1)
+            && let Some(field) = self.fields.get(index as usize)
+            && field.id == id
+        {
+            return Some(field.name);
+        }
         self.fields
             .iter()
             .find(|field| field.id == id)
@@ -215,6 +227,9 @@ impl LanguageSpec {
 
     #[must_use]
     pub fn token_name(&self, id: TokenKindId) -> Option<&'static str> {
+        if let Ok(index) = self.token_kinds.binary_search_by_key(&id, |token| token.id) {
+            return Some(self.token_kinds[index].name);
+        }
         self.token_kinds
             .iter()
             .find(|token| token.id == id)
@@ -223,6 +238,9 @@ impl LanguageSpec {
 
     #[must_use]
     pub fn is_trivia_token(&self, id: TokenKindId) -> bool {
+        if let Ok(index) = self.token_kinds.binary_search_by_key(&id, |token| token.id) {
+            return self.token_kinds[index].is_trivia;
+        }
         self.token_kinds
             .iter()
             .find(|token| token.id == id)

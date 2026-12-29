@@ -3,6 +3,7 @@
 use super::lexer::CLexerLanguage;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
+use crate::engine::frontends::shared::decl_header::syntax_header_tokens;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
 use crate::engine::frontends::shared::decl_tokens::{
     SyntaxToken, braced_body_tokens, callable_name, declaration_fact,
@@ -245,7 +246,12 @@ pub(super) fn node_name_spans(
     let Some(kind) = spec.node_name(node.kind) else {
         return Vec::new();
     };
-    let tokens = syntax_tokens(spec, source, node, base);
+    let tokens = match kind {
+        "struct_specifier" | "union_specifier" | "enum_specifier" => {
+            syntax_tokens(spec, source, node, base)
+        }
+        _ => syntax_header_tokens(spec, source, node, base),
+    };
     let header = header_before_body(&tokens);
     match kind {
         "function_definition" | "function_declaration" | "macro_call" => callable_name(header)

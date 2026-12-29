@@ -18,6 +18,35 @@ pub(crate) struct StructuralBlockKey {
     pub(crate) second: u64,
 }
 
+impl StructuralBlockKey {
+    pub(crate) fn for_source(bytes: u32, source: &[u8]) -> Self {
+        let mut first = 0xcbf2_9ce4_8422_2325u64 ^ source.len() as u64;
+        let mut second = 0x9e37_79b9_7f4a_7c15u64.wrapping_add(source.len() as u64);
+        let (chunks, remainder) = source.as_chunks::<8>();
+        for chunk in chunks {
+            let value = u64::from_le_bytes(*chunk);
+            first = first
+                .wrapping_add(value)
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .rotate_left(27);
+            second ^= value;
+            second = second.wrapping_mul(0xbf58_476d_1ce4_e5b9).rotate_left(31);
+        }
+        for byte in remainder {
+            first ^= u64::from(*byte);
+            first = first.wrapping_mul(0x0000_0100_0000_01b3);
+            second = second
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(u64::from(*byte));
+        }
+        Self {
+            bytes,
+            first,
+            second,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct CachedBlock {
     children: Arc<[GreenChild]>,

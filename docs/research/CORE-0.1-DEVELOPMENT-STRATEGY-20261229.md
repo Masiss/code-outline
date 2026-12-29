@@ -1018,3 +1018,52 @@ reparsing:
   identifier-query equivalence coverage; formal memory/recovery methodology;
   independent Gate D labels; fresh disjoint formal reserve validation/run for
   B–G.
+
+### 2026-12-30 — Shared structural header/schema lookup fast paths
+
+- Added `decl_header::syntax_header_tokens`, stopping declaration name-token
+  traversal at the first top-level `{`, `=>`, or `;` instead of flattening
+  entire class/method bodies. C#/Java/C++/C node-name spans now use header
+  tokens except enum bodies and C aggregate trailing declarators, which retain
+  full views. Structural block content hashing now mixes 8-byte chunks while
+  preserving the 128-bit session-local key.
+- Added direct-index fast paths for node/field names and binary-search fast
+  paths for token names/trivia with conservative linear fallback, preserving
+  correctness for arbitrary/non-canonical specs. This removed repeated linear
+  schema scans from structural transformation and token mapping.
+- Exposed `b` Gate E final incremental p50/p95 ratios: C 0.99/0.57, C++ 0.90/
+  0.46, C# 1.37/3.50, Go 1.66/6.78, Java 2.27/3.72, JS 0.84/5.85, Python
+  0.36/0.53, Rust 0.91/1.02, Svelte 0.21/0.19, TS 0.41/0.45, Vue 0.48/0.49;
+  full-parse p50/p95 0.07–0.57/0.08–0.58. C#/Java incremental p50 improved
+  from 1.51/2.46 to 1.37/2.27; all 11 languages remain 600/600 fresh
+  equivalent. Identifier-query exact equivalence remains 0–6/120 files per
+  language; malformed detection unchanged (Core 60/60 vs Tree-sitter Go 58/60,
+  Python 57/60, Svelte 31/60, Vue 30/60); retained-tree peak-delta memory ratios
+  0.083–0.481.
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2, local TMPDIR) exits 0; receipt
+  `.cache/review-vertical-check-stage20.log` sha256
+  `a21f84a2c9a57130e566687146b2d38a3858209924379575e84ab87cd1bf1e02`.
+  Receipts: Gate E core `.cache/review-gate-e-core-b-final.json` sha256
+  `b5297c4de09e9551a836692fef99ba5c043b6b96268bbcdad5495ba3bdd7a6db`,
+  compare `.cache/review-gate-e-compare-b-final.json` sha256
+  `c0838034ddbadbaf0bc8624a345ff10cb3ad4d048bc87c17f2646fa52de1559f`,
+  memory `.cache/review-gate-e-memory-b-final.json` sha256
+  `f188566bce10e7821b253186c3108f03563324997411018f8bec5560ffbfc660`;
+  Gate B incremental remains 600/600 at
+  `.cache/review-gate-b-incremental-b-final.json` sha256
+  `ce48940468bd8c173b81117ad79801986bd9df3e94dd878033af12ecbfd354f0`
+  (evaluation `f18783b620c43db41051b7b493d6b626e3e87a382b49d63394a4de359b44e6e0`);
+  vertical probes parity-clean (`.cache/review-vertical-probe-final.json` sha256
+  `634e012372711e7d10d4fd42599058e3cb1a81f65f49350d71386dd3b25c7e45`,
+  `.cache/review-vertical-workflow-probe-final.json` sha256
+  `05088889d6ae7c165f51b90b4b2e4cb609442d28e16f54776f811e488ebf8c26`);
+  helper protocol 48/48 both profiles (`.cache/review-vertical-helper-default-final.log`
+  sha256 `a8b306ceb5610fe9e64b378962131ed98b249ae0d6eaf4af9a4bd67ae1fe3e56`,
+  `.cache/review-vertical-helper-grammar-final.log` sha256
+  `031b8dc083c78e70d50fda5d2248a9d57d6b28ffaf7401c9caaa568d87c40f92`);
+  qualification tooling self-tests PASS.
+- Remaining open: incremental latency still above Tree-sitter for C#/Go/Java;
+  identifier-query equivalence coverage; formal memory/recovery methodology;
+  independent Gate D labels; fresh disjoint formal reserve validation/run for
+  B–G.
