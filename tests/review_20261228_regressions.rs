@@ -1764,3 +1764,68 @@ fn c_prepended_broken_header_salvages_body_and_localizes_error() {
         .collect();
     assert!(names.contains(&"ok"), "{names:?}");
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_multi_token_postfix_operators() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str, &[&str])] = &[
+        (
+            "c-generated",
+            "struct S { int x; }; void g(struct S *s); int f(struct S *s) { s->x++; g(s); s->x = s->x + 1; return s->x; }\n",
+            &["member_expression", "call_expression", "unary_expression"],
+        ),
+        (
+            "cpp-generated",
+            "namespace N { int g(); } struct S { int x; }; int f(S *s) { s->x++; N::g(); return s->x; }\n",
+            &["member_expression", "call_expression", "unary_expression"],
+        ),
+        (
+            "java-generated",
+            "class A { int f(java.util.List<String> xs) { xs.get(0).length(); return xs.size(); } }\n",
+            &["call_expression", "member_expression"],
+        ),
+        (
+            "csharp-generated",
+            "class A { int F(int[] xs) { return xs.Length; } }\n",
+            &["member_expression"],
+        ),
+        (
+            "rust-generated",
+            "fn f(x: i32) -> i32 { x.max(1) }\n",
+            &["field_expression"],
+        ),
+    ];
+    for (language, source, expected) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        for name in *expected {
+            let kind = frontend
+                .spec()
+                .node_kinds
+                .iter()
+                .find(|kind| kind.name == *name)
+                .unwrap_or_else(|| panic!("{language}: missing node kind {name}"))
+                .id;
+            let captures = query(
+                &result.tree,
+                &SyntaxQuery::single(Pattern::node(kind).with_capture("node")),
+            );
+            assert!(!captures.is_empty(), "{language}: expected {name}");
+        }
+    }
+}

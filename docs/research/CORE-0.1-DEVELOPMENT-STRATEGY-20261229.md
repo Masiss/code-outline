@@ -1,0 +1,102 @@
+# Core 0.1 development strategy (2026-12-29)
+
+**Type:** living, evidence-updated strategy record (non-normative). Product
+contracts remain owned by [PRODUCT.md](../../PRODUCT.md),
+[DESIGN.md](../../DESIGN.md) and [ARCHITECTURE.md](../../ARCHITECTURE.md);
+execution rules live in [AGENTS.md](../../AGENTS.md).
+
+## 1. Actual maturity snapshot
+
+- L1/L2 and the lossless immutable tree are broadly usable: exposed validation
+  split (`reserve-qual`) is 120/120 valid, 60/60 malformed-detected, 600/600
+  incremental per language, with all mandatory targets still unchanged.
+- Structural body depth is uneven below the block layer. Exposed audit of
+  nonempty brace-language blocks: C 1859 blocks/0 unstructured, Java 1274/0,
+  C# 981/0, C++ 1990/6, Rust 1960/6. Most remaining gaps are not block parsing
+  but unsupported inner expressions/statements: raw expression/local-declaration
+  ratio in exposed corpus is C 2485/3205, C++ 3055/3430, Java 397/1055, C#
+  760/1170, Rust 889/1968 (some raw declarations are naturally initializer-free;
+  the ratio is a prioritization signal, not a pass/fail metric).
+- Common structural expression blockers observed in real code: multi-token
+  punctuation recognition in postfix chains (`::`, `->`, `?.`, `++`, `--`),
+  casts/type arguments/template arguments, lambdas/closures, initializer and
+  struct literals, and expression-bodied members (notably C#).
+- L2 declaration facts are strong on exposed valid inputs but recovery
+  declaration precision/recall still has language gaps (especially JavaScript
+  recall, C/C++/Python precision). Gate B formal reserve remains unconsumed.
+- Gate C/D/E/F/G implementation/qualification is still largely absent or
+  pending; Gate F loader and L3/L4 vertical consolidation are not mature.
+- Verification is expensive: full canonical gate is multi-feature and includes
+  release grammar qualification; keep inner-loop targeted and reserve formal
+  runs for immature-risk points.
+
+## 2. Strategy (leverage-first, evidence-adjusted)
+
+1. **Structural depth with language-owned roles (current top priority).**
+   Extend the shared expression/statement shape engine where one improvement
+   unlocks many real files (`op()`-based postfix operators, casts, type/template
+   arguments, lambdas, initializer/struct literals, expression-bodied members).
+   Keep behavior lossless and source-role-owned per frontend; prefer schema
+   kinds/roles that serve queries/facts over raw token passthrough. Track raw
+   statement ratio and unstructured block count before/after on exposed corpora.
+2. **Consolidate L1-L4 paths instead of duplicating language knowledge.**
+   Structural roles should feed queries/facts/relationships where vertical
+   capability needs them; move remaining per-language declaration/member/body
+   scans into shared mechanisms only when semantics are truly common. Remove
+   obsolete duplicated paths once parity evidence exists.
+3. **Evaluate shared structural post-pass architecture on measured cost.**
+   Keep it while it wins on correctness/coverage/runtime/maintenance. Split or
+   replace any all-or-nothing or language-branching hotspot when profiling or
+   repeated gaps show systemic cost; do not add fixture-specific heuristics.
+4. **Vertical capability and qualification readiness in parallel.**
+   Implement missing L3/L4/relationship and package-loader capabilities needed
+   for Core 0.1, then build gate harnesses that measure those capabilities.
+   Qualification validates the result; it does not dictate implementation order.
+   Freeze/run final reserve only when implementation and tooling are stable.
+5. **Keep verification proportional.** Targeted tests/probes and focused clippy
+   for each change; canonical gate at meaningful checkpoints; formal reserve
+   runs once per frozen scope; preserve raw receipts in `.cache/`.
+
+## 3. Non-goals / guardrails
+
+- Do not weaken product contracts, mandatory targets, budgets/accounting,
+  lossless/fresh equivalence, or reserve independence.
+- Do not accumulate language-specific heuristics for corpus mismatches; fix
+  shared causes and add generalized regressions.
+- Do not claim PASS from exposed validation splits or regenerate/freeze formal
+  reserve evidence after viewing results without a disjoint confirmation split.
+- Do not merge to main, push, or publish release without owner authorization.
+
+## 4. Review triggers
+
+Re-evaluate this strategy when: a structural slice no longer moves exposed
+raw/block metrics materially; a shared abstraction needs more language-specific
+branches than it removes; profiling shows structural/pass cost dominating parse
+time/memory; or a vertical capability requires changing representation/contract
+boundaries.
+
+## 5. Slice log
+
+### 2026-12-29 — Slice 1: multi-token postfix operator recognition
+
+Evidence from exposed reserve-qual audit showed split punctuation tokens in
+postfix chains (`::`, `->`, `?.`, `++`, `--`) caused whole expressions to fall
+back to raw-local-declaration shape even when the block itself was structured.
+Recognizing postfix operators through the shared operator reader (rather than
+raw first-token text equality) removed a large shared expression-depth blocker:
+exposed structured statement/raw counts changed C 3205/2485→1998/1509, C++
+3430/3055→2098/1673 and Java 1055/397→974/314 (audit counts include legitimate
+initializer-free declarations and blocks; used as directional evidence, not a
+qualification metric). Added generalized regression
+`structural_body_pass_structures_multi_token_postfix_operators` across C/C++/
+Java/C#/Rust.
+
+Next leverage candidates in this strategy: cast/type-argument expressions,
+lambda/closure expressions, initializer/struct literals, expression-bodied
+members, then consolidation of structural roles into queries/facts/vertical
+capabilities. Re-evaluate after the next slice against the same exposed audit
+and canonical tests.
+
+Slice 1 canonical verification: `tools/check.sh` (with `CARGO_BUILD_JOBS=1`)
+exits 0; receipt `.cache/wave8/tools-check-struct-postfix.log` sha256
+`1e4c50abbb30ba59c5dca3eb32a8f2807b2201083cd5b324689631133aa45fdd`.

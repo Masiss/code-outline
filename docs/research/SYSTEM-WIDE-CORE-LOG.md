@@ -5488,3 +5488,15 @@ Svelte 220/241 recall precision 0.97, Vue 166/173 precision 0.95 and JS 261/339
 precision 0.77 with C/C++/C#/Go/Java/Python/Rust/TS unchanged or slightly
 better; valid/detection/incremental/localization remain 100%. Gate B remains
 OPEN on residual declaration dimensions; reserve-formal is unconsumed.
+
+### Strategy-driven development kickoff and structural postfix slice (2026-12-29)
+
+Added living strategy record `CORE-0.1-DEVELOPMENT-STRATEGY-20261229.md`
+(maturity snapshot, bottlenecks, leverage order, review triggers) and recorded
+the strategy-maintenance rule in AGENTS.md; gates still confirm results,
+not prescribe roadmap order. First implementation slice fixed shared structural
+postfix parsing to use the operator reader for split multi-token postfix
+operators (`::`, `->`, `?.`, `++`, `--`), improving exposed structured/raw
+statement counts for C/C++/Java with a generalized cross-language regression.
+Next strategy candidates: casts/type arguments, lambdas/closures, initializer/
+struct literals, expression-bodied members, and vertical consolidation.

@@ -193,44 +193,48 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
     fn parse_postfix(&mut self) -> Option<Ast> {
         let mut expression = self.parse_primary()?;
         loop {
-            match self.text() {
-                Some("(") => {
-                    let open = self.pos;
-                    let close = self.parser.find_matching(open, "(", ")")?;
-                    if close >= self.hi {
-                        return None;
-                    }
-                    let start_flat = expression.start_flat;
-                    let mut children = vec![expression];
-                    children.extend(self.parser.parse_comma_list(open + 1, close)?);
-                    let end_flat = self.parser.syntax[close].flat;
-                    expression = self.parser.ast_from_flat(
-                        self.parser.kinds.call_expression,
-                        start_flat,
-                        end_flat,
-                        children,
-                    );
-                    self.pos = close + 1;
+            if self.text() == Some("(") {
+                let open = self.pos;
+                let close = self.parser.find_matching(open, "(", ")")?;
+                if close >= self.hi {
+                    return None;
                 }
-                Some("[") => {
-                    let open = self.pos;
-                    let close = self.parser.find_matching(open, "[", "]")?;
-                    if close >= self.hi {
-                        return None;
-                    }
-                    let index = self.parser.parse_expr_exact(open + 1, close)?;
-                    let end_flat = self.parser.syntax[close].flat;
-                    let start_flat = expression.start_flat;
-                    expression = self.parser.ast_from_flat(
-                        self.parser.kinds.index_expression,
-                        start_flat,
-                        end_flat,
-                        vec![expression, index],
-                    );
-                    self.pos = close + 1;
+                let start_flat = expression.start_flat;
+                let mut children = vec![expression];
+                children.extend(self.parser.parse_comma_list(open + 1, close)?);
+                let end_flat = self.parser.syntax[close].flat;
+                expression = self.parser.ast_from_flat(
+                    self.parser.kinds.call_expression,
+                    start_flat,
+                    end_flat,
+                    children,
+                );
+                self.pos = close + 1;
+                continue;
+            }
+            if self.text() == Some("[") {
+                let open = self.pos;
+                let close = self.parser.find_matching(open, "[", "]")?;
+                if close >= self.hi {
+                    return None;
                 }
-                Some(".") | Some("->") | Some("::") | Some("?.") => {
-                    let (_, consumed) = self.op()?;
+                let index = self.parser.parse_expr_exact(open + 1, close)?;
+                let end_flat = self.parser.syntax[close].flat;
+                let start_flat = expression.start_flat;
+                expression = self.parser.ast_from_flat(
+                    self.parser.kinds.index_expression,
+                    start_flat,
+                    end_flat,
+                    vec![expression, index],
+                );
+                self.pos = close + 1;
+                continue;
+            }
+            let Some((operator, consumed)) = self.op() else {
+                break;
+            };
+            match operator {
+                "." | "->" | "::" | "?." => {
                     self.pos += consumed;
                     let property = self.parse_primary()?;
                     let end_flat = property.end_flat;
@@ -242,8 +246,7 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
                         vec![expression, property],
                     );
                 }
-                Some("++") | Some("--") => {
-                    let (_, consumed) = self.op()?;
+                "++" | "--" => {
                     let end_flat = self.parser.syntax[self.pos + consumed - 1].flat;
                     let start_flat = expression.start_flat;
                     expression = self.parser.ast_from_flat(
@@ -254,7 +257,7 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
                     );
                     self.pos += consumed;
                 }
-                Some("?") if !self.parser.language.supports_ternary() => {
+                "?" if !self.parser.language.supports_ternary() => {
                     let end_flat = self.parser.syntax[self.pos].flat;
                     let start_flat = expression.start_flat;
                     let kind = self

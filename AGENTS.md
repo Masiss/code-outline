@@ -139,9 +139,11 @@ process:
   thresholds, choose technical details, sequences of work, and decisions; record
   rationale in dated records and continue until the goal is complete or a real
   external blocker remains. Do not pause for routine approval or stop after each
-  checkpoint. Escalate only contract/source conflicts, scope or gate changes,
-  irreversible/high-risk actions, or owner-only blockers. Never self-authorize
-  weaker targets, gates, or contracts.
+  checkpoint. Maintain one concise, evidence-updated development strategy record
+  (actual maturity, bottlenecks, leverage order, review triggers); gates confirm
+  results and do not prescribe roadmap order. Escalate only contract/source
+  conflicts, scope or gate changes, irreversible/high-risk actions, or
+  owner-only blockers. Never self-authorize weaker targets, gates, or contracts.
 - **Research freedom and consolidation.** Use long-lived research branches for
   exploration, keep experimental code hidden/feature-gated, and consolidate
   deliberately. Evidence-based architectural decisions require a recorded
