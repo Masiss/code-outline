@@ -25,6 +25,11 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   extracted independently and owner acceptance of the matching rule remains
   part of formal qualification. Run only on the intended exposed/reserve split
   directory; reserve manifests are never touched by default.
+- `gate_c_labels.py seed-l2 <manifest-dir> --out <file>` derives deterministic
+  unreviewed L2 declaration positive/negative seed cases from the pinned
+  Tree-sitter AST extractor (up to 150 per polarity per language, no DS output);
+  `validate <labels-file>` checks schema/counts/unique ids and requires
+  `formal_status = NOT_MEASURED`. L3/L4 tiers remain explicitly NOT_MEASURED.
 - `HOLDOUT-SOURCES.json` is the frozen acquisition lock: 44 projects, 4 per
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.

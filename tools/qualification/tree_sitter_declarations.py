@@ -206,6 +206,50 @@ class TreeSitterDeclarations:
                 return nested
         return None
 
+    def extract_identifiers(self, language: str, data: bytes) -> list[dict]:
+        if language in ("vue", "svelte"):
+            labels = []
+            for match in VUE_SCRIPT_RE.finditer(data):
+                script_start = match.start(1)
+                payload = match.group(1)
+                if not payload.strip():
+                    continue
+                script_labels = self.extract_identifiers("typescript", payload)
+                for item in script_labels:
+                    item["start"] += script_start
+                    item["end"] += script_start
+                    item["region"] = "script"
+                    labels.append(item)
+            return labels
+        grammar_key = LANG_CONFIG[language][2]
+        parser, tree, root = self._parse(grammar_key, data)
+        out: list[dict] = []
+        try:
+            stack = [(root, 0)]
+            while stack:
+                node, depth = stack.pop()
+                if depth > 512:
+                    continue
+                node_type = self._node_type(node)
+                if node_type.endswith("identifier"):
+                    text = self._node_text(data, node)
+                    if text:
+                        out.append(
+                            {
+                                "name": text,
+                                "start": int(self.lib.ts_node_start_byte(node)),
+                                "end": int(self.lib.ts_node_end_byte(node)),
+                            }
+                        )
+                count = self.lib.ts_node_child_count(node)
+                for index in range(count):
+                    stack.append((self.lib.ts_node_child(node, index), depth + 1))
+        finally:
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+        out.sort(key=lambda item: (item["start"], item["end"], item["name"]))
+        return out
+
     def extract_declarations(self, language: str, data: bytes) -> list[dict]:
         if language in ("vue", "svelte"):
             labels = []

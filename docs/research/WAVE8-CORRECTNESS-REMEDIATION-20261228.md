@@ -561,3 +561,19 @@ Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-csharp-delegate.log` sha256
 `7787f63e359987d6c8e1513c8faa5de9b1f5fa7e39e91dfd2b1aa568dbf7086f`). Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN; reserve absent/untouched.
+
+
+### Gate C L2 declaration seed-label harness (2026-12-29)
+
+Added `tools/qualification/gate_c_labels.py` (`seed-l2`/`validate`) and
+`extract_identifiers` in the pinned Tree-sitter declaration extractor. It emits
+deterministic independent L2 positive declaration cases and negative
+non-declaration identifier cases (up to 150 per polarity per language) without
+reading DS output or touching the reserve; every case is marked
+`unreviewed_seed_not_formal`, `tiers.L3/L4 = NOT_MEASURED` and
+`formal_status = NOT_MEASURED`. Exposed seed output
+`.cache/wave8/labels/gate-c-l2-seed.json` sha256
+`282634d9ebe9ee079a30a029d5a27ec04472081819dad61edb25abbad8c2bcf4` (repeat
+seed produced identical hash), validates with 150/150 per language. Formal
+Gate C remains NOT MEASURED/OPEN pending owner taxonomy/review, independent
+L3/L4 cases and an owner-approved reserve split. No formal B/C/D/E/F/G PASS.

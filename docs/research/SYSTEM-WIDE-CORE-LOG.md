@@ -5351,3 +5351,14 @@ regression added. Frozen B receipts unchanged (valid `463b94d8...`, malformed
 (receipt `.cache/wave8/tools-check-csharp-delegate.log` sha256
 `7787f63e359987d6c8e1513c8faa5de9b1f5fa7e39e91dfd2b1aa568dbf7086f`). No formal
 B/C/D/E/F/G PASS; reserve untouched.
+
+
+### Wave 8 Gate C L2 seed-label harness (2026-12-29)
+
+`tools/qualification/gate_c_labels.py` seeds deterministic unreviewed L2
+declaration/identifier cases from pinned Tree-sitter ASTs (150 positive + 150
+negative per language), validates schema/counts and enforces
+`formal_status=NOT_MEASURED`; L3/L4 tiers remain NOT_MEASURED. Exposed output
+`.cache/wave8/labels/gate-c-l2-seed.json` sha256
+`282634d9ebe9ee079a30a029d5a27ec04472081819dad61edb25abbad8c2bcf4` (repeat
+identical), reserve untouched. No formal B/C/D/E/F/G PASS.
