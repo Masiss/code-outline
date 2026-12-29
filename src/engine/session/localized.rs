@@ -19,7 +19,8 @@ use crate::engine::reuse::{ReuseCandidates, ReuseUnitKind};
 use crate::engine::schema::NodeFlags;
 use crate::engine::session::IncrementalSession;
 use crate::engine::session::raw_tokens::{
-    child_raw_token_count, child_token_count, consumed_width, raw_token_count_node, shift_span,
+    child_raw_token_count, child_token_count, consumed_width, filter_region_lexed_diagnostics,
+    raw_token_count_node, shift_span,
 };
 use crate::engine::session::reuse_collector::ReuseCollector;
 use crate::engine::session_state::SessionParseState;
@@ -217,8 +218,7 @@ impl IncrementalSession {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return None;
         }
-        if !lexed_diagnostics.is_empty()
-            || !matches!(self.status, ParseStatus::Complete | ParseStatus::Recovered)
+        if !matches!(self.status, ParseStatus::Complete | ParseStatus::Recovered)
             || !self.ambiguity_forests.is_empty()
         {
             return None;
@@ -448,6 +448,11 @@ impl IncrementalSession {
         }
         let new_region_start_byte = consumed_width(new_tokens, new_parse_start);
         let new_region_end_byte = consumed_width(new_tokens, new_parse_end);
+        let region_lexed_diagnostics = filter_region_lexed_diagnostics(
+            lexed_diagnostics,
+            new_region_start_byte,
+            new_region_end_byte,
+        )?;
 
         let mut diagnostics: Vec<CoreDiagnostic> = Vec::new();
         let mut opaque_regions: Vec<OpaqueRegion> = Vec::new();
@@ -461,17 +466,16 @@ impl IncrementalSession {
                 diagnostics.push(shifted);
             } else if diagnostic.span.start >= old_region_start_byte
                 && diagnostic.span.end <= old_region_end_byte
-                && diagnostic.span.end > edit.start
-                && diagnostic.span.start < edit.end
+                && (frontend.localized_region_owns_diagnostics()
+                    || (diagnostic.span.end > edit.start && diagnostic.span.start < edit.end))
             {
-                // The edit replaced this old diagnostic's source; fresh
-                // region diagnostics own that range.
+                // The edit replaced this diagnostic, or the frontend guarantees
+                // its whole reparsed region regenerates diagnostics.
                 continue;
             } else {
-                // A diagnostic inside the reparsed region but outside the
-                // edited bytes, or straddling a reused/reparsed boundary,
-                // cannot be attributed safely; let the conservative driver
-                // reproduce full fresh diagnostics.
+                // A diagnostic straddling a reused/reparsed boundary cannot be
+                // attributed safely; let the conservative driver reproduce
+                // full fresh diagnostics.
                 return None;
             }
         }
@@ -501,6 +505,7 @@ impl IncrementalSession {
             &self.structural_cache,
             state,
         )?;
+        diagnostics.extend(region_lexed_diagnostics);
         diagnostics.extend(region.diagnostics.iter().copied());
         if !diagnostics.is_empty() || carried_recovered {
             // Status reflects carried diagnostics/recovered prefix/suffix

@@ -5,6 +5,7 @@
 //! lossless token stream. Localized reconstruction needs raw token ranges; these
 //! helpers recover positive-width leaf counts when the tree is raw-incompatible.
 
+use crate::engine::diagnostics::CoreDiagnostic;
 use crate::engine::lex::LosslessToken;
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
@@ -58,4 +59,22 @@ pub(super) fn shift_span(span: Span, delta: i64) -> Option<Span> {
         return None;
     }
     Some(Span::new(start as u32, end as u32))
+}
+
+pub(super) fn filter_region_lexed_diagnostics(
+    diagnostics: &[CoreDiagnostic],
+    start: u32,
+    end: u32,
+) -> Option<Vec<CoreDiagnostic>> {
+    let mut out = Vec::with_capacity(diagnostics.len());
+    for diagnostic in diagnostics {
+        if diagnostic.span.start < start
+            || diagnostic.span.end > end
+            || diagnostic.span.start >= end
+        {
+            return None;
+        }
+        out.push(*diagnostic);
+    }
+    Some(out)
 }

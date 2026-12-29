@@ -277,8 +277,6 @@ impl IncrementalSession {
         let old_token_count = self.lex_document.lexed.tokens.len();
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
-        let mut document_unchanged = false;
-        let mut parse_tree_invariant = false;
         let mut lex_document_touched = false;
         let (bytes_scanned, segments, mut fallback_reason, converged) = match self
             .frontend
@@ -286,8 +284,6 @@ impl IncrementalSession {
         {
             Ok(Some(appended)) => {
                 reused_old_prefix = Some(appended.old_token_count);
-                document_unchanged = appended.document_unchanged;
-                parse_tree_invariant = appended.parse_tree_invariant;
                 lex_document_touched = true;
                 (
                     appended.bytes_scanned,
@@ -387,7 +383,6 @@ impl IncrementalSession {
             current_lexed_diagnostics.is_empty(),
         );
 
-        let _ = (document_unchanged, parse_tree_invariant);
         let result = {
             let lexed_diagnostics = match replacement_lex_document.as_ref() {
                 Some(document) => document.lexed.diagnostics.as_slice(),
@@ -420,6 +415,9 @@ impl IncrementalSession {
                 state_noted = true;
             }
             let mut local_state = self.parser_state.take();
+            let state_for_localized = (!conservative_reparse)
+                .then_some(local_state.as_mut())
+                .flatten();
             let localized = if fallback_reason.is_none() && !force_fresh {
                 self.try_apply_localized(
                     &edit,
@@ -430,7 +428,7 @@ impl IncrementalSession {
                     bytes_scanned,
                     lexed_diagnostics,
                     cancel,
-                    local_state.as_mut(),
+                    state_for_localized,
                 )
             } else {
                 None

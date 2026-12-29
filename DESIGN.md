@@ -237,7 +237,13 @@ compiler fallback.
   (structural block cache remains wired into the session parse budget); C and
   Go keep localized item reuse because macro/declaration item-driver trees
   differ from whole-document trees on exposed files and Go checkpoint overhead
-  is higher than localized reuse. Structural declaration name spans inspect
+  is higher than localized reuse. Localized reconstruction may carry
+  region-local lexer diagnostics; frontends whose item parsing regenerates all
+  diagnostics in a reparsed region (generated C/C++/Java/C#/Rust/Go) opt into
+  dropping old region-owned diagnostics, while other frontends remain
+  conservative unless the old diagnostic was replaced by the edit. Recovered
+  caretaker edits still accept unchanged package/EOF validation anchors when
+  the edit does not touch them. Structural declaration name spans inspect
   header token views that stop at body/initializer boundaries (full token views
   remain for enum members and C aggregate trailing declarators), and schema
   name lookups use direct index/binary-search fast paths with conservative

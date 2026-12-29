@@ -295,6 +295,37 @@ fn go_recovered_session_localizes_later_edit_across_synthetic_semicolons() {
         .validate_lossless(session.source().as_ref())
         .unwrap();
     updated.tree.validate_schema(frontend().spec()).unwrap();
+
+    let offset = session.source().find("return y").unwrap() as u32;
+    let with_lex_error = session
+        .apply_edit(Edit::new(offset, offset, "\n@@@\n"))
+        .unwrap();
+    assert_eq!(
+        session.last_fallback_reason(),
+        None,
+        "localized recovery should admit region-local lexer diagnostics"
+    );
+    let fresh = parse(
+        frontend(),
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(with_lex_error.status, fresh.status);
+    assert_eq!(with_lex_error.diagnostics, fresh.diagnostics);
+    assert_eq!(
+        with_lex_error.tree.structural_dump(),
+        fresh.tree.structural_dump()
+    );
+    with_lex_error
+        .tree
+        .validate_lossless(session.source().as_ref())
+        .unwrap();
+    with_lex_error
+        .tree
+        .validate_schema(frontend().spec())
+        .unwrap();
 }
 
 #[test]

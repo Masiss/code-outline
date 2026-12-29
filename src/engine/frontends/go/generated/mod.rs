@@ -270,6 +270,9 @@ impl Frontend for GeneratedGoFrontend {
     fn guarantees_tree_invariants(&self) -> bool {
         true
     }
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
 
     fn declaration_lowering(
         &self,
@@ -348,9 +351,9 @@ impl Frontend for GeneratedGoFrontend {
         _segments: &[crate::engine::lex_incremental::ReusedTokenSegment],
         edit: &Edit,
         previous_clean_complete: bool,
-        lexed_diagnostics_empty: bool,
+        _lexed_diagnostics_empty: bool,
     ) -> bool {
-        if !previous_clean_complete || !lexed_diagnostics_empty || new_tokens.is_empty() {
+        if new_tokens.is_empty() {
             return !self
                 .document_validation_diagnostics(source, new_tokens)
                 .is_empty();
@@ -361,13 +364,12 @@ impl Frontend for GeneratedGoFrontend {
             new_tokens.partition_point(|token| token.span.end as usize <= edit_start);
         let changed_end =
             new_tokens.partition_point(|token| (token.span.start as usize) < edit_end);
-        // The package clause anchor is always cheap to verify at document start.
-        if new_tokens.first().is_none_or(|token| token.span.start == 0)
-            && new_tokens
-                .iter()
-                .find(|token| !token.is_trivia())
-                .map(|token| token.text(source))
-                != Some("package")
+        let first_syntax = new_tokens.iter().find(|token| !token.is_trivia());
+        let check_package = previous_clean_complete
+            || first_syntax.is_none_or(|token| edit_start <= token.span.end as usize);
+        if check_package
+            && new_tokens.first().is_none_or(|token| token.span.start == 0)
+            && first_syntax.map(|token| token.text(source)) != Some("package")
         {
             return true;
         }
@@ -408,7 +410,11 @@ impl Frontend for GeneratedGoFrontend {
             }
         }
         // EOF dangling-operator validation only depends on the final syntax token.
-        if let Some(last) = new_tokens.iter().rev().find(|token| !token.is_trivia())
+        let last_syntax = new_tokens.iter().rev().find(|token| !token.is_trivia());
+        let check_eof = previous_clean_complete
+            || last_syntax.is_none_or(|token| edit_end >= token.span.start as usize);
+        if check_eof
+            && let Some(last) = last_syntax
             && is_go_operator(last.text(source))
         {
             return true;

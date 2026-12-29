@@ -264,6 +264,14 @@ pub trait Frontend: Send + Sync {
             .is_empty()
     }
 
+    /// True when reparsing a contiguous top-level region through item parsing
+    /// (plus per-item validation/lex diagnostics) regenerates every diagnostic
+    /// owned inside that region, so localized reconstruction may drop old
+    /// region diagnostics instead of falling back on non-overlapping ones.
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        false
+    }
+
     /// Parse one top-level item while allowing a frontend to consume validated
     /// interior statement candidates from `reuse` at statement boundaries.
     /// Default ignores reuse and calls `parse_top_item`.

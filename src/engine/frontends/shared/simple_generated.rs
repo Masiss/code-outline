@@ -294,6 +294,9 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
     fn guarantees_tree_invariants(&self) -> bool {
         true
     }
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
     fn open_session_state(
         &self,
     ) -> Option<Box<dyn crate::engine::session_state::SessionParseState>> {
