@@ -5459,3 +5459,13 @@ recovery/precision substantially (Go 1505/1505 recall 0.99, Rust 1081/1084
 0.99, TypeScript 448/604 0.94, Vue 123/161 0.91) while valid/detection/
 incremental/localization remain 100%; Gate B stays OPEN on remaining C/C++/JS/
 Python/Svelte declaration metrics and reserve-formal remains unconsumed.
+
+### Wave 8 member labels and embedded Vue/Svelte declarations (2026-12-29)
+
+Added independent labels for Python assignments, JS class fields and C# fields,
+and mapped routed Vue/Svelte script-region declaration facts in the malformed
+probe; re-froze reserve-formal labels before parser execution (new sha256
+`62db09a4...`). Exposed reserve-qual improves C#/Python/Svelte/Vue declaration
+recovery/precision while all other dimensions remain 100%; Gate B remains OPEN
+on residual C/C++/JavaScript/Svelte declaration gaps and reserve-formal stays
+unconsumed.

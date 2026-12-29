@@ -68,11 +68,12 @@ DECL_TYPES = {
         "type_item", "mod_item", "const_item", "static_item",
         "field_declaration", "enum_variant", "associated_type",
     },
-    "python": {"function_definition", "class_definition"},
+    "python": {"function_definition", "class_definition", "assignment"},
     "js": {
         "function_declaration", "generator_function_declaration",
         "class_declaration", "method_definition", "variable_declarator",
         "lexical_declaration", "function_expression", "arrow_function",
+        "field_definition",
     },
     "ts": {
         "function_declaration", "generator_function_declaration",
@@ -80,7 +81,7 @@ DECL_TYPES = {
         "interface_declaration", "type_alias_declaration",
         "enum_declaration", "namespace_declaration", "module",
         "property_signature", "method_signature", "public_field_definition",
-        "abstract_method_signature", "enum_assignment",
+        "abstract_method_signature", "enum_assignment", "field_definition",
     },
 }
 
@@ -210,7 +211,7 @@ class TreeSitterDeclarations:
     def _find_name_node(self, node: TSNode, depth: int = 0):
         if depth > 8:
             return None
-        for field in (b"name", b"declarator"):
+        for field in (b"name", b"declarator", b"left", b"property"):
             child = self.lib.ts_node_child_by_field_name(node, field, len(field))
             if self.lib.ts_node_is_null(child):
                 continue
@@ -223,6 +224,23 @@ class TreeSitterDeclarations:
             nested = self._find_name_node(child, depth + 1)
             if nested is not None:
                 return nested
+        node_type = self._node_type(node)
+        if node_type in ("field_declaration", "variable_declaration", "variable_declarator") and depth < 8:
+            count = self.lib.ts_node_child_count(node)
+            for index in range(count):
+                child = self.lib.ts_node_child(node, index)
+                child_type = self._node_type(child)
+                if node_type == "field_declaration" and child_type != "variable_declaration":
+                    continue
+                if node_type == "variable_declaration" and child_type != "variable_declarator":
+                    continue
+                if node_type == "variable_declarator":
+                    if child_type.endswith("identifier") or child_type == "identifier":
+                        return child
+                    continue
+                nested = self._find_name_node(child, depth + 1)
+                if nested is not None:
+                    return nested
         return None
 
     def extract_identifiers(self, language: str, data: bytes) -> list[dict]:

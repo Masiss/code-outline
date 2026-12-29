@@ -61,6 +61,18 @@ fn text_preview(source: &str, start: usize, end: usize) -> String {
     preview
 }
 
+fn fact_role(kind: DeclarationFactKind) -> &'static str {
+    match kind {
+        DeclarationFactKind::Function => "function",
+        DeclarationFactKind::Class => "class",
+        DeclarationFactKind::Interface => "interface",
+        DeclarationFactKind::Enum => "enum",
+        DeclarationFactKind::Module => "module",
+        DeclarationFactKind::Value => "value",
+        DeclarationFactKind::Alias => "alias",
+    }
+}
+
 fn declaration_inventory(
     frontend: &'static dyn code_outline::engine::frontend::Frontend,
     source: &str,
@@ -69,20 +81,11 @@ fn declaration_inventory(
     declaration_facts_from_recovered_tree(frontend, source, tree)
         .into_iter()
         .map(|fact| {
-            let role = match fact.kind {
-                DeclarationFactKind::Function => "function",
-                DeclarationFactKind::Class => "class",
-                DeclarationFactKind::Interface => "interface",
-                DeclarationFactKind::Enum => "enum",
-                DeclarationFactKind::Module => "module",
-                DeclarationFactKind::Value => "value",
-                DeclarationFactKind::Alias => "alias",
-            };
             let name = source
                 .get(fact.name.start as usize..fact.name.end as usize)
                 .filter(|text| !text.is_empty());
             json!({
-                "role": role,
+                "role": fact_role(fact.kind),
                 "start": fact.range.start,
                 "end": fact.range.end,
                 "name": name,
@@ -91,6 +94,50 @@ fn declaration_inventory(
             })
         })
         .collect()
+}
+
+fn embedded_declaration_inventory(
+    source: &str,
+    mixed: &code_outline::engine::mixed::MixedDocument,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    for embedded in &mixed.regions {
+        let Some(region) = &embedded.result else {
+            continue;
+        };
+        let Some(language_id) = embedded.region.language_id else {
+            continue;
+        };
+        let Some(embedded_frontend) = find(language_id) else {
+            continue;
+        };
+        let start = embedded.region.content_span.start as usize;
+        let end = embedded.region.content_span.end as usize;
+        let Some(selected) = source.get(start..end) else {
+            continue;
+        };
+        for fact in declaration_facts_from_recovered_tree(embedded_frontend, selected, &region.tree)
+        {
+            let Some(range) = map_selected_span(&region.source_map, fact.range) else {
+                continue;
+            };
+            let Some(name_span) = map_selected_span(&region.source_map, fact.name) else {
+                continue;
+            };
+            let name = selected
+                .get(fact.name.start as usize..fact.name.end as usize)
+                .filter(|text| !text.is_empty());
+            out.push(json!({
+                "role": fact_role(fact.kind),
+                "start": range.start,
+                "end": range.end,
+                "name": name,
+                "name_start": name_span.start,
+                "name_end": name_span.end,
+            }));
+        }
+    }
+    out
 }
 
 fn probe_valid(manifest_path: &str, out_path: &str) -> Result<(), String> {
@@ -260,6 +307,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
             .map_err(|e| format!("parse {}: {e:?}", path.display()))?;
             let mut embedded_detected = false;
             let mut embedded_diagnostics = Vec::new();
+            let mut embedded_declarations = Vec::new();
             if matches!(language.as_str(), "vue" | "svelte") {
                 let mixed = parse_mixed(
                     frontend,
@@ -268,6 +316,7 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                     ParseLimits::default(),
                 )
                 .map_err(|e| format!("mixed {}: {e:?}", path.display()))?;
+                embedded_declarations = embedded_declaration_inventory(&source, &mixed);
                 for embedded in &mixed.regions {
                     if embedded.unsupported.is_some()
                         || embedded.result.as_ref().is_some_and(|region| {
@@ -316,13 +365,18 @@ fn probe_malformed(manifest_path: &str, out_path: &str) -> Result<(), String> {
                     "end": span.end,
                 })
             }));
+            let declarations = if matches!(language.as_str(), "vue" | "svelte") {
+                embedded_declarations
+            } else {
+                declaration_inventory(frontend, &source, &result.tree)
+            };
             cases.push(json!({
                 "path": rel,
                 "group": entry["group"],
                 "detected": is_detected,
                 "status": status_name(result.status),
                 "diagnostics": diagnostics,
-                "declarations": declaration_inventory(frontend, &source, &result.tree),
+                "declarations": declarations,
             }));
             if result.tree.validate_lossless(&source).is_ok() {
                 lossless += 1;

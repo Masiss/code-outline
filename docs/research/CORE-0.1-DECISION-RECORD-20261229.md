@@ -314,3 +314,30 @@ recall/precision is C 460/751 (0.90), C++ 477/571 (0.72), C# 720/727 (0.85), Go
 improved materially; Gate B remains OPEN on the remaining declaration
 recovery/precision gaps (notably C/C++/JS/Python/Svelte) and the formal reserve
 has not been measured.
+
+## 11. Remaining declared-member labels and embedded Vue/Svelte declarations (2026-12-29)
+
+The independent declaration label extractor additionally covers Python
+module/class assignments (`left` name), JavaScript class fields
+(`field_definition`) and C# field declarations (`field_declaration ->
+variable_declaration -> variable_declarator`). The malformed qualification
+probe now collects declaration facts from routed Vue/Svelte script regions
+(mapped through their source maps) and uses that script declaration inventory
+for Vue/Svelte, aligning with the extractor's script-only labels for mixed
+documents. `reserve-formal` labels were re-frozen before any parser execution
+(previous `310a2f3d...` superseded; reserve remains unconsumed):
+- `reserve-formal` labels sha256
+  `62db09a48d71867cde4cbfb2c71d26cd6d538fcb0ea77ab225ce0f33b8bf00f8`
+- `reserve-qual` validation labels sha256
+  `425ab3ccdf95a63cfe7c45422e9520280b6c36a86bd591bb8b9b6e476aa63566`
+
+Exposed reserve-qual re-evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-23.json` sha256
+`9b58147c3bc81b374e9d49657b176f480811d99b22d8259462be76abeec613fd`) keeps
+valid 120/120, detection 60/60, incremental 600/600 and localization 60/60 all
+languages; member-aware recall/precision is C 460/751 (0.90), C++ 477/571
+(0.72), C# 784/794 (0.92), Go 1505/1505 (0.99), Java 459/479 (0.91),
+JavaScript 242/324 (0.72), Python 977/1059 (0.88), Rust 1081/1084 (0.99),
+Svelte 155/176 (0.69), TypeScript 448/606 (0.94), Vue 154/161 (0.89). Gate B
+remains OPEN on the residual C/C++/JavaScript/Svelte declaration gaps;
+`reserve-formal` has not been measured.
