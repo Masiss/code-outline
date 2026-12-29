@@ -93,6 +93,16 @@ impl<'a> JsParser<'a> {
         }
         false
     }
+    pub(super) fn build_generic_arrow(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+    ) -> Option<BuiltNode> {
+        let angle = self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)?;
+        let mut children = Vec::new();
+        angle.push_to(&mut children, 0);
+        self.build_parenthesized_arrow_with_prefix(buffer, budget, children)
+    }
     pub(super) fn build_async_generic_arrow(
         &mut self,
         buffer: &mut EventBuffer,

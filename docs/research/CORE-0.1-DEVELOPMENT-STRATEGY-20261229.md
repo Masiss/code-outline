@@ -217,7 +217,8 @@ expansion:
    grammar-dev protocol expectation was updated to expect `incremental_core` /
    `complete` for Core-backed C++ instead of the default-feature `outline_only`
    profile; both helper profiles now pass 47/47. Remaining: generated/mixed
-   parity profiling and TS field/cast classification policy.
+   parity profiling; Core TS cast-arrow policy recorded and generic-arrow
+   class-field lowering gap fixed with regression.
 4. Add recovered/partial + cached-artifact regressions: stale legacy fallback
    cached into runtime must not mask Core uncertainty or revision changes;
    partial/recovered edits must preserve explicit unknown/uncertain coverage.
@@ -249,7 +250,8 @@ Closed the first evidenced gaps from slice 1:
   `DiagnosticSession` summary facts still persist for session lifetime (memory
   not yet profiled), helper grammar-dev protocol test retains its old
   outline-only expectation for C++ (separate feature-profile issue), and
-  Core-vs-legacy TS field/cast classification parity remains documented.
+  Core-vs-legacy TS field/cast classification parity remains documented; the
+  generic-arrow class-field gap was subsequently fixed (2026-12-30).
 
 Vertical slice 1b canonical verification: `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-vertical-borrow-coverage.log` sha256

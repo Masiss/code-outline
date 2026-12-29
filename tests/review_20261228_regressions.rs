@@ -2025,3 +2025,27 @@ fn structural_body_pass_structures_lambdas_and_closures() {
         assert!(updated.tree.validate_lossless(&next).is_ok());
     }
 }
+
+#[test]
+fn typescript_generic_arrows_in_class_fields_and_initializers_are_functions() {
+    use code_outline::SymbolKind;
+    use std::sync::Arc;
+    let source = "class C { x = <U>(a: U): U => { return a; }; }\nconst f = <T>(x: T): T => x;\n";
+    let mut runtime =
+        code_outline::application::ApplicationRuntime::diagnostics_only(Default::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::TypeScript, Arc::from(source))
+        .unwrap();
+    let artifact = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("lowered artifact");
+    for (name, expected_kind) in [("x", SymbolKind::Function), ("f", SymbolKind::Function)] {
+        let declaration = artifact
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name.text(source) == Some(name))
+            .unwrap_or_else(|| panic!("missing declaration {name}"));
+        assert_eq!(declaration.kind, expected_kind, "{name}");
+    }
+}

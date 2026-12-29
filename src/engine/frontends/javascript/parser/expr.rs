@@ -129,6 +129,9 @@ impl<'a> JsParser<'a> {
             return None;
         }
         let text = self.cursor.peek_text(0)?;
+        if text == "<" && self.typescript && self.paren_starts_arrow_after_angle(0) {
+            return self.build_generic_arrow(buffer, budget);
+        }
         if text == "<"
             && self.typescript
             && let Some(angle) = self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)

@@ -410,3 +410,11 @@ Artifact consumers must treat `ParseResult.coverage_uncertain` (and runtime
 status/diagnostics) as explicit uncertainty; legacy fallback artifacts are
 marked uncertain whenever the Core snapshot is not Complete or has diagnostics.
 Formal qualification still requires independent reserve confirmation.
+
+TS generic-arrow follow-up (2026-12-30): fixed the Core parser gap identified
+above. TypeScript prefix parsing now builds a generic arrow directly when
+`<...>` is followed by parameter parentheses and `=>`, rather than wrapping an
+arrow in `TYPE_ANNOTATION`; class field `x = <U>(a: U): U => ...` and
+`const f = <T>(x: T): T => ...` lower as `Function`. Regression
+`typescript_generic_arrows_in_class_fields_and_initializers_are_functions`
+passes; cast-arrow `gc` remains Core `Value` per §14 policy.

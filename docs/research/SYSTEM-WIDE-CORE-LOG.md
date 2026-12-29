@@ -5558,3 +5558,10 @@ memory accounting into its own submodule. Added memory/churn regressions; expose
 logical probe shows facts are a modest fraction of retained summary storage
 (avg ~0.3–1.6 KiB/file, max 12.5 KiB) and remain stable in order after valid
 edits. Development logical evidence only; no formal gate PASS.
+
+### TS generic-arrow Core lowering fix (2026-12-30)
+
+TypeScript prefix `<...>` arrow detection now routes directly to generic arrow
+construction, fixing class-field/initializer generic arrows lowering as
+`Function` instead of `Value` (`TYPE_ANNOTATION` wrapper). Added regression;
+cast-arrow classification remains Core-authoritative Value policy.
