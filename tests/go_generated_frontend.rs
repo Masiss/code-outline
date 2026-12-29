@@ -245,6 +245,59 @@ fn go_incremental_session_matches_fresh_parse_across_plans() {
 }
 
 #[test]
+fn go_recovered_session_localizes_later_edit_across_synthetic_semicolons() {
+    let source = "package p\n\nfunc check(v any) bool {\n\t_, ok := v.(interface{ takesFile() bool })\n\treturn ok\n}\n\nfunc beta() int {\n\ty := 2\n\treturn y\n}\n";
+    let mut session = IncrementalSession::open(
+        frontend(),
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(
+        session.tree().root.token_count as usize > session.lexed_tokens().len(),
+        "fixture must include zero-width generated tokens"
+    );
+    let func_offset = session.source().find("func").unwrap() as u32;
+    let broken = session
+        .apply_edit(Edit::new(func_offset, func_offset + 4, "qqqq"))
+        .unwrap();
+    assert_ne!(broken.status, ParseStatus::Complete);
+    let fresh = parse(
+        frontend(),
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(broken.tree.structural_dump(), fresh.tree.structural_dump());
+    let offset = session.source().find("y := 2").unwrap() as u32;
+    let updated = session
+        .apply_edit(Edit::new(offset, offset + 1, "z"))
+        .unwrap();
+    assert_eq!(
+        session.last_fallback_reason(),
+        None,
+        "recovered prefix reuse should stay on the localized path"
+    );
+    let fresh = parse(
+        frontend(),
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(updated.status, fresh.status);
+    assert_eq!(updated.diagnostics, fresh.diagnostics);
+    assert_eq!(updated.tree.structural_dump(), fresh.tree.structural_dump());
+    updated
+        .tree
+        .validate_lossless(session.source().as_ref())
+        .unwrap();
+    updated.tree.validate_schema(frontend().spec()).unwrap();
+}
+
+#[test]
 fn go_lexer_incremental_lexing_converges_and_matches_fresh_tokens() {
     let source = include_str!("fixtures/real_world/go_supported.go");
     let old_doc: LexDocument = frontend().tokenize_document(source);

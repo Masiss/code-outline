@@ -25,6 +25,8 @@ mod diagnostic;
 mod localized;
 #[path = "session/memory.rs"]
 mod memory;
+#[path = "session/raw_tokens.rs"]
+mod raw_tokens;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
 mod snapshot;
@@ -391,10 +393,34 @@ impl IncrementalSession {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
             };
-            let localized = if fallback_reason.is_none()
+            let mut state_noted = false;
+            if fallback_reason.is_none()
                 && !force_fresh
-                && (self.parser_state.is_none() || conservative_reparse)
+                && !conservative_reparse
+                && let Some(state) = self.parser_state.as_mut()
             {
+                let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref() {
+                    Some(_) => &self.lex_document.lexed.tokens,
+                    None => match reused_old_prefix {
+                        Some(count) => current_tokens.get(..count).ok_or_else(|| {
+                            EngineError::InvalidTokenStream("append prefix".into())
+                        })?,
+                        None => &self.lex_document.lexed.tokens,
+                    },
+                };
+                state.note_edit(
+                    &edit,
+                    &self.source,
+                    &new_source,
+                    old_tokens_slice,
+                    current_tokens,
+                    &segments,
+                    converged,
+                );
+                state_noted = true;
+            }
+            let mut local_state = self.parser_state.take();
+            let localized = if fallback_reason.is_none() && !force_fresh {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -404,10 +430,12 @@ impl IncrementalSession {
                     bytes_scanned,
                     lexed_diagnostics,
                     cancel,
+                    local_state.as_mut(),
                 )
             } else {
                 None
             };
+            self.parser_state = local_state;
             if let Some(result) = localized {
                 if conservative_reparse && let Some(state) = self.parser_state.as_mut() {
                     state.reset();
@@ -436,7 +464,7 @@ impl IncrementalSession {
                     if let Some(state) = self.parser_state.as_mut() {
                         state.reset();
                     }
-                } else if self.parser_state.is_some() {
+                } else if self.parser_state.is_some() && !state_noted {
                     let old_tokens_slice: &[LosslessToken] = match replacement_lex_document.as_ref()
                     {
                         Some(_) => &self.lex_document.lexed.tokens,

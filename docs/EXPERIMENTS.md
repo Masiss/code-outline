@@ -981,11 +981,23 @@ reverted per frozen criteria. Receipt:
   Go's local validation path. Generated-entry checkpoint session state was
   re-enabled only for C++/C#/Java/Rust (verified open-tree parity 120/120 and
   holdout 600/600; C excluded due item/whole-document divergence), wired with
-  the structural block cache. Exposed `b` Gate E final incremental p50 ratios:
-  C 0.91, C++ 0.83, C# 1.50, Go 2.77, Java 2.46, JS 0.90, Python 0.40, Rust
-  0.93, Svelte 0.21, TS 0.44, Vue 0.47, with fresh equivalence 600/600 all
-  languages (receipt `.cache/review-gate-e-compare-b-final.json` sha256
-  `6ec1483647f08846bc2f941e6da7f576bdb4a04428b3816cd7e27961cdd4c542`).
+  the structural block cache and combined with localized root reuse instead of
+  replacing it. Localized reconstruction now counts positive-width leaves when
+  generated parsers insert zero-width synthetic tokens (Go implicit semicolons;
+  44/120 exposed Go files previously bypassed localization), reuses unchanged
+  recovered/error prefix/suffix items when diagnostics remain attributable, and
+  treats strategy diagnostics as half-open over the reparsed region. Exposed
+  `b` Gate E final incremental p50/p95 ratios: C 0.97/0.57, C++ 0.91/0.51, C#
+  1.51/4.03, Go 1.66/6.96, Java 2.46/4.41, JS 0.86/8.69, Python 0.38/0.55,
+  Rust 0.96/1.11, Svelte 0.21/0.21, TS 0.44/0.48, Vue 0.48/0.51, with fresh
+  equivalence 600/600 all languages (receipt
+  `.cache/review-gate-e-compare-b-final.json` sha256
+  `c9e290f2e389d8d37c37b4eb3b2297062fa6fe8a6440b7564b2500426927e1b1`).
+  Incremental fallback counts dropped on C 9→6, C# 55→43, Go 72→16, Java
+  12→6, Rust 44→38, TS 125→123 while Go incremental p50 improved 90.9→53.8 us
+  and p95 3393→1163 us. Go session checkpoints remained disabled: localized
+  reuse plus checkpoint overhead was measured slower than localized-only on
+  the exposed corpus.
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

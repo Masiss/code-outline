@@ -18,7 +18,11 @@ use crate::engine::lex_incremental::ReusedTokenSegment;
 use crate::engine::reuse::{ReuseCandidates, ReuseUnitKind};
 use crate::engine::schema::NodeFlags;
 use crate::engine::session::IncrementalSession;
+use crate::engine::session::raw_tokens::{
+    child_raw_token_count, child_token_count, consumed_width, raw_token_count_node, shift_span,
+};
 use crate::engine::session::reuse_collector::ReuseCollector;
+use crate::engine::session_state::SessionParseState;
 use crate::engine::source::Edit;
 use crate::engine::tree::{
     AmbiguityForest, CoreTree, GreenChild, GreenNode, GreenToken, hoist_node, split_root_leading,
@@ -31,22 +35,6 @@ struct RegionOutcome {
     ambiguity_forests: Vec<AmbiguityForest>,
     status: ParseStatus,
     work: WorkCounters,
-}
-
-fn consumed_width(tokens: &[LosslessToken], up_to: usize) -> u32 {
-    let up_to = up_to.min(tokens.len());
-    if up_to == 0 {
-        0
-    } else {
-        tokens[up_to - 1].span.end
-    }
-}
-
-fn child_token_count(child: &GreenChild) -> usize {
-    match child {
-        GreenChild::Node { node, .. } => node.token_count as usize,
-        GreenChild::Token(_) => 1,
-    }
 }
 
 fn map_token_point(segments: &[ReusedTokenSegment], old_index: usize) -> Option<usize> {
@@ -64,15 +52,6 @@ fn map_token_point(segments: &[ReusedTokenSegment], old_index: usize) -> Option<
         }
     }
     None
-}
-
-fn shift_span(span: Span, delta: i64) -> Option<Span> {
-    let start = i64::from(span.start) + delta;
-    let end = i64::from(span.end) + delta;
-    if start < 0 || end < start || end > i64::from(u32::MAX) {
-        return None;
-    }
-    Some(Span::new(start as u32, end as u32))
 }
 
 struct RegionInput<'a> {
@@ -94,6 +73,7 @@ fn parse_region(
     structural_cache: &std::sync::Arc<
         std::sync::Mutex<crate::engine::budget::StructuralBlockCache>,
     >,
+    mut state: Option<&mut Box<dyn SessionParseState>>,
 ) -> Option<RegionOutcome> {
     let RegionInput {
         tokens,
@@ -158,9 +138,15 @@ fn parse_region(
         let item_start = index;
         let reused_bytes_before = budget.reused_bytes();
         let reused_tokens_before = budget.reused_tokens();
-        let item = frontend
-            .parse_top_item_with_reuse(source, tokens, index, plan, &mut budget, candidates)
-            .ok()?;
+        let item = if let Some(state) = state.as_mut() {
+            state
+                .parse_top_item(source, tokens, index, plan, &mut budget, candidates)
+                .ok()?
+        } else {
+            frontend
+                .parse_top_item_with_reuse(source, tokens, index, plan, &mut budget, candidates)
+                .ok()?
+        };
         if !matches!(item.status, ParseStatus::Complete | ParseStatus::Recovered) {
             return None;
         }
@@ -226,6 +212,7 @@ impl IncrementalSession {
         bytes_scanned: u64,
         lexed_diagnostics: &[CoreDiagnostic],
         cancel: Option<&CancelToken>,
+        state: Option<&mut Box<dyn SessionParseState>>,
     ) -> Option<CoreParseResult> {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return None;
@@ -233,8 +220,11 @@ impl IncrementalSession {
         if !lexed_diagnostics.is_empty()
             || !matches!(self.status, ParseStatus::Complete | ParseStatus::Recovered)
             || !self.ambiguity_forests.is_empty()
-            || self.tree.root.token_count as usize != old_token_count
         {
+            return None;
+        }
+        let raw_token_mode = self.tree.root.token_count as usize != old_token_count;
+        if raw_token_mode && raw_token_count_node(&self.tree.root) != old_token_count {
             return None;
         }
         let frontend = self.frontend;
@@ -298,7 +288,11 @@ impl IncrementalSession {
             let start = offset;
             let token_start = token_cursor;
             let end = offset.checked_add(width)?;
-            let count = child_token_count(child);
+            let count = if raw_token_mode {
+                child_raw_token_count(child)
+            } else {
+                child_token_count(child)
+            };
             let token_end = token_cursor.checked_add(count)?;
             if !(edit.end < start || edit.start > end) {
                 if !saw_overlap {
@@ -329,15 +323,15 @@ impl IncrementalSession {
             if let GreenChild::Node { node, .. } = child {
                 total_nodes = total_nodes.saturating_add(1);
                 if node.flags.intersects(
-                    NodeFlags::ERROR
-                        | NodeFlags::OPAQUE
-                        | NodeFlags::PARTIAL
-                        | NodeFlags::CONTEXT_SENSITIVE,
+                    NodeFlags::OPAQUE | NodeFlags::PARTIAL | NodeFlags::CONTEXT_SENSITIVE,
                 ) {
                     first_bad.get_or_insert(index);
                     last_bad = Some(index);
                 }
-                if node.flags.intersects(NodeFlags::RECOVERED) {
+                if node
+                    .flags
+                    .intersects(NodeFlags::RECOVERED | NodeFlags::ERROR)
+                {
                     first_recovered.get_or_insert(index);
                     last_recovered = Some(index);
                 }
@@ -419,7 +413,12 @@ impl IncrementalSession {
                     );
                 }
                 middle_offset = end;
-                middle_token = middle_token.checked_add(child_token_count(child))?;
+                let child_tokens = if raw_token_mode {
+                    child_raw_token_count(child)
+                } else {
+                    child_token_count(child)
+                };
+                middle_token = middle_token.checked_add(child_tokens)?;
             }
         }
         let reused_nodes = total_nodes.saturating_sub(middle_nodes);
@@ -453,9 +452,10 @@ impl IncrementalSession {
         let mut diagnostics: Vec<CoreDiagnostic> = Vec::new();
         let mut opaque_regions: Vec<OpaqueRegion> = Vec::new();
         for diagnostic in &self.diagnostics {
-            if diagnostic.span.end < old_region_start_byte {
+            if old_region_start_byte > 0 && diagnostic.span.end <= old_region_start_byte {
                 diagnostics.push(*diagnostic);
-            } else if diagnostic.span.start > old_region_end_byte {
+            } else if old_region_end_byte < old_len && diagnostic.span.start >= old_region_end_byte
+            {
                 let mut shifted = *diagnostic;
                 shifted.span = shift_span(diagnostic.span, delta)?;
                 diagnostics.push(shifted);
@@ -499,6 +499,7 @@ impl IncrementalSession {
             &mut candidates,
             cancel,
             &self.structural_cache,
+            state,
         )?;
         diagnostics.extend(region.diagnostics.iter().copied());
         if !diagnostics.is_empty() || carried_recovered {

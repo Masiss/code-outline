@@ -227,16 +227,22 @@ compiler fallback.
   capped at 512 blocks and 512 KiB of source width) so unchanged
   method/function bodies keep their transformed atomic subtree instead of being
   re-parsed and re-materialized on every edit; cached nodes contain relative
-  widths only and are position independent. Generated C++/C#/Java/Rust
-  sessions may use generated-entry prefix checkpoints inside top-level items
-  (structural block cache remains wired into the session parse budget); C
-  keeps localized item reuse because macro/declaration item-driver trees differ
-  from whole-document trees on exposed files. Frontends with local validation
-  rules may provide an incremental validation fast path: Go scans only syntax
-  pairs around the edit plus package/EOF anchors; shared generated C/C++/Java/
-  C#/Rust validate around the edit and conservatively fall back to full
-  validation for preprocessor/bracket/`@`/newline/directive-sensitive edits
-  while the default recomputes full document validation.
+  widths only and are position independent. Localized reconstruction maps
+  raw-token ranges even when generated parsers insert zero-width synthetic
+  tokens (for example Go implicit semicolons), and may carry recovered/error
+  prefix or suffix items plus boundary-owned diagnostics when their changed
+  region remains exact; partial/opaque/context-sensitive reuse still falls
+  back. Generated C++/C#/Java/Rust sessions combine localized root reuse with
+  generated-entry prefix checkpoints inside the reparsed top-level items
+  (structural block cache remains wired into the session parse budget); C and
+  Go keep localized item reuse because macro/declaration item-driver trees
+  differ from whole-document trees on exposed files and Go checkpoint overhead
+  is higher than localized reuse. Frontends with local validation rules may
+  provide an incremental validation fast path: Go scans only syntax pairs
+  around the edit plus package/EOF anchors; shared generated C/C++/Java/C#/Rust
+  validate around the edit and conservatively fall back to full validation for
+  preprocessor/bracket/`@`/newline/directive-sensitive edits while the default
+  recomputes full document validation.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes

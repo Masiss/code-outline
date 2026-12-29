@@ -961,3 +961,60 @@ reparsing:
   identifier-query equivalence coverage; formal memory/recovery methodology;
   independent Gate D labels; fresh disjoint formal reserve validation/run for
   B–G.
+
+### 2026-12-30 — Localized raw-token mapping, recovered reuse, and combined checkpoint path
+
+- Fixed localized root reconstruction to map raw-token ranges when generated
+  parsers insert zero-width synthetic tokens (Go implicit semicolons; 44/120
+  exposed valid Go files had tree token_count > lexed token count and bypassed
+  localization). Added raw positive-width leaf counting with an exact-count
+  guard and kept O(1) token_count mapping for raw-compatible trees.
+- Combined localized root reconstruction with session-native generated-entry
+  checkpoints for C++/C#/Java/Rust by passing the session parser state into
+  localized region parsing and normalizing edit state once before either path.
+  Go session checkpoints remained disabled after measurement showed checkpoint
+  overhead made localized incremental latency worse on the exposed corpus.
+- Localized reuse now carries unchanged recovered/error prefix/suffix items
+  when diagnostics are attributable (PARTIAL/OPAQUE/CONTEXT_SENSITIVE still
+  fall back), and treats diagnostics as half-open at region boundaries without
+  carrying EOF/boundary diagnostics when no reusable prefix/suffix exists.
+  Added Go regression covering synthetic semicolons plus a recovered edit
+  followed by a later localized edit; full canonical suite passes.
+- Exposed `b` Gate E final incremental p50/p95 ratios: C 0.97/0.57, C++ 0.91/
+  0.51, C# 1.51/4.03, Go 1.66/6.96, Java 2.46/4.41, JS 0.86/8.69, Python
+  0.38/0.55, Rust 0.96/1.11, Svelte 0.21/0.21, TS 0.44/0.48, Vue 0.48/0.51;
+  full-parse p50/p95 0.08–0.61/0.08–0.60. Go incremental p50 improved
+  90.9→53.8 us and p95 3393→1163 us; fallback counts C 9→6, C# 55→43, Go
+  72→16, Java 12→6, Rust 44→38, TS 125→123. Fresh equivalence remains 600/600
+  all 11 languages. Identifier-query exact digest equivalence remains 0–6/120
+  files per language; malformed detection unchanged (Core 60/60 vs Tree-sitter
+  Go 58/60, Python 57/60, Svelte 31/60, Vue 30/60); retained-tree peak-delta
+  memory ratios 0.05–0.481.
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2, local TMPDIR after clearing stale target artifacts that
+  exhausted btrfs metadata) exits 0; receipt
+  `.cache/review-vertical-check-stage19.log` sha256
+  `0ffa1146e2d329531cc95e15a9f115243346ac5b405cc1e8eb7390c7547c0227`.
+  Receipts: Gate E core `.cache/review-gate-e-core-b-final.json` sha256
+  `19a8173424f3f18fc9897ef14baed89aa3dc2d3518e9b888ed037def6ba1ca8b`,
+  compare `.cache/review-gate-e-compare-b-final.json` sha256
+  `c9e290f2e389d8d37c37b4eb3b2297062fa6fe8a6440b7564b2500426927e1b1`,
+  memory `.cache/review-gate-e-memory-b-final.json` sha256
+  `d85ce27752dc031bc3521fbf7a8eb02c43c6bead1cd180302dd957f6600e46aa`;
+  Gate B incremental `.cache/review-gate-b-incremental-b-final.json` sha256
+  `ce48940468bd8c173b81117ad79801986bd9df3e94dd878033af12ecbfd354f0`,
+  evaluation `.cache/review-gate-b-evaluation-b-final.json` sha256
+  `f18783b620c43db41051b7b493d6b626e3e87a382b49d63394a4de359b44e6e0`;
+  vertical probes parity-clean (`.cache/review-vertical-probe-final.json` sha256
+  `103de6c1cf7b7b06a1f974cf0883c9120ee4fb6a34461e0eb249ddd052440df1`,
+  `.cache/review-vertical-workflow-probe-final.json` sha256
+  `06030d957320d0d7cb15bd694bca90af54f9e9805497d049ad69d7baef1274cb`);
+  helper protocol 48/48 both profiles (`.cache/review-vertical-helper-default-final.log`
+  sha256 `97777b1c464bcecb1e3f215b7070c9a29025a6cb032ccb2734baa22eb4d474d5`,
+  `.cache/review-vertical-helper-grammar-final.log` sha256
+  `0a91e9f3df0c14c5a7eb216f53c813cc774c20023cb3ade74d5b00f9326e4971`);
+  qualification tooling self-tests PASS.
+- Remaining open: incremental latency still above Tree-sitter for C#/Go/Java;
+  identifier-query equivalence coverage; formal memory/recovery methodology;
+  independent Gate D labels; fresh disjoint formal reserve validation/run for
+  B–G.

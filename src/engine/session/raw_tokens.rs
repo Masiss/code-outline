@@ -1,0 +1,61 @@
+//! Raw-token cardinality helpers for localized root reconstruction.
+//!
+//! Generated parsers may insert zero-width synthetic tokens (for example Go
+//! implicit semicolons), so `GreenNode::token_count` can exceed the underlying
+//! lossless token stream. Localized reconstruction needs raw token ranges; these
+//! helpers recover positive-width leaf counts when the tree is raw-incompatible.
+
+use crate::engine::lex::LosslessToken;
+use crate::engine::tree::{GreenChild, GreenNode};
+use crate::span::Span;
+
+pub(super) fn child_token_count(child: &GreenChild) -> usize {
+    match child {
+        GreenChild::Node { node, .. } => node.token_count as usize,
+        GreenChild::Token(_) => 1,
+    }
+}
+
+/// Count non-empty leaf tokens, excluding zero-width synthetic tokens.
+pub(super) fn raw_token_count_node(node: &GreenNode) -> usize {
+    let mut count = 0usize;
+    let mut stack: Vec<&GreenNode> = vec![node];
+    while let Some(current) = stack.pop() {
+        for child in current.children.as_slice() {
+            match child {
+                GreenChild::Token(token) => {
+                    if token.width > 0 {
+                        count = count.saturating_add(1);
+                    }
+                }
+                GreenChild::Node { node, .. } => stack.push(node),
+            }
+        }
+    }
+    count
+}
+
+pub(super) fn child_raw_token_count(child: &GreenChild) -> usize {
+    match child {
+        GreenChild::Node { node, .. } => raw_token_count_node(node),
+        GreenChild::Token(token) => usize::from(token.width > 0),
+    }
+}
+
+pub(super) fn consumed_width(tokens: &[LosslessToken], up_to: usize) -> u32 {
+    let up_to = up_to.min(tokens.len());
+    if up_to == 0 {
+        0
+    } else {
+        tokens[up_to - 1].span.end
+    }
+}
+
+pub(super) fn shift_span(span: Span, delta: i64) -> Option<Span> {
+    let start = i64::from(span.start) + delta;
+    let end = i64::from(span.end) + delta;
+    if start < 0 || end < start || end > i64::from(u32::MAX) {
+        return None;
+    }
+    Some(Span::new(start as u32, end as u32))
+}
