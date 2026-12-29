@@ -1,10 +1,14 @@
 //! Explicit parse-session resource accounting and limits.
 
 mod leaf_cache;
+mod structural_cache;
 
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::ParseStatus;
 use crate::engine::tree::leaf_cache::LeafCache;
+pub(crate) use structural_cache::StructuralBlockCache;
+#[cfg(feature = "grammar-dev")]
+pub(crate) use structural_cache::StructuralBlockKey;
 
 /// Hard ceiling for logical parser depth and LR state-stack depth.
 /// Recursive descent uses the lower native-stack-safe ceiling below.
@@ -132,6 +136,8 @@ pub struct ParseBudget {
     status: ParseStatus,
     cancel: Option<CancelToken>,
     leaf_cache: LeafCache,
+    pub(crate) structural_block_cache:
+        Option<std::sync::Arc<std::sync::Mutex<StructuralBlockCache>>>,
 }
 
 impl ParseBudget {
@@ -165,6 +171,7 @@ impl ParseBudget {
             status,
             cancel,
             leaf_cache: LeafCache::default(),
+            structural_block_cache: None,
         }
     }
 

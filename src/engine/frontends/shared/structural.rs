@@ -5,7 +5,7 @@
 //! shapes into structured nodes for languages that opt in, while leaving
 //! unsupported bodies byte-for-byte in their original grouped form.
 
-use super::structural_parse::{Ast, FlatToken, StructuralParser};
+use super::structural_parse::{Ast, FlatToken, StructuralParser, structural_block_key};
 use crate::engine::budget::ParseBudget;
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TokenFlags};
 use crate::engine::tree::leaf_cache::LeafCache;
@@ -454,6 +454,10 @@ fn transform_block_children(
     let mut flat = Vec::with_capacity(children.len());
     let mut offset = base;
     flatten_children(source, children, &mut offset, &mut flat);
+    let key = structural_block_key(&flat);
+    if let Some(cached) = budget.structural_block_cache_get(&key) {
+        return Some(cached);
+    }
     let mut syntax = Vec::with_capacity(flat.len());
     for (index, token) in flat.iter().enumerate() {
         if !token.flags.contains(TokenFlags::TRIVIA) {
@@ -478,7 +482,9 @@ fn transform_block_children(
     if node.width != flat.iter().map(|token| token.width).sum::<u32>() {
         return None;
     }
-    Some(node.children.to_vec())
+    let transformed = node.children.to_vec();
+    budget.structural_block_cache_insert(key, transformed.clone());
+    Some(transformed)
 }
 
 fn flatten_children<'a>(

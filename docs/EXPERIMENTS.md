@@ -970,8 +970,17 @@ reverted per frozen criteria. Receipt:
   lazy transformed-child vector (avoiding per-node allocation when subtrees are
   unchanged) and block materialization preallocates child vectors. Validation
   pair checks short-circuit on RHS delimiter tokens before left-operator checks
-  in shared and Go validators. Exposed Gate E preflight shows modest latency
-  gains without changing incremental/fresh equivalence (600/600 per language).
+  in shared and Go validators.
+- **Accepted (session structural block cache):** localized `parse_region`
+  shares a bounded per-session cache of transformed block subtrees keyed by
+  exact flattened token sequence hashes (kind/width/flags/text; 512 blocks /
+  512 KiB width FIFO bound), so unchanged method/function bodies inside a
+  reparsed class/item reuse atomic structural nodes. Exposed `b` Gate E final
+  incremental p50 ratios: C 1.60, C++ 1.33, C# 2.04, Go 3.57, Java 3.48,
+  JS 1.04, Python 0.42, Rust 1.20, Svelte 0.23, TS 0.50, Vue 0.54, with fresh
+  equivalence 600/600 all languages (receipt
+  `.cache/review-gate-e-compare-b-final.json` sha256
+  `2ee11ed13e1302bb3061a119bbad95609ed98deb14409048087548444934c98a`).
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

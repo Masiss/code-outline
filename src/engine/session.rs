@@ -2,7 +2,7 @@
 //! conservative regional reparse with top-level and interior statement reuse,
 //! and fresh-parse equivalence.
 
-use crate::engine::budget::{ParseLimits, WorkCounters};
+use crate::engine::budget::{ParseLimits, StructuralBlockCache, WorkCounters};
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::frontend::{
@@ -52,6 +52,7 @@ pub struct IncrementalSession {
     last_fallback_reason: Option<&'static str>,
     last_lex_converged: bool,
     parser_state: Option<Box<dyn SessionParseState>>,
+    structural_cache: Arc<std::sync::Mutex<StructuralBlockCache>>,
 }
 
 impl Clone for IncrementalSession {
@@ -73,6 +74,7 @@ impl Clone for IncrementalSession {
             last_fallback_reason: self.last_fallback_reason,
             last_lex_converged: self.last_lex_converged,
             parser_state: self.frontend.open_session_state(),
+            structural_cache: Arc::clone(&self.structural_cache),
         }
     }
 }
@@ -144,6 +146,7 @@ impl IncrementalSession {
             last_fallback_reason: None,
             last_lex_converged: true,
             parser_state,
+            structural_cache: Arc::new(std::sync::Mutex::new(StructuralBlockCache::default())),
         })
     }
 

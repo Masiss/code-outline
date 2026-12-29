@@ -16,6 +16,7 @@ impl Clone for ParseBudget {
             // green leaves are immutable, so dropped branches cannot leak
             // observable state into the committed tree.
             leaf_cache: LeafCache::default(),
+            structural_block_cache: self.structural_block_cache.clone(),
         }
     }
 }

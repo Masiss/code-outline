@@ -1,6 +1,7 @@
 //! Shared structural statement/expression parser over flattened body tokens.
 
 use super::structural::{StructuralKinds, StructuralLanguage};
+use crate::engine::budget::StructuralBlockKey;
 use crate::engine::schema::{NodeKindId, TokenFlags};
 
 #[derive(Clone, Copy)]
@@ -17,6 +18,44 @@ pub(super) struct Ast {
     pub start_flat: usize,
     pub end_flat: usize,
     pub children: Vec<Ast>,
+}
+
+pub(super) fn structural_block_key(flat: &[FlatToken<'_>]) -> StructuralBlockKey {
+    let mut first = 0xcbf2_9ce4_8422_2325u64;
+    let mut second = 0x9e37_79b9_7f4a_7c15u64;
+    for token in flat {
+        for byte in token
+            .kind
+            .to_le_bytes()
+            .into_iter()
+            .chain(token.width.to_le_bytes())
+        {
+            first ^= u64::from(byte);
+            first = first.wrapping_mul(0x0000_0100_0000_01b3);
+            second = second
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(u64::from(byte));
+        }
+        for byte in token.flags.0.to_le_bytes() {
+            first ^= u64::from(byte);
+            first = first.wrapping_mul(0x0000_0100_0000_01b3);
+            second = second
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(u64::from(byte));
+        }
+        for byte in token.text.as_bytes() {
+            first ^= u64::from(*byte);
+            first = first.wrapping_mul(0x0000_0100_0000_01b3);
+            second = second
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                .wrapping_add(u64::from(*byte));
+        }
+    }
+    StructuralBlockKey {
+        tokens: u32::try_from(flat.len()).unwrap_or(u32::MAX),
+        first,
+        second,
+    }
 }
 
 #[derive(Clone, Copy)]

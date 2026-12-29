@@ -82,6 +82,7 @@ struct RegionInput<'a> {
     bytes_scanned: u64,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_region(
     frontend: &dyn Frontend,
     plan: ParsePlan,
@@ -90,6 +91,9 @@ fn parse_region(
     input: RegionInput<'_>,
     candidates: &mut ReuseCandidates,
     cancel: Option<&CancelToken>,
+    structural_cache: &std::sync::Arc<
+        std::sync::Mutex<crate::engine::budget::StructuralBlockCache>,
+    >,
 ) -> Option<RegionOutcome> {
     let RegionInput {
         tokens,
@@ -99,6 +103,7 @@ fn parse_region(
     } = input;
     let spec = frontend.spec();
     let mut budget = ParseBudget::new_with_cancel(limits, source.len(), cancel.cloned());
+    budget.set_structural_block_cache(std::sync::Arc::clone(structural_cache));
     if !budget.inspect(source.len() as u64) {
         return None;
     }
@@ -494,6 +499,7 @@ impl IncrementalSession {
             },
             &mut candidates,
             cancel,
+            &self.structural_cache,
         )?;
         diagnostics.extend(region.diagnostics.iter().copied());
         if !diagnostics.is_empty() || carried_recovered {

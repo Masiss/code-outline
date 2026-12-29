@@ -818,3 +818,54 @@ frozen workload/allocator/process-boundary methodology plus the remaining
 query-equivalence and recovery-quality dimensions. Canonical `tools/check.sh`
 exits 0 with receipt `.cache/review-vertical-check-stage13.log` sha256
 `c355e487d97a55f95a6da76fe4ce03ea7a679c45ca19f64045d7b193cc5453ee`.
+
+### 2026-12-30 — Session structural block cache and final Gate E preflight
+
+Added a bounded per-session structural block cache used by localized region
+reparsing:
+- `src/engine/budget/structural_cache.rs` stores transformed `GreenChild`
+  subtrees keyed by exact flattened block token sequence (kind/width/flags/text
+  with two independent mixing hashes and token count), bounded at 512 blocks /
+  512 KiB source width via FIFO eviction; keys are per-session/frontend and
+  cached nodes contain relative widths only (position independent).
+- Shared structural transform checks/inserts the cache after flattening a
+  block, so unchanged method/function bodies inside a reparsed class/top-level
+  item reuse atomic structural nodes instead of re-running the structural
+  parser/materializer; positions/spans are derived from tree widths as before.
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2) exits 0; receipt
+  `.cache/review-vertical-check-stage14.log` sha256
+  `366045cc07ee14f8239ec6195b9f2443012bbf0cfd86bb79ed3743bb198fe2fd`.
+  Gate B incremental remains 600/600 fresh-equivalent all 11 languages
+  (`.cache/review-gate-b-incremental-b-final.json` sha256
+  `adf32e86dc6d6efd0c16f10d49f541687e69a4a167932d524a54f41e84347461`).
+- Final exposed Gate E preflight: full-parse p50/p95 ratios 0.09–0.72/0.09–0.71;
+  incremental p50/p95 ratios C 1.60/0.88, C++ 1.33/0.92, C# 2.04/8.13, Go
+  3.57/23.78, Java 3.48/7.24, JS 1.04/7.24, Python 0.42/0.60, Rust 1.20/1.75,
+  Svelte 0.23/0.23, TS 0.50/0.54, Vue 0.54/0.55 (all-node query latency
+  0.00–0.03). Identifier-query exact digest equivalence remains 0–6/120 files
+  per language; malformed detection remains Core 60/60 vs Tree-sitter Go 58/60,
+  Python 57/60, Svelte 31/60, Vue 30/60; recovery localization/reachability is
+  NOT_MEASURED. Retained-tree memory peak-delta ratios are 0.083–0.481 (all
+  ≤1.0 preflight). Receipts:
+  `.cache/review-gate-e-core-b-final.json` sha256
+  `3454199374052dffa5bc68fe75598cfe2be8439ccbca45fe1d34ff173f0e0c59`,
+  `.cache/review-gate-e-compare-b-final.json` sha256
+  `2ee11ed13e1302bb3061a119bbad95609ed98deb14409048087548444934c98a`,
+  `.cache/review-gate-e-memory-b-final.json` sha256
+  `b37256e95bd1adffc013ed095e4f60ff8353e904517939ae2470e687ce34a7d1`.
+  Vertical probes remain parity-clean (receipts
+  `.cache/review-vertical-probe-final.json` sha256
+  `6c56f6746dbec048bd64a6352bffbfb49fa3c7cdb78b9a30852fa345ac3767fe`,
+  `.cache/review-vertical-workflow-probe-final.json` sha256
+  `e0fe466fc560e531db4930dd512f0b38604cebad7407cd516cbbe5f0f3c0de10`);
+  helper protocol 48/48 both profiles (receipts
+  `.cache/review-vertical-helper-default-final.log` sha256
+  `65f5040d38afabab7bf1f312a4adcb7c32ca79e1ff984cc6cb681f2f73f70365`,
+  `.cache/review-vertical-helper-grammar-final.log` sha256
+  `95381016d8dccbf4b5e131c76cae4df40704cf3f6d6757f0bd6a6ef7afa14acc`);
+  qualification tooling self-tests PASS.
+- Remaining open: generated-frontend incremental latency still above Tree-sitter
+  for C/C#/Go/Java; identifier-query equivalence coverage; recovery localization/
+  reachability comparison; independent Gate D labels; fresh disjoint formal
+  reserve validation and formal B–G runs.
