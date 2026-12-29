@@ -77,12 +77,14 @@ fn single_text_token_edit_is_validation_neutral(
         .any(|token| !token.is_trivia())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn document_validation_has_findings(
     frontend: &dyn Frontend,
     source: &str,
     new_tokens: &[LosslessToken],
     old_tokens: Option<&[LosslessToken]>,
     segments: &[ReusedTokenSegment],
+    edit: &crate::engine::source::Edit,
     previous_clean_complete: bool,
     lexed_diagnostics_empty: bool,
 ) -> bool {
@@ -98,8 +100,14 @@ pub(super) fn document_validation_has_findings(
     if validation_neutral {
         false
     } else {
-        !frontend
-            .document_validation_diagnostics(source, new_tokens)
-            .is_empty()
+        frontend.document_validation_has_findings_after_edit(
+            source,
+            new_tokens,
+            old_tokens,
+            segments,
+            edit,
+            previous_clean_complete,
+            lexed_diagnostics_empty,
+        )
     }
 }

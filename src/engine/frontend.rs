@@ -244,6 +244,26 @@ pub trait Frontend: Send + Sync {
         Vec::new()
     }
 
+    /// Incremental validation fast path: return true when the new revision
+    /// has document validation findings. Frontends with local validation rules
+    /// may avoid rescanning the whole document after a clean/complete edit;
+    /// the default conservatively recomputes full validation diagnostics.
+    #[allow(clippy::too_many_arguments)]
+    fn document_validation_has_findings_after_edit(
+        &self,
+        source: &str,
+        new_tokens: &[LosslessToken],
+        _old_tokens: Option<&[LosslessToken]>,
+        _segments: &[crate::engine::lex_incremental::ReusedTokenSegment],
+        _edit: &crate::engine::source::Edit,
+        _previous_clean_complete: bool,
+        _lexed_diagnostics_empty: bool,
+    ) -> bool {
+        !self
+            .document_validation_diagnostics(source, new_tokens)
+            .is_empty()
+    }
+
     /// Parse one top-level item while allowing a frontend to consume validated
     /// interior statement candidates from `reuse` at statement boundaries.
     /// Default ignores reuse and calls `parse_top_item`.

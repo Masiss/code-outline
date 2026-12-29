@@ -378,6 +378,7 @@ impl IncrementalSession {
                 .as_ref()
                 .map(|_| self.lex_document.lexed.tokens.as_slice()),
             &segments,
+            &edit,
             self.status == ParseStatus::Complete && self.diagnostics.is_empty(),
             current_lexed_diagnostics.is_empty(),
         );

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 /// one session/frontend so schema/language identity is implicit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) struct StructuralBlockKey {
-    pub(crate) tokens: u32,
+    pub(crate) bytes: u32,
     pub(crate) first: u64,
     pub(crate) second: u64,
 }

@@ -5,8 +5,8 @@
 //! shapes into structured nodes for languages that opt in, while leaving
 //! unsupported bodies byte-for-byte in their original grouped form.
 
-use super::structural_parse::{Ast, FlatToken, StructuralParser, structural_block_key};
-use crate::engine::budget::ParseBudget;
+use super::structural_parse::{Ast, FlatToken, StructuralParser};
+use crate::engine::budget::{ParseBudget, StructuralBlockKey};
 use crate::engine::schema::{LanguageSpec, NodeFlags, NodeKindId, TokenFlags};
 use crate::engine::tree::leaf_cache::LeafCache;
 use crate::engine::tree::{GreenChild, GreenNode, GreenToken};
@@ -451,13 +451,30 @@ fn transform_block_children(
     language: &dyn StructuralLanguage,
     budget: &mut ParseBudget,
 ) -> Option<Vec<GreenChild>> {
-    let mut flat = Vec::with_capacity(children.len());
-    let mut offset = base;
-    flatten_children(source, children, &mut offset, &mut flat);
-    let key = structural_block_key(&flat);
+    let width = children.iter().map(child_width).sum::<u32>();
+    let start = base as usize;
+    let end = start.checked_add(width as usize)?;
+    let block_source = source.get(start..end)?;
+    let mut first = 0xcbf2_9ce4_8422_2325u64;
+    let mut second = 0x9e37_79b9_7f4a_7c15u64;
+    for byte in block_source.as_bytes() {
+        first ^= u64::from(*byte);
+        first = first.wrapping_mul(0x0000_0100_0000_01b3);
+        second = second
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .wrapping_add(u64::from(*byte));
+    }
+    let key = StructuralBlockKey {
+        bytes: width,
+        first,
+        second,
+    };
     if let Some(cached) = budget.structural_block_cache_get(&key) {
         return Some(cached);
     }
+    let mut flat = Vec::with_capacity(children.len());
+    let mut offset = base;
+    flatten_children(source, children, &mut offset, &mut flat);
     let mut syntax = Vec::with_capacity(flat.len());
     for (index, token) in flat.iter().enumerate() {
         if !token.flags.contains(TokenFlags::TRIVIA) {

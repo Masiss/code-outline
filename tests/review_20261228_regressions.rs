@@ -647,6 +647,36 @@ fn holdout_incremental_recovered_and_validation_edits_match_fresh() {
 
 #[cfg(feature = "grammar-dev")]
 #[test]
+fn go_incremental_local_validation_catches_new_dangling_operator() {
+    let source = "package p\n\nfunc f() int { return 1 }\n";
+    let frontend = find("go-generated").expect("go frontend");
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let marker = "return 1 }";
+    let at = source.find(marker).expect("marker") as u32 + "return 1 ".len() as u32;
+    let updated = session
+        .apply_edit(Edit::new(at, at, "+".to_owned()))
+        .expect("insert dangling operator");
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+    assert!(matches!(updated.status, ParseStatus::Recovered));
+    assert_eq!(updated.status, fresh.status);
+    assert_eq!(updated.diagnostics, fresh.diagnostics);
+    assert_eq!(updated.tree.structural_dump(), fresh.tree.structural_dump());
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
 fn recovered_to_complete_incremental_edit_reuses_structural_tree_without_fallback() {
     let source = "int f(int a) { return a + 1; }\n";
     let frontend = find("c-generated").expect("c frontend");

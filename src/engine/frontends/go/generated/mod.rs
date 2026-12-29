@@ -42,6 +42,42 @@ pub fn frontend() -> &'static dyn Frontend {
     &GENERATED_GO_FRONTEND
 }
 
+fn is_go_operator(text: &str) -> bool {
+    matches!(
+        text,
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "&"
+            | "|"
+            | "^"
+            | "<<"
+            | ">>"
+            | "&&"
+            | "||"
+            | "=="
+            | "!="
+            | "<"
+            | "<="
+            | ">"
+            | ">="
+            | "="
+            | ":="
+            | "+="
+            | "-="
+            | "*="
+            | "/="
+            | "%="
+            | "&="
+            | "|="
+            | "^="
+            | "<<="
+            | ">>="
+            | "&^="
+    )
+}
+
 fn finalize_item(
     _plan: ParsePlan,
     mut outcome: BoundEntryOutcome,
@@ -304,6 +340,82 @@ impl Frontend for GeneratedGoFrontend {
         language.validation_diagnostics(source, tokens)
     }
 
+    fn document_validation_has_findings_after_edit(
+        &self,
+        source: &str,
+        new_tokens: &[LosslessToken],
+        _old_tokens: Option<&[LosslessToken]>,
+        _segments: &[crate::engine::lex_incremental::ReusedTokenSegment],
+        edit: &Edit,
+        previous_clean_complete: bool,
+        lexed_diagnostics_empty: bool,
+    ) -> bool {
+        if !previous_clean_complete || !lexed_diagnostics_empty || new_tokens.is_empty() {
+            return !self
+                .document_validation_diagnostics(source, new_tokens)
+                .is_empty();
+        }
+        let edit_start = edit.start as usize;
+        let edit_end = edit_start.saturating_add(edit.replacement.len());
+        let changed_start =
+            new_tokens.partition_point(|token| token.span.end as usize <= edit_start);
+        let changed_end =
+            new_tokens.partition_point(|token| (token.span.start as usize) < edit_end);
+        // The package clause anchor is always cheap to verify at document start.
+        if new_tokens.first().is_none_or(|token| token.span.start == 0)
+            && new_tokens
+                .iter()
+                .find(|token| !token.is_trivia())
+                .map(|token| token.text(source))
+                != Some("package")
+        {
+            return true;
+        }
+        // Check the local syntax-token sequence around the changed token range.
+        let mut previous: Option<&LosslessToken> = None;
+        let previous_index = new_tokens[..changed_start.min(new_tokens.len())]
+            .iter()
+            .rposition(|token| !token.is_trivia());
+        let next_after_changed = new_tokens[changed_end.min(new_tokens.len())..]
+            .iter()
+            .find(|token| !token.is_trivia());
+        if let Some(index) = previous_index {
+            previous = Some(&new_tokens[index]);
+        }
+        for token in new_tokens
+            [changed_start.min(new_tokens.len())..changed_end.min(new_tokens.len())]
+            .iter()
+            .filter(|token| !token.is_trivia())
+        {
+            if let Some(left) = previous {
+                let right = token.text(source);
+                if matches!(right, "}" | ")" | "]" | "," | ":" | ";")
+                    && is_go_operator(left.text(source))
+                {
+                    return true;
+                }
+            }
+            previous = Some(token);
+        }
+        if let Some(next) = next_after_changed
+            && let Some(left) = previous
+        {
+            let right = next.text(source);
+            if matches!(right, "}" | ")" | "]" | "," | ":" | ";")
+                && is_go_operator(left.text(source))
+            {
+                return true;
+            }
+        }
+        // EOF dangling-operator validation only depends on the final syntax token.
+        if let Some(last) = new_tokens.iter().rev().find(|token| !token.is_trivia())
+            && is_go_operator(last.text(source))
+        {
+            return true;
+        }
+        false
+    }
+
     fn tokenize_document(&self, source: &str) -> LexDocument {
         build_lex_document::<GoLexer<'_>>(source)
             .unwrap_or_else(|_| LexDocument::without_checkpoints(GoLexer::tokenize(source)))
@@ -341,41 +453,6 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
         source: &str,
         tokens: &[LosslessToken],
     ) -> Vec<CoreDiagnostic> {
-        let is_operator = |text: &str| {
-            matches!(
-                text,
-                "+" | "-"
-                    | "*"
-                    | "/"
-                    | "%"
-                    | "&"
-                    | "|"
-                    | "^"
-                    | "<<"
-                    | ">>"
-                    | "&&"
-                    | "||"
-                    | "=="
-                    | "!="
-                    | "<"
-                    | "<="
-                    | ">"
-                    | ">="
-                    | "="
-                    | ":="
-                    | "+="
-                    | "-="
-                    | "*="
-                    | "/="
-                    | "%="
-                    | "&="
-                    | "|="
-                    | "^="
-                    | "<<="
-                    | ">>="
-                    | "&^="
-            )
-        };
         let mut diagnostics = Vec::new();
         // A package clause is required only at the start of a document/item
         // slice; per-item validation receives slices starting after it.
@@ -387,7 +464,7 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
             if let Some(left) = previous {
                 let right = token.text(source);
                 if matches!(right, "}" | ")" | "]" | "," | ":" | ";")
-                    && is_operator(left.text(source))
+                    && is_go_operator(left.text(source))
                 {
                     diagnostics.push(CoreDiagnostic::new(
                         DiagnosticKind::UnexpectedToken,
@@ -402,7 +479,7 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
             diagnostics.push(CoreDiagnostic::new(DiagnosticKind::MissingToken, span));
         }
         if let Some(last) = previous
-            && is_operator(last.text(source))
+            && is_go_operator(last.text(source))
         {
             diagnostics.push(CoreDiagnostic::new(
                 DiagnosticKind::UnexpectedToken,

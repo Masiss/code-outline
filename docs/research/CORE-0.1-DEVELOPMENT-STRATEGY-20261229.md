@@ -824,46 +824,52 @@ exits 0 with receipt `.cache/review-vertical-check-stage13.log` sha256
 Added a bounded per-session structural block cache used by localized region
 reparsing:
 - `src/engine/budget/structural_cache.rs` stores transformed `GreenChild`
-  subtrees keyed by exact flattened block token sequence (kind/width/flags/text
-  with two independent mixing hashes and token count), bounded at 512 blocks /
-  512 KiB source width via FIFO eviction; keys are per-session/frontend and
-  cached nodes contain relative widths only (position independent).
-- Shared structural transform checks/inserts the cache after flattening a
+  subtrees keyed by exact raw block source slice (width + two independent mixing
+  hashes), bounded at 512 blocks / 512 KiB source width via FIFO eviction; keys
+  are per-session/frontend and cached nodes contain relative widths only
+  (position independent). The key is computed before flattening so cache hits
+  skip both flattening and structural parse/materialization.
+- Shared structural transform checks/inserts the cache before flattening a
   block, so unchanged method/function bodies inside a reparsed class/top-level
   item reuse atomic structural nodes instead of re-running the structural
   parser/materializer; positions/spans are derived from tree widths as before.
+- Added `Frontend::document_validation_has_findings_after_edit` and a Go
+  incremental local validation fast path (local syntax pairs around the edit,
+  package anchor, EOF anchor; full fallback otherwise). Regression added for a
+  dangling operator created by edit; all 11 languages remain 600/600
+  fresh-equivalent.
 - Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
   CARGO_BUILD_JOBS=2) exits 0; receipt
-  `.cache/review-vertical-check-stage14.log` sha256
-  `366045cc07ee14f8239ec6195b9f2443012bbf0cfd86bb79ed3743bb198fe2fd`.
+  `.cache/review-vertical-check-stage15.log` sha256
+  `0124def543bcd562420402f493f1748d057db02929cc1b6cb8da10bf20ce42c6`.
   Gate B incremental remains 600/600 fresh-equivalent all 11 languages
   (`.cache/review-gate-b-incremental-b-final.json` sha256
   `adf32e86dc6d6efd0c16f10d49f541687e69a4a167932d524a54f41e84347461`).
-- Final exposed Gate E preflight: full-parse p50/p95 ratios 0.09–0.72/0.09–0.71;
-  incremental p50/p95 ratios C 1.60/0.88, C++ 1.33/0.92, C# 2.04/8.13, Go
-  3.57/23.78, Java 3.48/7.24, JS 1.04/7.24, Python 0.42/0.60, Rust 1.20/1.75,
-  Svelte 0.23/0.23, TS 0.50/0.54, Vue 0.54/0.55 (all-node query latency
+- Final exposed Gate E preflight: full-parse p50/p95 ratios 0.08–0.61/0.08–0.61;
+  incremental p50/p95 ratios C 1.27/0.74, C++ 1.10/0.74, C# 1.58/6.23, Go
+  2.75/20.14, Java 2.74/5.70, JS 0.87/8.83, Python 0.38/0.53, Rust 0.96/1.34,
+  Svelte 0.21/0.21, TS 0.43/0.48, Vue 0.47/0.49 (all-node query latency
   0.00–0.03). Identifier-query exact digest equivalence remains 0–6/120 files
   per language; malformed detection remains Core 60/60 vs Tree-sitter Go 58/60,
-  Python 57/60, Svelte 31/60, Vue 30/60; recovery localization/reachability is
-  NOT_MEASURED. Retained-tree memory peak-delta ratios are 0.083–0.481 (all
-  ≤1.0 preflight). Receipts:
+  Python 57/60, Svelte 31/60, Vue 30/60; recovery localization/reachability
+  preflight result is recorded above. Retained-tree memory peak-delta ratios
+  are 0.022–0.481 (all ≤1.0 preflight). Receipts:
   `.cache/review-gate-e-core-b-final.json` sha256
-  `3454199374052dffa5bc68fe75598cfe2be8439ccbca45fe1d34ff173f0e0c59`,
+  `91dad0870b3ceddac27e831f317368deeba869913a7fa88076579edffa04761c`,
   `.cache/review-gate-e-compare-b-final.json` sha256
-  `2ee11ed13e1302bb3061a119bbad95609ed98deb14409048087548444934c98a`,
+  `a14eb0ec4c4676eb1a3beb0f91d6b4b4cae5f8217144a8b4e909e5257e06e446`,
   `.cache/review-gate-e-memory-b-final.json` sha256
-  `b37256e95bd1adffc013ed095e4f60ff8353e904517939ae2470e687ce34a7d1`.
+  `8080d9ea7f8bb4f221839c8b742a2a3630ee33bee9dbefda59c92916f93ccc6e`.
   Vertical probes remain parity-clean (receipts
   `.cache/review-vertical-probe-final.json` sha256
-  `6c56f6746dbec048bd64a6352bffbfb49fa3c7cdb78b9a30852fa345ac3767fe`,
+  `1bb1c52d9656b7b7390396e648040a66016730883ba56a1099e5773ccb8e4c1e`,
   `.cache/review-vertical-workflow-probe-final.json` sha256
-  `e0fe466fc560e531db4930dd512f0b38604cebad7407cd516cbbe5f0f3c0de10`);
+  `3d2587efea3ebe353b0aa5c64704cd3ae7e022b9d35c90061362f615ba5eba91`);
   helper protocol 48/48 both profiles (receipts
   `.cache/review-vertical-helper-default-final.log` sha256
-  `65f5040d38afabab7bf1f312a4adcb7c32ca79e1ff984cc6cb681f2f73f70365`,
+  `ca2ce88490a44725a1b069cee31a42c4de387facd085497ad2d70d460b9851a0`,
   `.cache/review-vertical-helper-grammar-final.log` sha256
-  `95381016d8dccbf4b5e131c76cae4df40704cf3f6d6757f0bd6a6ef7afa14acc`);
+  `f0214516a9e24e04a077a7d615f61083ad32d5ec6c66ee968081534e569eac36`);
   qualification tooling self-tests PASS.
 - Remaining open: generated-frontend incremental latency still above Tree-sitter
   for C/C#/Go/Java; identifier-query equivalence coverage; recovery localization/

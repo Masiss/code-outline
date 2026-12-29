@@ -223,11 +223,14 @@ compiler fallback.
   fall back to canonical parsing when findings exist. Recovered-state reuse
   straddling a reused/reparsed boundary remains conservative fallback.
   Localized reparses share a bounded session-local structural block cache
-  (content-keyed over flattened token kind/width/flags/text, capped at 512
-  blocks and 512 KiB of source width) so unchanged method/function bodies keep
-  their transformed atomic subtree instead of being re-parsed and re-materialized
-  on every edit; cached nodes contain relative widths only and are position
-  independent.
+  (content-keyed over the exact raw block source slice with two mixing hashes,
+  capped at 512 blocks and 512 KiB of source width) so unchanged
+  method/function bodies keep their transformed atomic subtree instead of being
+  re-parsed and re-materialized on every edit; cached nodes contain relative
+  widths only and are position independent. Frontends with local validation
+  rules may provide an incremental validation fast path (Go scans only syntax
+  pairs around the edit plus package/EOF anchors) while the default recomputes
+  full document validation.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes
