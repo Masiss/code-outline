@@ -5469,3 +5469,12 @@ probe; re-froze reserve-formal labels before parser execution (new sha256
 recovery/precision while all other dimensions remain 100%; Gate B remains OPEN
 on residual C/C++/JavaScript/Svelte declaration gaps and reserve-formal stays
 unconsumed.
+
+### Wave 8 C/C++ label normalization (2026-12-29)
+
+Excluded bodyless aggregate type references from independent declaration
+labels and added `::` qualified-name matching; re-froze reserve-formal labels
+before execution (new sha256 `946a5ad4...`). Exposed reserve-qual C recall
+rises to 460/520 (precision 0.90) and C++ recall to 546/571 (precision 0.83),
+with valid/detection/incremental/localization still 100%; Gate B remains OPEN
+on residual declaration precision/recall gaps and reserve-formal is unconsumed.

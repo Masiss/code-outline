@@ -341,3 +341,28 @@ JavaScript 242/324 (0.72), Python 977/1059 (0.88), Rust 1081/1084 (0.99),
 Svelte 155/176 (0.69), TypeScript 448/606 (0.94), Vue 154/161 (0.89). Gate B
 remains OPEN on the residual C/C++/JavaScript/Svelte declaration gaps;
 `reserve-formal` has not been measured.
+
+## 12. C/C++ label normalization before formal reserve run (2026-12-29)
+
+The independent extractor now excludes `struct`/`union`/`enum`/`class`
+specifier nodes without a body (type references such as `struct tree_desc *`
+in a parameter are not declarations), still traversing them for nested
+declarations. Declaration matching now accepts `::` qualified-name suffixes in
+addition to `.`, with self-test coverage. `reserve-formal` labels were re-frozen
+before any parser execution (previous `62db09a4...` superseded; reserve still
+unconsumed):
+- `reserve-formal` labels sha256
+  `946a5ad43ddc45b507b966d5be28896713e5c3f391d54216c6ca0cdcd5dde78f`
+- `reserve-qual` validation labels sha256
+  `6145ca16fcf0b8efae052be9d25f2192794deba0bb0ef35d71ffa8fad0f1a5a7`
+
+Exposed reserve-qual evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-25.json` sha256
+`3024a89dd93f95f3e2257ba9153e773c0ff3d5204eeaa231ecb3135c39f7a303`): valid
+120/120, detection 60/60, incremental 600/600, localization 60/60 all
+languages; declaration recall/precision is C 460/520 (0.90), C++ 546/571
+(0.83), C# 784/794 (0.92), Go 1505/1505 (0.99), Java 459/479 (0.91),
+JavaScript 242/324 (0.72), Python 977/1059 (0.88), Rust 1081/1084 (0.99),
+Svelte 155/176 (0.69), TypeScript 448/606 (0.94), Vue 154/161 (0.89). Gate B
+remains OPEN on residual declaration recovery/precision gaps (notably
+JavaScript/C/C++/Svelte); `reserve-formal` has not been measured.

@@ -70,6 +70,7 @@ def test_gate_b_evaluation_matching_and_localization() -> None:
         }
     ]
     assert evaluate.match_declarations(expected_qualified, qualified, 5, 5)["matched"] == 1
+    assert evaluate.names_match("Catch::testRunStarting", "testRunStarting")
     tolerant = [{"role": "function", "name": "f", "start": 3, "end": 20}]
     expected_tolerant = [
         {

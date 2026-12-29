@@ -127,7 +127,10 @@ def diagnostic_hits_window(diagnostics: list[dict], window: tuple[int, int]) -> 
 def names_match(expected: str, actual: str) -> bool:
     if expected == actual:
         return True
-    return actual.endswith("." + expected) or expected.endswith("." + actual)
+    for separator in (".", "::"):
+        if actual.endswith(separator + expected) or expected.endswith(separator + actual):
+            return True
+    return False
 
 
 def spans_match(
@@ -166,15 +169,15 @@ def match_declarations(
         if not name:
             continue
         by_exact[str(name)].append(index)
-        by_leaf[str(name).split(".")[-1]].append(index)
+        by_leaf[str(name).replace("::",".").split(".")[-1]].append(index)
     unmatched_actual = {index for index, item in enumerate(actual) if item.get("name")}
     matched_expected: set[int] = set()
     matched_actual: set[int] = set()
     for index, item in enumerate(expected):
         expected_name = str(item["name"])
         candidate_indices = set(by_exact.get(expected_name, ()))
-        candidate_indices.update(by_exact.get(expected_name.split(".")[-1], ()))
-        candidate_indices.update(by_leaf.get(expected_name.split(".")[-1], ()))
+        candidate_indices.update(by_exact.get(expected_name.replace("::",".").split(".")[-1], ()))
+        candidate_indices.update(by_leaf.get(expected_name.replace("::",".").split(".")[-1], ()))
         best: tuple[tuple[int, int], int] | None = None
         for actual_index in candidate_indices:
             if actual_index not in unmatched_actual:

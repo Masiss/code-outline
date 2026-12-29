@@ -328,6 +328,20 @@ class TreeSitterDeclarations:
                     continue
                 node_type = self._node_type(node)
                 if node_type in allowed:
+                    if node_type in (
+                        "struct_specifier",
+                        "union_specifier",
+                        "enum_specifier",
+                        "class_specifier",
+                    ):
+                        body = self.lib.ts_node_child_by_field_name(node, b"body", 4)
+                        if self.lib.ts_node_is_null(body):
+                            count = self.lib.ts_node_child_count(node)
+                            for index in range(count):
+                                stack.append(
+                                    (self.lib.ts_node_child(node, index), depth + 1)
+                                )
+                            continue
                     name_node = self._find_name_node(node)
                     if name_node is not None:
                         name = self._node_text(data, name_node)
