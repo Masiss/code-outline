@@ -31,9 +31,6 @@ fn try_lower_simple_function_declaration(
                 let field_name = spec.field_name(*field).unwrap_or("");
                 let child_name = spec.node_name(child_node.kind).unwrap_or("");
                 let span = Span::new(offset, offset.saturating_add(child_node.width));
-                if child_name == "type_parameters" {
-                    return None;
-                }
                 if field_name == "name" && child_name == "identifier" {
                     name = Some(span);
                 } else if field_name == "body" && child_name == "statement_block" {

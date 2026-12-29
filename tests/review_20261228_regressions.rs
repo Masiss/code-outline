@@ -1214,3 +1214,42 @@ fn c_macro_lines_macro_arguments_and_preprocessor_continuations_validate_correct
         result.tree.validate_schema(frontend.spec()).unwrap();
     }
 }
+
+#[cfg(all(feature = "application", feature = "grammar-dev"))]
+#[test]
+fn diagnostics_only_typescript_generic_summary_lowers_declarations() {
+    use code_outline::application::{ApplicationRuntime, RuntimeLimits};
+    use std::sync::Arc;
+    let source = "export async function run<T extends { id: string }>(repo: Repository<T>, id: string): Promise<Result<T>> {\n  return repo.load(id);\n}\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::TypeScript, Arc::from(source))
+        .unwrap();
+    let artifact = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("typescript summary lowering");
+    let mut full_runtime = ApplicationRuntime::new(RuntimeLimits::default());
+    let full = full_runtime.open(Language::TypeScript, source).unwrap();
+    let full_declarations = full_runtime
+        .declarations(full.document_id, full.revision)
+        .unwrap();
+    assert_eq!(artifact.declarations.len(), full_declarations.len());
+    assert!(
+        artifact.declarations.iter().any(|declaration| {
+            &source[declaration.name.start() as usize..declaration.name.end() as usize] == "run"
+        }),
+        "missing run fact: {:?}",
+        artifact.declarations
+    );
+    for (lowered, full) in artifact.declarations.iter().zip(&full_declarations) {
+        assert_eq!(
+            &source[lowered.name.start() as usize..lowered.name.end() as usize],
+            full.name
+        );
+        assert_eq!(lowered.range.start(), full.range.start);
+        assert_eq!(lowered.range.end(), full.range.end);
+        assert_eq!(lowered.signature.start(), full.signature_range.start);
+        assert_eq!(lowered.signature.end(), full.signature_range.end);
+    }
+}

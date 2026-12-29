@@ -5230,3 +5230,16 @@ template text in `pngvalid.c`; both stay in the denominator, no fixture
 special-casing, Gate B remains OPEN/NOT PASS. Canonical `tools/check.sh` exits
 0 (receipt `.cache/wave8/tools-check-c-macro.log` sha256
 `770637c8d84d7340b45295191c54a41fc9224d0a50fc57d3b2b1fbc2f277a238`).
+
+
+### Wave 8 L2 summary lowering parity (2026-12-29)
+
+TypeScript generic function declarations in the diagnostics-only summary path
+now reuse the simple function header lowering and match full runtime fact
+name/range/signature parity, closing the Wave 1 summary-lowering gap without
+new heuristics. Regression added in `tests/review_20261228_regressions.rs`;
+frozen B receipts unchanged (valid `af2acdae...`, malformed `1f4edb73...`,
+incremental `7ceeb209...`). Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-l2-summary.log` sha256
+`95def19a3bf6a43e3b97390e4a515c306971e3b08726a926616ed2432f6f2d4d`). No formal
+B/C/D/E/F/G PASS.

@@ -370,3 +370,21 @@ Therefore C exposed valid clean is 118/120 (98.3%), still below the frozen
 `770637c8d84d7340b45295191c54a41fc9224d0a50fc57d3b2b1fbc2f277a238`). No formal
 B/C/D/E/F/G PASS; exposed labels remain regressions and independent reserve
 must confirm any future fix.
+
+
+### L2/L4 consolidation: TypeScript generic function summary lowering (2026-12-29)
+
+The diagnostics-only summary path for TypeScript generic function declarations
+now lowers declaration facts through the same simple function header path as
+full Core-tree lowering instead of falling back to the flattened-token scanner,
+which could not see a collapsed summary body delimiter. Added regression
+`diagnostics_only_typescript_generic_summary_lowers_declarations` asserts exact
+name, range and signature parity with full runtime declarations for
+`export async function run<T extends { id: string }>(...)`. This closes the
+Wave 1 documented diagnostics-only summary lowering gap; no new representation,
+heuristic fallback or product default change was added. Frozen B preflight
+receipts remain unchanged (`af2acdae...` valid, `1f4edb73...` malformed,
+`7ceeb209...` incremental); canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-l2-summary.log` sha256
+`95def19a3bf6a43e3b97390e4a515c306971e3b08726a926616ed2432f6f2d4d`). Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN.
