@@ -88,16 +88,22 @@ impl<'a> CSharpLexer<'a> {
         self.source.as_bytes().get(self.pos + offset).copied()
     }
     fn at_line_start(&self) -> bool {
+        let bytes = self.source.as_bytes();
         let mut index = self.pos;
         while index > 0 {
-            let byte = self.source.as_bytes()[index - 1];
+            let byte = bytes[index - 1];
             if byte == b'\n' || byte == b'\r' {
                 break;
             }
-            if !byte.is_ascii_whitespace() {
-                return false;
+            if byte.is_ascii_whitespace() {
+                index -= 1;
+                continue;
             }
-            index -= 1;
+            if index >= 3 && bytes.get(index - 3..index) == Some(&[0xEF, 0xBB, 0xBF]) {
+                index -= 3;
+                continue;
+            }
+            return false;
         }
         true
     }
@@ -246,6 +252,15 @@ impl<'a> IncrementalLexer<'a> for CSharpLexer<'a> {
         } else if byte == b'#' && self.at_line_start() {
             while self.peek().is_some_and(|b| b != b'\n') {
                 self.pos += 1;
+            }
+            let line_end = self.pos;
+            let rest = self.source[start + 1..line_end].trim_start_matches([' ', '\t']);
+            let word = &rest[..rest.bytes().take_while(u8::is_ascii_alphabetic).count()];
+            if matches!(word, "else" | "elif") {
+                self.pos = crate::engine::frontends::shared::decl_scan::skip_alternate_branch(
+                    self.source,
+                    line_end,
+                );
             }
             self.token(TOK_DIRECTIVE, start, TokenFlags::TRIVIA)
         } else if byte == b'[' && self.at_line_start() {

@@ -5143,3 +5143,10 @@ Fixed raw-string hash counting and byte raw strings, contextual `union`
 tokens, and unsafe trait/fn signatures; Rust valid clean rises 115→120/120.
 Malformed 660/660 and incremental 600/600 unchanged; receipts updated. No
 B/C/D/E/G PASS.
+
+### Wave 8 C# BOM/directive/property/tuple step (2026-12-28)
+
+Fixed BOM-preceded directives, preprocessor alternate-branch skipping,
+property initializers and tuple return types; C# valid clean rises 87→119/120.
+Malformed 660/660 and incremental 600/600 unchanged; receipts updated. No
+B/C/D/E/G PASS.

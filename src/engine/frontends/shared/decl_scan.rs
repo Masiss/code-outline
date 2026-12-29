@@ -102,7 +102,7 @@ pub(crate) fn unmatched_bracket_diagnostics(
 }
 
 /// Skip a preprocessor alternate branch through its matching `#endif`.
-pub(super) fn skip_alternate_branch(source: &str, mut pos: usize) -> usize {
+pub(crate) fn skip_alternate_branch(source: &str, mut pos: usize) -> usize {
     let bytes = source.as_bytes();
     let mut depth = 1i32;
     while pos < bytes.len() && depth > 0 {

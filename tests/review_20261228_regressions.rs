@@ -822,3 +822,20 @@ fn rust_raw_strings_unsafe_traits_and_unions_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn csharp_bom_directives_property_initializers_and_tuple_returns_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("csharp-generated").expect("frontend");
+    let source = "\u{feff}#region License\n#endregion\nnamespace Demo;\nclass C {\n  public int X { get; set; } = 1;\n  public object Y { get; set; } = new();\n  internal Item[] Items { get; set; } = [];\n  (bool Ok, int Value) TryRun() => (true, 1);\n  bool Check()\n#if NET\n    => true;\n#else\n    => false;\n#endif\n}\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
