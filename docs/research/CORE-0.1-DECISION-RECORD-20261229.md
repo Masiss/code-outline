@@ -70,3 +70,44 @@ is 60/60 for 8 languages, Svelte 57/60, TypeScript 59/60, Vue 59/60;
 incremental is 600/600 for 8 languages, C# 598/600, Go 597/600, Rust 599/600.
 See raw receipts under ignored `.cache/wave8/results/reserve-final/`. Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+## 4. Reserve-final closure and materialization correction (2026-12-29)
+
+After the initial reserve-final preflight exposed remaining gaps, parser/reuse
+fixes were made without changing contracts or thresholds:
+- Go grammar: removed `ident_list`/parameter ambiguity and the duplicate
+  pointer-conversion expression branch that caused exponential GLR branches;
+  retained unambiguous pointer-to-complex-type conversions, generic
+  calls/composites, left-recursive argument/composite lists, contextual
+  `make`/`new` selectors, and `new(expr)`; regenerated tables.
+- Java grammar/schema: accepted top-level `module` declarations (`module-info`).
+- Rust grammar: converted group/signature/semicolon token lists to left
+  recursion so large function bodies do not exceed parse-depth limits.
+- C++ lexer: multi-character `<`/`>` operators (`<<`, `<=`, `>=`, `<<=`, `>>=`)
+  are lossless `OTHER` tokens; `namespace { ... }` bodies with shifts parse.
+- C# lexer: incremental state now records preceding line-start context so
+  inserting an identifier immediately before an attribute cannot reuse a stale
+  `TOK_ATTRIBUTE` classification.
+- JS/TS: contiguous invalid `@@` tokens produce lexical diagnostics in both
+  fresh and incremental token streams (session parity); decorators before
+  `import =` parse; namespace declarations diagnose missing bodies.
+- Vue template validation: `v-else`/`v-else-if` require an adjacent conditional
+  sibling (ignoring whitespace/comments).
+- Tooling correction: manifest mutation/incremental materialization now reads
+  valid files with `newline=""` so CRLF sources keep byte/character offsets
+  aligned with the raw file bytes.
+
+Final reserve-final preflight results after these fixes (not a formal PASS,
+because reserve-final was exposed during tuning): valid clean 120/120 for every
+language; malformed detection 60/60 for every language (660/660); incremental
+600/600 edits for every language (6,600/6,600); lossless/schema 120/120 all.
+Raw receipts:
+- valid `aca5b487cef69b8321b95512d6979055940035d2fe88a0ed9fabfdd74bcaeb1c`
+- malformed `aa2c7394010e9aee694a7e07f8b36088014bb8e02916b0359751cbc8865b4561`
+- incremental `38be2dd567ab739d7ceb18996a5490d4bba817706fe45b8e8270043c925fa95a`
+
+The newline-preserving materializer and the fixed source must still be used to
+materialize a fresh disjoint qualification reserve and run formal Gate B/C/D/E/
+F/G harnesses; no formal gate state changes in this record. Canonical
+`tools/check.sh` exit 0 receipt `.cache/wave8/tools-check-reserve-final-closure.log`
+sha256 `ab190de621dc76e0fae362ecf6879ec0d9bc01391d8599790d88cf2291737fa6`.

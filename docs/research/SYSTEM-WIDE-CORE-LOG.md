@@ -5379,3 +5379,19 @@ split after fixes: C117 (invalid abstains), C++120, Go119, others120; malformed
 660/660; incremental 600/600 all. `reserve-final` preflight exposes remaining
 to-close gaps (valid C++118, Go112, TS119; malformed Svelte57/TS59/Vue59;
 incremental C#598/Go597/Rust599); no formal PASS claimed.
+
+### Wave 8 reserve-final closure fixes and materialization correction (2026-12-29)
+
+Root-cause fixes closed all reserve-final preflight gaps: Go generic/parameter
+grammar ambiguity and exponential GLR branch explosion (pointer conversions,
+generic calls/composites, left-recursive lists, contextual builtins/new(expr));
+Java module declarations; Rust left-recursive token lists for large functions;
+C++ shift/relational operators in declarations/namespaces; C# incremental lexer
+line-start state for attribute context; JS/TS contiguous `@@` lexical
+diagnostics with fresh/session parity, decorator-before-import-equals and
+namespace-body diagnostics; Vue `v-else` adjacency validation. Qualification
+materialization now reads source with `newline=""` to preserve CRLF offsets.
+Reserve-final (exposed tuning split) reaches 120/120 valid, 60/60 malformed and
+600/600 incremental edits per language; canonical `tools/check.sh` exits 0.
+A fresh disjoint reserve must still confirm formal Gate B; no formal gate PASS
+is claimed.

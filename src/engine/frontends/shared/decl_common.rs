@@ -163,7 +163,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
             TokenFlags::ERROR,
         )
     }
-
     fn scan_quoted(&mut self, quote: u8, multiline: bool) -> bool {
         while let Some(byte) = self.peek() {
             if byte == b'\\' {
@@ -182,7 +181,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
         }
         false
     }
-
     fn scan_raw_string(&mut self, prefix_len: usize) -> bool {
         // `prefix_len` ends at the opening quote of `R"delim(...)delim"`.
         let quote = self.pos + prefix_len - 1;
@@ -208,7 +206,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
         self.pos = body_start + offset + terminator.len();
         true
     }
-
     fn scan_balanced_parens(&mut self) -> bool {
         let mut depth = 0i32;
         while self.pos < self.source.len() {
@@ -257,7 +254,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
         }
         false
     }
-
     fn scan_annotation(&mut self) -> bool {
         // Current byte is `@`.
         self.pos += 1;
@@ -564,6 +560,11 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                     self.pos += 1;
                 }
                 self.token(TOK_IDENT, start, TokenFlags::NONE)
+            } else if L::CPP_OPERATOR_NAMES
+                && let Some(end) = super::decl_cpp::cpp_multi_punct_end(self.source, start)
+            {
+                self.pos = end;
+                self.token(TOK_PUNCT, start, TokenFlags::NONE)
             } else {
                 self.pos += 1;
                 self.token(TOK_PUNCT, start, TokenFlags::NONE)

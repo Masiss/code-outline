@@ -131,18 +131,14 @@ public:
 }
 
 #[test]
-fn go_pointer_conversion_ambiguity_resolves_deterministically_without_partial_status() {
+fn go_pointer_conversion_parses_deterministically_without_ambiguity() {
     let fe = go::frontend();
     let source = "package p\nvar x = (*T)(nil)\n";
     let first = parse(fe, source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
     let second = parse(fe, source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
     assert_eq!(first.status, ParseStatus::Complete);
+    assert!(first.diagnostics.is_empty());
     assert_eq!(first.tree.structural_dump(), second.tree.structural_dump());
-    assert_eq!(first.ambiguity_forests.len(), 1);
-    assert_eq!(first.ambiguity_forests[0].selected, Some(0));
-    assert!(
-        first.tree.structural_dump().contains("N 52 "),
-        "{}",
-        first.tree.structural_dump()
-    );
+    assert!(first.ambiguity_forests.is_empty());
+    assert!(first.tree.structural_dump().contains("N 37 "));
 }

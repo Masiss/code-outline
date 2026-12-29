@@ -290,7 +290,18 @@ impl<'a> JsLexer<'a> {
                                 pending_line_break: false,
                             },
                         };
-                        LosslessToken::new(kind, lexeme.span, flags)
+                        let token = LosslessToken::new(kind, lexeme.span, flags);
+                        if kind == TOK_PUNCT
+                            && self.source.get(start..end) == Some("@")
+                            && start > 0
+                            && self.source.as_bytes()[start - 1] == b'@'
+                        {
+                            self.diagnostics.push(CoreDiagnostic::new(
+                                DiagnosticKind::UnexpectedToken,
+                                lexeme.span,
+                            ));
+                        }
+                        token
                     }
                 };
                 Some(JsLexedStep {
@@ -410,7 +421,18 @@ impl<'a> JsLexer<'a> {
                                             pending_line_break: false,
                                         },
                                     };
-                                    LosslessToken::new(kind, lexeme.span, flags)
+                                    let token = LosslessToken::new(kind, lexeme.span, flags);
+                                    if kind == TOK_PUNCT
+                                        && self.source.get(start..end) == Some("@")
+                                        && start > 0
+                                        && self.source.as_bytes()[start - 1] == b'@'
+                                    {
+                                        self.diagnostics.push(CoreDiagnostic::new(
+                                            DiagnosticKind::UnexpectedToken,
+                                            lexeme.span,
+                                        ));
+                                    }
+                                    token
                                 }
                             };
                             Some(JsLexedStep {

@@ -84,14 +84,24 @@ struct GoConversionPreference;
 
 impl BoundAmbiguityResolver for GoConversionPreference {
     fn select(&self, forest: &AmbiguityForest) -> Option<usize> {
+        if std::env::var_os("GO_NO_RESOLVE").is_some() {
+            return None;
+        }
         let call = artifacts().node_kind("call_expression");
         let pointer = artifacts().node_kind("pointer_type");
+        let generic = artifacts().node_kind("generic_type_args");
         let mut best = None;
-        let mut best_score = 0usize;
+        let mut best_pointer = 0usize;
+        let mut best_generic = usize::MAX;
         for (index, alternative) in forest.alternatives.iter().enumerate() {
-            let score = pointer_callee_calls(alternative, call, pointer);
-            if score > best_score {
-                best_score = score;
+            let pointer_score = pointer_callee_calls(alternative, call, pointer);
+            if pointer_score < best_pointer {
+                continue;
+            }
+            let generic_score = node_count(alternative, generic);
+            if pointer_score > best_pointer || generic_score < best_generic {
+                best_pointer = pointer_score;
+                best_generic = generic_score;
                 best = Some(index);
             }
         }
@@ -438,4 +448,14 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
     ) -> Result<Arc<GreenNode>, &'static str> {
         projection::apply_projection_with_tokens_pruned(plan, node, tokens, cut_spans, cuts)
     }
+}
+
+fn node_count(node: &GreenNode, kind: u16) -> usize {
+    let mut count = usize::from(node.kind == kind);
+    for child in node.children.as_slice() {
+        if let GreenChild::Node { node: child, .. } = child {
+            count = count.saturating_add(node_count(child, kind));
+        }
+    }
+    count
 }

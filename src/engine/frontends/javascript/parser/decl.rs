@@ -74,36 +74,6 @@ impl<'a> JsParser<'a> {
             }
         }
     }
-    pub(in crate::engine::frontends::javascript) fn parse_decorated_top(
-        &mut self,
-        buffer: &mut EventBuffer,
-        budget: &mut ParseBudget,
-    ) {
-        self.open(
-            buffer,
-            budget,
-            DECORATED_DECLARATION,
-            0,
-            NodeFlags::TOP_ITEM,
-        );
-        while self.at("@") && !budget.is_halted() {
-            self.parse_decorator(buffer, budget);
-        }
-        if self.at("class") || self.at("abstract") {
-            self.parse_class_declaration(buffer, budget, 0, NodeFlags::NONE);
-        } else if self.at("function") || (self.at("async") && self.at_n(1, "function")) {
-            self.parse_function_declaration(buffer, budget, 0, NodeFlags::NONE);
-        } else if self.at("export") {
-            self.parse_export(buffer, budget, NodeFlags::NONE);
-        } else if self.at("interface") {
-            self.parse_interface(buffer, budget, NodeFlags::NONE);
-        } else if self.cursor.at_eof() || self.line_break_before() {
-            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
-        } else {
-            self.parse_expression_statement(buffer, budget, NodeFlags::NONE);
-        }
-        self.close(buffer);
-    }
     pub(in crate::engine::frontends::javascript) fn parse_export(
         &mut self,
         buffer: &mut EventBuffer,
@@ -509,6 +479,8 @@ impl<'a> JsParser<'a> {
         }
         if self.at("{") {
             self.parse_block(buffer, budget, FIELD_BODY);
+        } else if !budget.is_halted() {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
         }
         self.close(buffer);
     }

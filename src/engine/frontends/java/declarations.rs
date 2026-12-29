@@ -145,7 +145,7 @@ fn walk(
             }
             Some(())
         }
-        "package_declaration" | "import_declaration" | "block" => Some(()),
+        "package_declaration" | "import_declaration" | "module_declaration" | "block" => Some(()),
         _ => descend_children(spec, source, node, base, parent, out),
     }
 }

@@ -627,3 +627,26 @@ sources subsequently excluded by refined C/C++ oracle rule), C++ 120/120, Go
 languages. `reserve-final` preflight results are recorded in the decision record
 and remain below Gate B PASS (C/C++/Go/TS/other recovery dimensions still to
 close); formal qualification remains NOT MEASURED/OPEN.
+
+### Reserve-final closure fixes (2026-12-29)
+
+Reserve-final preflight gaps were fixed at root causes rather than filtered:
+Go parameter/type-argument grammar ambiguity and exponential GLR branches were
+removed (including left-recursive argument/composite lists, unambiguous generic
+call/composite forms, pointer-to-complex-type conversion, contextual make/new
+selectors and `new(expr)`); Java `module` declarations are parsed; Rust
+token-list rules are left-recursive so large bodies stay within depth limits;
+C++ multi-character `<`/`>` operators parse in namespace/declaration bodies;
+C# incremental lexer state includes line-start context so attribute
+reclassification cannot reuse stale tokens; JS/TS contiguous `@@` diagnostics
+are emitted in both fresh and incremental token streams; TS decorator/import
+equals and missing namespace bodies are handled; Vue validates `v-else`/
+`v-else-if` adjacency structurally; qualification materialization preserves
+source newline bytes (`newline=""`) so mutation offsets match raw files.
+
+Final reserve-final preflight (exposed tuning split): valid clean 120/120 per
+language, malformed detection 60/60 per language, incremental 600/600 edits per
+language, lossless/schema 120/120. These are not formal qualification evidence;
+a fresh disjoint reserve remains required for formal Gate B, and formal C/D/E/
+F/G remain NOT MEASURED/OPEN. Canonical `tools/check.sh` passed
+(`ab190de...`, receipt sha256 `ab190de621dc76e0fae362ecf6879ec0d9bc01391d8599790d88cf2291737fa6`).

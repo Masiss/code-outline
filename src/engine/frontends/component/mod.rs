@@ -7,6 +7,7 @@ pub(crate) mod parser;
 pub mod style;
 mod style_lexer;
 pub(crate) mod template;
+mod template_validate;
 pub mod tokens;
 
 use crate::engine::schema::{LanguageSpec, NodeKindId};

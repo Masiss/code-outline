@@ -184,6 +184,16 @@ pub(super) fn bare_macro_line_token(source: &str, start: usize, word_end: usize)
     }
 }
 
+pub(super) fn cpp_multi_punct_end(source: &str, start: usize) -> Option<usize> {
+    let rest = source.get(start..)?;
+    for op in ["<<=", ">>=", "<<", "<=", ">="] {
+        if rest.starts_with(op) {
+            return Some(start + op.len());
+        }
+    }
+    None
+}
+
 pub(super) fn non_sealed_modifier_end(
     source: &str,
     start: usize,

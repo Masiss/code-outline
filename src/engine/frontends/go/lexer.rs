@@ -141,7 +141,15 @@ impl<'a> GoLexer<'a> {
             }
         }
         let text = &self.source[start..self.pos];
-        let contextual_builtin = matches!(text, "make" | "new") && {
+        let after_selector_dot = {
+            let mut i = start;
+            let bytes = self.source.as_bytes();
+            while i > 0 && matches!(bytes.get(i - 1), Some(b' ' | b'\t')) {
+                i -= 1;
+            }
+            i > 0 && bytes.get(i - 1) == Some(&b'.')
+        };
+        let contextual_builtin = !after_selector_dot && matches!(text, "make" | "new") && {
             let mut i = self.pos;
             while matches!(self.source.as_bytes().get(i), Some(b' ' | b'\t')) {
                 i += 1;

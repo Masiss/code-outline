@@ -534,14 +534,14 @@ def materialize_malformed(valid_manifest: dict) -> dict:
         jobs = []
         for index, entry in enumerate(chosen):
             group = MALFORMED_GROUPS[index % len(MALFORMED_GROUPS)]
-            source = (B / "valid" / entry["path"]).read_text(encoding="utf-8", errors="strict")
+            source = (B / "valid" / entry["path"]).read_text(encoding="utf-8", errors="strict", newline="")
             candidates = mutation_candidates(language, source)[group]
             jobs.append((language, group, index, entry, candidates))
         # Validate candidates with independent oracles in parallel workers.
         def choose_and_check(job):
             language, group, index, entry, candidates = job
             for ordinal, (kind, mutated, label) in enumerate(candidates):
-                if mutated == (B / "valid" / entry["path"]).read_text(encoding="utf-8"):
+                if mutated == (B / "valid" / entry["path"]).read_text(encoding="utf-8", newline=""):
                     continue
                 rel = sanitize_rel(entry["source_path"])
                 dest = malformed_root / language / group / f"{index:02d}_{ordinal}_{rel.name}"
@@ -648,7 +648,7 @@ def materialize_incremental(valid_manifest: dict) -> dict:
             raise RuntimeError(f"{language}: need 120 valid files for sequences")
         sequences = []
         for index, entry in enumerate(chosen):
-            source = (B / "valid" / entry["path"]).read_text(encoding="utf-8")
+            source = (B / "valid" / entry["path"]).read_text(encoding="utf-8", newline="")
             sequences.append(make_sequence(language, index, entry, source))
         manifest["languages"][language] = sequences
         summary[language] = {"sequences": len(sequences), "edits": len(sequences) * 5}

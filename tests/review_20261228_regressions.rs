@@ -1531,6 +1531,31 @@ fn reserve_validation_regressions_parse_clean() {
             "go-generated",
             "package p\ntype intValue[T int | int8 | int16] struct {\n\tval *T\n}\nvar x = map[string][]int{{}: {}}\nvar y = .001\nvar z = (chan int)(nil)\n",
         ),
+        (
+            "go-generated",
+            "package p\nfunc (c *Command) StringMapArgs(name string) map[string]string {\n\treturn maps.Clone(valueAs[map[string]string](c.argValue(name)))\n}\n",
+        ),
+        (
+            "go-generated",
+            "package p\nvar x = &FlagBase[[]byte, NoConfig, anyTextValue[[]byte]]{Name: \"x\"}\nfunc f() { _ = new(-1) }\n",
+        ),
+        (
+            "go-generated",
+            "package p\nfunc f() {\n\tcmd := &Command{\n\t\tFlags: []Flag{typ.make(BoolConfig{Count: &count}, ValueSourceChain{})},\n\t\tCommands: []*Command{{Name: \"sub\", Action: noop}},\n\t}\n}\n",
+        ),
+        (
+            "go-generated",
+            "package p\ntype IRoutes interface {\n\tUse(...HandlerFunc) IRoutes\n\n\tHandle(string, string, ...HandlerFunc) IRoutes\n\tMatch([]string, string, ...HandlerFunc) IRoutes\n}\n",
+        ),
+        ("java-generated", "module com.google.gson.dummy {}\n"),
+        (
+            "cpp-generated",
+            "namespace {\nconstexpr int k = 1 << 16;\n}\n",
+        ),
+        (
+            "typescript",
+            "export var X;\n@dec\nimport lib = require('./x');\ndeclare function dec<T>(target: T): T;\n",
+        ),
     ];
     for (language, source) in cases {
         let frontend = find(language).expect("frontend");
@@ -1566,6 +1591,12 @@ fn reserve_validation_regressions_parse_clean() {
             "vue",
             "<template><div v-for=\"x in [\n@@@\n'x']\"></div></template>\n",
         ),
+        ("typescript", "let x: { a: string; @@@ } = f();\n"),
+        ("typescript", "export namespace Baz\n"),
+        (
+            "vue",
+            "<template><template v-if=\"a\">A</template>\n@@@\n<strong v-else>B</strong></template>\n",
+        ),
     ] {
         let frontend = find(language).expect("frontend");
         let result = parse(
@@ -1584,4 +1615,27 @@ fn reserve_validation_regressions_parse_clean() {
         result.tree.validate_lossless(source).unwrap();
         result.tree.validate_schema(frontend.spec()).unwrap();
     }
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn large_rust_block_and_csharp_attribute_context_incremental_match_fresh() {
+    let rust = format!("fn f() {{\n{}\n}}\n", "let x = 1;\n".repeat(400));
+    let frontend = find("rust-generated").expect("frontend");
+    let result = parse(
+        frontend,
+        &rust,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty());
+    result.tree.validate_lossless(&rust).unwrap();
+    assert_session_matches_fresh(
+        "csharp-generated",
+        "class C {\r\n    [A]\r\n        [B]\r\n    void M() {}\r\n}\r\n",
+        "        [B]",
+        "zzzzz[B]",
+    );
 }

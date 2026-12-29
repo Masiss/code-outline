@@ -50,6 +50,27 @@ impl Frontend for JsFrontend {
         self.reuse_boundary_impl(source, tokens, after_raw, node)
     }
 
+    fn document_validation_diagnostics(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+    ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
+        let mut diagnostics = Vec::new();
+        for token in tokens {
+            if token.is_trivia() || token.text(source) != "@" {
+                continue;
+            }
+            let start = token.span.start as usize;
+            if start > 0 && source.as_bytes().get(start - 1) == Some(&b'@') {
+                diagnostics.push(crate::engine::diagnostics::CoreDiagnostic::new(
+                    crate::engine::diagnostics::DiagnosticKind::UnexpectedToken,
+                    token.span,
+                ));
+            }
+        }
+        diagnostics
+    }
+
     fn tokenize(&self, source: &str) -> LexedSource {
         self.tokenize_impl(source)
     }

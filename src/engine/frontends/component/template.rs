@@ -539,6 +539,15 @@ pub(super) fn parse_template(source: &str, content: Span, svelte: bool) -> Templ
         let node = element_node(frame.children, true);
         push_child(&mut stack, &mut root, node);
     }
+    if !svelte {
+        super::template_validate::validate_vue_directives(
+            &root,
+            source,
+            base,
+            &mut diagnostics,
+            &mut recovered,
+        );
+    }
     TemplateParse {
         children: root,
         diagnostics,

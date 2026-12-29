@@ -53,6 +53,27 @@ const MULTI_PUNCT: &[&str] = &[
 ];
 const SINGLE_PUNCT: &[u8] = b"(){}[];,.:+-*/%&|^!?=<>~";
 
+fn line_start_at(source: &str, pos: usize) -> bool {
+    let bytes = source.as_bytes();
+    let mut index = pos;
+    while index > 0 {
+        let byte = bytes[index - 1];
+        if byte == b'\n' || byte == b'\r' {
+            break;
+        }
+        if byte.is_ascii_whitespace() {
+            index -= 1;
+            continue;
+        }
+        if index >= 3 && bytes.get(index - 3..index) == Some(&[0xEF, 0xBB, 0xBF]) {
+            index -= 3;
+            continue;
+        }
+        return false;
+    }
+    true
+}
+
 pub struct CSharpLexer<'a> {
     source: &'a str,
     pos: usize,
@@ -88,24 +109,7 @@ impl<'a> CSharpLexer<'a> {
         self.source.as_bytes().get(self.pos + offset).copied()
     }
     fn at_line_start(&self) -> bool {
-        let bytes = self.source.as_bytes();
-        let mut index = self.pos;
-        while index > 0 {
-            let byte = bytes[index - 1];
-            if byte == b'\n' || byte == b'\r' {
-                break;
-            }
-            if byte.is_ascii_whitespace() {
-                index -= 1;
-                continue;
-            }
-            if index >= 3 && bytes.get(index - 3..index) == Some(&[0xEF, 0xBB, 0xBF]) {
-                index -= 3;
-                continue;
-            }
-            return false;
-        }
-        true
+        line_start_at(self.source, self.pos)
     }
     fn token(&mut self, kind: u16, start: usize, flags: TokenFlags) -> LosslessToken {
         self.examined = self.examined.max(self.pos as u32);
@@ -188,12 +192,12 @@ impl<'a> CSharpLexer<'a> {
 }
 
 impl<'a> IncrementalLexer<'a> for CSharpLexer<'a> {
-    type State = ();
+    type State = bool;
     fn new(source: &'a str) -> Self {
         Self::new(source)
     }
     fn resume(source: &'a str, boundary: u32, state: &[u8]) -> Option<Self> {
-        if !state.is_empty() {
+        if state.len() != 2 || state[0] != 1 || state[1] > 1 {
             return None;
         }
         let b = boundary as usize;
@@ -212,6 +216,8 @@ impl<'a> IncrementalLexer<'a> for CSharpLexer<'a> {
         if self.pos >= self.source.len() {
             return None;
         }
+        state_out.push(1);
+        state_out.push(u8::from(self.at_line_start()));
         let start = self.pos;
         let byte = self.peek()?;
         let token = if byte.is_ascii_whitespace() {
@@ -391,6 +397,8 @@ impl<'a> IncrementalLexer<'a> for CSharpLexer<'a> {
     }
     fn final_state_into(&mut self, state_out: &mut Vec<u8>, boundary: u32) -> u32 {
         state_out.clear();
+        state_out.push(1);
+        state_out.push(u8::from(line_start_at(self.source, boundary as usize)));
         self.examined.max(boundary)
     }
     fn drain_diagnostics(&mut self, out: &mut Vec<CoreDiagnostic>) {
@@ -399,7 +407,9 @@ impl<'a> IncrementalLexer<'a> for CSharpLexer<'a> {
     fn examined(&self) -> u32 {
         self.examined
     }
-    fn encode_state(_state: &Self::State, _boundary: u32, out: &mut Vec<u8>) {
+    fn encode_state(state: &Self::State, _boundary: u32, out: &mut Vec<u8>) {
         out.clear();
+        out.push(1);
+        out.push(u8::from(*state));
     }
 }

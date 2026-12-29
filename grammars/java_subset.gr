@@ -26,9 +26,10 @@ token EQ
 
 rule compilation_unit : items %node(compilation_unit) ;
 rule items : %empty %node(generated_statements) | items item %node(generated_statements;0,0) ;
-rule item : package_declaration %transparent | import_declaration %transparent | class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent ;
+rule item : package_declaration %transparent | import_declaration %transparent | class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent | module_declaration %transparent ;
 rule package_declaration : PACKAGE semi_tokens SEMI %node(package_declaration;0,path,0) ;
 rule import_declaration : IMPORT semi_tokens SEMI %node(import_declaration;0,path,0) ;
+rule module_declaration : IDENT tail_tokens LBRACE group_tokens RBRACE %node(module_declaration;0,0,0,0,0) | IDENT tail_tokens LBRACE group_tokens RBRACE SEMI %node(module_declaration;0,0,0,0,0,0) ;
 rule class_declaration : CLASS IDENT tail_tokens LBRACE members RBRACE %node(class_declaration;0,name,type,0,body,0) | CLASS IDENT tail_tokens LBRACE members RBRACE SEMI %node(class_declaration;0,name,type,0,body,0,0) ;
 rule interface_declaration : INTERFACE IDENT tail_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) | INTERFACE IDENT tail_tokens LBRACE members RBRACE SEMI %node(interface_declaration;0,name,type,0,body,0,0) | AT_INTERFACE IDENT tail_tokens LBRACE members RBRACE %node(interface_declaration;0,name,type,0,body,0) | AT_INTERFACE IDENT tail_tokens LBRACE members RBRACE SEMI %node(interface_declaration;0,name,type,0,body,0,0) ;
 rule enum_declaration : ENUM IDENT tail_tokens LBRACE enum_constants RBRACE %node(enum_declaration;0,name,type,0,body,0) | ENUM IDENT tail_tokens LBRACE enum_constants RBRACE SEMI %node(enum_declaration;0,name,type,0,body,0,0) | ENUM IDENT tail_tokens LBRACE enum_constants SEMI members RBRACE %node(enum_declaration;0,name,type,0,0,0,body,0) ;

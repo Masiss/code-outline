@@ -23,6 +23,7 @@ pub const JAVA_RECORD_DECLARATION: NodeKindId = 13;
 pub const JAVA_METHOD_DECLARATION: NodeKindId = 14;
 pub const JAVA_FIELD_DECLARATION: NodeKindId = 15;
 pub const JAVA_OPAQUE_REGION: NodeKindId = 16;
+pub const JAVA_MODULE_DECLARATION: NodeKindId = 41;
 
 pub const FIELD_NAME: FieldId = 1;
 pub const FIELD_TYPE: FieldId = 2;
@@ -36,7 +37,7 @@ pub use crate::engine::frontends::decl_common::{
     TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
 };
 
-static NODE_KINDS: [NodeKindSpec; 40] = [
+static NODE_KINDS: [NodeKindSpec; 41] = [
     n(JAVA_COMPILATION_UNIT, "compilation_unit"),
     n(JAVA_ERROR, "error"),
     n(JAVA_GENERATED_STATEMENTS, "generated_statements"),
@@ -77,6 +78,7 @@ static NODE_KINDS: [NodeKindSpec; 40] = [
     n(38, "case_clause"),
     n(39, "try_statement"),
     n(40, "catch_clause"),
+    n(JAVA_MODULE_DECLARATION, "module_declaration"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [
