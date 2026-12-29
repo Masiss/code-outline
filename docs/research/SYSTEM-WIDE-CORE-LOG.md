@@ -5448,3 +5448,14 @@ no other-language metric regression. Gate B remains OPEN on declaration
 recovery/precision; reserve-formal untouched. Canonical `tools/check.sh` exits
 0 (receipt `.cache/wave8/tools-check-c-salvage.log` sha256
 `9c7a05cd0e4c6883dc289524d795dd936c8b197df5f86ebc8f5a345893bc78d6`).
+
+### Wave 8 Gate B member-declaration label completion (2026-12-29)
+
+Completed member declaration node kinds in the independent label extractor for
+Go, Rust, JavaScript and TypeScript; re-froze reserve-formal labels before any
+parser run (superseded `c59f9ac7...`; new sha256 `310a2f3d...`). Exposed
+reserve-qual member-aware evaluation raises Go/Rust/TypeScript/Vue declaration
+recovery/precision substantially (Go 1505/1505 recall 0.99, Rust 1081/1084
+0.99, TypeScript 448/604 0.94, Vue 123/161 0.91) while valid/detection/
+incremental/localization remain 100%; Gate B stays OPEN on remaining C/C++/JS/
+Python/Svelte declaration metrics and reserve-formal remains unconsumed.

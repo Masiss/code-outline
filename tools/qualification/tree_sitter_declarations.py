@@ -61,12 +61,12 @@ DECL_TYPES = {
     },
     "go": {
         "function_declaration", "method_declaration", "type_spec",
-        "var_spec", "const_spec",
+        "var_spec", "const_spec", "field_declaration", "method_elem",
     },
     "rust": {
         "function_item", "struct_item", "enum_item", "trait_item",
         "type_item", "mod_item", "const_item", "static_item",
-        "field_declaration", "variant",
+        "field_declaration", "enum_variant", "associated_type",
     },
     "python": {"function_definition", "class_definition"},
     "js": {
@@ -79,6 +79,8 @@ DECL_TYPES = {
         "class_declaration", "method_definition", "variable_declarator",
         "interface_declaration", "type_alias_declaration",
         "enum_declaration", "namespace_declaration", "module",
+        "property_signature", "method_signature", "public_field_definition",
+        "abstract_method_signature", "enum_assignment",
     },
 }
 

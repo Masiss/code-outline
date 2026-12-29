@@ -286,3 +286,31 @@ Java 459/479 (0.91), JavaScript 242/319 (0.72), Python 836/918 (0.75), Rust
 Canonical `tools/check.sh` (with `CARGO_BUILD_JOBS=1`) exits 0; receipt
 `.cache/wave8/tools-check-c-salvage.log` sha256
 `9c7a05cd0e4c6883dc289524d795dd936c8b197df5f86ebc8f5a345893bc78d6`.
+
+## 10. Member-declaration label completion before formal reserve run (2026-12-29)
+
+The independent Tree-sitter declaration label extractor now includes member
+declaration node kinds already exposed by language declaration lowering: Go
+`field_declaration`/`method_elem`, Rust `enum_variant`/`associated_type`, and
+TypeScript/JavaScript interface/class member signatures and fields
+(`property_signature`, `method_signature`, `public_field_definition`,
+`abstract_method_signature`, `enum_assignment`). Callable-body-local
+declarations remain excluded. `reserve-formal` labels were re-frozen before any
+parser execution (previous `c59f9ac7...` superseded; reserve still unconsumed):
+- `reserve-formal` labels sha256
+  `310a2f3df01f9efb42f919476c4d82fbdced40f7aee5d1fb7244c87cb145a5b8`
+- `reserve-qual` validation labels sha256
+  `62d1beac94c1298621e2b09580e05910a405ea825fe3d2f8be46ac6ba4168d04`
+
+Exposed reserve-qual re-evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-20.json` sha256
+`c6cf44267cb6a522a2f8547a83fe5b6a898062de40787037e6a4fc1259a1f022`), unchanged
+parser receipts: valid 120/120, detection 60/60, incremental 600/600 and
+localization 60/60 all languages; member-aware intact declaration
+recall/precision is C 460/751 (0.90), C++ 477/571 (0.72), C# 720/727 (0.85), Go
+1505/1505 (0.99), Java 459/479 (0.91), JavaScript 242/319 (0.72), Python
+836/918 (0.75), Rust 1081/1084 (0.99), Svelte 75/176 (0.68), TypeScript
+448/604 (0.94), Vue 123/161 (0.91). Go/Rust/TypeScript/Vue precision/recall
+improved materially; Gate B remains OPEN on the remaining declaration
+recovery/precision gaps (notably C/C++/JS/Python/Svelte) and the formal reserve
+has not been measured.
