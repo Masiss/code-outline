@@ -44,6 +44,8 @@ pub(crate) enum StructuralRole {
     LoopExpression,
     MatchExpression,
     MatchArm,
+    MacroInvocation,
+    TryExpression,
 }
 
 impl StructuralRole {
@@ -79,6 +81,8 @@ impl StructuralRole {
             Self::LoopExpression => "loop_expression",
             Self::MatchExpression => "match_expression",
             Self::MatchArm => "match_arm",
+            Self::MacroInvocation => "macro_invocation",
+            Self::TryExpression => "try_expression",
         }
     }
 }
@@ -114,6 +118,9 @@ pub(crate) trait StructuralLanguage: Send + Sync {
     fn kind_name(&self, role: StructuralRole) -> &'static str {
         role.default_name()
     }
+    fn is_macro_invocation(&self, _token_kind: u16) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -148,6 +155,8 @@ pub(super) struct StructuralKinds {
     pub loop_expression: Option<NodeKindId>,
     pub match_expression: Option<NodeKindId>,
     pub match_arm: Option<NodeKindId>,
+    pub macro_invocation: Option<NodeKindId>,
+    pub try_expression: Option<NodeKindId>,
 }
 
 fn lookup_kind(spec: &LanguageSpec, name: &str) -> Option<NodeKindId> {
@@ -192,6 +201,8 @@ impl StructuralKinds {
             loop_expression: optional(StructuralRole::LoopExpression),
             match_expression: optional(StructuralRole::MatchExpression),
             match_arm: optional(StructuralRole::MatchArm),
+            macro_invocation: optional(StructuralRole::MacroInvocation),
+            try_expression: optional(StructuralRole::TryExpression),
         })
     }
 }

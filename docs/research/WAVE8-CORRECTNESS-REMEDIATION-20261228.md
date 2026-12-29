@@ -388,3 +388,22 @@ receipts remain unchanged (`af2acdae...` valid, `1f4edb73...` malformed,
 `.cache/wave8/tools-check-l2-summary.log` sha256
 `95def19a3bf6a43e3b97390e4a515c306971e3b08726a926616ed2432f6f2d4d`). Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### Structural depth: Rust macro invocation and try-expression roles (2026-12-29)
+
+The shared structural body parser now carries the lexical token kind for each
+syntax atom, and `StructuralLanguage` can opt into macro-invocation tokens.
+Rust's language-owned role policy maps macro tokens to `macro_invocation` and
+postfix `?` to `try_expression` (reusing existing Rust schema nodes) instead of
+classifying macro statements as local declarations or try operators as generic
+unary expressions. Other frontends keep their existing policies; no schema or
+product default changed. Regression coverage extends the five-frontend control
+flow test with Rust `println!`, `Ok(x)?`, let, loop and match nodes.
+
+Frozen B preflight receipts remain unchanged (valid `af2acdae...`, malformed
+`1f4edb73...`, incremental `7ceeb209...`; malformed 660/660 and incremental
+600/600 per language). Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-rust-structural.log` sha256
+`beac2c3c6493e401b7d158249e36c5ce765b674d4bb0d5469f662f9f08a455bc`). Formal
+B/C/D/E/F/G remain NOT MEASURED/OPEN.

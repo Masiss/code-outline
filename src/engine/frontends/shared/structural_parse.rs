@@ -23,6 +23,7 @@ pub(super) struct Ast {
 pub(super) struct SyntaxAtom<'a> {
     pub(super) flat: usize,
     pub(super) text: &'a str,
+    pub(super) kind: u16,
 }
 
 pub(super) struct StructuralParser<'a, 'l> {
@@ -51,6 +52,7 @@ impl<'a, 'l> StructuralParser<'a, 'l> {
             .map(|&flat_index| SyntaxAtom {
                 flat: flat_index,
                 text: flat[flat_index].text,
+                kind: flat[flat_index].kind,
             })
             .collect();
         Self {

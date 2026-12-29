@@ -1129,8 +1129,15 @@ fn structural_body_pass_structures_language_specific_control_flow() {
         ),
         (
             "rust-generated",
-            "fn f(x: i32) -> i32 { loop { break; } match x { 1 => return 1, _ => { return 0; } } }\n",
-            &["loop_expression", "match_expression", "match_arm"],
+            "fn f(x: i32) -> i32 { println!(\"{}\", x); if x > 0 { let y = Ok(x)?; return y; } loop { break; } match x { 1 => return 1, _ => { return 0; } } }\n",
+            &[
+                "macro_invocation",
+                "try_expression",
+                "let_declaration",
+                "loop_expression",
+                "match_expression",
+                "match_arm",
+            ],
         ),
     ];
     for (language, source, expected) in cases {

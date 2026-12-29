@@ -257,12 +257,14 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
                 Some("?") if !self.parser.language.supports_ternary() => {
                     let end_flat = self.parser.syntax[self.pos].flat;
                     let start_flat = expression.start_flat;
-                    expression = self.parser.ast_from_flat(
-                        self.parser.kinds.unary_expression,
-                        start_flat,
-                        end_flat,
-                        vec![expression],
-                    );
+                    let kind = self
+                        .parser
+                        .kinds
+                        .try_expression
+                        .unwrap_or(self.parser.kinds.unary_expression);
+                    expression =
+                        self.parser
+                            .ast_from_flat(kind, start_flat, end_flat, vec![expression]);
                     self.pos += 1;
                 }
                 _ => break,
@@ -273,6 +275,17 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
 
     fn parse_primary(&mut self) -> Option<Ast> {
         let text = self.text()?;
+        if self
+            .parser
+            .language
+            .is_macro_invocation(self.parser.syntax[self.pos].kind)
+            && let Some(kind) = self.parser.kinds.macro_invocation
+        {
+            let flat = self.parser.syntax[self.pos].flat;
+            let ast = self.parser.ast_from_flat(kind, flat, flat, Vec::new());
+            self.pos += 1;
+            return Some(ast);
+        }
         if text == "(" {
             let open = self.pos;
             let close = self.parser.find_matching(open, "(", ")")?;

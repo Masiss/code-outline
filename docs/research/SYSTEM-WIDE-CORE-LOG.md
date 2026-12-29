@@ -5243,3 +5243,16 @@ incremental `7ceeb209...`). Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-l2-summary.log` sha256
 `95def19a3bf6a43e3b97390e4a515c306971e3b08726a926616ed2432f6f2d4d`). No formal
 B/C/D/E/F/G PASS.
+
+
+### Wave 8 Rust structural macro/try roles (2026-12-29)
+
+Structural syntax atoms carry lexical token kind; Rust language policy now maps
+existing schema nodes `macro_invocation` (macro lexer tokens) and
+`try_expression` (postfix `?`), avoiding misclassification as local declarations
+or generic unary expressions. Regression updated; frozen B receipts unchanged
+(valid `af2acdae...`, malformed `1f4edb73...`, incremental `7ceeb209...`).
+Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-rust-structural.log` sha256
+`beac2c3c6493e401b7d158249e36c5ce765b674d4bb0d5469f662f9f08a455bc`). No formal
+B/C/D/E/F/G PASS.

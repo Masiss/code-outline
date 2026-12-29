@@ -1,5 +1,6 @@
 //! Language-owned structural syntax roles for the shared body parser.
 
+use crate::engine::frontends::rust::schema::TOK_MACRO;
 use crate::engine::frontends::shared::structural::{
     StructuralKeyword, StructuralLanguage, StructuralRole,
 };
@@ -48,7 +49,13 @@ impl StructuralLanguage for Language {
             StructuralRole::LoopExpression => "loop_expression",
             StructuralRole::MatchExpression => "match_expression",
             StructuralRole::MatchArm => "match_arm",
+            StructuralRole::MacroInvocation => "macro_invocation",
+            StructuralRole::TryExpression => "try_expression",
             _ => role.default_name(),
         }
+    }
+
+    fn is_macro_invocation(&self, token_kind: u16) -> bool {
+        token_kind == TOK_MACRO
     }
 }
