@@ -37,6 +37,10 @@ pub const TOK_COMMENT: TokenKindId = 24;
 pub const TOK_WHITESPACE: TokenKindId = 25;
 pub const TOK_MODIFIER: TokenKindId = 26;
 
+pub const CSHARP_CAST_EXPRESSION: NodeKindId = 44;
+
+pub const CSHARP_GENERIC_ARGUMENTS: NodeKindId = 45;
+
 pub const FIELD_NAME: FieldId = 1;
 pub const FIELD_TYPE: FieldId = 2;
 pub const FIELD_BODY: FieldId = 3;
@@ -44,7 +48,7 @@ pub const FIELD_VALUE: FieldId = 4;
 pub const FIELD_PARAMETERS: FieldId = 5;
 pub const FIELD_PATH: FieldId = 6;
 
-static NODE_KINDS: [NodeKindSpec; 43] = [
+static NODE_KINDS: [NodeKindSpec; 45] = [
     n(CSHARP_PROGRAM, "program"),
     n(CSHARP_ERROR, "error"),
     n(CSHARP_GENERATED_STATEMENTS, "generated_statements"),
@@ -88,6 +92,8 @@ static NODE_KINDS: [NodeKindSpec; 43] = [
     n(41, "case_clause"),
     n(42, "try_statement"),
     n(43, "catch_clause"),
+    n(CSHARP_CAST_EXPRESSION, "cast_expression"),
+    n(CSHARP_GENERIC_ARGUMENTS, "generic_arguments"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

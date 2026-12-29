@@ -30,6 +30,10 @@ impl StructuralLanguage for Language {
         true
     }
 
+    fn supports_prefix_cast(&self) -> bool {
+        true
+    }
+
     fn declaration_name_spans(
         &self,
         spec: &crate::engine::schema::LanguageSpec,

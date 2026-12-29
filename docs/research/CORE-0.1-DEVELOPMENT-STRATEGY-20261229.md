@@ -100,3 +100,22 @@ and canonical tests.
 Slice 1 canonical verification: `tools/check.sh` (with `CARGO_BUILD_JOBS=1`)
 exits 0; receipt `.cache/wave8/tools-check-struct-postfix.log` sha256
 `1e4c50abbb30ba59c5dca3eb32a8f2807b2201083cd5b324689631133aa45fdd`.
+
+### 2026-12-29 — Slice 2: casts and generic/template argument groups
+
+Added shared language-owned prefix-cast parsing for C/C++/Java/C# (new
+`cast_expression` role, optional per-language node kind) and type/template
+argument groups for C++/Java/C#/Rust (shared `generic_arguments` role;
+Rust reuses its existing `generic_arguments` kind; path/qualified and
+post-member forms included). Exposed statement-audit raw counts after the postfix
+slice improved again: C 1509→1343 (total 1998→1863), C++ 1673→1357
+(2098→1801), Java 314→283 (974→948), C# 748→528 (1160→1065), Rust 889→839
+(1968→1946). Regressions `structural_body_pass_structures_prefix_casts` and
+`structural_body_pass_structures_generic_calls` cover lossless/schema/query
+across languages. Next leverage candidates: lambda/closure expressions,
+initializer/struct literals, expression-bodied members, then vertical
+consolidation/qualification.
+
+Slice 2 canonical verification: `tools/check.sh` (with `CARGO_BUILD_JOBS=1`)
+exits 0; receipt `.cache/wave8/tools-check-struct-cast-generic.log` sha256
+`3b34bc559ca94d47798e85459461c1c5e640c7905dbf290fabdf941e81291860`.

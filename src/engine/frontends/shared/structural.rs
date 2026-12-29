@@ -34,6 +34,8 @@ pub(crate) enum StructuralRole {
     MemberExpression,
     IndexExpression,
     ConditionalExpression,
+    CastExpression,
+    GenericArguments,
     Identifier,
     Number,
     String,
@@ -71,6 +73,8 @@ impl StructuralRole {
             Self::MemberExpression => "member_expression",
             Self::IndexExpression => "index_expression",
             Self::ConditionalExpression => "conditional_expression",
+            Self::CastExpression => "cast_expression",
+            Self::GenericArguments => "generic_arguments",
             Self::Identifier => "identifier",
             Self::Number => "number",
             Self::String => "string",
@@ -116,6 +120,12 @@ pub(crate) trait StructuralLanguage: Send + Sync {
     fn supports_ternary(&self) -> bool {
         true
     }
+    fn supports_prefix_cast(&self) -> bool {
+        false
+    }
+    fn supports_generic_arguments(&self) -> bool {
+        false
+    }
     fn kind_name(&self, role: StructuralRole) -> &'static str {
         role.default_name()
     }
@@ -154,6 +164,8 @@ pub(super) struct StructuralKinds {
     pub member_expression: NodeKindId,
     pub index_expression: NodeKindId,
     pub conditional_expression: NodeKindId,
+    pub cast_expression: Option<NodeKindId>,
+    pub generic_arguments: Option<NodeKindId>,
     pub identifier: NodeKindId,
     pub number: NodeKindId,
     pub string: NodeKindId,
@@ -201,6 +213,8 @@ impl StructuralKinds {
             member_expression: kind(StructuralRole::MemberExpression)?,
             index_expression: kind(StructuralRole::IndexExpression)?,
             conditional_expression: kind(StructuralRole::ConditionalExpression)?,
+            cast_expression: optional(StructuralRole::CastExpression),
+            generic_arguments: optional(StructuralRole::GenericArguments),
             identifier: kind(StructuralRole::Identifier)?,
             number: kind(StructuralRole::Number)?,
             string: kind(StructuralRole::String)?,

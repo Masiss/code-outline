@@ -5500,3 +5500,12 @@ operators (`::`, `->`, `?.`, `++`, `--`), improving exposed structured/raw
 statement counts for C/C++/Java with a generalized cross-language regression.
 Next strategy candidates: casts/type arguments, lambdas/closures, initializer/
 struct literals, expression-bodied members, and vertical consolidation.
+
+### Structural depth slice 2: casts and type argument groups (2026-12-29)
+
+Shared structural expression parser now recognizes C-family prefix casts and
+C++/Java/C#/Rust generic/template argument groups using language-owned roles and
+optional schema kinds, with cross-language query/lossless regressions. Exposed
+raw-statement audit drops further (C 1509→1343, C++ 1673→1357, Java 314→283,
+C# 748→528, Rust 889→839). Development evidence only; architecture note updated;
+no formal PASS claimed.

@@ -33,6 +33,10 @@ impl StructuralLanguage for Language {
         false
     }
 
+    fn supports_generic_arguments(&self) -> bool {
+        true
+    }
+
     fn kind_name(&self, role: StructuralRole) -> &'static str {
         match role {
             StructuralRole::ParenthesizedExpression => "tuple_expression",

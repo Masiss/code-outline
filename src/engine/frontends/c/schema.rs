@@ -22,6 +22,8 @@ pub const C_FUNCTION_DECLARATION: NodeKindId = 12;
 pub const C_DECLARATION: NodeKindId = 13;
 pub const C_OPAQUE_REGION: NodeKindId = 14;
 
+pub const C_CAST_EXPRESSION: NodeKindId = 39;
+
 pub const FIELD_NAME: FieldId = 1;
 pub const FIELD_TYPE: FieldId = 2;
 pub const FIELD_BODY: FieldId = 3;
@@ -34,7 +36,7 @@ pub use crate::engine::frontends::decl_common::{
     TOK_PUNCT, TOK_STRING, TOK_WHITESPACE,
 };
 
-static NODE_KINDS: [NodeKindSpec; 38] = [
+static NODE_KINDS: [NodeKindSpec; 39] = [
     n(C_TRANSLATION_UNIT, "translation_unit"),
     n(C_ERROR, "error"),
     n(C_GENERATED_STATEMENTS, "generated_statements"),
@@ -73,6 +75,7 @@ static NODE_KINDS: [NodeKindSpec; 38] = [
     n(36, "case_clause"),
     n(37, "try_statement"),
     n(38, "catch_clause"),
+    n(C_CAST_EXPRESSION, "cast_expression"),
 ];
 
 static FIELDS: [FieldSpec; 6] = [

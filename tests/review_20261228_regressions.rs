@@ -1829,3 +1829,107 @@ fn structural_body_pass_structures_multi_token_postfix_operators() {
         }
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_prefix_casts() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str)] = &[
+        (
+            "c-generated",
+            "int f(void *p) { void *q = (void*)p; int x = (int)p; return x; }\n",
+        ),
+        ("cpp-generated", "int f(double d) { return (int)d; }\n"),
+        (
+            "java-generated",
+            "class A { int f(Object o) { int x = (int) o; return x; } }\n",
+        ),
+        (
+            "csharp-generated",
+            "class A { int F(object o) { return (int)o; } }\n",
+        ),
+    ];
+    for (language, source) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        let kind = frontend
+            .spec()
+            .node_kinds
+            .iter()
+            .find(|kind| kind.name == "cast_expression")
+            .unwrap_or_else(|| panic!("{language}: missing cast_expression"))
+            .id;
+        let captures = query(
+            &result.tree,
+            &SyntaxQuery::single(Pattern::node(kind).with_capture("cast")),
+        );
+        assert!(!captures.is_empty(), "{language}: expected cast_expression");
+    }
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn structural_body_pass_structures_generic_calls() {
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let cases: &[(&str, &str)] = &[
+        (
+            "cpp-generated",
+            "void f() { auto x = std::max<int>(1, 2); }\n",
+        ),
+        (
+            "java-generated",
+            "class A { void f() { this.<String>foo(); } }\n",
+        ),
+        (
+            "csharp-generated",
+            "class A { void F() { services.GetService<IMapper>(); } }\n",
+        ),
+        ("rust-generated", "fn f() { AnyValueId::of::<T>(); }\n"),
+    ];
+    for (language, source) in cases {
+        let frontend = find(language).expect("frontend");
+        let result = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, ParseStatus::Complete, "{language}");
+        assert!(
+            result.diagnostics.is_empty(),
+            "{language}: {:?}",
+            result.diagnostics
+        );
+        result.tree.validate_lossless(source).unwrap();
+        result.tree.validate_schema(frontend.spec()).unwrap();
+        for name in ["call_expression", "generic_arguments"] {
+            let kind = frontend
+                .spec()
+                .node_kinds
+                .iter()
+                .find(|kind| kind.name == name)
+                .unwrap_or_else(|| panic!("{language}: missing {name}"))
+                .id;
+            let captures = query(
+                &result.tree,
+                &SyntaxQuery::single(Pattern::node(kind).with_capture("node")),
+            );
+            assert!(!captures.is_empty(), "{language}: expected {name}");
+        }
+    }
+}

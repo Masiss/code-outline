@@ -192,6 +192,7 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
 
     fn parse_postfix(&mut self) -> Option<Ast> {
         let mut expression = self.parse_primary()?;
+        let mut generic: Option<Ast> = None;
         loop {
             if self.text() == Some("(") {
                 let open = self.pos;
@@ -201,6 +202,9 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
                 }
                 let start_flat = expression.start_flat;
                 let mut children = vec![expression];
+                if let Some(generic) = generic.take() {
+                    children.push(generic);
+                }
                 children.extend(self.parser.parse_comma_list(open + 1, close)?);
                 let end_flat = self.parser.syntax[close].flat;
                 expression = self.parser.ast_from_flat(
@@ -221,29 +225,81 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
                 let index = self.parser.parse_expr_exact(open + 1, close)?;
                 let end_flat = self.parser.syntax[close].flat;
                 let start_flat = expression.start_flat;
+                let mut children = vec![expression];
+                if let Some(generic) = generic.take() {
+                    children.push(generic);
+                }
+                children.push(index);
                 expression = self.parser.ast_from_flat(
                     self.parser.kinds.index_expression,
                     start_flat,
                     end_flat,
-                    vec![expression, index],
+                    children,
                 );
                 self.pos = close + 1;
+                continue;
+            }
+            if self.parser.language.supports_generic_arguments()
+                && self.text() == Some("<")
+                && self.pos > 0
+                && self.parser.syntax[self.pos].flat == self.parser.syntax[self.pos - 1].flat + 1
+                && generic.is_none()
+                && let Some(kind) = self.parser.kinds.generic_arguments
+                && let Some((arguments, after)) = self.parse_generic_arguments(self.pos, kind)
+                && self.generic_postfix_follows(after)
+            {
+                generic = Some(arguments);
+                self.pos = after;
                 continue;
             }
             let Some((operator, consumed)) = self.op() else {
                 break;
             };
+            if operator == "::"
+                && self.parser.language.supports_generic_arguments()
+                && self.parser.text(self.pos + consumed) == Some("<")
+                && generic.is_none()
+                && let Some(kind) = self.parser.kinds.generic_arguments
+                && let Some((arguments, after)) =
+                    self.parse_generic_arguments(self.pos + consumed, kind)
+                && self.generic_postfix_follows(after)
+            {
+                generic = Some(arguments);
+                self.pos = after;
+                continue;
+            }
             match operator {
                 "." | "->" | "::" | "?." => {
                     self.pos += consumed;
+                    let mut post_generic = None;
+                    if self.parser.language.supports_generic_arguments()
+                        && self.text() == Some("<")
+                        && self.pos > 0
+                        && self.parser.syntax[self.pos].flat
+                            == self.parser.syntax[self.pos - 1].flat + 1
+                        && let Some(kind) = self.parser.kinds.generic_arguments
+                        && let Some((arguments, after)) =
+                            self.parse_generic_arguments(self.pos, kind)
+                    {
+                        post_generic = Some(arguments);
+                        self.pos = after;
+                    }
                     let property = self.parse_primary()?;
                     let end_flat = property.end_flat;
                     let start_flat = expression.start_flat;
+                    let mut children = vec![expression];
+                    if let Some(generic) = generic.take() {
+                        children.push(generic);
+                    }
+                    if let Some(post_generic) = post_generic {
+                        children.push(post_generic);
+                    }
+                    children.push(property);
                     expression = self.parser.ast_from_flat(
                         self.parser.kinds.member_expression,
                         start_flat,
                         end_flat,
-                        vec![expression, property],
+                        children,
                     );
                 }
                 "++" | "--" => {
@@ -276,6 +332,159 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
         Some(expression)
     }
 
+    fn generic_postfix_follows(&self, pos: usize) -> bool {
+        matches!(
+            self.parser.text(pos),
+            Some("(" | "[" | "." | ":" | "::" | "->" | "?.")
+        )
+    }
+
+    fn parse_generic_arguments(
+        &self,
+        start: usize,
+        kind: crate::engine::schema::NodeKindId,
+    ) -> Option<(Ast, usize)> {
+        if self.parser.text(start) != Some("<") || start >= self.hi {
+            return None;
+        }
+        let mut depth = 0i32;
+        let mut close = None;
+        for pos in start..self.hi {
+            let text = self.parser.syntax[pos].text;
+            if matches!(
+                text,
+                ";" | "{"
+                    | "}"
+                    | "="
+                    | "=="
+                    | "!="
+                    | "<="
+                    | ">="
+                    | "&&"
+                    | "||"
+                    | "+"
+                    | "-"
+                    | "/"
+                    | "%"
+                    | "=>"
+                    | "->"
+            ) {
+                return None;
+            }
+            if text.chars().all(|ch| ch == '<' || ch == '>') {
+                for ch in text.chars() {
+                    if ch == '<' {
+                        depth += 1;
+                    } else {
+                        depth -= 1;
+                        if depth < 0 {
+                            return None;
+                        }
+                        if depth == 0 {
+                            close = Some(pos);
+                            break;
+                        }
+                    }
+                }
+                if close.is_some() {
+                    break;
+                }
+                continue;
+            }
+            if matches!(
+                text,
+                "(" | ")" | "[" | "]" | "," | "." | ":" | "::" | "?" | "&" | "*"
+            ) {
+                continue;
+            }
+            let first = text.chars().next()?;
+            if first.is_alphanumeric() || matches!(first, '_' | '\'' | '"') {
+                continue;
+            }
+            return None;
+        }
+        let close = close?;
+        if close <= start + 1 {
+            return None;
+        }
+        let ast = self.parser.ast_from_flat(
+            kind,
+            self.parser.syntax[start].flat,
+            self.parser.syntax[close].flat,
+            Vec::new(),
+        );
+        Some((ast, close + 1))
+    }
+
+    fn cast_operand_follows(&self, pos: usize) -> bool {
+        let Some(text) = self.parser.text(pos) else {
+            return false;
+        };
+        if matches!(
+            text,
+            "!" | "~" | "++" | "--" | "new" | "await" | "typeof" | "sizeof"
+        ) {
+            return true;
+        }
+        let Some(first) = text.chars().next() else {
+            return false;
+        };
+        first == '_'
+            || first.is_alphabetic()
+            || first.is_ascii_digit()
+            || matches!(first, '"' | '\'')
+            || (first == '.' && text.chars().nth(1).is_some_and(|c| c.is_ascii_digit()))
+    }
+
+    fn looks_like_type_range(&self, start: usize, end: usize) -> bool {
+        if start >= end {
+            return false;
+        }
+        let mut angles = 0i32;
+        let mut brackets = 0i32;
+        let mut parens = 0i32;
+        for pos in start..end {
+            let text = self.parser.syntax[pos].text;
+            if matches!(
+                text,
+                ";" | "="
+                    | "?"
+                    | ":"
+                    | "!"
+                    | "&&"
+                    | "||"
+                    | "=="
+                    | "!="
+                    | "+"
+                    | "-"
+                    | "/"
+                    | "%"
+                    | "|"
+                    | "^"
+                    | ","
+                    | "++"
+                    | "--"
+            ) {
+                return false;
+            }
+            match text {
+                "<" => angles += 1,
+                ">" => {
+                    if angles == 0 {
+                        return false;
+                    }
+                    angles -= 1;
+                }
+                "[" => brackets += 1,
+                "]" => brackets -= 1,
+                "(" => parens += 1,
+                ")" => parens -= 1,
+                _ => {}
+            }
+        }
+        angles == 0 && brackets == 0 && parens == 0
+    }
+
     fn parse_primary(&mut self) -> Option<Ast> {
         let text = self.text()?;
         if self
@@ -295,7 +504,32 @@ impl<'p, 'a, 'l> ExprCursor<'p, 'a, 'l> {
             if close >= self.hi || close == open + 1 {
                 return None;
             }
-            let inner = self.parser.parse_expr_exact(open + 1, close)?;
+            let inner = self.parser.parse_expr_exact(open + 1, close);
+            let cast_kind = self
+                .parser
+                .kinds
+                .cast_expression
+                .filter(|_| self.parser.language.supports_prefix_cast());
+            if let Some(cast_kind) = cast_kind
+                && self.cast_operand_follows(close + 1)
+                && (inner.is_some() || self.looks_like_type_range(open + 1, close))
+            {
+                let mut cursor = ExprCursor {
+                    parser: self.parser,
+                    pos: close + 1,
+                    hi: self.hi,
+                };
+                let operand = cursor.parse_unary()?;
+                let ast = self.parser.ast_from_flat(
+                    cast_kind,
+                    self.parser.syntax[open].flat,
+                    operand.end_flat,
+                    vec![operand],
+                );
+                self.pos = cursor.pos;
+                return Some(ast);
+            }
+            let inner = inner?;
             let ast = self.parser.ast_from_flat(
                 self.parser.kinds.parenthesized,
                 self.parser.syntax[open].flat,
