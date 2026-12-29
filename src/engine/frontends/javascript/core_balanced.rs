@@ -97,4 +97,30 @@ impl<'a> JsParser<'a> {
         }
         Some(self.make_node(budget, kind, NodeFlags::NONE, children))
     }
+    pub(super) fn brace_opens_return_type(&self) -> bool {
+        if !self.at("{") {
+            return false;
+        }
+        let mut depth = 1i32;
+        let mut index = 1usize;
+        loop {
+            match self.cursor.peek_text(index) {
+                Some("{") => depth += 1,
+                Some("}") => {
+                    depth -= 1;
+                    if depth == 0 {
+                        index += 1;
+                        break;
+                    }
+                }
+                None => return false,
+                _ => {}
+            }
+            index += 1;
+        }
+        matches!(
+            self.cursor.peek_text(index),
+            Some("{" | ";" | "," | "}" | ")" | "=>")
+        )
+    }
 }

@@ -220,8 +220,26 @@ impl<'a> JsParser<'a> {
             }
             TOK_JSX => {
                 let (mut children, tok) = self.next_green_parts(budget)?;
-                children.push(Self::token_child(tok));
-                Some(self.make_node(budget, JSX_ELEMENT, NodeFlags::NONE, children))
+                let parsed = super::jsx::parse_jsx_span(self.cursor.source(), tok.span);
+                if parsed.recovered {
+                    self.pending_recovered = true;
+                }
+                for diagnostic in parsed.diagnostics {
+                    if budget.diagnostic_slot() {
+                        self.pending_diagnostics.push(diagnostic);
+                    }
+                }
+                children.extend(parsed.children);
+                Some(self.make_node(
+                    budget,
+                    JSX_ELEMENT,
+                    if parsed.recovered {
+                        NodeFlags::RECOVERED
+                    } else {
+                        NodeFlags::NONE
+                    },
+                    children,
+                ))
             }
             _ => {
                 // Unexpected token: consume as error leaf/node to guarantee
@@ -248,9 +266,16 @@ impl<'a> JsParser<'a> {
         let mut angle = 0i32;
         let mut paren = 0i32;
         let mut bracket = 0i32;
+        let mut brace = 0i32;
         while !budget.is_halted() && !self.cursor.at_eof() {
             let text = self.cursor.peek_text(0).unwrap_or("");
-            if angle == 0 && paren == 0 && bracket == 0 && matches!(text, "{" | "," | "}" | ";") {
+            if angle == 0
+                && paren == 0
+                && bracket == 0
+                && brace == 0
+                && (matches!(text, "," | "}" | ";")
+                    || (text == "{" && !self.brace_opens_return_type()))
+            {
                 break;
             }
             match text {
@@ -262,6 +287,8 @@ impl<'a> JsParser<'a> {
                 ")" => paren = (paren - 1).max(0),
                 "[" => bracket += 1,
                 "]" => bracket = (bracket - 1).max(0),
+                "{" => brace += 1,
+                "}" => brace = (brace - 1).max(0),
                 _ => {}
             }
             let Some((trivia, token)) = self.next_green_trivia(budget) else {

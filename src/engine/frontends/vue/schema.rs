@@ -51,10 +51,7 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &[
-        "embedded_style_language_not_qualified",
-        "embedded_script_languages_limited_to_javascript_and_typescript",
-    ],
+    unsupported: &["embedded_script_languages_limited_to_javascript_and_typescript"],
 };
 
 const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {

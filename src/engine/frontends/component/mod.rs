@@ -4,6 +4,8 @@
 pub(crate) mod declarations;
 pub(crate) mod lexer;
 pub(crate) mod parser;
+pub mod style;
+mod style_lexer;
 pub(crate) mod template;
 pub mod tokens;
 

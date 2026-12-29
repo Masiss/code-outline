@@ -185,8 +185,10 @@ fn js_full_syntax_opaque_possibility_depends_on_opaque_tokens() {
 }
 
 #[test]
-fn js_jsx_remains_an_explicit_opaque_region() {
-    let source = "const element = <Widget label=\"x\" />;\ninterface Shape { name: string }\n";
+fn js_jsx_is_structured_without_opaque_regions() {
+    use code_outline::engine::frontends::javascript::JSX_ELEMENT;
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let source = "const element = <Widget label=\"x\"><span>{label}</span></Widget>;\n";
     let result = parse(js(), source, ParsePlan::FullSyntax, ParseLimits::default())
         .expect("parse must succeed");
     result.tree.validate_lossless(source).unwrap();
@@ -195,6 +197,12 @@ fn js_jsx_remains_an_explicit_opaque_region() {
         lossless_yield(&result.tree, source).as_deref(),
         Some(source)
     );
-    assert_eq!(result.opaque_regions.len(), 1);
-    assert!(!result.status.is_success());
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty());
+    assert!(result.opaque_regions.is_empty());
+    let captures = query(
+        &result.tree,
+        &SyntaxQuery::single(Pattern::node(JSX_ELEMENT).with_capture("jsx")),
+    );
+    assert!(captures.len() >= 3);
 }

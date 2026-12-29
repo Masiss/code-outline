@@ -128,8 +128,8 @@ block.
   existing fact/evidence semantics; no implicit compiler/type-resolution claim.
 - Mixed component APIs (`engine::mixed`) return region descriptors, embedded
   parse results, source-mapped diagnostics/queries; spans crossing segment
-  boundaries are explicitly unmappable; opaque regions (currently style bodies)
-  are coverage uncertainty. **Direction (owner-approved 2026-12-26):** composable
+  boundaries are explicitly unmappable; qualifying embedded style/script regions are routed to their parsers;
+  unsupported dialects and opaque regions remain coverage uncertainty. **Direction (owner-approved 2026-12-26):** composable
   language regions with unified logical views; current per-region routing/source
   maps do not yet expose a single logical document view across all regions.
 - **Direction:** canonical language foundation with selective execution rather
@@ -489,7 +489,7 @@ semantics; compiler/LSP/tests remain authority for type/semantic correctness.
 |---|---|---|
 | JS, TS, Python | Incremental Core | Lossless/query/feedback where supported; generated JS/Python optional under `grammar-dev` |
 | Rust, C, C++, Java, C#, Go | Legacy outline (`OutlineOnly`) without `grammar-dev` | Declaration/ranges only unless built with `grammar-dev`; under `grammar-dev` all six route to generated Core with declaration lowering |
-| Vue, Svelte | Legacy outline (`OutlineOnly`) without `grammar-dev` | Under `grammar-dev` shared parsed template markup + Core declaration lowering; style bodies remain explicit unqualified opaque region descriptors; embedded JS/TS routed only under relevant capability |
+| Vue, Svelte | Legacy outline (`OutlineOnly`) without `grammar-dev` | Under `grammar-dev` shared structured template markup, structured CSS-family style regions (CSS/SCSS/LESS brace syntax + indented Sass basics), embedded JS/TS/TSX routing and Core declaration lowering; unsupported style dialects remain explicit unsupported regions |
 
 The Pi product gate in PRODUCT §3.3 (≥55 independent tasks, ≥5 per 11 languages,
 3 runs/task/condition, ≥2 models, real workspaces, independent oracle) has

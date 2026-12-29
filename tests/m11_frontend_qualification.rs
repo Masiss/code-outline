@@ -21,6 +21,9 @@ use code_outline::engine::source::Edit;
 use code_outline::engine::tree::lossless_yield;
 
 fn frontend(id: &str) -> &'static dyn Frontend {
+    if id == "css" {
+        return code_outline::engine::frontends::component::style::frontend();
+    }
     find(id).unwrap_or_else(|| panic!("missing frontend {id}"))
 }
 
@@ -125,12 +128,15 @@ fn m11_conformance_components_have_structure_complete_embedded_scripts_and_routi
             assert!(parsed.diagnostics.is_empty());
             for region in &embedded.regions {
                 if region.region.kind == EmbeddedRegionKind::Style {
-                    assert!(region.result.is_none());
-                    assert!(region.unsupported.is_some());
+                    assert_eq!(region.region.language_id, Some("css"));
+                    assert!(region.unsupported.is_none());
+                    let parsed = region.result.as_ref().expect("style parsed");
+                    assert_eq!(parsed.status, ParseStatus::Complete);
+                    assert!(parsed.diagnostics.is_empty());
                 }
                 if region.region.kind == EmbeddedRegionKind::Template {
                     assert!(region.result.is_none());
-                    assert_eq!(region.unsupported, Some("embedded_language_not_qualified"));
+                    assert!(region.unsupported.is_none());
                 }
             }
             // Document-level structure nodes are queryable and exact.

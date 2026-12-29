@@ -208,6 +208,136 @@ fn handle_close(
     }
 }
 
+fn is_void_element(name: &str) -> bool {
+    !name.chars().any(char::is_uppercase)
+        && matches!(
+            name,
+            "area"
+                | "base"
+                | "br"
+                | "col"
+                | "embed"
+                | "hr"
+                | "img"
+                | "input"
+                | "link"
+                | "meta"
+                | "param"
+                | "source"
+                | "track"
+                | "wbr"
+        )
+}
+
+fn skip_quoted(bytes: &[u8], start: usize) -> usize {
+    let quote = bytes[start];
+    let mut pos = start + 1;
+    while pos < bytes.len() {
+        if bytes[pos] == b'\\' {
+            pos = (pos + 2).min(bytes.len());
+            continue;
+        }
+        if bytes[pos] == quote {
+            return pos + 1;
+        }
+        pos += 1;
+    }
+    pos
+}
+
+fn skip_braced(bytes: &[u8], start: usize) -> usize {
+    let mut pos = start + 1;
+    let mut depth = 1usize;
+    while pos < bytes.len() && depth > 0 {
+        match bytes[pos] {
+            b'"' | b'\'' => pos = skip_quoted(bytes, pos),
+            b'{' => {
+                depth += 1;
+                pos += 1;
+            }
+            b'}' => {
+                depth -= 1;
+                pos += 1;
+            }
+            _ => pos += 1,
+        }
+    }
+    pos
+}
+
+fn validate_tag_attributes(source: &str, tag_start: usize, tag_end: usize) -> Vec<CoreDiagnostic> {
+    let bytes = &source.as_bytes()[tag_start..tag_end];
+    let mut diagnostics = Vec::new();
+    let mut pos = 1usize;
+    while pos < bytes.len()
+        && !bytes[pos].is_ascii_whitespace()
+        && !matches!(bytes[pos], b'>' | b'/')
+    {
+        pos += 1;
+    }
+    while pos < bytes.len() {
+        let byte = bytes[pos];
+        if byte.is_ascii_whitespace() {
+            pos += 1;
+            continue;
+        }
+        if byte == b'>' || (byte == b'/' && bytes.get(pos + 1) == Some(&b'>')) {
+            break;
+        }
+        if matches!(byte, b'@' | b'#' | b':') {
+            let next = bytes.get(pos + 1).copied();
+            if !next.is_some_and(|b| b == b'_' || b == b'$' || b.is_ascii_alphabetic() || b >= 0x80)
+            {
+                let start = tag_start + pos;
+                diagnostics.push(CoreDiagnostic::new(
+                    DiagnosticKind::UnexpectedToken,
+                    Span::new(start as u32, (start + 1) as u32),
+                ));
+                pos += 1;
+                continue;
+            }
+        }
+        if byte == b'"' || byte == b'\'' {
+            pos = skip_quoted(bytes, pos);
+            continue;
+        }
+        if byte == b'{' {
+            pos = skip_braced(bytes, pos);
+            continue;
+        }
+        while pos < bytes.len()
+            && !bytes[pos].is_ascii_whitespace()
+            && !matches!(bytes[pos], b'=' | b'>' | b'/' | b'{' | b'"' | b'\'')
+        {
+            pos += 1;
+        }
+        while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        if bytes.get(pos) == Some(&b'=') {
+            pos += 1;
+            while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+                pos += 1;
+            }
+            if pos < bytes.len() {
+                match bytes[pos] {
+                    b'"' | b'\'' => pos = skip_quoted(bytes, pos),
+                    b'{' => pos = skip_braced(bytes, pos),
+                    _ => {
+                        while pos < bytes.len()
+                            && !bytes[pos].is_ascii_whitespace()
+                            && !matches!(bytes[pos], b'>' | b'/')
+                        {
+                            pos += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
 pub(super) fn parse_template(source: &str, content: Span, svelte: bool) -> TemplateParse {
     let base = content.start as usize;
     let end = content.end as usize;
@@ -293,7 +423,12 @@ pub(super) fn parse_template(source: &str, content: Span, svelte: bool) -> Templ
             let trimmed = text.trim_end();
             let self_closing = trimmed.ends_with("/>");
             let open = token_child(TOK_OPEN_TAG, abs(i, stop), TokenFlags::NONE);
-            if self_closing || name.is_empty() {
+            let attr_diagnostics = validate_tag_attributes(source, base + i, base + stop);
+            if !attr_diagnostics.is_empty() {
+                recovered = true;
+                diagnostics.extend(attr_diagnostics);
+            }
+            if self_closing || name.is_empty() || is_void_element(&name) {
                 push_child(&mut stack, &mut root, element_node(vec![open], false));
             } else {
                 stack.push(Frame {

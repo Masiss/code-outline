@@ -5150,3 +5150,14 @@ Fixed BOM-preceded directives, preprocessor alternate-branch skipping,
 property initializers and tuple return types; C# valid clean rises 87→119/120.
 Malformed 660/660 and incremental 600/600 unchanged; receipts updated. No
 B/C/D/E/G PASS.
+
+### Wave 8 TSX/JSX and Vue/Svelte mixed-region step (2026-12-28)
+
+Implemented structured TSX/JSX elements/attributes/text/expression containers
+without opaque regions, structured CSS/SCSS/LESS and indented-Sass style parsing
+for Vue/Svelte with template attribute/void/comment handling and bare-decorator
+recovery, and TypeScript object-method return-type brace handling. Frozen B valid
+clean: 120/120 for Python, JavaScript, Java, Rust, TypeScript and Vue; C# and
+Svelte 119/120; C 114/120; Go 107/120; C++ 104/120. Malformed 660/660 and
+incremental 600/600 per language preserved. Canonical `tools/check.sh` exits 0
+(receipt sha256 `1b3296a3267f2c77522f1195fb9af36d8a32f6d5cb4f4f35285c57423dbf08e9`). No B/C/D/E/F/G PASS.

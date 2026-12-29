@@ -839,3 +839,126 @@ fn csharp_bom_directives_property_initializers_and_tuple_returns_parse_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn typescript_tsx_jsx_is_structured_and_not_opaque() {
+    use code_outline::engine::frontends::javascript::JSX_ELEMENT;
+    use code_outline::engine::query::{Pattern, SyntaxQuery, query};
+    let frontend = find("typescript").expect("frontend");
+    let source = "const view = <section data-id={id} disabled>\n  <span>{label}</span>\n  <>{items.map((x) => <Item key={x.id} />)}</>\n</section>;\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert!(
+        result.opaque_regions.is_empty(),
+        "{:?}",
+        result.opaque_regions
+    );
+    let captures = query(
+        &result.tree,
+        &SyntaxQuery::single(Pattern::node(JSX_ELEMENT).with_capture("jsx")),
+    );
+    assert!(
+        captures.len() >= 3,
+        "expected nested JSX elements: {captures:?}"
+    );
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn component_style_regions_are_structured_and_qualified() {
+    use code_outline::engine::frontends::component::style;
+    use code_outline::engine::mixed::{EmbeddedRegionKind, parse_mixed};
+    let styles = [
+        ".inventory { color: #333; }\n.inventory h1 { font-size: 20px; }\n",
+        "$accent: red;\n.inventory { & > h1 { color: $accent; } }\n",
+        "@accent: red;\n.inventory { .title { color: @accent; } }\n",
+        "@layer base\n  .inventory\n    color: #333\n    h1\n      font-size: 20px\n",
+    ];
+    for language in ["vue", "svelte"] {
+        let frontend = find(language).expect("component frontend");
+        for css in styles {
+            let source = if language == "vue" {
+                format!("<template><div class=\"inventory\" /></template>\n<style>{css}</style>\n")
+            } else {
+                format!("<div class=\"inventory\" />\n<style>{css}</style>\n")
+            };
+            let mixed = parse_mixed(
+                frontend,
+                &source,
+                ParsePlan::FullSyntax,
+                ParseLimits::default(),
+            )
+            .unwrap();
+            assert_eq!(mixed.document.status, ParseStatus::Complete);
+            assert!(mixed.document.diagnostics.is_empty());
+            let region = mixed
+                .regions
+                .iter()
+                .find(|region| region.region.kind == EmbeddedRegionKind::Style)
+                .expect("style region");
+            assert_eq!(region.region.language_id, Some("css"));
+            assert!(region.unsupported.is_none());
+            let parsed = region.result.as_ref().expect("style result");
+            assert_eq!(
+                parsed.status,
+                ParseStatus::Complete,
+                "{css:?}: {:?}",
+                parsed.diagnostics
+            );
+            assert!(parsed.diagnostics.is_empty());
+            assert!(parsed.opaque_regions.is_empty());
+            parsed
+                .tree
+                .validate_schema(style::frontend().spec())
+                .unwrap();
+            let content = &source[region.region.content_span.start as usize
+                ..region.region.content_span.end as usize];
+            parsed.tree.validate_lossless(content).unwrap();
+        }
+    }
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn component_invalid_template_attributes_and_bare_decorators_recover() {
+    use code_outline::engine::mixed::parse_mixed;
+    let vue = find("vue").expect("vue");
+    let invalid_vue = "<template><q-img src=\"x\"\n@@@\n></q-img></template>\n";
+    let result = parse(
+        vue,
+        invalid_vue,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_ne!(result.status, ParseStatus::Complete);
+    assert!(!result.diagnostics.is_empty());
+    let mixed = parse_mixed(
+        vue,
+        invalid_vue,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(mixed.document.status, ParseStatus::Recovered);
+
+    let typescript = find("typescript").expect("typescript");
+    let invalid_script = "@@@\nexport default { value: 1 };\n";
+    let result = parse(
+        typescript,
+        invalid_script,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_ne!(result.status, ParseStatus::Complete);
+    assert!(!result.diagnostics.is_empty());
+}

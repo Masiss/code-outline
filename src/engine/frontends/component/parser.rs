@@ -245,10 +245,19 @@ pub(super) fn script_language(open_text: &str) -> (Option<&'static str>, Option<
     }
 }
 
-fn style_language(open_text: &str) -> Option<&'static str> {
+fn style_language(open_text: &str) -> (Option<&'static str>, Option<&'static str>) {
     match attribute_value(open_text, "lang") {
-        Some(value) if !value.is_empty() => Some("unsupported_style_language"),
-        _ => Some("style_embedded_language_not_qualified"),
+        None => (Some("css"), None),
+        Some(value)
+            if value.is_empty()
+                || matches!(
+                    value.to_ascii_lowercase().as_str(),
+                    "css" | "scss" | "less" | "sass"
+                ) =>
+        {
+            (Some("css"), None)
+        }
+        Some(_) => (None, Some("unsupported_style_language")),
     }
 }
 
@@ -353,7 +362,10 @@ pub(crate) fn component_regions<K: ComponentLanguage>(source: &str) -> Vec<Docum
                 let (language, unsupported) = script_language(open_text);
                 (EmbeddedRegionKind::Script, language, unsupported)
             }
-            TagKind::Style => (EmbeddedRegionKind::Style, None, style_language(open_text)),
+            TagKind::Style => {
+                let (language, unsupported) = style_language(open_text);
+                (EmbeddedRegionKind::Style, language, unsupported)
+            }
             TagKind::Template => (EmbeddedRegionKind::Template, None, None),
         };
         regions.push(DocumentRegion {

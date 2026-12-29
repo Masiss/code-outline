@@ -15,12 +15,12 @@ fn embedded_diagnostics_and_queries_map_for_vue_and_svelte() {
         (
             Language::Vue,
             "javascript",
-            "<script>\nfunction localVue() { return 1; }\n</script>\n<template><p /></template>\n",
+            "<script>\nfunction localVue() { return 1; }\n</script>\n<template><p /></template>\n<style lang=\"stylus\">.x { color: red; }</style>\n",
         ),
         (
             Language::Svelte,
             "javascript",
-            "<script>\nfunction localSvelte() { return 1; }\n</script>\n<p>{localSvelte()}</p>\n",
+            "<script>\nfunction localSvelte() { return 1; }\n</script>\n<p>{localSvelte()}</p>\n<style lang=\"stylus\">.x { color: red; }</style>\n",
         ),
     ] {
         let frontend = frontend_for_language(language).expect("grammar-dev component frontend");

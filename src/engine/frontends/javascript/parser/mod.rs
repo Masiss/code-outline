@@ -7,6 +7,7 @@ mod decl;
 mod declare;
 mod exports;
 mod expr;
+mod jsx;
 mod misc;
 mod primary;
 mod stmt;

@@ -340,6 +340,11 @@ impl<'a, K: ComponentLanguage> ComponentLexer<'a, K> {
 
     fn top_token(&mut self, start: usize) -> Option<LosslessToken> {
         if K::SVELTE {
+            if self.source[start..].starts_with("<!--") {
+                let end = find_comment_end(self.source, start).unwrap_or(self.source.len());
+                self.pos = end;
+                return Some(self.token(TOK_COMMENT, start, TokenFlags::TRIVIA));
+            }
             if let Some((kind, end)) = tag_at(self.source, start) {
                 return Some(self.open_tag(start, kind, end));
             }

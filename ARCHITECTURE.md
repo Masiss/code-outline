@@ -120,7 +120,7 @@ library source.
 |---|---|---|---|
 | JavaScript, TypeScript, Python | Legacy outline + procedural engine frontend (`javascript`, `typescript`, `python`) | Incremental Core | Procedural + opt-in generated JS/Python frontends |
 | Rust, C, C++, Java, C#, Go | Legacy outline only | `ApplicationRuntime` Core backend for all six under `grammar-dev`; legacy outline (`OutlineOnly`) when `grammar-dev` is not built | Opt-in generated frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) with declaration lowering on every primary frontend (shared schema-field lowerer for Go/Rust; language-owned token-header lowerer for C/C++/Java/C#) |
-| Vue, Svelte | Legacy component outline | Legacy outline backend when `grammar-dev` is not built; Core component backend with script-delegated declaration lowering under `grammar-dev` | Component frontends with shared parsed template markup, explicit opaque style regions, embedded JS/TS routing and script-region declaration lowering |
+| Vue, Svelte | Legacy component outline | Legacy outline backend when `grammar-dev` is not built; Core component backend with script-delegated declaration lowering under `grammar-dev` | Component frontends with shared structured template markup, structured CSS-family style parsing, embedded JS/TS/TSX routing and script-region declaration lowering |
 
 Generated frontends are bounded subsets, not full-language or Tree-sitter
 parity; Go now uses structured canonical LR(1) tables with contextual brace
@@ -239,8 +239,9 @@ emit segments and non-restartable inner contexts preserving outer checkpoints.
 `engine::mixed` extracts component regions, routes embedded JS/TS parsing,
 maps embedded spans to original source and routes queries. Vue/Svelte template
 markup is parsed into structured component elements by the shared component
-parser; embedded style bodies remain explicit opaque/unqualified region
-descriptors, never a silent full-syntax claim. Source-map mapping only maps
+parser; CSS-family style regions parse into structured rules/selectors/declarations
+(basic recovery; unsupported dialects stay explicit), and embedded JS/TS/TSX
+regions route through their frontends without a silent full-language claim. Source-map mapping only maps
 spans contained in one segment.
 
 ## 4. Dependency boundaries and enforced guardrails
@@ -564,8 +565,9 @@ reductions alone.
 Implemented status: `ParsePlan` supports `FullSyntax`, `Surface`, `Outline`;
 included ranges are validated with explicit unsupported handling; `engine::mixed`
 provides regions/embedded parse/source maps/routed queries; Vue/Svelte
-template markup is structured component markup (not an opaque region), while
-embedded style bodies remain explicit opaque/unqualified region descriptors.
+template markup is structured component markup (not an opaque region), and
+CSS-family style bodies parse into structured style nodes while unsupported
+dialects remain explicit descriptors.
 `DiagnosticSession` separates full-syntax
 diagnostic recognition from persistent tree materialization: for clean
 whole-document `FullSyntax` inputs it retains lossless lex checkpoints plus
@@ -991,7 +993,7 @@ until independent qualification (see gap matrix and owner decision).
 
 - Generated frontends are bounded subsets; Python remaining gaps include
   parenthesized context managers and some statement forms; JS/TS remaining gaps
-  include labels/JSX/TS/tagged templates; Go is complete on its frozen corpus
+  include tagged templates and advanced TypeScript forms (labels and structured JSX are now covered); Go is complete on its frozen corpus
   but channels/select/generics remain explicitly bounded, and C/C++/Java/C#
   bodies/headers remain balanced-token subsets without schema-field declaration
   names (declaration facts are lowered by language-owned token-header modules).

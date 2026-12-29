@@ -197,9 +197,9 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `7b567a650023dcd6ea970c122cb319a10f6130ba21d6a1078b54e922bca0c9bf`,
+`b-valid.json` sha256 `8b6bc5b46935220dc412cf48fab78120c60ac98e78ed02cebb3a47ca146272c5`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `e2eb0fcbc316a39670b9dbe4ceae62291151bd41da7c42aaa0824d53c3fd8d3e`.
+`b-incremental.json` sha256 `a0378473ffedcc5518915e479ad63c4172be86d5ac0984972a5f4787c4ebdbd3`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
@@ -212,17 +212,21 @@ labels remain pending and several required invariants fail.
 - javascript: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - rust: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- svelte: clean 0/120 (0.0%), recovered 1, partial 0, opaque/unqualified 120, lossless/schema 120/120 120/120
-- typescript: clean 105/120 (87.5%), recovered 1, partial 14, opaque/unqualified 14, lossless/schema 120/120 120/120
-- vue: clean 1/120 (0.8%), recovered 5, partial 0, opaque/unqualified 119, lossless/schema 120/120 120/120
+- svelte: clean 119/120 (99.2%), recovered 1, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- typescript: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- vue: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 
 Valid selection now invokes the pinned independent oracle and rejects oracle-invalid
 fixtures (C/C++ standalone clang abstains because project include configuration is
 required; recorded as abstain, not invalid). All languages are lossless/schema
-120/120. Clean coverage remains below 99% except Python, JavaScript, Java, Rust and C#: TypeScript 105/120 with
-1 recovered non-TSX, 14 partial/14 opaque (TSX/JSX); Vue/Svelte mixed style regions remain unqualified/opaque
-(1/120 and 0/120 clean); C/C++/C#/Java/Go/Rust still have recovered constructs.
-This is exposed holdout evidence and remains OPEN, not PASS.
+120/120. Clean coverage is 100% for Python, JavaScript, Java, Rust, TypeScript and
+Vue, and 99.2% for C# (119/120) and Svelte (119/120), meeting the >=99% threshold
+for those 8 languages. Structured TSX/JSX elements/attributes/expression containers
+replace opaque JSX tokens; Vue/Svelte style regions parse structured CSS/SCSS/LESS
+brace syntax and indented Sass basics, with template attribute validation and
+explicit unsupported-dialect reporting. C (114/120), C++ (104/120) and Go
+(107/120) still have recovered constructs and remain OPEN below 99%. This is
+exposed holdout evidence and remains OPEN, not PASS.
 
 ### Malformed detection/recovery (60/oracle-confirmed files/language)
 - c: detected 60/60 (100.0%), lossless/schema 60/60 60/60
@@ -263,7 +267,12 @@ Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F
 out-of-tree package/query evidence, and final Gate G remeasurement remain
 NOT MEASURED / OPEN. No formal PASS is claimed.
 
-### Current-source canonical check
+### Current-source canonical check (JSX/CSS qualification)
 
-After TypeScript/C#/Go/Java/Rust/C/C++ coverage fixes and the clippy-clean bracket validator, canonical `tools/check.sh` exits 0 over the full matrix (receipt `.cache/wave8/tools-check-final.log`
-sha256 `4a29cb486368da24d1da5fee032f19bed09a1eb60f819abcf89ad44b6c51d231`). Frozen B results: valid clean 120/120 for Python, JavaScript, Java and Rust; C# 119/120; C 114/120; Go 107/120; C++ 104/120; TS 105/120; Vue 1/120 and Svelte 0/120 remain mixed-region gated. Malformed 660/660; incremental 600/600 per language; all lossless/schema valid. No B/C/D/E/G PASS claimed.
+Canonical `tools/check.sh` exits 0 over the full matrix after structured TSX/JSX,
+CSS-family style regions, Vue/Svelte mixed-region qualification, template/decorator
+recovery checks and the TypeScript object-method return-type fix (receipt
+`.cache/wave8/tools-check-jsx-css.log` sha256 `1b3296a3267f2c77522f1195fb9af36d8a32f6d5cb4f4f35285c57423dbf08e9`). Frozen B: valid clean
+120/120 for Python, JavaScript, Java, Rust, TypeScript and Vue; C# 119/120; Svelte
+119/120; C 114/120; Go 107/120; C++ 104/120. Malformed 660/660; incremental
+600/600 per language; all lossless/schema valid. No B/C/D/E/G PASS claimed.

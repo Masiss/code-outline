@@ -337,9 +337,11 @@ impl<'a> JsParser<'a> {
         }
     }
     pub(super) fn parse_decorator(&mut self, buffer: &mut EventBuffer, budget: &mut ParseBudget) {
+        let at_span = self.cursor.current_span();
         self.open(buffer, budget, DECORATOR, FIELD_DECORATOR, NodeFlags::NONE);
         self.consume(buffer, budget);
         let mut consumed = 0usize;
+        let mut has_body = false;
         while !budget.is_halted()
             && !self.cursor.at_eof()
             && !self.line_break_before()
@@ -364,14 +366,19 @@ impl<'a> JsParser<'a> {
                 ))
         {
             if self.at("(") {
+                has_body = true;
                 self.consume_balanced_raw(buffer, budget, "(", ")", PARENTHESIZED_EXPRESSION, 0);
                 break;
             }
             if self.consume(buffer, budget).is_some() {
                 consumed += 1;
+                has_body = true;
             } else {
                 break;
             }
+        }
+        if !has_body && consumed == 0 && !budget.is_halted() {
+            self.diagnostic(buffer, budget, DiagnosticKind::MissingToken, at_span, 0);
         }
         self.close(buffer);
     }

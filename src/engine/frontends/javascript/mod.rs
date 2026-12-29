@@ -91,6 +91,11 @@ pub const NEW_EXPRESSION: NodeKindId = 58;
 pub const DECORATED_DECLARATION: NodeKindId = 59;
 pub const OPAQUE_REGION: NodeKindId = 60;
 pub const YIELD_EXPRESSION: NodeKindId = 61;
+pub const JSX_OPENING_ELEMENT: NodeKindId = JSX_ELEMENT;
+pub const JSX_CLOSING_ELEMENT: NodeKindId = JSX_ELEMENT;
+pub const JSX_ATTRIBUTE: NodeKindId = PROPERTY;
+pub const JSX_TEXT: NodeKindId = LITERAL;
+pub const JSX_EXPRESSION_CONTAINER: NodeKindId = PARENTHESIZED_EXPRESSION;
 
 // Fields
 pub const FIELD_NAME: FieldId = 1;

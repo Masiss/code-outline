@@ -83,22 +83,53 @@ pub fn parse_mixed(
         if let Some(language_id) = region.language_id
             && region.content_span.start < region.content_span.end
         {
-            let included = [IncludedRange {
-                span: region.content_span,
-            }];
-            let request = ParseRequest {
-                language_id,
-                source,
-                plan,
-                limits,
-                included_ranges: &included,
-                yield_contract: YieldContract::SelectedRanges,
-            };
-            match Engine::new().parse(&request) {
-                Ok(parsed) => result = Some(parsed),
-                Err(_) => unsupported = Some("embedded_frontend_parse_error"),
+            if language_id == "css" {
+                #[cfg(feature = "grammar-dev")]
+                {
+                    let selected = &source
+                        [region.content_span.start as usize..region.content_span.end as usize];
+                    match crate::engine::frontend::parse(
+                        crate::engine::frontends::component::style::frontend(),
+                        selected,
+                        plan,
+                        limits,
+                    ) {
+                        Ok(mut parsed) => {
+                            parsed.source_map = vec![SourceSegment {
+                                document_span: Span::new(0, selected.len() as u32),
+                                original_span: region.content_span,
+                            }];
+                            result = Some(parsed);
+                        }
+                        Err(_) => unsupported = Some("embedded_frontend_parse_error"),
+                    }
+                }
+                #[cfg(not(feature = "grammar-dev"))]
+                {
+                    let _ = (plan, limits);
+                    unsupported = Some("embedded_frontend_parse_error");
+                }
+            } else {
+                let included = [IncludedRange {
+                    span: region.content_span,
+                }];
+                let request = ParseRequest {
+                    language_id,
+                    source,
+                    plan,
+                    limits,
+                    included_ranges: &included,
+                    yield_contract: YieldContract::SelectedRanges,
+                };
+                match Engine::new().parse(&request) {
+                    Ok(parsed) => result = Some(parsed),
+                    Err(_) => unsupported = Some("embedded_frontend_parse_error"),
+                }
             }
-        } else if region.language_id.is_none() && unsupported.is_none() {
+        } else if region.kind != EmbeddedRegionKind::Template
+            && region.language_id.is_none()
+            && unsupported.is_none()
+        {
             unsupported = Some("embedded_language_not_qualified");
         }
         regions.push(EmbeddedParse {
