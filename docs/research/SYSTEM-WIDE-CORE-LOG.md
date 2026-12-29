@@ -5436,3 +5436,15 @@ reserve-qual recovery recall/precision and localization improved materially but
 still leave Gate B OPEN (C/C++/Svelte/Vue localization and C/C++/JS/TS/Svelte
 declaration dimensions). `reserve-formal` remains unconsumed. Detailed metrics
 and label hashes are in `CORE-0.1-DECISION-RECORD-20261229.md` §7.
+
+### Wave 8 C broken-header recovery salvage (2026-12-29)
+
+Fixed recovered-item body salvage when `{` follows an unmatched paren/bracket,
+with synthetic-close precedence preserved for balanced headers. Added
+regression for C prepended broken header localization and recovered body
+declarations. Exposed reserve-qual now reaches localization 60/60 for all 11
+languages; C declaration recall rises 422→460/751 (precision 0.88→0.90) with
+no other-language metric regression. Gate B remains OPEN on declaration
+recovery/precision; reserve-formal untouched. Canonical `tools/check.sh` exits
+0 (receipt `.cache/wave8/tools-check-c-salvage.log` sha256
+`9c7a05cd0e4c6883dc289524d795dd936c8b197df5f86ebc8f5a345893bc78d6`).

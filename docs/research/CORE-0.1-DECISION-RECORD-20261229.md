@@ -260,3 +260,29 @@ incremental 600/600 per language remain unchanged; intact-declaration
 recall/precision values remain those in §7. Gate B remains OPEN on C recovery
 localization and declaration recovery/precision dimensions; `reserve-formal`
 remains unconsumed.
+
+## 9. C/C++ broken-header recovery salvage (2026-12-29)
+
+Recovered-item salvage now runs body-item recovery when a failed block item's
+opening `{` was hidden behind an unmatched `(`/`[` (for example a prepended
+broken C function header), while balanced headers keep synthetic-close
+precedence. This preserves truncation recovery for other languages, localizes
+the prepended broken C header at its source span instead of EOF, and recovers
+intact body declarations. Regression
+`c_prepended_broken_header_salvages_body_and_localizes_error` covers
+localization, lossless/schema validity and recovered declaration facts.
+
+Exposed reserve-qual evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-19.json` sha256
+`13411959e552ef869fa7fc0e113e60e6b1b49b79f6401e48f95f7e8587246f6e`):
+valid 120/120, malformed detection 60/60, incremental 600/600 and localization
+60/60 for all 11 languages; strict intact-declaration recall/precision is C
+460/751 (0.90), C++ 477/571 (0.72), C# 720/727 (0.85), Go 1152/1152 (0.76),
+Java 459/479 (0.91), JavaScript 242/319 (0.72), Python 836/918 (0.75), Rust
+948/950 (0.87), Svelte 67/142 (0.60), TypeScript 221/287 (0.46), Vue 119/152
+(0.88). Gate B remains OPEN on declaration recovery/precision dimensions;
+`reserve-formal` remains unconsumed.
+
+Canonical `tools/check.sh` (with `CARGO_BUILD_JOBS=1`) exits 0; receipt
+`.cache/wave8/tools-check-c-salvage.log` sha256
+`9c7a05cd0e4c6883dc289524d795dd936c8b197df5f86ebc8f5a345893bc78d6`.

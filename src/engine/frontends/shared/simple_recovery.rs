@@ -32,7 +32,7 @@ pub(super) fn salvage_failed_item<L: SimpleGeneratedLanguage>(
     if plan != ParsePlan::FullSyntax || raw.len() < 3 {
         return Ok(None);
     }
-    let Some(open) = block_open(source, raw) else {
+    let Some((open, _)) = block_open(source, raw) else {
         return Ok(None);
     };
     let body_start = open + 1;
@@ -166,10 +166,11 @@ fn error_token_child(
 
 /// Find the first top-level opening brace of a block item, ignoring a
 /// top-level initializer `=` (which introduces a value brace, not a body).
-fn block_open(source: &str, raw: &[LosslessToken]) -> Option<usize> {
+fn block_open(source: &str, raw: &[LosslessToken]) -> Option<(usize, bool)> {
     let mut paren = 0i32;
     let mut bracket = 0i32;
     let mut saw_assign = false;
+    let mut unmatched_fallback = None;
     for (index, token) in raw.iter().enumerate() {
         if token.is_trivia() {
             continue;
@@ -180,13 +181,18 @@ fn block_open(source: &str, raw: &[LosslessToken]) -> Option<usize> {
             "[" => bracket += 1,
             "]" => bracket -= 1,
             "=" if paren == 0 && bracket == 0 => saw_assign = true,
-            "{" if paren == 0 && bracket == 0 => {
-                return (!saw_assign).then_some(index);
+            "{" if bracket == 0 && !saw_assign => {
+                if paren == 0 {
+                    return Some((index, false));
+                }
+                if unmatched_fallback.is_none() {
+                    unmatched_fallback = Some(index);
+                }
             }
             _ => {}
         }
     }
-    None
+    unmatched_fallback.map(|index| (index, true))
 }
 
 /// Locate the matching closing brace for a block body, if the item reached one
@@ -396,7 +402,12 @@ pub(super) fn finalize_with_recovery<L: SimpleGeneratedLanguage>(
         && outcome.status != ParseStatus::Complete
         && outcome.node.kind == L::artifacts().binding.recovery.error_node_kind
     {
-        if let Some(closed) = try_synthetic_closes::<L>(source, raw, budget)? {
+        let unmatched_open = block_open(source, raw).is_some_and(|(_, fallback)| fallback);
+        if unmatched_open
+            && let Some(salvaged) = salvage_failed_item::<L>(source, raw, plan, budget)?
+        {
+            outcome = salvaged;
+        } else if let Some(closed) = try_synthetic_closes::<L>(source, raw, budget)? {
             outcome = super::simple_generated::finalize_item::<L>(plan, closed)?;
         } else if let Some(salvaged) = salvage_failed_item::<L>(source, raw, plan, budget)? {
             outcome = salvaged;

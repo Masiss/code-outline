@@ -1727,3 +1727,40 @@ fn recovered_declaration_facts_recover_intact_top_level_items() {
         .collect();
     assert!(names.contains(&"first"), "{names:?}");
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn c_prepended_broken_header_salvages_body_and_localizes_error() {
+    use code_outline::engine::budget::ParseLimits;
+    use code_outline::engine::diagnostics::ParseStatus;
+    use code_outline::engine::facts::declaration_facts_from_recovered_tree;
+    use code_outline::engine::frontend::{ParsePlan, parse};
+    use code_outline::engine::registry::find;
+
+    let frontend = find("c-generated").expect("frontend");
+    let source = "int broken( {\nint ok(void) { return 1; }\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Recovered);
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.span.start < 20),
+        "{:?}",
+        result.diagnostics
+    );
+    result.tree.validate_lossless(source).unwrap();
+    result.tree.validate_schema(frontend.spec()).unwrap();
+    let facts = declaration_facts_from_recovered_tree(frontend, source, &result.tree);
+    let names: Vec<&str> = facts
+        .iter()
+        .filter_map(|fact| source.get(fact.name.start as usize..fact.name.end as usize))
+        .collect();
+    assert!(names.contains(&"ok"), "{names:?}");
+}
