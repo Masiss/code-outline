@@ -5175,3 +5175,12 @@ Malformed 660/660 and incremental 600/600 per language preserved; canonical
 Go grammar now accepts standalone block statements inside bodies; valid clean
 rises 110→111/120. Malformed 660/660 and incremental 600/600 unchanged;
 canonical check exits 0 (receipt sha256 `b25f7df85164b24748dab2b984f4ec12b1f4313e6d762b99477f2853d48fab6f`). No B/C/D/E/F/G PASS.
+
+### Wave 8 Go/C++ coverage step (2026-12-28)
+
+Go gains literal `new`, slice-generic calls, parenthesized conversions and
+elided composite keys (valid clean 111→119/120); C++ gains macro-line trivia,
+`[[...]]` attributes, linkage blocks and modifier-aware operator validation
+(104→119/120). Both meet the >=99% valid threshold; C remains 116/120. Malformed
+660/660 and incremental 600/600 per language preserved; canonical check exits 0
+(receipt sha256 `a1d99dbdff0c12b3a6b0585f830bfb7b1deb8b0e41b350e39dbf5fb6991fdd11`). No B/C/D/E/F/G PASS.

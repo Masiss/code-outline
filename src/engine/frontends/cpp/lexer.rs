@@ -56,6 +56,7 @@ impl DeclLexerLanguage for CPPLexerLanguage {
     const JAVA_TEXT_BLOCKS: bool = false;
     const CPP_ACCESS_LABELS: bool = true;
     const CPP_OPERATOR_NAMES: bool = true;
+    const CPP_BARE_MACRO_TRIVIA: bool = true;
 }
 
 pub type CppLexer<'a> = DeclLexer<'a, CPPLexerLanguage>;

@@ -197,17 +197,17 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `ed691ea6c8e328756805a8db975fa89a8a7de1ab531f57fb4dec2416119775ed`,
+`b-valid.json` sha256 `06f886ee1bd9174ea3e71ae8a3f6e3ccff94668b9254ef11b27c0836f3b6f984`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `05d41266ca2a4a765c5b1b89efdf2b15b8bb6180502ec0e58d59821b941ab8da`.
+`b-incremental.json` sha256 `5aadd6c386a4f1ed570072473bf77f5400d7a0dd1a38622621594d5db28c4480`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
 ### Valid coverage/lossless/schema (120 files/language, oracle-filtered, mixed-aware Vue/Svelte)
 - c: clean 116/120 (96.7%), recovered 4, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- cpp: clean 104/120 (86.7%), recovered 16, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- cpp: clean 119/120 (99.2%), recovered 1, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - csharp: clean 119/120 (99.2%), recovered 1, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- go: clean 111/120 (92.5%), recovered 9, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- go: clean 119/120 (99.2%), recovered 1, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - java: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - javascript: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - python: clean 120/120 (100.0%), recovered 0, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
@@ -220,14 +220,13 @@ Valid selection now invokes the pinned independent oracle and rejects oracle-inv
 fixtures (C/C++ standalone clang abstains because project include configuration is
 required; recorded as abstain, not invalid). All languages are lossless/schema
 120/120. Clean coverage is 100% for Python, JavaScript, Java, Rust, TypeScript and
-Vue, and 99.2% for C# (119/120) and Svelte (119/120), meeting the >=99% threshold
-for those 8 languages. Structured TSX/JSX elements/attributes/expression containers
-replace opaque JSX tokens; Vue/Svelte style regions parse structured CSS/SCSS/LESS
-brace syntax and indented Sass basics, with template attribute validation and
-explicit unsupported-dialect reporting. C (116/120), C++ (104/120) and Go
-(111/120) still have recovered constructs and remain OPEN below 99%; C remaining
-failures include macro-only top-level lines and oracle-abstain sources whose
-project preprocessor configuration was not validated. This is
+Vue, and 99.2% for C#, Svelte, Go and C++ (each 119/120), meeting the >=99%
+threshold for 10 languages. Structured TSX/JSX elements/attributes/expression
+containers replace opaque JSX tokens; Vue/Svelte style regions parse structured
+CSS/SCSS/LESS brace syntax and indented Sass basics, with template attribute
+validation and explicit unsupported-dialect reporting. C remains 116/120 (4
+recovered items): two top-level bare macro invocations and two oracle-abstain
+sources whose project preprocessor configuration was not validated. This is
 exposed holdout evidence and remains OPEN, not PASS.
 
 ### Malformed detection/recovery (60/oracle-confirmed files/language)
@@ -269,11 +268,12 @@ Locked C/D/E qualification runs, construct/intact-declaration labels, Gate F
 out-of-tree package/query evidence, and final Gate G remeasurement remain
 NOT MEASURED / OPEN. No formal PASS is claimed.
 
-### Current-source canonical check (final after Go block-statement step)
+### Current-source canonical check (final after Go/C++ coverage steps)
 
-Canonical `tools/check.sh` exits 0 over the full matrix after C/Go subset steps
-(receipt `.cache/wave8/tools-check-go111.log` sha256 `b25f7df85164b24748dab2b984f4ec12b1f4313e6d762b99477f2853d48fab6f`). Frozen B: valid clean
-120/120 for Python, JavaScript, Java, Rust, TypeScript and Vue; C# 119/120;
-Svelte 119/120; C 116/120; Go 111/120; C++ 104/120. Malformed 660/660;
-incremental 600/600 per language; all lossless/schema valid. No B/C/D/E/F/G PASS
-claimed.
+Canonical `tools/check.sh` exits 0 over the full matrix after C++ macro/attribute/
+linkage parsing, Go generic-call/composite/conversion/elided-key coverage, and
+shared declaration-lexer refactoring (receipt `.cache/wave8/tools-check-go-cpp.log`
+sha256 `a1d99dbdff0c12b3a6b0585f830bfb7b1deb8b0e41b350e39dbf5fb6991fdd11`). Frozen B: valid clean 120/120 for Python, JavaScript, Java, Rust,
+TypeScript and Vue; C# 119/120; Svelte 119/120; Go 119/120; C++ 119/120; C
+116/120. Malformed 660/660; incremental 600/600 per language; all lossless/schema
+valid. No B/C/D/E/F/G PASS claimed.

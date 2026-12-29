@@ -191,32 +191,6 @@ pub(super) fn fold_function_macro_end(source: &str, ident_end: usize) -> usize {
     }
 }
 
-/// Extend a C++ `operator` identifier through its symbolic punctuation name.
-pub(super) fn operator_name_end(source: &str, start: usize, mut end: usize) -> usize {
-    let bytes = source.as_bytes();
-    if &source[start..end] != "operator" {
-        return end;
-    }
-    // `operator()` / `operator[]` are only valid as the whole symbolic name;
-    // after any symbol has been consumed, a following `()` belongs to the
-    // parameter list or expression, not the operator name (for example
-    // `operator*()` must keep its parentheses as a function header).
-    let pair_allowed = end;
-    while let Some(&b) = bytes.get(end) {
-        if b"~!%^&*+=|?:<>/-".contains(&b) {
-            end += 1;
-        } else if end == pair_allowed
-            && ((b == b'[' && bytes.get(end + 1) == Some(&b']'))
-                || (b == b'(' && bytes.get(end + 1) == Some(&b')')))
-        {
-            end += 2;
-        } else {
-            break;
-        }
-    }
-    end
-}
-
 /// End offset after a C/C++ backslash line continuation.
 pub(super) fn line_continuation_end(source: &str, start: usize) -> usize {
     let bytes = source.as_bytes();
@@ -245,8 +219,10 @@ pub(crate) fn trailing_operator_diagnostics(
     tokens: &[crate::engine::lex::LosslessToken],
 ) -> Vec<crate::engine::diagnostics::CoreDiagnostic> {
     use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
-    let syntax: Vec<&crate::engine::lex::LosslessToken> =
-        tokens.iter().filter(|token| !token.is_trivia()).collect();
+    let syntax: Vec<&crate::engine::lex::LosslessToken> = tokens
+        .iter()
+        .filter(|token| !token.is_trivia() || token.kind == super::decl_common::TOK_MODIFIER)
+        .collect();
     let is_operator = |text: &str| {
         matches!(
             text,
@@ -489,4 +465,33 @@ pub(crate) fn preprocessor_diagnostics(
         ));
     }
     diagnostics
+}
+
+pub(super) fn preceded_by_operator_word(source: &str, start: usize) -> bool {
+    let bytes = source.as_bytes();
+    let mut index = start;
+    while index > 0 && bytes[index - 1].is_ascii_whitespace() {
+        index -= 1;
+    }
+    let end = index;
+    while index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_') {
+        index -= 1;
+    }
+    &source[index..end] == "operator"
+}
+
+pub(super) fn at_line_start(source: &str, pos: usize) -> bool {
+    let bytes = source.as_bytes();
+    let mut index = pos;
+    while index > 0 {
+        let byte = bytes[index - 1];
+        if byte == b'\n' || byte == b'\r' {
+            break;
+        }
+        if !byte.is_ascii_whitespace() {
+            return false;
+        }
+        index -= 1;
+    }
+    true
 }

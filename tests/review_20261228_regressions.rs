@@ -753,7 +753,7 @@ fn javascript_leading_empty_statement_parses_clean() {
 fn cpp_spaced_operators_qualified_returns_and_macro_function_headers_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("cpp-generated").expect("frontend");
-    let source = "namespace N {\n  auto operator << (std::ostream& os, int value) -> std::ostream& { return os; }\n  int operator==(int a, int b) { return a == b; }\n  struct S { ~S() = default; S() : x(1) {} int x; };\n  MACRO_DEFINE(Suite, Case)(N::State& state) { return; }\n}\n";
+    let source = "FMT_BEGIN_NAMESPACE\nnamespace N {\n  auto operator << (std::ostream& os, int value) -> std::ostream& { return os; }\n  int operator==(int a, int b) { return a == b; }\n  struct S { ~S() = default; S() : x(1) {} int x; };\n  MACRO_DEFINE(Suite, Case)(N::State& state) { return; }\n}\nFMT_END_NAMESPACE\nFMT_PRAGMA_CLANG(diagnostic ignored \"-Wfoo\")\n[[=fmt::as_identifiers]] enum class Color { Red };\nextern \"C++\" {\n  inline int inline_fn() { return 1; }\n}\nTEST_CASE(\"x\")\n{\n  return;\n}\nCATCH_REGISTER_LISTENER(MyListener)\n";
     let result = parse(
         frontend,
         source,
@@ -985,7 +985,7 @@ fn c_macro_decorated_enum_function_and_function_pointer_array_parse_clean() {
 fn go_generic_grouped_params_and_trailing_commas_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("go-generated").expect("frontend");
-    let source = "package p\nfunc f[T, U any](x T, y U,) { { z := x; _ = z }; _ = append([]int{}, []int{1}...) }\n";
+    let source = "package p\ntype K struct { F int }\nfunc f[T, U any](x T, y U,) { { z := x; _ = z }; _ = append([]int{}, []int{1}...); a := new(\"yes\"); b := new(0); c := ([]interface{})(nil); d := (func())(nil); e := map[K]int{{1}: 1}; _ = valueAs[[]string](nil); _ = a; _ = b; _ = c; _ = d; _ = e }\n";
     let result = parse(
         frontend,
         source,

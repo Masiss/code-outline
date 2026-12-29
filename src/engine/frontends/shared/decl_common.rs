@@ -96,6 +96,9 @@ pub trait DeclLexerLanguage: Send + Sync + 'static {
     const CPP_ACCESS_LABELS: bool = false;
     /// Fold a C++ \`operator\` symbolic name into one identifier token.
     const CPP_OPERATOR_NAMES: bool = false;
+    /// Treat bare uppercase macro-directive lines (e.g. FMT_BEGIN_NAMESPACE)
+    /// as lossless modifier trivia.
+    const CPP_BARE_MACRO_TRIVIA: bool = false;
     /// Fold a C macro-decorated name like \`PREFIX(name)\` before \`(\`.
     const C_FOLD_FUNCTION_MACRO: bool = false;
 }
@@ -164,34 +167,6 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
             Span::new(start as u32, self.pos as u32),
             TokenFlags::ERROR,
         )
-    }
-
-    fn preceded_by_operator_word(&self, start: usize) -> bool {
-        let bytes = self.source.as_bytes();
-        let mut index = start;
-        while index > 0 && bytes[index - 1].is_ascii_whitespace() {
-            index -= 1;
-        }
-        let end = index;
-        while index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_') {
-            index -= 1;
-        }
-        &self.source[index..end] == "operator"
-    }
-
-    fn at_line_start(&self) -> bool {
-        let mut index = self.pos;
-        while index > 0 {
-            let byte = self.source.as_bytes()[index - 1];
-            if byte == b'\n' || byte == b'\r' {
-                break;
-            }
-            if !byte.is_ascii_whitespace() {
-                return false;
-            }
-            index -= 1;
-        }
-        true
     }
 
     fn scan_quoted(&mut self, quote: u8, multiline: bool) -> bool {
@@ -419,7 +394,10 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                 ));
                 self.token(TOKEN_ERROR, start, TokenFlags::ERROR)
             }
-        } else if L::PREPROCESSOR && byte == b'#' && self.at_line_start() {
+        } else if L::PREPROCESSOR
+            && byte == b'#'
+            && super::decl_scan::at_line_start(self.source, self.pos)
+        {
             let (mut end, skip_alternate) = super::decl_scan::directive_end(self.source, self.pos);
             if skip_alternate {
                 end = super::decl_scan::skip_alternate_branch(self.source, end);
@@ -526,7 +504,7 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
                 self.pos = super::decl_scan::fold_function_macro_end(self.source, self.pos);
             }
             if L::CPP_OPERATOR_NAMES {
-                self.pos = super::decl_scan::operator_name_end(self.source, start, self.pos);
+                self.pos = super::decl_cpp::operator_name_end(self.source, start, self.pos);
             }
             let word = &self.source[start..self.pos];
             let access_label = L::CPP_ACCESS_LABELS
@@ -535,7 +513,19 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             if access_label {
                 self.pos += 1;
             }
-            let kind = if access_label || L::MODIFIERS.contains(&word) {
+            let bare_macro_line = if L::CPP_BARE_MACRO_TRIVIA {
+                if let Some(end) =
+                    super::decl_cpp::bare_macro_line_token(self.source, start, self.pos)
+                {
+                    self.pos = end;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            let kind = if bare_macro_line || access_label || L::MODIFIERS.contains(&word) {
                 TOK_MODIFIER
             } else if L::KEYWORDS.contains(&word) {
                 TOK_KEYWORD
@@ -556,8 +546,14 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA)
         } else if byte.is_ascii() {
             if L::CPP_OPERATOR_NAMES
+                && byte == b'['
+                && let Some(end) = super::decl_cpp::cpp_attribute_end(self.source, start)
+            {
+                self.pos = end;
+                self.token(TOK_MODIFIER, start, TokenFlags::TRIVIA)
+            } else if L::CPP_OPERATOR_NAMES
                 && b"~!%^&*+=|?:<>/-".contains(&byte)
-                && self.preceded_by_operator_word(start)
+                && super::decl_scan::preceded_by_operator_word(self.source, start)
             {
                 while let Some(symbol) = self.peek() {
                     if !b"~!%^&*+=|?:<>/-".contains(&symbol) {
