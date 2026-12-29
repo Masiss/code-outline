@@ -316,17 +316,21 @@ fn walk_item(
         return Some(());
     }
     if kind_name == "assignment" {
-        if allow_variables && let Some(name) = assignment_target(spec, node, base) {
+        if allow_variables {
+            let mut names = Vec::new();
+            assignment_targets(spec, source, node, base, &mut names)?;
             let range = Span::new(base, base.saturating_add(node.width));
-            out.push(DeclarationFact {
-                kind: DeclarationFactKind::Value,
-                name,
-                range,
-                signature: range,
-                parent,
-                opens_scope: false,
-                documentation: None,
-            });
+            for name in names {
+                out.push(DeclarationFact {
+                    kind: DeclarationFactKind::Value,
+                    name,
+                    range,
+                    signature: range,
+                    parent,
+                    opens_scope: false,
+                    documentation: None,
+                });
+            }
         }
         return Some(());
     }
@@ -353,29 +357,98 @@ fn walk_item(
     Some(())
 }
 
-fn assignment_target(
+fn collect_binding_targets(
     spec: &crate::engine::schema::LanguageSpec,
     node: &GreenNode,
     base: u32,
-) -> Option<Span> {
-    let mut offset = base;
-    for child in node.children.as_slice() {
-        match child {
-            GreenChild::Node {
-                field,
-                node: child_node,
-            } => {
-                if spec.field_name(*field) == Some("target")
-                    && spec.node_name(child_node.kind) == Some("identifier")
-                {
-                    return Some(Span::new(offset, offset.saturating_add(child_node.width)));
-                }
-                offset += child_node.width;
-            }
-            GreenChild::Token(token) => offset += token.width,
+    out: &mut Vec<Span>,
+) -> Option<()> {
+    let kind = spec.node_name(node.kind)?;
+    match kind {
+        "identifier" => {
+            out.push(Span::new(base, base.saturating_add(node.width)));
+            Some(())
         }
+        // Attribute/subscript targets assign existing members, not new names.
+        "attribute" | "subscript" => Some(()),
+        "tuple" | "list" | "parenthesized_expression" => {
+            let mut offset = base;
+            for child in node.children.as_slice() {
+                match child {
+                    GreenChild::Node { node: inner, .. } => {
+                        collect_binding_targets(spec, inner, offset, out)?;
+                        offset += inner.width;
+                    }
+                    GreenChild::Token(token) => offset += token.width,
+                }
+            }
+            Some(())
+        }
+        _ => None,
     }
-    None
+}
+
+fn next_significant_token_is_assignment(
+    source: &str,
+    children: &[GreenChild],
+    start: usize,
+    base: u32,
+) -> bool {
+    let mut offset = base;
+    for (index, child) in children.iter().enumerate() {
+        let width = match child {
+            GreenChild::Node { node, .. } => node.width,
+            GreenChild::Token(token) => token.width,
+        };
+        if index > start {
+            if let GreenChild::Token(token) = child
+                && (token.is_trivia() || token.width == 0)
+            {
+                offset += width;
+                continue;
+            }
+            return match child {
+                GreenChild::Token(token) => {
+                    source.get(offset as usize..(offset + token.width) as usize) == Some("=")
+                }
+                GreenChild::Node { .. } => false,
+            };
+        }
+        offset += width;
+    }
+    false
+}
+
+fn assignment_targets(
+    spec: &crate::engine::schema::LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    out: &mut Vec<Span>,
+) -> Option<()> {
+    let children = node.children.as_slice();
+    let mut offset = base;
+    for (index, child) in children.iter().enumerate() {
+        if let GreenChild::Node {
+            field,
+            node: child_node,
+        } = child
+        {
+            let field_name = spec.field_name(*field).unwrap_or("");
+            let is_chained_target = field_name == "value"
+                && next_significant_token_is_assignment(source, children, index, base);
+            if field_name == "target" || is_chained_target {
+                collect_binding_targets(spec, child_node, offset, out)?;
+            }
+        }
+        offset += match child {
+            GreenChild::Node {
+                node: child_node, ..
+            } => child_node.width,
+            GreenChild::Token(token) => token.width,
+        };
+    }
+    Some(())
 }
 
 /// Lower declaration facts from one clean, validated Python Core item tree

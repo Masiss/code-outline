@@ -407,3 +407,30 @@ Frozen B preflight receipts remain unchanged (valid `af2acdae...`, malformed
 `.cache/wave8/tools-check-rust-structural.log` sha256
 `beac2c3c6493e401b7d158249e36c5ce765b674d4bb0d5469f662f9f08a455bc`). Formal
 B/C/D/E/F/G remain NOT MEASURED/OPEN.
+
+
+### L2–L4 ownership: Python chained/destructuring/nested assignment facts (2026-12-29)
+
+Python declaration lowering now emits module/class-scope `Value` facts for all
+binding targets of chained assignments (`a = b = c = 1`), tuple/list
+destructuring (`left, (middle, right) = ...`, `[a, *rest] = ...`) and
+control-flow-nested assignments, including class fields under the class parent.
+Attribute/subscript targets are not misreported as new names; function-local
+assignments remain L3 bindings and augmented assignments do not declare new
+names. Targets preserve source order and use the assignment range/signature.
+
+Vertical regressions:
+- `python_chained_destructuring_and_nested_assignment_facts_match_full_and_summary`
+  asserts exact fact order, class parent ownership, exclusion of local/attribute
+  targets, and full-runtime vs diagnostics-only summary name/range/signature/
+  parent parity.
+- `python_chained_destructuring_and_nested_assignment_facts_reach_relationships`
+  asserts the facts propagate through relationship declarations with module vs
+  member roles.
+
+Frozen B receipts remain unchanged (`af2acdae...` valid, `1f4edb73...`
+malformed, `7ceeb209...` incremental). Canonical `tools/check.sh` exits 0
+(receipt `.cache/wave8/tools-check-python-assign.log` sha256
+`716bd0621ba760d48795cfc89b3603cac89b8a617f82490d2e20c457c077296e`). This closes
+part of the Wave 3 Python assignment-lowering gap; formal B/C/D/E/F/G remain
+NOT MEASURED/OPEN.

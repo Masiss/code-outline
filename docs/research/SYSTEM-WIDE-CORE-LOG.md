@@ -5256,3 +5256,18 @@ Canonical `tools/check.sh` exits 0 (receipt
 `.cache/wave8/tools-check-rust-structural.log` sha256
 `beac2c3c6493e401b7d158249e36c5ce765b674d4bb0d5469f662f9f08a455bc`). No formal
 B/C/D/E/F/G PASS.
+
+
+### Wave 8 Python assignment ownership consolidation (2026-12-29)
+
+Python module/class lowering now produces L2 Value facts for chained assignment
+targets, tuple/list destructuring (including nested targets and starred
+remaining names) and control-flow-nested assignments; attribute/subscript
+targets and augmented assignments declare nothing, and function-local targets
+remain L3 bindings. Full/summary parity and L4 relationship propagation
+regressions added in `tests/review_20261228_regressions.rs` and
+`tests/wave2_vertical_roles.rs`. Frozen B receipts unchanged (valid
+`af2acdae...`, malformed `1f4edb73...`, incremental `7ceeb209...`). Canonical
+`tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-python-assign.log`
+sha256 `716bd0621ba760d48795cfc89b3603cac89b8a617f82490d2e20c457c077296e`). No
+formal B/C/D/E/F/G PASS.

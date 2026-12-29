@@ -1260,3 +1260,81 @@ fn diagnostics_only_typescript_generic_summary_lowers_declarations() {
         assert_eq!(lowered.signature.end(), full.signature_range.end);
     }
 }
+
+#[cfg(all(feature = "application", feature = "grammar-dev"))]
+#[test]
+fn python_chained_destructuring_and_nested_assignment_facts_match_full_and_summary() {
+    use code_outline::application::{ApplicationRuntime, RuntimeLimits};
+    use std::sync::Arc;
+    let source = "first = second = 1\nleft, (middle, right) = pair\n[a, *rest] = items\nmember.value, holder[0] = pair\nif flag:\n    nested = 1\n\nclass C:\n    if flag:\n        class_first = class_second = 2\n    label, count = data\n    def run(self):\n        local = 1\n";
+    let mut full_runtime = ApplicationRuntime::new(RuntimeLimits::default());
+    let full = full_runtime.open(Language::Python, source).unwrap();
+    let full_declarations = full_runtime
+        .declarations(full.document_id, full.revision)
+        .unwrap();
+    let names: Vec<String> = full_declarations
+        .iter()
+        .map(|declaration| declaration.name.clone())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "first",
+            "second",
+            "left",
+            "middle",
+            "right",
+            "a",
+            "rest",
+            "nested",
+            "C",
+            "class_first",
+            "class_second",
+            "label",
+            "count",
+            "run",
+        ]
+    );
+    let class_index = full_declarations
+        .iter()
+        .position(|declaration| declaration.name == "C")
+        .unwrap() as u32;
+    for member in ["class_first", "class_second", "label", "count", "run"] {
+        let declaration = full_declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap_or_else(|| panic!("missing {member}"));
+        assert_eq!(
+            declaration.parent_scope_index,
+            Some(class_index),
+            "{member}"
+        );
+    }
+    assert!(
+        !full_declarations
+            .iter()
+            .any(|declaration| declaration.name == "local")
+    );
+
+    let mut summary_runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = summary_runtime
+        .open_shared_with_declaration_lowering(Language::Python, Arc::from(source))
+        .unwrap();
+    let artifact = summary_runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("python summary lowering");
+    assert_eq!(artifact.declarations.len(), full_declarations.len());
+    for (lowered, full) in artifact.declarations.iter().zip(&full_declarations) {
+        let lowered_name = &source[lowered.name.start() as usize..lowered.name.end() as usize];
+        assert_eq!(lowered_name, full.name);
+        assert_eq!(lowered.range.start(), full.range.start);
+        assert_eq!(lowered.range.end(), full.range.end);
+        assert_eq!(lowered.signature.start(), full.signature_range.start);
+        assert_eq!(lowered.signature.end(), full.signature_range.end);
+        assert_eq!(
+            lowered.parent_scope.map(|scope| scope.index()),
+            full.parent_scope_index
+        );
+    }
+}

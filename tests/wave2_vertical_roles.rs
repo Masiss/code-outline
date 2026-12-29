@@ -849,3 +849,50 @@ fn enum_record_and_rust_member_facts_survive_into_relationships() {
         assert!(declaration.member, "{member}");
     }
 }
+
+#[test]
+fn python_chained_destructuring_and_nested_assignment_facts_reach_relationships() {
+    let source = "left, (middle, right) = values\nclass C:\n    if flag:\n        first = second = 1\n    label, count = data\n";
+    let core = core_artifact(Language::Python, "python", source);
+    let snapshot = relationship_snapshot(
+        source,
+        Language::Python,
+        &core,
+        RelationshipLimits::default(),
+    );
+    let names: Vec<&str> = snapshot
+        .declarations
+        .iter()
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    for expected in [
+        "left", "middle", "right", "C", "first", "second", "label", "count",
+    ] {
+        assert!(names.contains(&expected), "missing Python fact {expected}");
+    }
+    for module_name in ["left", "middle", "right"] {
+        let declaration = snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == module_name)
+            .unwrap();
+        assert_eq!(declaration.kind, AppSymbolKind::Value);
+        assert_eq!(declaration.parent, None, "{module_name}");
+        assert!(!declaration.member, "{module_name}");
+    }
+    let class_index = snapshot
+        .declarations
+        .iter()
+        .position(|declaration| declaration.name == "C")
+        .unwrap() as u32;
+    for member in ["first", "second", "label", "count"] {
+        let declaration = snapshot
+            .declarations
+            .iter()
+            .find(|declaration| declaration.name == member)
+            .unwrap();
+        assert_eq!(declaration.kind, AppSymbolKind::Value, "{member}");
+        assert_eq!(declaration.parent, Some(class_index), "{member}");
+        assert!(declaration.member, "{member}");
+    }
+}

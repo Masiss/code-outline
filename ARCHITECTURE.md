@@ -1007,9 +1007,11 @@ until independent qualification (see gap matrix and owner decision).
   the parse-scoped `LeafCache` with `reused_leaves` accounting. Member/body
   syntax beyond that bounded structural subset remains grouped/not a full
   compiler AST. Member facts exist for Rust fields/variants, C/C++/Java/C# enum
-  constants and Java/C# record components, and Python direct module/class
-  assignments, and Python control-flow-nested/chained/destructuring
-  assignments remain bindings rather than declarations. C/C++ preprocessor
+  constants and Java/C# record components, and Python module/class assignments
+  including control-flow-nested, chained and tuple/list destructuring targets;
+  Python function-local assignments remain L3 bindings, and
+  attribute/subscript/augmented assignments do not declare new names. C/C++
+  preprocessor
   lines are lossless trivia; C additionally treats bare uppercase macro lines
   as trivia, and C/C++ trailing-operator validation allows arbitrary call-like
   macro argument token sequences while keeping control headers/non-macro code
