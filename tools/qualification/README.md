@@ -34,5 +34,9 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   language across 11 languages, pinned commit + root license text hash.
 - `ORACLE-PINS.json` is the frozen oracle implementation/tool pin manifest.
 
+- `selftest.py` runs deterministic tooling checks for CRLF/UTF-8 byte-offset
+  preservation, label diffing and basic oracle valid/invalid separation before
+  a reserve split is materialized or consumed.
+
 No formal PASS is claimed by these files alone; file-level holdout manifests,
 labels, locked runs and final Gate G remeasurement remain required.

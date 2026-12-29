@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Deterministic self-tests for qualification tooling reliability.
+
+These tests protect byte/character offset invariants (including CRLF and UTF-8),
+independent label diffing, and basic oracle separation before a reserve split or
+formal run consumes tooling output. They intentionally use tiny temporary files
+and never read parser-under-test output.
+"""
+from __future__ import annotations
+
+import pathlib
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gate_b_labels as labels  # noqa: E402
+import oracles  # noqa: E402
+
+
+def test_crlf_offsets_preserve_bytes() -> None:
+    valid = "int x;\r\nint y;\r\n"
+    malformed = "int x;\r\nint @;\r\n"
+    prefix, mutation_end, suffix = labels.source_diff(valid, malformed)
+    assert prefix == len(b"int x;\r\nint ")
+    assert malformed.encode("utf-8")[prefix:mutation_end] == b"@"
+    assert suffix == len(b";\r\n")
+    assert labels.char_to_byte(valid, len("int x;\r\nint y;\r\n")) == len(valid.encode("utf-8"))
+    # A character offset must never include normalized newline bytes.
+    assert labels.char_to_byte("a\r\nb", 2) == 2
+    assert labels.char_to_byte("é\r\nb", 1) == len("é".encode("utf-8"))
+    assert labels.mutation_error_range(
+        {"start": 2, "end": 3}, "aébc", "ab"
+    ) == {"start": 3, "end": 4, "kind": "delete"}
+
+
+def test_raw_file_materialization_keeps_crlf(tmp_path: pathlib.Path) -> None:
+    source = tmp_path / "sample.c"
+    source.write_bytes(b"int main(void) {\r\n  return 0;\r\n}\r\n")
+    text = source.read_text(encoding="utf-8", newline="")
+    assert "\r\n" in text
+    again = tmp_path / "copy.c"
+    again.write_text(text, encoding="utf-8")
+    assert again.read_bytes() == source.read_bytes()
+
+
+def test_oracle_distinguishes_valid_and_invalid_rust(tmp_path: pathlib.Path) -> None:
+    good = tmp_path / "good.rs"
+    bad = tmp_path / "bad.rs"
+    good.write_text("fn main() {\n    let value = 1;\n    let _ = value;\n}\n", encoding="utf-8")
+    bad.write_text("fn main( {\n", encoding="utf-8")
+    result = oracles.check("rust", [str(good), str(bad)])
+    assert result[str(good)]["status"] == "valid", result[str(good)]
+    assert result[str(bad)]["status"] == "invalid", result[str(bad)]
+
+
+def main() -> int:
+    test_crlf_offsets_preserve_bytes()
+    with tempfile.TemporaryDirectory(prefix="qualification-selftest-") as directory:
+        test_raw_file_materialization_keeps_crlf(pathlib.Path(directory))
+    with tempfile.TemporaryDirectory(prefix="qualification-selftest-") as directory:
+        test_oracle_distinguishes_valid_and_invalid_rust(pathlib.Path(directory))
+    print("qualification tooling self-tests: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -89,6 +89,10 @@ func g(p *int) int {
 func h() {
 	_ = (*int)(nil)
 }
+func i() {
+	_ = new(func(string, string))
+	_ = new(*map[string]int)
+}
 "#;
     assert_complete("go-generated", source);
 }

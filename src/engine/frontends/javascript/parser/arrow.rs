@@ -69,6 +69,41 @@ impl<'a> JsParser<'a> {
         }
         false
     }
+    pub(super) fn paren_starts_arrow_after_angle(&self, start: usize) -> bool {
+        if self.cursor.peek_text(start) != Some("<") {
+            return false;
+        }
+        let mut depth = 0i32;
+        let mut index = start;
+        while let Some(text) = self.cursor.peek_text(index) {
+            match text {
+                "<" => depth += 1,
+                ">" => depth -= 1,
+                ">>" => depth -= 2,
+                ">>>" => depth -= 3,
+                _ => {}
+            }
+            index += 1;
+            if depth <= 0 {
+                return self.paren_starts_arrow_from(index);
+            }
+            if index > 2048 {
+                return false;
+            }
+        }
+        false
+    }
+    pub(super) fn build_async_generic_arrow(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+    ) -> Option<BuiltNode> {
+        let (mut children, async_tok) = self.next_green_parts(budget)?;
+        children.push(Self::token_child(async_tok));
+        let angle = self.build_raw_balanced_node(budget, "<", ">", TYPE_PARAMETERS, 0)?;
+        angle.push_to(&mut children, 0);
+        self.build_parenthesized_arrow_with_prefix(buffer, budget, children.into_vec())
+    }
     pub(super) fn build_return_type_direct(
         &mut self,
         budget: &mut ParseBudget,

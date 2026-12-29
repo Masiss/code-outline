@@ -54,43 +54,40 @@ audits and proposed decisions go in a dated record (see
 - Pi integration lives under `integrations/pi/` and `integrations/pi-helper/`;
   it must not add a Pi dependency to the library or change defaults.
 
-## Build and verification commands
+## Verification tiers and build resources
 
-Run from repository root. Report any command not run and why; report ignored/
-env-gated tests explicitly as not run.
+Run commands from repository root. Match verification cost to the change; do
+not run the entire canonical gate after every small edit, and do not claim a
+gate without its evidence.
 
-- `cargo build` — default (`outline`) build.
-- `cargo check --no-default-features` — featureless leaf build.
-- `cargo test` — legacy outline + always-on core engine tests.
-- `cargo test --features analysis` — analysis, deep grammar, unified profiles.
-- `cargo test --features grammar-dev -- --test-threads=1` — full grammar-dev
-  suite (generated frontends, recovered/checkpoint, qualification); use serial
-  tests for grammar-dev or shared session/native resources.
-- `cargo test --features grammar-dev --test core_grammar_qualification -- --test-threads=1`
-  — grammar/E1 qualification smoke matrix.
-- `cargo test --features application` — application runtime/workspace/
-  relationship/check suites; combine with `analysis`/`grammar-dev`/`serde` where
-  touched.
-- `tools/check-quick.sh` / `tools/check.sh --quick` — fast research-iteration
-  gate: rustfmt, architecture rules, default Clippy plus Clippy for the selected
-  features (`--features`, default `application`), and focused tests via
-  `cargo nextest run` (`--lib` plus existing application-focused integration
-  targets, or explicit `--test <target>` selections). Not a substitute for the
-  full canonical gate.
-- `tools/check.sh` — canonical gate: rustfmt, architecture rules, Clippy
-  `-D warnings` in default/analysis/grammar-dev/application/application+analysis/
-  application+grammar-dev/application-serde, default/analysis tests, application
-  runtime/workspace/adapter/mixed/serde suites, grammar-dev frontend/declaration
-  conformance suites, application+grammar-dev Core runtime and vertical-role conformance suites,
-  grammar qualification (release profile) and package-list hygiene. Required
-  before reporting completion for production code changes.
-- Clippy matrix (all `-D warnings`): default, `--features analysis`,
-  `--features grammar-dev`, `--features application`,
-  `--features application,analysis`, `--features application,grammar-dev`,
-  `--features application-serde`; plus `cargo fmt --check`.
-- Documentation-only changes require link/reference/ownership consistency
-  checks and `git diff --check`; runtime suites need not be rerun unless code/
-  tests/feature defaults changed. Do not claim a gate PASS from a docs-only change.
+- **Inner loop:** targeted tests (`cargo test --test <target>` or named tests),
+  focused Clippy/`cargo fmt --check`, and concise probes for affected languages.
+  Use `tools/check-quick.sh` / `tools/check.sh --quick` when several areas are
+  touched. Do not rebuild/regenerate unchanged artifacts.
+- **Checkpoint / completion:** `tools/check.sh` is the canonical gate for
+  production code changes; it runs rustfmt, architecture rules, the Clippy
+  matrix (`-D warnings` across default/analysis/grammar-dev/application,
+  application+analysis, application+grammar-dev, application-serde), default/
+  analysis tests, application runtime/workspace/adapter/mixed/serde suites,
+  grammar-dev frontend/declaration conformance, application+grammar-dev Core/
+  vertical-role conformance, release grammar qualification, and package-list
+  hygiene. Run it before reporting completion or repository-wide health.
+- **Focused required commands** (when not using the full gate): `cargo build`,
+  `cargo check --no-default-features`, `cargo test` (legacy outline + core),
+  `cargo test --features analysis`, `cargo test --features grammar-dev --
+  --test-threads=1`, `cargo test --features grammar-dev --test
+  core_grammar_qualification -- --test-threads=1`, and `cargo test --features
+  application`; combine touched features as needed. Serialize grammar-dev tests
+  that share generated/checkpoint/native resources.
+- Documentation-only changes require link/reference/ownership consistency and
+  `git diff --check`; do not claim a runtime/Gate PASS from a docs-only change.
+- **Build discipline:** run one heavy Rust build/linker/test/benchmark workload
+  at a time; batch grammar/source edits and run `grammar_codegen` once, never
+  hand-edit `generated_tables.rs`. Keep generated/receipt artifacts under
+  ignored `.cache/`; remove only your own temporary files/background jobs.
+  Before attributing build/link failures to code, check disk, memory, `/tmp`,
+  stale processes, and incremental caches; clean your own stale artifacts and
+  retry environment-related failures. Record persistent environment limits.
 
 Core/architecture guardrails enforced by `tests/architecture_rules.rs` and
 `tools/check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md) §4): no `unsafe` in
@@ -109,84 +106,99 @@ by responsibility, not mechanical line count. Preserve immutable-tree, schema,
 request/plan, budget/accounting, projection, lossless, fallback and revision
 contracts.
 
-Use Rust's built-in `#[test]` harness. Parser regressions go beside the
-implementation; reusable inputs in `tests/fixtures/`; real-world coverage and
-explicit gap fixtures in `tests/fixtures/real_world/`. Name tests for verified
-behavior. For syntax changes assert complete/recovered status, expected
-diagnostics, schema validity, lossless yield and token inventory where
-applicable; range changes verify UTF-8 boundaries and selected source text;
-recovery changes include malformed input and later-declaration reachability;
-incremental/checkpoint changes verify structural equality with fresh parsing and
-inspect `WorkCounters`/fallback reasons; generated frontend/grammar changes run
-freshness/round-trip tests and regenerate via `grammar_codegen` (never hand-edit
-`generated_tables.rs`). Independent frontend conformance reference:
+Use Rust's built-in `#[test]` harness. Put parser regressions beside the relevant
+implementation/shared machinery; reusable inputs in `tests/fixtures/`;
+real-world coverage and explicit gap fixtures in `tests/fixtures/real_world/`.
+Name tests for verified behavior. For syntax changes assert complete/recovered
+status, expected diagnostics, schema validity, lossless yield and token
+inventory where applicable; range changes verify UTF-8 boundaries and selected
+source text; recovery changes include malformed input and later-declaration
+reachability; incremental/checkpoint changes verify structural equality with
+fresh parsing and inspect `WorkCounters`/fallback reasons; generated
+frontend/grammar changes run freshness/round-trip tests and regenerate via
+`grammar_codegen`. Independent frontend conformance reference:
 `experiments/independent_frontend/` (frozen assets, not a production dependency).
+Prefer generalized regressions for the root cause over a single-fixture patch.
 
-## Research process and qualification contract
+## Research, autonomy and qualification process
 
 PRODUCT.md owns gates and capability lifecycle; ARCHITECTURE.md owns the
 owner-approved technical directions and invariants T1–T10; this section owns
 process:
 
-- **Problem-driven, system-wide research.** Investigate globally, identify root
-  causes, evaluate alternatives across layers and simplify continuously.
-  Research may challenge existing algorithms, representations, ownership, module
-  boundaries and core architecture; prefer the simplest sufficient solution and
-  do not retain local optimizations that introduce systemic debt. Do not
-  prescribe or prematurely freeze solutions before investigation. **Gates
-  verify results; they do not determine implementation strategy or terminate
-  valuable research merely because a target is reached.**
+- **System-wide, root-cause reasoning.** Investigate globally and classify
+  failures by root cause (grammar ambiguity, lexer/parser state, incremental
+  reuse, qualification tooling, environment) before patching. Prefer removing
+  accidental complexity—overlapping grammar alternatives, dead branches,
+  duplicate materialization—over raising limits or adding fixture-specific
+  hacks. Use minimal reproducers, fix shared causes with generalized tests, and
+  keep alternatives judged against existing invariants and cost. Gates verify
+  results; they do not prescribe implementation strategy or end useful
+  simplification.
+- **Autonomy and escalation.** Within approved contracts, invariants and
+  thresholds, choose technical details, sequences of work, and decisions; record
+  rationale in dated records and continue until the goal is complete or a real
+  external blocker remains. Do not pause for routine approval or stop after each
+  checkpoint. Escalate only contract/source conflicts, scope or gate changes,
+  irreversible/high-risk actions, or owner-only blockers. Never self-authorize
+  weaker targets, gates, or contracts.
 - **Research freedom and consolidation.** Use long-lived research branches for
-  exploration; experimental freedom is expected, followed by deliberate
-  consolidation. Do not accumulate experimental backends in production; keep
-  experimental code hidden/feature-gated and remove or integrate it deliberately.
-  Evidence-based architectural decisions (representations, algorithms,
-  ownership, module boundaries, core architecture) require a recorded rationale
-  (ADR/dated record). Preserve ARCHITECTURE invariants T1–T10 and technical
-  contracts while exploring alternatives.
-- **Resource/workload discipline.** Expose and understand actual resource costs
-  during research before optimizing or establishing production protection;
-  retain emergency safety limits. Prefer algorithmic efficiency; use selective
-  parallelism only when measured benefits justify it. Default to **one heavy
-  Rust build/test/benchmark workload at a time** to avoid distorting timings and
-  contending for host resources.
-- **Owner direction and qualification:** owner sets product goals, acceptance
-  targets, scope and limits. Agent researches problem-driven across layers,
-  selects experiments/hypotheses, and may set experiment-level gates, but must
-  not change product/milestone gates. Formal qualification remains needed for
-  release/capability claims; research is not a gate-closure checklist.
-- Before formal qualification freeze scope, baseline, corpus/workloads, oracle,
-  denominator, sample size, measurement method, environment and exception
-  handling. Qualification sets are independent of development sets. Report
-  per-language/per-capability/per-workload; never use aggregate to mask a failed
-  gate. Preserve evidence sufficient for re-verification. Research may open
-  parallel investigations across layers, but formal qualification uses a
-  frozen, reproducible contract and does not rewrite historical verdicts.
-- Track gates separately: **PASS** only with evidence matching the contract;
-  **OPEN/FAIL** when unmet; **NOT MEASURED** when no contract-valid evidence exists.
-  No PASS from improvement alone, empty output, or absent samples. Milestones
-  are COMPLETE only when mandatory assigned gates pass; otherwise PARTIAL with
-  explicit blocker/gap. Stretch targets remain direction without changing scope;
-  research priorities are driven by problems/evidence rather than a gate-closure
-  checklist, and gates do not terminate valuable research merely because a
-  target is reached.
-- Do not rewrite historical receipts, scopes or frozen archived reports to match
-  a change. Add new evidence/decisions and link the old record. Raw receipts
-  remain ignored under `.cache/` and are cited in `docs/EVIDENCE.md`; only
-  reports/hashes/manifests/source checkpoints recorded there belong in docs.
-  Measurement rules (host capture, matched workloads, reporting caveats) follow
-  `docs/PERFORMANCE-METHODOLOGY.md` and must be applied when measuring; that
-  file is a protocol record, not a product gate source.
+  exploration, keep experimental code hidden/feature-gated, and consolidate
+  deliberately. Evidence-based architectural decisions require a recorded
+  rationale (ADR/dated record); preserve all invariants.
+- **Qualification independence and evidence.** Before formal qualification,
+  freeze scope, baseline, corpus/workloads, oracle, denominator, sample size,
+  method, environment, and exception handling. Keep development/validation
+  corpora separate from the untouched final holdout; use exposed cases as a
+  development stress corpus for iteration, freeze labels/manifests before parser
+  execution, and if repairs follow viewing a validation split, confirm on a
+  fresh disjoint split before formal PASS. Materialize the final reserve only
+  when preflight and tooling are clean, then run it once per contract. Labels
+  must come from frozen independent oracles/adapters, never parser output.
+  Record source URL/commit/license/hash and oracle pins. Report per-language,
+  per-capability, per-workload with sample sizes; never average away failures.
+  Preserve raw receipts under `.cache/` and cite paths/hashes in the owning
+  record; do not rewrite historical receipts or frozen reports.
+- **Qualification tooling is part of the evidence chain.** Treat materializers,
+  oracles, labelers and probes as reliability-critical code: preserve exact
+  bytes/newlines/UTF-8 boundaries, verify hashes and pins, fail closed on
+  mismatch, and never silently drop unresolved samples from the denominator.
+  Before consuming a reserve, self-test deterministic fixtures for known
+  valid/invalid/CRLF/offset behavior and oracle edge cases. Never couple label
+  generation to parser-under-test output. Keep probe output compact and
+  machine-readable; write detailed artifacts under ignored `.cache/`.
+- **Gate status.** Track gates separately: **PASS** only with contract-valid
+  evidence; **OPEN/FAIL** when unmet; **NOT MEASURED** when no valid evidence
+  exists. No PASS from improvement alone, empty output, or absent samples.
+  Milestones are COMPLETE only when mandatory assigned gates pass; otherwise
+  PARTIAL with explicit blocker/gap. Stretch targets remain direction.
+- **Resource/workload discipline.** Expose actual resource costs before
+  optimizing or setting protection; retain emergency safety limits. Prefer
+  algorithmic efficiency; use selective parallelism only when measured benefit
+  justifies it. Measurement rules follow `docs/PERFORMANCE-METHODOLOGY.md`.
+
+## Context and output efficiency
+
+- Keep agent-visible output concise and structured: JSON/table summaries of
+  counts, paths, spans, statuses; avoid dumping source excerpts, large
+  diagnostics, generated tables, or raw logs. Put detailed logs/receipts under
+  `.cache/` and inspect targeted slices. Prefer summaries from probes rather
+  than full source snippets in failure records.
+- Use targeted searches/reads and focused commands; batch independent checks;
+  avoid re-running unchanged full suites or repeating known-large outputs.
+  Summarize root cause/fix/test in the dated record rather than pasting
+  unrelated tool output.
 
 ## Completion and commits
 
-Before reporting completion: run the relevant verification above (normally
-`tools/check.sh`; state exactly what could not run and why), review `git diff`
-for unrelated changes/generated noise, verify docs/links/ownership if docs
-changed, and report unresolved gates/limitations honestly. Follow short
-imperative commit subjects (e.g. `docs: reconcile canonical project knowledge`);
-in the description identify affected languages/features and default/analysis/
-grammar-dev results where relevant; for output changes include minimal input and
-before/after ranges/diagnostics/structural tree. Do not merge, push or publish
-unless explicitly authorized by the owner (this audit's instruction authorizes
-commit/push for the verified documentation result only).
+Before reporting completion: run the relevant verification tier (normally
+`tools/check.sh` for production code), review `git diff` for unrelated
+changes/generated noise, verify docs/links/ownership if docs changed, and report
+unresolved gates, skipped/ignored/env-gated tests, and commands that could not
+run. Commit locally on the research branch for meaningful checkpoints unless
+the owner says otherwise; use short imperative subjects (e.g.
+`docs: reconcile canonical project knowledge`) and descriptions identifying
+affected languages/features and default/analysis/grammar-dev results. For output
+changes include minimal input and before/after ranges/diagnostics/structural
+tree. Do not merge to main, push or publish unless explicitly authorized by the
+owner.

@@ -5395,3 +5395,18 @@ Reserve-final (exposed tuning split) reaches 120/120 valid, 60/60 malformed and
 600/600 incremental edits per language; canonical `tools/check.sh` exits 0.
 A fresh disjoint reserve must still confirm formal Gate B; no formal gate PASS
 is claimed.
+
+### Wave 8 reserve-qual validation closure and AGENTS process update (2026-12-29)
+
+Additional disjoint validation split `reserve-qual` exposed C/Rust/Java/TS/
+Python/Go parser and reuse gap fixes (including Go grammar conflict reduction
+that removes branch-cap dependence on exposed files). After fixes, reserve-qual
+(validation, not formal reserve) is 120/120 valid, 60/60 malformed, 600/600
+incremental per language with lossless/schema 120/120; receipts and manifest/
+label hashes are in `CORE-0.1-DECISION-RECORD-20261229.md` §5. `AGENTS.md` was
+condensed/updated for verification tiers, holdout independence, tooling
+reliability, output efficiency, build-resource hygiene, autonomy, and
+system-wide root-cause reasoning without changing contracts or gates. A fresh
+disjoint reserve remains required for formal Gate B. Canonical `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-reserve-qual-closure-3.log` sha256
+`5867c484d31812a30fcfdf84ff679ee7f3e04006d837f014b7c2c3bead721827`).

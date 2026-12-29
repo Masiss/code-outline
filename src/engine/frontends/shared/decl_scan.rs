@@ -26,9 +26,9 @@ pub(super) fn directive_end(source: &str, start: usize) -> (usize, bool) {
     let directive = &source[name_start..p];
     let skip_alternate = matches!(directive, "else" | "elif");
     let mut pos = start;
+    let mut block_comment = false;
     loop {
         let line_start = pos;
-        let mut block_comment = false;
         while pos < bytes.len() {
             if block_comment {
                 if bytes.get(pos) == Some(&b'*') && bytes.get(pos + 1) == Some(&b'/') {
@@ -101,33 +101,62 @@ pub(crate) fn unmatched_bracket_diagnostics(
 pub(crate) fn skip_alternate_branch(source: &str, mut pos: usize) -> usize {
     let bytes = source.as_bytes();
     let mut depth = 1i32;
+    let mut in_block_comment = false;
     while pos < bytes.len() && depth > 0 {
-        if bytes[pos] == b'\r' {
-            pos += 1;
-            if bytes.get(pos) == Some(&b'\n') {
+        if in_block_comment {
+            if bytes[pos] == b'*' && bytes.get(pos + 1) == Some(&b'/') {
+                in_block_comment = false;
+                pos += 2;
+            } else {
                 pos += 1;
             }
             continue;
         }
-        if bytes[pos] == b'\n' {
+        if matches!(bytes[pos], b'\n' | b'\r') {
             pos += 1;
             continue;
         }
         let line_start = pos;
-        while pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
-            pos += 1;
+        let mut lead = pos;
+        while matches!(bytes.get(lead), Some(b' ' | b'\t')) {
+            lead += 1;
         }
-        let line = &source[line_start..pos];
-        let trimmed = line.trim_start_matches([' ', '\t']);
-        if let Some(rest) = trimmed.strip_prefix('#') {
+        if bytes.get(lead) == Some(&b'#') {
+            let (end, _) = directive_end(source, lead);
+            let rest = source.get(lead + 1..end).unwrap_or("");
             let rest = rest.trim_start_matches([' ', '\t']);
-            let end = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
-            let word = &rest[..end];
+            let word_len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+            let word = &rest[..word_len];
             if matches!(word, "if" | "ifdef" | "ifndef") {
                 depth += 1;
             } else if word == "endif" {
                 depth -= 1;
             }
+            pos = end.max(line_start + 1);
+            continue;
+        }
+        while pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
+            if bytes[pos] == b'/' && bytes.get(pos + 1) == Some(&b'/') {
+                while pos < bytes.len() && !matches!(bytes[pos], b'\n' | b'\r') {
+                    pos += 1;
+                }
+                break;
+            }
+            if bytes[pos] == b'/' && bytes.get(pos + 1) == Some(&b'*') {
+                in_block_comment = true;
+                pos += 2;
+                break;
+            }
+            if matches!(bytes[pos], b'"' | b'\'') {
+                let quote = bytes[pos];
+                pos += 1;
+                while pos < bytes.len() && bytes[pos] != quote {
+                    pos += if bytes[pos] == b'\\' { 2 } else { 1 };
+                }
+                pos = (pos + 1).min(bytes.len());
+                continue;
+            }
+            pos += 1;
         }
     }
     pos

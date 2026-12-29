@@ -111,3 +111,49 @@ materialize a fresh disjoint qualification reserve and run formal Gate B/C/D/E/
 F/G harnesses; no formal gate state changes in this record. Canonical
 `tools/check.sh` exit 0 receipt `.cache/wave8/tools-check-reserve-final-closure.log`
 sha256 `ab190de621dc76e0fae362ecf6879ec0d9bc01391d8599790d88cf2291737fa6`.
+
+## 5. Reserve-qual validation split and process guidance update (2026-12-29)
+
+After reserve-final closure, a further disjoint validation split `reserve-qual`
+was materialized from the expanded `RESERVE-SOURCES.json` (sha256
+`d1fb084dea4e28348fe488703f14bda4d499d15495b2be06e3851652cb3e6c7d`),
+excluding development, `b`, `reserve`, and `reserve-final` content hashes.
+Labels were frozen before parser execution:
+- valid `f4e8a7cf2d2ae5af89b6f2ffca1560914ad2c4b1b3818297e8f1167816fc9596`
+- malformed `956ea6d9be7318e82f02fa7e3e071cc21a15f6ed1bef1a0c379c27c1f475680e`
+- incremental `6bbc7d32f9c533142d16b068150b73c9ef8d8cd75c0ca82d30b93155275238e1`
+- labels `1fa16bbac1ffaf678650936f589490d936570da8dc757f876a6889f793a3dbfa`
+
+Preflight exposed additional gaps, repaired without changing contracts or
+thresholds: C preprocessor alternate-branch/comment scanning, Rust raw
+identifier paths/macros/frontmatter trivia, TS multiline `implements` and async
+generic arrow parsing, Python truncated import/`raise ... from` diagnostics, Java
+annotation-default/compact-record grammar, and Go conversion/composite/new-call
+ambiguity (including `new(func(...))`/pointer-to-complex types, reducing Go
+grammar conflicts and GLR branch accumulation so the exposed test file completes
+under default limits without raising `max_glr_branches`). After fixes and regenerated grammar tables, `reserve-qual`
+passes validation (exposed tuning split, not a formal PASS): valid 120/120,
+malformed 60/60, incremental 600/600 for every language; lossless/schema
+120/120. Receipts:
+- valid `313e3c052cb2ac26e242cb454daeaf98618a2abd344559803a2e06f4c3a59155`
+- malformed `fa05a8ee84ae5df23702d08217813bc0e534d7a2d9a543ffa7bc56b77926d02f`
+- incremental `3823fcdda98088d82575b741f1e6db86e336400e84d0d02be37b27aa662951f5`
+
+Qualification tooling self-tests (`tools/qualification/selftest.py`) cover
+CRLF/UTF-8 offset preservation, byte-level label diffing, and oracle valid/
+invalid separation; the script passes before reserve materialization.
+
+Canonical `tools/check.sh` (with `CARGO_BUILD_JOBS=1` to avoid parallel-link
+resource failures on this host) exits 0; receipt
+`.cache/wave8/tools-check-reserve-qual-closure-3.log` sha256
+`5867c484d31812a30fcfdf84ff679ee7f3e04006d837f014b7c2c3bead721827`.
+
+Because this split was viewed during repair, formal Gate B still requires a
+fresh disjoint reserve run once per contract.
+
+`AGENTS.md` was revised from the retrospective to keep guidance compact while
+strengthening verification tiers, development-stress-versus-final-reserve
+discipline, qualification-tooling self-tests and byte/newline preservation,
+compact probe output, build/resource diagnosis, autonomy, and system-wide
+root-cause reasoning. No product contract, mandatory gate, threshold, or
+architectural invariant changed.

@@ -37,9 +37,10 @@ rule enum_constants : %empty %node(generated_list) | enum_constants enum_constan
 rule enum_constant_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | PACKAGE %transparent | IMPORT %transparent | CLASS %transparent | INTERFACE %transparent | ENUM %transparent | RECORD %transparent | EQ %transparent | LT %transparent | GT %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
 rule record_declaration : RECORD IDENT tail_tokens LBRACE members RBRACE %node(record_declaration;0,name,type,0,body,0) | RECORD IDENT tail_tokens LBRACE members RBRACE SEMI %node(record_declaration;0,name,type,0,body,0,0) ;
 rule members : %empty %node(generated_statements) | members member %node(generated_statements;0,0) ;
-rule member : class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent | method_declaration %transparent | field_declaration %transparent | block %transparent ;
+rule member : class_declaration %transparent | interface_declaration %transparent | enum_declaration %transparent | record_declaration %transparent | method_declaration %transparent | compact_constructor %transparent | field_declaration %transparent | block %transparent ;
+rule compact_constructor : IDENT block %node(method_declaration;0,body) ;
 rule method_header : head_tokens LPAREN group_tokens RPAREN tail_tokens %node(generated_list) ;
-rule method_declaration : method_header block %node(method_declaration;0,body) | method_header SEMI %node(method_declaration;0,0) ;
+rule method_declaration : method_header block %node(method_declaration;0,body) | method_header SEMI %node(method_declaration;0,0) | method_header LBRACE group_tokens RBRACE SEMI %node(method_declaration;0,0,0,0,0) ;
 rule field_declaration : head_tokens SEMI %node(field_declaration;type,0) | head_tokens EQ semi_tokens SEMI %node(field_declaration;type,0,value,0) ;
 rule block : LBRACE group_tokens RBRACE %node(block;0,body,0) ;
 rule head_tokens : head_atom %node(generated_list;0) | head_tokens head_atom %node(generated_list;0,0) ;

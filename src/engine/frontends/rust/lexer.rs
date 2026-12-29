@@ -111,6 +111,19 @@ impl<'a> RustLexer<'a> {
         }
     }
 
+    fn macro_token_at(&mut self, start: usize, open_at: usize) -> LosslessToken {
+        self.pos = open_at;
+        let open = self.peek().unwrap();
+        if self.scan_balanced(open) {
+            return self.token(TOK_MACRO, start, TokenFlags::NONE);
+        }
+        self.diagnostics.push(CoreDiagnostic::new(
+            DiagnosticKind::UnclosedDelimiter,
+            Span::new(start as u32, self.pos as u32),
+        ));
+        self.token(TOKEN_ERROR, start, TokenFlags::ERROR)
+    }
+
     fn scan_balanced(&mut self, open: u8) -> bool {
         let mut stack = vec![open];
         self.pos += 1;
@@ -271,24 +284,23 @@ impl<'a> RustLexer<'a> {
                     let ch = self.source[p..].chars().next().unwrap();
                     p += ch.len_utf8();
                 }
+                if let Some(open_at) = super::lexer_path::raw_ident_macro_open(
+                    self.source,
+                    p,
+                    is_ident_start,
+                    is_ident_continue,
+                ) {
+                    return self.macro_token_at(start, open_at);
+                }
                 self.pos = p;
                 return self.token(TOK_IDENT, start, TokenFlags::NONE);
             }
         }
         // Path-qualified macro invocation: foo::bar!{...}.
-        if let Some(p) =
+        if let Some(open_at) =
             super::lexer_path::path_macro_open(self.source, end, is_ident_start, is_ident_continue)
         {
-            self.pos = p;
-            let open = self.peek().unwrap();
-            if self.scan_balanced(open) {
-                return self.token(TOK_MACRO, start, TokenFlags::NONE);
-            }
-            self.diagnostics.push(CoreDiagnostic::new(
-                DiagnosticKind::UnclosedDelimiter,
-                Span::new(start as u32, self.pos as u32),
-            ));
-            return self.token(TOKEN_ERROR, start, TokenFlags::ERROR);
+            return self.macro_token_at(start, open_at);
         }
         self.pos = end;
         // Balanced macro invocation: ident!{...}, ident!(...), ident![...].
@@ -427,7 +439,18 @@ impl<'a> IncrementalLexer<'a> for RustLexer<'a> {
         }
         let start = self.pos;
         let byte = self.peek()?;
-        let token = if byte.is_ascii_whitespace() {
+        let prefix_trivia = if self.pos == 0
+            && byte == b'#'
+            && let Some(end) = super::lexer_path::shebang_end(self.source)
+        {
+            Some(end)
+        } else {
+            super::lexer_path::frontmatter_end(self.source, self.pos)
+        };
+        let token = if let Some(end) = prefix_trivia {
+            self.pos = end;
+            self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA)
+        } else if byte.is_ascii_whitespace() {
             self.skip_ws();
             self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA)
         } else if byte == b'/' && self.peek_at(1) == Some(b'/') {

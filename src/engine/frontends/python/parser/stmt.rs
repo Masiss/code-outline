@@ -314,6 +314,9 @@ impl<'a> PyParser<'a> {
     ) {
         self.open(buffer, budget, IMPORT_STATEMENT, 0, flags);
         self.consume(buffer, budget);
+        if budget.is_halted() || self.cursor.at_eof() || self.line_break_before() || self.at(";") {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
+        }
         while !budget.is_halted()
             && !self.cursor.at_eof()
             && !self.line_break_before()
@@ -338,19 +341,18 @@ impl<'a> PyParser<'a> {
     ) {
         self.open(buffer, budget, IMPORT_FROM_STATEMENT, 0, flags);
         self.consume(buffer, budget);
-        if self.at(".") || self.at("...") {
-            while self.at(".") || self.at("...") {
-                self.consume(buffer, budget);
-            }
-        } else if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_IDENT) {
+        while self.at(".") || self.at("...") {
+            self.consume(buffer, budget);
+        }
+        if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_IDENT) {
             self.open(buffer, budget, IDENTIFIER, FIELD_SOURCE, NodeFlags::NONE);
             self.consume(buffer, budget);
             self.close(buffer);
-        }
-        while self.at(".") {
-            self.consume(buffer, budget);
-            if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_IDENT) {
+            while self.at(".") {
                 self.consume(buffer, budget);
+                if self.cursor.peek(0).is_some_and(|t| t.kind == TOK_IDENT) {
+                    self.consume(buffer, budget);
+                }
             }
         }
         if self.at("import") {
@@ -366,6 +368,8 @@ impl<'a> PyParser<'a> {
                     self.consume(buffer, budget);
                 }
             }
+        } else if !budget.is_halted() {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
         }
         if self.at(";") && !self.line_break_before() {
             self.consume(buffer, budget);
@@ -389,6 +393,16 @@ impl<'a> PyParser<'a> {
             && let Some(expr) = self.build_tuple_expression(budget)
         {
             crate::engine::frontends::common::reuse_built_node(buffer, expr, FIELD_VALUE);
+        }
+        if kind == RAISE_STATEMENT && self.at("from") {
+            self.consume(buffer, budget);
+            if !budget.is_halted()
+                && !self.cursor.at_eof()
+                && !self.line_break_before()
+                && let Some(expr) = self.build_tuple_expression(budget)
+            {
+                crate::engine::frontends::common::reuse_built_node(buffer, expr, FIELD_VALUE);
+            }
         }
         if self.at(";") && !self.line_break_before() {
             self.consume(buffer, budget);

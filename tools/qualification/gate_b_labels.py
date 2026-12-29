@@ -341,7 +341,7 @@ def freeze(manifest_dir: pathlib.Path, tslib_dir: pathlib.Path | None = None) ->
             if valid_path_rel not in source_text_cache:
                 source_text_cache[valid_path_rel] = (
                     manifest_dir / "valid" / valid_path_rel
-                ).read_text(encoding="utf-8")
+                ).read_text(encoding="utf-8", newline="")
             malformed_path = manifest_dir / entry["path"]
             malformed_data = malformed_path.read_bytes()
             if sha256_bytes(malformed_data) != entry["sha256"]:

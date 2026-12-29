@@ -266,11 +266,7 @@ impl<'a> JsParser<'a> {
         }
         if self.at("implements") {
             self.consume(buffer, budget);
-            while !budget.is_halted()
-                && !self.cursor.at_eof()
-                && !self.at("{")
-                && !self.line_break_before()
-            {
+            while !budget.is_halted() && !self.cursor.at_eof() && !self.at("{") {
                 self.consume(buffer, budget);
             }
         }

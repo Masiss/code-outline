@@ -1556,6 +1556,43 @@ fn reserve_validation_regressions_parse_clean() {
             "typescript",
             "export var X;\n@dec\nimport lib = require('./x');\ndeclare function dec<T>(target: T): T;\n",
         ),
+        (
+            "typescript",
+            "const load = async <T>(x: T): Promise<T> => { return x; };\n",
+        ),
+        (
+            "typescript",
+            "class C<T> implements A<\n T,\n B<T>\n> { m() {} }\n",
+        ),
+        (
+            "java-generated",
+            "public @interface Foo { String[] bar() default {}; }\n",
+        ),
+        (
+            "java-generated",
+            "class C { record R(int i) { R { i += 1; } } }\n",
+        ),
+        (
+            "rust-generated",
+            "#!/usr/bin/env cargo\n---\n[package]\nname = \"x\"\n---\n\nfn main() {}\n",
+        ),
+        (
+            "rust-generated",
+            "---------\n[package]\ndescription = \"\"\"\nBody\n------\n\"\"\"\n---------\nfn main() {}\n",
+        ),
+        ("rust-generated", "syn_dev::r#mod! { }\n"),
+        (
+            "python",
+            "from .base import Store\nraise RuntimeError('x') from None\n",
+        ),
+        (
+            "cpp-generated",
+            "#if defined(A)\nint a;\n#elif defined(B)\n#if defined(C)\nint c;\n#endif\nint b;\n#else\nint d;\n#endif /* comment\n continuation */\nint e;\n",
+        ),
+        (
+            "c-generated",
+            "#if defined(A)\nint a;\n#elif defined(B) /* note\n continued */\nint b;\n#else\nint d;\n#endif\n",
+        ),
     ];
     for (language, source) in cases {
         let frontend = find(language).expect("frontend");
@@ -1597,6 +1634,8 @@ fn reserve_validation_regressions_parse_clean() {
             "vue",
             "<template><template v-if=\"a\">A</template>\n@@@\n<strong v-else>B</strong></template>\n",
         ),
+        ("python", "from "),
+        ("python", "from package.module imp"),
     ] {
         let frontend = find(language).expect("frontend");
         let result = parse(
@@ -1638,4 +1677,27 @@ fn large_rust_block_and_csharp_attribute_context_incremental_match_fresh() {
         "        [B]",
         "zzzzz[B]",
     );
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn go_repeated_map_literals_and_new_calls_do_not_exhaust_glr_branches() {
+    let mut body = String::new();
+    for index in 0..100 {
+        body.push_str(&format!("\t_ = map[string]int{{\"k{index}\": {index}}}\n"));
+        body.push_str("\t_ = new(sync.RWMutex)\n");
+    }
+    let source = format!("package p\nfunc f() {{\n{body}}}\n");
+    let frontend = find("go-generated").expect("frontend");
+    let result = parse(
+        frontend,
+        &source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty());
+    assert!(result.ambiguity_forests.is_empty());
+    result.tree.validate_lossless(&source).unwrap();
 }
