@@ -166,6 +166,19 @@ impl<'a, L: DeclLexerLanguage> DeclLexer<'a, L> {
         )
     }
 
+    fn preceded_by_operator_word(&self, start: usize) -> bool {
+        let bytes = self.source.as_bytes();
+        let mut index = start;
+        while index > 0 && bytes[index - 1].is_ascii_whitespace() {
+            index -= 1;
+        }
+        let end = index;
+        while index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_') {
+            index -= 1;
+        }
+        &self.source[index..end] == "operator"
+    }
+
     fn at_line_start(&self) -> bool {
         let mut index = self.pos;
         while index > 0 {
@@ -527,8 +540,21 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             self.pos = super::decl_scan::line_continuation_end(self.source, self.pos);
             self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA)
         } else if byte.is_ascii() {
-            self.pos += 1;
-            self.token(TOK_PUNCT, start, TokenFlags::NONE)
+            if L::CPP_OPERATOR_NAMES
+                && b"~!%^&*+=|?:<>/-".contains(&byte)
+                && self.preceded_by_operator_word(start)
+            {
+                while let Some(symbol) = self.peek() {
+                    if !b"~!%^&*+=|?:<>/-".contains(&symbol) {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+                self.token(TOK_IDENT, start, TokenFlags::NONE)
+            } else {
+                self.pos += 1;
+                self.token(TOK_PUNCT, start, TokenFlags::NONE)
+            }
         } else {
             self.error(start, DiagnosticKind::LexicalError)
         };

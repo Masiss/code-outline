@@ -5114,3 +5114,10 @@ per language. No B/C/D/E/G PASS.
 Top-level leading `;` statements now parse clean rather than as recovery;
 JavaScript valid clean rises 110→120/120. Malformed 660/660 and incremental
 600/600 changes unchanged; receipts updated. No B/C/D/E/G PASS.
+
+### Wave 8 C++ operator and return-type step (2026-12-28)
+
+Folded spaced operator symbols, added qualified trailing return types with a
+clean constructor-list split, and accepted repeated parameter groups for macro
+function headers; C++ valid clean rises 94→104/120. Malformed 660/660 and
+incremental 600/600 unchanged; receipts updated. No B/C/D/E/G PASS.

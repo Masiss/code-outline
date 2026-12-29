@@ -197,15 +197,15 @@ external oracle implementations are now frozen under the Wave 8 contract:
 `examples/holdout_probe.rs` was executed in release mode with
 `application,grammar-dev` against the frozen `.cache/wave8/holdout/b/`
 manifests. Raw result receipts under `.cache/wave8/results/`:
-`b-valid.json` sha256 `fd1f7d1a25a42610de876bfd0453752eaf532b17d020528943e353e5b91a8781`,
+`b-valid.json` sha256 `b1f73a76cf622559c5c0fd48c39f61fded8c8deb45accc3b43f0111710b9869f`,
 `b-malformed.json` sha256 `1f4edb732c77293a9c1a27317b6ae0cddc840043352bbcf8a290648189499b6d`,
-`b-incremental.json` sha256 `28c77bbb819abfd05c4b64b885739e17fef90de4342f769c30a2edab0b4dbf15`.
+`b-incremental.json` sha256 `1170ce3c5e1f3547174d2f49ef61212e2b1e5278dd4d8ed93e4425e078e7992c`.
 These are frozen-holdout measurements, **not a PASS**: constructive/coverage
 labels remain pending and several required invariants fail.
 
 ### Valid coverage/lossless/schema (120 files/language, oracle-filtered, mixed-aware Vue/Svelte)
 - c: clean 108/120 (90.0%), recovered 12, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
-- cpp: clean 94/120 (78.3%), recovered 26, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
+- cpp: clean 104/120 (86.7%), recovered 16, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - csharp: clean 87/120 (72.5%), recovered 33, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - go: clean 107/120 (89.2%), recovered 13, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
 - java: clean 112/120 (93.3%), recovered 8, partial 0, opaque/unqualified 0, lossless/schema 120/120 120/120
@@ -267,5 +267,5 @@ NOT MEASURED / OPEN. No formal PASS is claimed.
 
 After TypeScript/C# coverage steps, JavaScript empty-statement fix, Go per-item
 validation fix, and file-size refactoring, canonical `tools/check.sh` exits 0 (receipt `.cache/wave8/tools-check-current.log`
-sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run: valid JavaScript 120/120, Go 107/120, C# 87/120, TS 105/120;
+sha256 `6ffd2c94cdcec6a627c0737c55ec926d012346f3ceb63678aff86315a308b2cb`). Frozen B re-run: valid JavaScript 120/120, Go 107/120, C++ 104/120, C# 87/120, TS 105/120;
 malformed 660/660; incremental 600/600 per language. No B/C/D/E/G PASS.

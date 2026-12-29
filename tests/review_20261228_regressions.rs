@@ -747,3 +747,20 @@ fn javascript_leading_empty_statement_parses_clean() {
     assert_eq!(result.status, ParseStatus::Complete);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn cpp_spaced_operators_qualified_returns_and_macro_function_headers_parse_clean() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    let frontend = find("cpp-generated").expect("frontend");
+    let source = "namespace N {\n  auto operator << (std::ostream& os, int value) -> std::ostream& { return os; }\n  int operator==(int a, int b) { return a == b; }\n  struct S { ~S() = default; S() : x(1) {} int x; };\n  MACRO_DEFINE(Suite, Case)(N::State& state) { return; }\n}\n";
+    let result = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, ParseStatus::Complete);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+}
