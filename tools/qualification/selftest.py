@@ -83,6 +83,41 @@ def test_gate_b_evaluation_matching_and_localization() -> None:
     assert evaluate.match_declarations(expected_tolerant, tolerant, 20, 20)["matched"] == 1
 
 
+def test_localization_sync_windows(tmp_path: pathlib.Path) -> None:
+    valid = b"<template>\n  x\n</template>\n<script>\n</script>\n"
+    malformed = valid[: valid.index(b"</template>")] + valid[valid.index(b"</template>") + 11 :]
+    valid_path = tmp_path / "valid" / "u" / "a.vue"
+    valid_path.parent.mkdir(parents=True)
+    valid_path.write_bytes(valid)
+    start = valid.index(b"</template>")
+    entry = {
+        "group": "delimiter",
+        "mutation": "remove_closing_region_tag",
+        "error_location_bytes": {"start": start, "end": start},
+        "mutation_diff": {
+            "valid_mutation_start": start,
+            "valid_mutation_end": start + len(b"</template>"),
+        },
+        "valid_counterpart": {"path": "u/a.vue"},
+    }
+    windows = evaluate.allowed_localization_windows(malformed, entry, tmp_path)
+    opening = malformed.index(b"<template>")
+    assert any(
+        evaluate.diagnostic_hits_window(
+            [{"start": opening, "end": opening + 10}], window
+        )
+        for window in windows
+    )
+    eof_entry = {
+        "group": "delimiter",
+        "mutation": "remove_closing_delimiter",
+        "error_location_bytes": {"start": 3, "end": 4},
+    }
+    assert (len(malformed), len(malformed)) in evaluate.allowed_localization_windows(
+        malformed, eof_entry, tmp_path
+    )
+
+
 def test_raw_file_materialization_keeps_crlf(tmp_path: pathlib.Path) -> None:
     source = tmp_path / "sample.c"
     source.write_bytes(b"int main(void) {\r\n  return 0;\r\n}\r\n")

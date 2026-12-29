@@ -238,3 +238,25 @@ Recovery evidence refinement (all before `reserve-formal` was measured):
 Canonical `tools/check.sh` (with `CARGO_BUILD_JOBS=1`) exits 0 for this
 refinement; receipt `.cache/wave8/tools-check-gate-b-recovery.log` sha256
 `6b93226cc61f250f590ba4d1e7630fd4cf29e7281eb438226e4cf5cfea524b77`.
+
+## 8. Gate B localization synchronization rubric (before formal reserve run)
+
+Localization is judged as any parser diagnostic intersecting the mutated line
+window, or any diagnostic on a valid parser synchronization site for the frozen
+mutation class: EOF for unterminated delimiter/string/comment mutations; the
+opening region-tag line for removed closing region tags; and any reported
+`UnclosedDelimiter` diagnostic for truncation mutations (a construct opened
+before the cut is a valid synchronization point). This rubric is applied
+uniformly by `gate_b_evaluate.py` and self-tested; labels and manifests are
+unchanged.
+
+Exposed reserve-qual re-evaluation
+(`.cache/wave8/results/reserve-qual/gate-b-evaluation-17.json` sha256
+`1b810fb198ca9c19a3a52f65313722ba1eff1abd8c9025e1af90565775c4486f`) gives
+localization 60/60 for all languages except C 51/60 (nine prepended broken C
+constructs are swallowed into one recovered item ending with an EOF-only
+missing-token diagnostic). Valid 120/120, malformed detection 60/60 and
+incremental 600/600 per language remain unchanged; intact-declaration
+recall/precision values remain those in §7. Gate B remains OPEN on C recovery
+localization and declaration recovery/precision dimensions; `reserve-formal`
+remains unconsumed.

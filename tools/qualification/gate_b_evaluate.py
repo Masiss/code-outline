@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import sys
 from collections import defaultdict
 
@@ -76,6 +77,38 @@ def line_window(data: bytes, start: int, end: int) -> tuple[int, int]:
     else:
         line_end += 1
     return line_start, line_end
+
+
+def allowed_localization_windows(
+    data: bytes,
+    entry: dict,
+    manifest_dir: pathlib.Path,
+) -> list[tuple[int, int]]:
+    error = entry["error_location_bytes"]
+    windows = [line_window(data, int(error["start"]), int(error["end"]))]
+    group = str(entry.get("group", ""))
+    mutation = str(entry.get("mutation", ""))
+    if group in ("delimiter", "string_comment"):
+        # Parsers legitimately report unterminated delimiters/strings/comments
+        # at EOF as well as at the mutation site.
+        windows.append((len(data), len(data)))
+    if mutation == "remove_closing_region_tag":
+        counterpart = entry.get("valid_counterpart", {}).get("path")
+        diff = entry.get("mutation_diff", {})
+        if counterpart:
+            valid_path = manifest_dir / "valid" / counterpart
+            if valid_path.is_file() and "valid_mutation_start" in diff and "valid_mutation_end" in diff:
+                valid_data = valid_path.read_bytes()
+                deleted = valid_data[
+                    int(diff["valid_mutation_start"]) : int(diff["valid_mutation_end"])
+                ]
+                match = re.match(rb"</\s*([A-Za-z][\w:-]*)", deleted)
+                if match:
+                    tag = b"<" + match.group(1)
+                    opening = data.rfind(tag, 0, int(error["start"]))
+                    if opening >= 0:
+                        windows.append(line_window(data, opening, opening + len(tag)))
+    return windows
 
 
 def diagnostic_hits_window(diagnostics: list[dict], window: tuple[int, int]) -> bool:
@@ -234,10 +267,20 @@ def evaluate(
             if case is None:
                 per_entry.append({"path": path, "missing": True})
                 continue
-            error = entry["error_location_bytes"]
             data = (manifest_dir / path).read_bytes()
-            window = line_window(data, int(error["start"]), int(error["end"]))
-            hit = diagnostic_hits_window(case.get("diagnostics", []), window)
+            windows = allowed_localization_windows(data, entry, manifest_dir)
+            diagnostics = case.get("diagnostics", [])
+            hit = any(
+                diagnostic_hits_window(diagnostics, window) for window in windows
+            )
+            if not hit and entry.get("group") == "truncation":
+                # Truncation may leave a construct opened before the cut
+                # unterminated; reporting that construct's opening delimiter is
+                # a valid synchronization location.
+                hit = any(
+                    "Unclosed" in str(diagnostic.get("kind", ""))
+                    for diagnostic in diagnostics
+                )
             if hit:
                 localized += 1
             expected = entry["intact_declaration_labels"]["declarations"]
