@@ -27,59 +27,13 @@ mod localized;
 mod memory;
 #[path = "session/reuse_collector.rs"]
 mod reuse_collector;
+mod snapshot;
 mod source_edit;
+mod validation;
 
 pub use diagnostic::{DiagnosticMemoryStats, DiagnosticSession, DiagnosticSnapshot};
 pub use memory::SessionMemoryStats;
-
-#[derive(Clone, Debug)]
-pub struct DocumentSnapshot {
-    pub revision: u64,
-    pub source: Arc<str>,
-    pub tree: CoreTree,
-    pub diagnostics: Vec<CoreDiagnostic>,
-    pub opaque_regions: Vec<OpaqueRegion>,
-    pub source_map: Vec<SourceSegment>,
-    pub status: ParseStatus,
-    pub work: WorkCounters,
-}
-
-impl DocumentSnapshot {
-    #[must_use]
-    pub fn source(&self) -> &str {
-        &self.source
-    }
-
-    #[must_use]
-    pub fn tree(&self) -> &CoreTree {
-        &self.tree
-    }
-
-    #[must_use]
-    pub fn diagnostics(&self) -> &[CoreDiagnostic] {
-        &self.diagnostics
-    }
-
-    #[must_use]
-    pub fn status(&self) -> ParseStatus {
-        self.status
-    }
-
-    #[must_use]
-    pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
-        query(&self.tree, syntax)
-    }
-
-    /// Execute a compiled textual structural query over this snapshot.
-    pub fn query_text(
-        &self,
-        query: &CompiledQuery,
-        range: Option<crate::span::Span>,
-        limits: QueryLimits,
-    ) -> Result<Vec<Capture>, QueryError> {
-        query.execute(&self.tree, &self.source, range, limits)
-    }
-}
+pub use snapshot::DocumentSnapshot;
 
 pub struct IncrementalSession {
     frontend: &'static dyn Frontend,
@@ -405,17 +359,25 @@ impl IncrementalSession {
                 .root
                 .flags
                 .intersects(NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL);
-        if conservative_reparse && fallback_reason.is_none() {
-            fallback_reason = Some("recovered_state_conservative");
-        }
         let current_tokens = match replacement_lex_document.as_ref() {
             Some(document) => &document.lexed.tokens,
             None => &self.lex_document.lexed.tokens,
         };
-        let validation_diagnostics = self
-            .frontend
-            .document_validation_diagnostics(&new_source, current_tokens);
-        let force_fresh = !validation_diagnostics.is_empty();
+        let current_lexed_diagnostics = match replacement_lex_document.as_ref() {
+            Some(document) => document.lexed.diagnostics.as_slice(),
+            None => self.lex_document.lexed.diagnostics.as_slice(),
+        };
+        let force_fresh = validation::document_validation_has_findings(
+            self.frontend,
+            &new_source,
+            current_tokens,
+            replacement_lex_document
+                .as_ref()
+                .map(|_| self.lex_document.lexed.tokens.as_slice()),
+            &segments,
+            self.status == ParseStatus::Complete && self.diagnostics.is_empty(),
+            current_lexed_diagnostics.is_empty(),
+        );
 
         let _ = (document_unchanged, parse_tree_invariant);
         let result = {
@@ -423,7 +385,7 @@ impl IncrementalSession {
                 Some(document) => document.lexed.diagnostics.as_slice(),
                 None => self.lex_document.lexed.diagnostics.as_slice(),
             };
-            let localized = if fallback_reason.is_none() && !conservative_reparse && !force_fresh {
+            let localized = if fallback_reason.is_none() && !force_fresh {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -440,6 +402,9 @@ impl IncrementalSession {
             if let Some(result) = localized {
                 result
             } else {
+                if conservative_reparse && fallback_reason.is_none() {
+                    fallback_reason = Some("recovered_state_conservative");
+                }
                 let mut candidates = ReuseCandidates::new();
                 if !conservative_reparse && !force_fresh {
                     self.collect_reuse_candidates(

@@ -308,10 +308,7 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
             && let Some(language) = L::structural_language()
         {
             return Some(result.map(|mut document| {
-                if document.status == crate::engine::diagnostics::ParseStatus::Complete
-                    && document.diagnostics.is_empty()
-                    && document.ambiguity_forests.is_empty()
-                {
+                if document.ambiguity_forests.is_empty() {
                     let spec = L::artifacts().spec;
                     let mut offset = 0u32;
                     for child in &mut document.children {
@@ -319,7 +316,15 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
                             crate::engine::tree::GreenChild::Token(token) => token.width,
                             crate::engine::tree::GreenChild::Node { node, .. } => node.width,
                         };
-                        if let crate::engine::tree::GreenChild::Node { node, .. } = child {
+                        if let crate::engine::tree::GreenChild::Node { node, .. } = child
+                            && !node.flags.intersects(
+                                crate::engine::schema::NodeFlags::ERROR
+                                    | crate::engine::schema::NodeFlags::RECOVERED
+                                    | crate::engine::schema::NodeFlags::OPAQUE
+                                    | crate::engine::schema::NodeFlags::PARTIAL
+                                    | crate::engine::schema::NodeFlags::CONTEXT_SENSITIVE,
+                            )
+                        {
                             *node = super::structural::transform_tree(
                                 source,
                                 spec,

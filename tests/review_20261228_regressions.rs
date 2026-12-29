@@ -647,6 +647,100 @@ fn holdout_incremental_recovered_and_validation_edits_match_fresh() {
 
 #[cfg(feature = "grammar-dev")]
 #[test]
+fn recovered_to_complete_incremental_edit_reuses_structural_tree_without_fallback() {
+    let source = "int f(int a) { return a + 1; }\n";
+    let frontend = find("c-generated").expect("c frontend");
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let position = source.len() as u32;
+    let inserted = "int f(int a) { return a + 1; }\n@@@";
+    let recovered = session
+        .apply_edit(Edit::new(position, position, "@@@".to_owned()))
+        .expect("insert");
+    let fresh_recovered = parse(
+        frontend,
+        inserted,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh recovered");
+    assert!(matches!(recovered.status, ParseStatus::Recovered));
+    assert_eq!(
+        recovered.tree.structural_dump(),
+        fresh_recovered.tree.structural_dump()
+    );
+    let removed = session
+        .apply_edit(Edit::new(position, position + 3, String::new()))
+        .expect("remove");
+    let fresh = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh");
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(removed.status, fresh.status);
+    assert_eq!(removed.diagnostics, fresh.diagnostics);
+    assert_eq!(removed.tree.structural_dump(), fresh.tree.structural_dump());
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn go_validation_neutral_identifier_edits_and_first_keyword_edit_match_fresh() {
+    let source = "package p\n\nfunc f() int { return 1 }\n";
+    let frontend = find("go-generated").expect("go frontend");
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let renamed = session
+        .apply_edit(Edit::new(8, 9, "q".to_owned()))
+        .expect("rename package name");
+    let after_name = "package q\n\nfunc f() int { return 1 }\n";
+    let fresh_name = parse(
+        frontend,
+        after_name,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh name");
+    assert_eq!(renamed.status, fresh_name.status);
+    assert_eq!(renamed.diagnostics, fresh_name.diagnostics);
+    assert_eq!(
+        renamed.tree.structural_dump(),
+        fresh_name.tree.structural_dump()
+    );
+    let invalid = session
+        .apply_edit(Edit::new(0, 7, "pachage".to_owned()))
+        .expect("break package keyword");
+    let after_keyword = "pachage q\n\nfunc f() int { return 1 }\n";
+    let fresh_keyword = parse(
+        frontend,
+        after_keyword,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh keyword");
+    assert!(matches!(invalid.status, ParseStatus::Recovered));
+    assert_eq!(invalid.status, fresh_keyword.status);
+    assert_eq!(invalid.diagnostics, fresh_keyword.diagnostics);
+    assert_eq!(
+        invalid.tree.structural_dump(),
+        fresh_keyword.tree.structural_dump()
+    );
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
 fn generated_validation_rejects_invalid_tokens_directives_and_fstrings() {
     use code_outline::engine::diagnostics::ParseStatus;
     let cases = [

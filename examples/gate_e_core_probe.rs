@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use code_outline::engine::budget::ParseLimits;
 use code_outline::engine::frontend::{ParsePlan, parse};
+use code_outline::engine::query::{Pattern, SyntaxQuery, query};
 use code_outline::engine::registry::find;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
@@ -107,6 +108,8 @@ fn main() -> Result<(), String> {
             find(frontend_id(language)).ok_or_else(|| format!("missing frontend {language}"))?;
         let files = entry["files"].as_array().ok_or("files missing")?;
         let mut parse_ns = Vec::with_capacity(files.len() * iterations);
+        let mut query_ns = Vec::with_capacity(files.len() * iterations);
+        let query_syntax = SyntaxQuery::single(Pattern::any_node().with_capture("node"));
         let mut bytes = 0u64;
         for file in files {
             let relative = file["path"].as_str().ok_or("path missing")?;
@@ -135,8 +138,24 @@ fn main() -> Result<(), String> {
                 black_box(result);
                 parse_ns.push(elapsed);
             }
+            let parsed = parse(
+                frontend,
+                &source,
+                ParsePlan::FullSyntax,
+                ParseLimits::default(),
+            )
+            .map_err(|e| format!("query parse {}: {e:?}", path.display()))?;
+            black_box(query(&parsed.tree, &query_syntax));
+            for _ in 0..iterations {
+                let started = Instant::now();
+                let captures = query(&parsed.tree, &query_syntax);
+                let elapsed = started.elapsed().as_nanos() as f64;
+                black_box(captures);
+                query_ns.push(elapsed);
+            }
         }
         let full_parse = timing_summary(&mut parse_ns);
+        let structural_query = timing_summary(&mut query_ns);
 
         let sequences = incremental_manifest["languages"][language]
             .as_array()
@@ -144,6 +163,10 @@ fn main() -> Result<(), String> {
         let mut edit_ns = Vec::with_capacity(sequences.len() * 5);
         let mut edits = 0u64;
         let mut fallbacks = 0u64;
+        let mut fallback_reasons: BTreeMap<String, u64> = BTreeMap::new();
+        let mut category_samples: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        let mut category_fallbacks: BTreeMap<String, u64> = BTreeMap::new();
+        let mut category_work: BTreeMap<String, [u64; 5]> = BTreeMap::new();
         for sequence in sequences {
             let relative = sequence["path"].as_str().ok_or("sequence path missing")?;
             let path = valid_base.join(relative);
@@ -174,9 +197,24 @@ fn main() -> Result<(), String> {
                     .apply_edit(edit)
                     .map_err(|e| format!("incremental apply: {e:?}"))?;
                 let elapsed = started.elapsed().as_nanos() as f64;
-                if result.work.incremental_fallbacks > 0 {
+                let category = step["category"].as_str().unwrap_or("unknown").to_owned();
+                let fallback = result.work.incremental_fallbacks > 0;
+                if fallback {
                     fallbacks += 1;
+                    *category_fallbacks.entry(category.clone()).or_default() += 1;
+                    let reason = session
+                        .last_fallback_reason()
+                        .unwrap_or("unclassified_fallback")
+                        .to_owned();
+                    *fallback_reasons.entry(reason).or_default() += 1;
                 }
+                let work = &mut category_work.entry(category.clone()).or_default();
+                work[0] = work[0].saturating_add(result.work.bytes_lexed);
+                work[1] = work[1].saturating_add(result.work.bytes_reparsed);
+                work[2] = work[2].saturating_add(result.work.reused_bytes);
+                work[3] = work[3].saturating_add(result.work.reused_tokens);
+                work[4] = work[4].saturating_add(result.work.reparsed_tokens);
+                category_samples.entry(category).or_default().push(elapsed);
                 edits += 1;
                 edit_ns.push(elapsed);
                 black_box(result);
@@ -184,14 +222,37 @@ fn main() -> Result<(), String> {
             }
         }
         let incremental = timing_summary(&mut edit_ns);
+        let mut categories = BTreeMap::new();
+        for (category, mut samples) in category_samples {
+            let summary = timing_summary(&mut samples);
+            let work = category_work.remove(&category).unwrap_or([0; 5]);
+            categories.insert(
+                category.clone(),
+                json!({
+                    "samples": summary["samples"],
+                    "total_us": summary["total_us"],
+                    "p50_us": summary["p50_us"],
+                    "p95_us": summary["p95_us"],
+                    "fallbacks": category_fallbacks.get(&category).copied().unwrap_or(0),
+                    "bytes_lexed": work[0],
+                    "bytes_reparsed": work[1],
+                    "reused_bytes": work[2],
+                    "reused_tokens": work[3],
+                    "reparsed_tokens": work[4],
+                }),
+            );
+        }
         languages.insert(
             language.clone(),
             json!({
                 "full_parse": full_parse,
+                "structural_query": structural_query,
                 "incremental": {
                     "sequences": sequences.len(),
                     "edits": edits,
                     "fallbacks": fallbacks,
+                    "fallback_reasons": fallback_reasons,
+                    "categories": categories,
                     "timing": incremental,
                 },
                 "source_bytes": bytes,

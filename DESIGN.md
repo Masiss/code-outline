@@ -212,6 +212,16 @@ compiler fallback.
 - Non-active consumers can call `application::source_outline_artifact(language,
   source)` to obtain the same Core-backed outline producer decision used by
   runtime document artifacts instead of selecting legacy parsing locally.
+- Incremental sessions allow localized root reconstruction after recovered
+  states when the edit replaces the old diagnostic range and all carried
+  diagnostics/structure outside the reparsed region are attributable; clean
+  structural bodies are post-processed per top-level item even in recovered
+  documents so recovered→complete reuse matches fresh Complete trees. When the
+  previous revision was Complete/clean, single-token identifier/keyword/number/
+  character text edits that cannot change validation-sensitive tokens reuse the
+  empty validation result; all other edits recompute frontend validation and
+  fall back to canonical parsing when findings exist. Recovered-state reuse
+  straddling a reused/reparsed boundary remains conservative fallback.
 - Outputs: detached `ApplicationSnapshot` (revision, observed revision, language,
   status, backend, bytes, declarations/opaque regions/diagnostics/coverage),
   query captures and diagnostic/structural deltas; `RuntimeStats` includes

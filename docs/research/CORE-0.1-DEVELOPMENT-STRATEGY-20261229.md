@@ -679,3 +679,75 @@ built the remaining Gate E/Gate D preflight harnesses without touching
 - Remaining open: Gate E incremental fallback performance, query/memory/
   recovery comparison dimensions, independent Gate D labels, formal fresh
   disjoint reserve for B/C/D/E/F/G, and residual Gate B/C declaration gaps.
+
+### 2026-12-30 — Gate E incremental recovered-state reuse and validation fast paths
+
+Addressed the exposed Gate E incremental fallback/latency gap without changing
+incremental/fresh equivalence contracts:
+- `src/engine/frontends/shared/simple_generated.rs` now runs the structural
+  post-pass on each clean top-level item even when the surrounding document is
+  Recovered (per-child flags exclude error/recovered/partial/opaque items).
+  Previously recovered documents skipped structural body shapes completely, so
+  reusing clean items after an error fix could not equal a fresh Complete tree;
+  now recovered→complete reuse is structurally safe.
+- `src/engine/session/localized.rs` permits localized reconstruction from a
+  recovered previous revision when old diagnostics overlapping the edited range
+  are replaced by fresh region diagnostics; diagnostics inside the reparsed
+  region but outside edited bytes or straddling reuse boundaries still force
+  the conservative full fallback (preserving fresh diagnostic equality).
+- Validation fast paths: `preprocessor_diagnostics` uses binary search over
+  opaque token intervals instead of per-line linear scans; shared trailing
+  operator validation no longer allocates a syntax-token/macro-vector on every
+  edit; Go validation streams the token stream without allocating a filtered
+  syntax vector. For previously Complete/clean revisions, a single-token
+  identifier/keyword/number/character text edit that is not at document start
+  (and contract-neutral for text-based validation) reuses the empty validation
+  result; all other edits still run full validation.
+- Added `tools/qualification/validate_manifest.py` to revalidate manifest
+  contract/file hashes, byte counts, unique content and the C/C++ abstain
+  Tree-sitter no-syntax-error rule before reserve consumption. Running it on
+  exposed `b` finds 125 C/C++ files whose pinned Tree-sitter parse reports
+  errors (including the known `VisualPng.c` and preprocessor-split `else`
+  patterns); exposed manifests remain historical/unchanged and fresh formal
+  manifests must be validated with this tool before formal use.
+- Extended Gate E preflight with an all-node structural query latency proxy
+  (`(_) @node` / `Pattern::any_node()`) and per-category incremental work
+  counters/fallback reasons. Exposed `b` after changes: incremental equality is
+  600/600 all 11 languages; fallback counts drop C 87→9, C++ 103→14, C# 71→55,
+  Go 147→72, Java 22→12, JS 118→109, Python 117→108, Rust 58→44, Svelte
+  125→108, TS 151→125, Vue 120 (component path unchanged). Final exposed
+  preflight incremental p50/p95 ratios: C 1.47/0.81, C++ 1.17/0.99, C#
+  1.84/8.25, Go 2.88/19.55, Java 3.46/8.38, JS 0.87/8.53, Python 0.35/0.52,
+  Rust 1.07/1.71, Svelte 0.20/0.20, TS 0.43/0.47, Vue 0.46/0.48; full-parse
+  p50 ratios are 0.08–0.62 and all-node query latency ratios 0.00–0.02 (query
+  equivalence, memory and recovery comparison dimensions still NOT_MEASURED).
+- Evidence receipts: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2) exits 0, receipt
+  `.cache/review-vertical-check-stage9.log` sha256
+  `9ed4af1f00ed773c6eea47b8861600c7800078ebba39f56e6ace6f5fb0b66e08`.
+  Gate B incremental `.cache/review-gate-b-incremental-b-stage10.json` sha256
+  `adf32e86dc6d6efd0c16f10d49f541687e69a4a167932d524a54f41e84347461` and
+  evaluation `.cache/review-gate-b-evaluation-b-stage10.json` sha256
+  `48d60d7f6df224142933cd14b67487df76f20bfad43f39fae6eca0bb8df81e5c`;
+  Gate E `.cache/review-gate-e-core-b-stage10.json` sha256
+  `ffdbe93389755f24705fec3afc7c81ba868e22b9cb0ddd495b734d431c1f16f5` and
+  `.cache/review-gate-e-compare-b-stage10.json` sha256
+  `1065474ecf23debe15d8e2242d94abd8be9885b9753e98df1d19522095f01861`;
+  manifest validation `.cache/review-validate-manifest-b.json` sha256
+  `63dc70f7ad949551e04c0e37d0a68b4381fc7348800073ec02e997ea7f35006e`
+  (125 violations on exposed `b`, exit 1). Vertical probes remain parity-clean
+  (`.cache/review-vertical-probe-stage9.json` sha256
+  `09dae54cfba7c1ab9ea419f014c0d34bd428e11a72e51aa12e641336e37df783`,
+  `.cache/review-vertical-workflow-probe-stage9.json` sha256
+  `7f3c28031427017d88c0f322edeca28c60620cdcb65013c01c628638a484a465`);
+  helper protocol 48/48 both profiles (receipts
+  `.cache/review-vertical-helper-default-stage10.log` sha256
+  `44bf1942905da21736b35fe8829f8650506fb658ae85fd33450794ea2cca4883`,
+  `.cache/review-vertical-helper-grammar-stage10.log` sha256
+  `3bdf698a4a3b3f343d7896e196d352871fc78e9558d704a6b241e0331f23aeb4`).
+- Added focused regressions for recovered→complete structural reuse without
+  fallback and Go validation-neutral identifier vs first-keyword edits.
+- Remaining open: higher incremental latency for item-at-a-time generated
+  frontends (C#/Go/Java/Rust and C p50 still > baseline), query equivalence/
+  memory/recovery Gate E dimensions, independent Gate D labels, fresh disjoint
+  formal reserve validation/run for B/C/D/E/F/G.

@@ -4,9 +4,9 @@
 Runs the pinned Tree-sitter runtime/grammar libraries on the same valid files
 and incremental edit sequences as `examples/gate_e_core_probe.rs`, joins the
 timing receipts and reports per-language latency ratios. This is development
-preflight evidence only: structural query latency, peak memory, grammar
-coverage and error-recovery dimensions remain explicit NOT_MEASURED and no
-formal Gate E PASS is claimed.
+preflight evidence only: query equivalence, peak memory, grammar coverage and
+error-recovery dimensions remain explicit NOT_MEASURED and no formal Gate E
+PASS is claimed.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from tree_sitter_declarations import LANG_CONFIG, TreeSitterDeclarations  # noqa: E402
+from tree_sitter_declarations import LANG_CONFIG, TreeSitterDeclarations, TSNode  # noqa: E402
 
 BENCH_LANG_CONFIG = {
     **LANG_CONFIG,
@@ -87,6 +87,32 @@ class TreeSitterBench:
         self.lib = self.extractor.lib
         self.lib.ts_tree_edit.argtypes = [ctypes.c_void_p, ctypes.POINTER(TSInputEdit)]
         self.lib.ts_tree_edit.restype = None
+        self.lib.ts_query_new.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        self.lib.ts_query_new.restype = ctypes.c_void_p
+        self.lib.ts_query_delete.argtypes = [ctypes.c_void_p]
+        self.lib.ts_query_delete.restype = None
+        self.lib.ts_query_cursor_new.argtypes = []
+        self.lib.ts_query_cursor_new.restype = ctypes.c_void_p
+        self.lib.ts_query_cursor_delete.argtypes = [ctypes.c_void_p]
+        self.lib.ts_query_cursor_delete.restype = None
+        self.lib.ts_query_cursor_exec.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            TSNode,
+        ]
+        self.lib.ts_query_cursor_exec.restype = None
+        self.lib.ts_query_cursor_next_capture.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        self.lib.ts_query_cursor_next_capture.restype = ctypes.c_bool
 
     def grammar(self, language: str):
         config = BENCH_LANG_CONFIG[language]
@@ -124,6 +150,65 @@ class TreeSitterBench:
         if not tree:
             raise RuntimeError("tree-sitter parse returned null")
         return tree
+
+    def new_query(self, language: str, query_source: bytes) -> int:
+        error_offset = ctypes.c_uint32(0)
+        error_type = ctypes.c_uint32(0)
+        query = self.lib.ts_query_new(
+            self.grammar(language),
+            query_source,
+            len(query_source),
+            ctypes.byref(error_offset),
+            ctypes.byref(error_type),
+        )
+        if not query:
+            raise RuntimeError(
+                f"tree-sitter query compile failed for {language}: "
+                f"offset={error_offset.value} type={error_type.value}"
+            )
+        return query
+
+    def delete_query(self, query: int) -> None:
+        self.lib.ts_query_delete(query)
+
+    def query_parse(
+        self,
+        language: str,
+        source: bytes,
+        iterations: int,
+        query: int,
+    ) -> list[int]:
+        parser = self.parser(language)
+        tree = self.parse(parser, source)
+        cursor = self.lib.ts_query_cursor_new()
+        if not cursor:
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+            raise RuntimeError("tree-sitter query cursor allocation failed")
+        match_buffer = ctypes.create_string_buffer(64)
+        capture_index = ctypes.c_uint32(0)
+        samples: list[int] = []
+
+        def execute() -> None:
+            self.lib.ts_query_cursor_exec(cursor, query, self.lib.ts_tree_root_node(tree))
+            while self.lib.ts_query_cursor_next_capture(
+                cursor,
+                ctypes.byref(match_buffer),
+                ctypes.byref(capture_index),
+            ):
+                pass
+
+        try:
+            execute()
+            for _ in range(iterations):
+                started = time.perf_counter_ns()
+                execute()
+                samples.append(time.perf_counter_ns() - started)
+        finally:
+            self.lib.ts_query_cursor_delete(cursor)
+            self.lib.ts_tree_delete(tree)
+            self.lib.ts_parser_delete(parser)
+        return samples
 
     def full_parse(self, language: str, source: bytes, iterations: int) -> list[int]:
         parser = self.parser(language)
@@ -210,15 +295,33 @@ def main(argv: list[str]) -> int:
     for language, core_entry in sorted(core["languages"].items()):
         files = valid_manifest["languages"][language]["files"]
         ts_full_samples: list[int] = []
+        ts_query_samples: list[int] = []
+        query = bench.new_query(language, b"(_) @node")
         bytes_total = 0
-        for entry in files:
-            data = (valid_base / entry["path"]).read_bytes()
-            bytes_total += len(data)
-            ts_full_samples.extend(bench.full_parse(language, data, iterations))
+        try:
+            for entry in files:
+                data = (valid_base / entry["path"]).read_bytes()
+                bytes_total += len(data)
+                ts_full_samples.extend(bench.full_parse(language, data, iterations))
+                ts_query_samples.extend(
+                    bench.query_parse(language, data, iterations, query)
+                )
+        finally:
+            bench.delete_query(query)
         ts_full = summarize_ns(ts_full_samples)
+        ts_query = summarize_ns(ts_query_samples)
         core_full = core_entry["full_parse"]
+        core_query = core_entry.get("structural_query", {})
         ratio_p50 = ratio(float(core_full["p50_us"]), float(ts_full["p50_us"]))
         ratio_p95 = ratio(float(core_full["p95_us"]), float(ts_full["p95_us"]))
+        query_ratio_p50 = ratio(
+            float(core_query.get("p50_us", 0.0)),
+            float(ts_query["p50_us"]),
+        )
+        query_ratio_p95 = ratio(
+            float(core_query.get("p95_us", 0.0)),
+            float(ts_query["p95_us"]),
+        )
 
         sequences = incremental_manifest["languages"][language]
         ts_edit_samples: list[int] = []
@@ -245,6 +348,20 @@ def main(argv: list[str]) -> int:
                     and ratio_p95 <= 1.0
                 ),
             },
+            "structural_query": {
+                "core": core_query,
+                "tree_sitter": ts_query,
+                "ratio_p50": query_ratio_p50,
+                "ratio_p95": query_ratio_p95,
+                "meets_mandatory_preflight": (
+                    query_ratio_p50 is not None
+                    and query_ratio_p95 is not None
+                    and query_ratio_p50 <= 1.0
+                    and query_ratio_p95 <= 1.0
+                ),
+                "query_equivalence": "NOT_MEASURED",
+                "pattern": "(_) @node (all-node capture latency proxy)",
+            },
             "incremental": {
                 "core": {
                     **core_edit,
@@ -269,7 +386,7 @@ def main(argv: list[str]) -> int:
             "dimensions": {
                 "full_parse": "MEASURED_PREFLIGHT",
                 "incremental": "MEASURED_PREFLIGHT",
-                "structural_query": "NOT_MEASURED",
+                "structural_query": "MEASURED_PREFLIGHT_LATENCY_ONLY",
                 "peak_memory": "NOT_MEASURED",
                 "grammar_coverage": "NOT_MEASURED",
                 "error_recovery": "NOT_MEASURED",
@@ -305,10 +422,11 @@ def main(argv: list[str]) -> int:
         "core_probe_sha256": sha256_file(args.core_probe),
         "extractor": extractor_pins,
         "note": (
-            "Exposed/development Gate E timing preflight only. Full parse and "
-            "incremental edit latency use the same files and edit sequences; "
-            "structural query latency, peak memory, grammar coverage and error "
-            "recovery remain NOT_MEASURED, and no formal Gate E PASS is claimed."
+            "Exposed/development Gate E timing preflight only. Full parse, "
+            "incremental edit and all-node structural-query latency use the same "
+            "files and edit sequences; query equivalence, peak memory, grammar "
+            "coverage and error recovery remain NOT_MEASURED, and no formal Gate "
+            "E PASS is claimed."
         ),
         "languages": report,
     }

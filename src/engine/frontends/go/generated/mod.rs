@@ -341,23 +341,9 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
         source: &str,
         tokens: &[LosslessToken],
     ) -> Vec<CoreDiagnostic> {
-        let syntax: Vec<&LosslessToken> =
-            tokens.iter().filter(|token| !token.is_trivia()).collect();
-        let mut diagnostics = Vec::new();
-        // A package clause is required only at the start of a document/item
-        // slice; per-item validation receives slices starting after it.
-        let starts_document = tokens.first().is_none_or(|token| token.span.start == 0);
-        if starts_document && syntax.first().map(|token| token.text(source)) != Some("package") {
-            let span = syntax
-                .first()
-                .map_or_else(|| Span::new(0, 0), |token| token.span);
-            diagnostics.push(CoreDiagnostic::new(DiagnosticKind::MissingToken, span));
-        }
-        for window in syntax.windows(2) {
-            let left = window[0].text(source);
-            let right = window[1].text(source);
-            let operator = matches!(
-                left,
+        let is_operator = |text: &str| {
+            matches!(
+                text,
                 "+" | "-"
                     | "*"
                     | "/"
@@ -388,44 +374,39 @@ impl GeneratedDocumentLanguage for GoDocumentLanguage {
                     | "<<="
                     | ">>="
                     | "&^="
-            );
-            let missing_rhs = matches!(right, "}" | ")" | "]" | "," | ":" | ";");
-            if operator && missing_rhs {
-                diagnostics.push(CoreDiagnostic::new(
-                    DiagnosticKind::UnexpectedToken,
-                    window[0].span,
-                ));
+            )
+        };
+        let mut diagnostics = Vec::new();
+        // A package clause is required only at the start of a document/item
+        // slice; per-item validation receives slices starting after it.
+        let starts_document = tokens.first().is_none_or(|token| token.span.start == 0);
+        let mut first: Option<&LosslessToken> = None;
+        let mut previous: Option<&LosslessToken> = None;
+        for token in tokens.iter().filter(|token| !token.is_trivia()) {
+            first.get_or_insert(token);
+            if let Some(left) = previous {
+                let right = token.text(source);
+                let missing_rhs = matches!(right, "}" | ")" | "]" | "," | ":" | ";");
+                if is_operator(left.text(source)) && missing_rhs {
+                    diagnostics.push(CoreDiagnostic::new(
+                        DiagnosticKind::UnexpectedToken,
+                        left.span,
+                    ));
+                }
             }
+            previous = Some(token);
         }
-        if let Some(last) = syntax.last() {
-            let text = last.text(source);
-            if matches!(
-                text,
-                "+" | "-"
-                    | "*"
-                    | "/"
-                    | "%"
-                    | "&"
-                    | "|"
-                    | "^"
-                    | "<<"
-                    | ">>"
-                    | "&&"
-                    | "||"
-                    | "=="
-                    | "!="
-                    | "<"
-                    | "<="
-                    | ">"
-                    | ">="
-                    | "="
-                    | ":="
-            ) {
-                diagnostics.push(CoreDiagnostic::new(
-                    DiagnosticKind::UnexpectedToken,
-                    last.span,
-                ));
-            }
+        if starts_document && first.map(|token| token.text(source)) != Some("package") {
+            let span = first.map_or_else(|| Span::new(0, 0), |token| token.span);
+            diagnostics.push(CoreDiagnostic::new(DiagnosticKind::MissingToken, span));
+        }
+        if let Some(last) = previous
+            && is_operator(last.text(source))
+        {
+            diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnexpectedToken,
+                last.span,
+            ));
         }
         diagnostics
     }

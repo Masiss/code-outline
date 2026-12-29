@@ -455,7 +455,19 @@ impl IncrementalSession {
                 let mut shifted = *diagnostic;
                 shifted.span = shift_span(diagnostic.span, delta)?;
                 diagnostics.push(shifted);
+            } else if diagnostic.span.start >= old_region_start_byte
+                && diagnostic.span.end <= old_region_end_byte
+                && diagnostic.span.end > edit.start
+                && diagnostic.span.start < edit.end
+            {
+                // The edit replaced this old diagnostic's source; fresh
+                // region diagnostics own that range.
+                continue;
             } else {
+                // A diagnostic inside the reparsed region but outside the
+                // edited bytes, or straddling a reused/reparsed boundary,
+                // cannot be attributed safely; let the conservative driver
+                // reproduce full fresh diagnostics.
                 return None;
             }
         }
