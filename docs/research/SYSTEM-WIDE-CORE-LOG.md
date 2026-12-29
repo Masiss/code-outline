@@ -5527,3 +5527,15 @@ in favor of a vertical L1-L4 implementation/measurement slice (Core summary ->
 non-destructive facts -> outline artifact -> workspace/relationship/helper),
 controlled simplification comparisons, then structural depth with named
 consumers and qualification. Updated living strategy record accordingly.
+
+### Vertical slice 1: non-destructive summary facts and Core-driven helper updates (2026-12-30)
+
+Summary declaration facts now survive lowering via non-destructive snapshots,
+so runtime artifact lowering stays valid across summary edits; Pi-helper active
+document updates consume runtime Core-derived artifacts before any legacy
+parse fallback. Added lower->edit->lower regression; helper protocol 47/47
+passes. Exposed 66-file JS/TS/Python development probe: edit-path 79,695 µs
+(legacy) -> 41,767 µs (Core artifact), 0 new fallbacks; declaration parity JS
+0/74 and Python 0/612 mismatches ignoring scope indices, TypeScript 2/86
+(Value vs legacy Function classification) recorded for consumer review. No
+formal gate PASS claimed.

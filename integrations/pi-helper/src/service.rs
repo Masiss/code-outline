@@ -1148,110 +1148,46 @@ impl Service {
             .runtime
             .snapshot(id)
             .map_err(|_| ServiceError::new("runtime_error", "pre-edit snapshot failed"))?;
-        let old_parse = cached_old_parse.or_else(|| {
-            parse_outline(&old_source, language)
-                .ok()
-                .map(Arc::new)
-        });
-        let edit = minimal_edit(&old_source, &source)?;
-        let new_parse = match parsed {
-            Some(parsed) => Some(parsed),
-            None => parse_outline(&source, language).ok().map(Arc::new),
-        };
-        let runtime = &mut self.runtime;
-        let relationship_workspace = &mut self.relationship;
-        let root = &self.root;
-        let next_revision = revision.0.checked_add(1);
-        let (applied, structural, relationship) = std::thread::scope(|scope| {
-            let structural_thread = scope.spawn(|| {
-                let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
-                    (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
-                        code_outline::application::StructuralDelta {
-                            changes: Vec::new(),
-                            coverage_uncertain: !old.diagnostics.is_empty(),
-                        }
-                    }
-                    (Some(old), Some(new)) => {
-                        structural_delta(&old_source, old, &source, new)
-                    }
-                    _ => code_outline::application::StructuralDelta {
-                        changes: Vec::new(),
-                        coverage_uncertain: true,
-                    },
-                };
-                structural
-            });
-            let relationship_thread = next_revision.map(|next_revision| {
-                let workspace = &mut *relationship_workspace;
-                let root = root;
-                let new_parse = &new_parse;
-                let old_parse = &old_parse;
-                let old_source = old_source.as_ref();
-                let verified = verified;
-                scope.spawn(move || {
-                    let update = match new_parse.as_deref() {
-                        Some(new) => {
-                            let provider =
-                                |path: &str| std::fs::read_to_string(root.join(path)).ok();
-                            workspace
-                                .upsert_active_parsed_verified(
-                                    relative,
-                                    language,
-                                    next_revision,
-                                    verified,
-                                    before_identity,
-                                    new,
-                                    None,
-                                    RelationshipUpdateContext {
-                                        before: old_parse
-                                            .as_deref()
-                                            .map(|old| (old_source, old)),
-                                        source_provider: &provider,
-                                    },
-                                )
-                                .ok()
-                        }
-                        None => {
-                            workspace.remove(relative);
-                            None
-                        }
-                    };
-                    update
-                })
-            });
-            let applied = runtime.apply_edit_with_source_shared(
-                id,
-                revision,
-                edit.clone(),
-                Arc::clone(&source),
-                new_parse.clone(),
-            );
-            let structural = structural_thread.join().unwrap_or_else(|_| {
-                code_outline::application::StructuralDelta {
-                    changes: Vec::new(),
-                    coverage_uncertain: true,
+        let old_parse = cached_old_parse
+            .or_else(|| {
+                if core_lowering_allowed(language, old_source.len()) {
+                    self.runtime
+                        .lower_outline_artifact(id, revision)
+                        .ok()
+                        .flatten()
+                } else {
+                    None
                 }
-            });
-            let relationship = relationship_thread
-                .map(|handle| handle.join().unwrap_or(None))
-                .unwrap_or(None);
-            (applied, structural, relationship)
-        });
-        if applied.is_err() {
-            if let Some(old) = old_parse.as_deref() {
-                let _ = self.relationship.index_snapshot_parsed(
-                    relative,
-                    language,
-                    revision.0,
-                    old_source.as_ref(),
-                    old,
-                );
-            } else {
-                self.relationship.remove(relative);
+            })
+            .or_else(|| parse_outline(&old_source, language).ok().map(Arc::new));
+        let edit = minimal_edit(&old_source, &source)?;
+        let applied = self.runtime.apply_edit_with_source_shared(
+            id,
+            revision,
+            edit.clone(),
+            Arc::clone(&source),
+            parsed.clone(),
+        );
+        let after = match applied {
+            Ok(after) => after,
+            Err(_) => {
+                if let Some(old) = old_parse.as_deref() {
+                    let _ = self.relationship.index_snapshot_parsed(
+                        relative,
+                        language,
+                        revision.0,
+                        old_source.as_ref(),
+                        old,
+                    );
+                } else {
+                    self.relationship.remove(relative);
+                }
+                return Err(ServiceError::new(
+                    "runtime_error",
+                    "source synchronization failed",
+                ));
             }
-        }
-        let after = applied
-            .map_err(|_| ServiceError::new("runtime_error", "source synchronization failed"))?;
+        };
         let runtime_source = self
             .runtime
             .source(id, after.revision)
@@ -1277,6 +1213,75 @@ impl Service {
                 "analysis update was rolled back after resource exhaustion/cancellation",
             ));
         }
+        let mut new_parse = parsed;
+        if new_parse.is_none() {
+            new_parse = self
+                .runtime
+                .cached_outline_artifact(id, after.revision)
+                .ok()
+                .flatten()
+                .or_else(|| {
+                    if core_lowering_allowed(language, source.len()) {
+                        self.runtime
+                            .lower_outline_artifact(id, after.revision)
+                            .ok()
+                            .flatten()
+                    } else {
+                        None
+                    }
+                });
+        }
+        if new_parse.is_none()
+            && let Ok(legacy) = parse_outline(&source, language)
+        {
+            let legacy = Arc::new(legacy);
+            let _ = self.runtime.cache_outline_artifact_shared(
+                id,
+                after.revision,
+                Arc::clone(&legacy),
+            );
+            new_parse = Some(legacy);
+        }
+        let structural = match (old_parse.as_ref(), new_parse.as_ref()) {
+            (Some(old), Some(new)) if Arc::ptr_eq(old, new) => {
+                code_outline::application::StructuralDelta {
+                    changes: Vec::new(),
+                    coverage_uncertain: !old.diagnostics.is_empty(),
+                }
+            }
+            (Some(old), Some(new)) => structural_delta(&old_source, old, &source, new),
+            _ => code_outline::application::StructuralDelta {
+                changes: Vec::new(),
+                coverage_uncertain: true,
+            },
+        };
+        let relationship = match new_parse.as_deref() {
+            Some(new) => {
+                let root = &self.root;
+                let provider = |path: &str| std::fs::read_to_string(root.join(path)).ok();
+                self.relationship
+                    .upsert_active_parsed_verified(
+                        relative,
+                        language,
+                        after.revision.0,
+                        verified,
+                        before_identity,
+                        new,
+                        None,
+                        RelationshipUpdateContext {
+                            before: old_parse
+                                .as_deref()
+                                .map(|old| (old_source.as_ref(), old)),
+                            source_provider: &provider,
+                        },
+                    )
+                    .ok()
+            }
+            None => {
+                self.relationship.remove(relative);
+                None
+            }
+        };
         let diagnostic = diagnostic_delta(
             &before.diagnostics,
             &after.diagnostics,

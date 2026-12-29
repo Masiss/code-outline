@@ -1308,3 +1308,44 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
             .is_none()
     );
 }
+
+#[test]
+fn summary_lowering_preserves_declaration_facts_across_lower_and_edit() {
+    use std::sync::Arc;
+    let source = "export function alpha(x) { return x + 1; }\nconst value = 2;\n";
+    let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());
+    let opened = runtime
+        .open_shared_with_declaration_lowering(Language::JavaScript, Arc::from(source))
+        .unwrap();
+    let first = runtime
+        .lower_outline_artifact(opened.document_id, opened.revision)
+        .unwrap()
+        .expect("initial lowered artifact");
+    assert!(
+        first
+            .declarations
+            .iter()
+            .filter_map(|declaration| declaration.name.text(source))
+            .any(|name| name == "alpha")
+    );
+    let start = source.find("alpha").unwrap() as u32;
+    let updated = runtime
+        .apply_edit(
+            opened.document_id,
+            opened.revision,
+            Edit::new(start, start + 5, "omega"),
+        )
+        .unwrap();
+    let second = runtime
+        .lower_outline_artifact(updated.document_id, updated.revision)
+        .unwrap()
+        .expect("facts survive first lowering across edit");
+    let current = source.replace("alpha", "omega");
+    let mut second_names: Vec<String> = second
+        .declarations
+        .iter()
+        .filter_map(|declaration| declaration.name.text(&current).map(str::to_owned))
+        .collect();
+    second_names.sort();
+    assert_eq!(second_names, vec!["omega".to_owned(), "value".to_owned()]);
+}

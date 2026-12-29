@@ -301,7 +301,7 @@ impl super::ApplicationRuntime {
         let Backend::CoreDiagnostics(session) = &mut entry.backend else {
             return Ok(None);
         };
-        let Some(facts) = session.take_declaration_facts() else {
+        let Some(facts) = session.declaration_facts_snapshot() else {
             return Ok(None);
         };
         let parsed = Arc::new(outline_from_facts(facts));

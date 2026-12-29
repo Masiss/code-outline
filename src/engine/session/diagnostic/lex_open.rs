@@ -15,6 +15,17 @@ impl DiagnosticSession {
         Self::open_shared_with_cancel_options(frontend, plan, source, limits, None, true, None)
     }
 
+    /// Clone captured frontend-owned declaration facts without consuming the
+    /// summary state, so later edits keep updating facts incrementally and can
+    /// lower them again into an outline artifact cache.
+    #[must_use]
+    pub fn declaration_facts_snapshot(&self) -> Option<Vec<DeclarationFact>> {
+        let State::Summary(summary) = &self.state else {
+            return None;
+        };
+        summary.declaration_facts.clone()
+    }
+
     /// Open a shared-source collecting diagnostic session using a precomputed
     /// lossless token document so another capability can borrow the same tokens.
     pub fn open_shared_collecting_declarations_with_lex(

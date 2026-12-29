@@ -171,3 +171,55 @@ Slice 3 (lambdas/closures) canonical verification: `tools/check.sh` exits 0
 (receipt `.cache/wave8/tools-check-struct-lambda.log` sha256
 `77aae448aba4865fe42b12feb02774e58a1f05e8195b15a5083878a6521b033b`). Broad
 structural expansion is now paused per the review-driven re-prioritization.
+
+### 2026-12-29 — Vertical slice 1: non-destructive facts -> Core artifact -> helper update
+
+Implemented the first vertical review-driven slice instead of broad structural
+expansion:
+- `DiagnosticSession::declaration_facts_snapshot` exposes collected facts
+  without consuming summary state; `ApplicationRuntime::lower_outline_artifact`
+  now snapshots so repeated lowering and incremental edits keep updating facts.
+- Pi-helper active-document updates (`integrations/pi-helper/src/service.rs`)
+  now apply the Core edit first, reuse the runtime's cached/lowered outline
+  artifact (or runtime outline artifact for outline backends), and only fall
+  back to legacy `parse_outline` when no lowered artifact exists. Structural
+  delta and relationship update derive from that single artifact; the old
+  per-update legacy parse + parallel parse path is removed for the Core-lowered
+  path.
+- Correctness/invalidation evidence: new regression
+  `summary_lowering_preserves_declaration_facts_across_lower_and_edit`
+  (lower -> edit -> lower updated artifact) passes; existing summary-retention
+  regression passes; Pi-helper protocol suite 47/47 passes.
+- Development cost probe on exposed reserve-qual JS/TS/Python files
+  (66 files, one declaration-name edit each; `.cache/wave8/vertical-probe.json`
+  sha256 `99db0b988e59e1d6cb90197e93a22eff506f3b5eb8fdb1b8ef96b25861ea748f`): old legacy-parse edit path `79,695 µs` vs new
+  runtime-artifact edit path `41,767 µs` (~1.9x), new fallbacks `0`; declaration
+  parity ignoring scope indices is JS 0/74, Python 0/612, TypeScript 2/86
+  mismatches (TS class field arrow `x` and cast-arrow `gc` are Value under Core
+  semantics vs Function in legacy). These are development measurements, not
+  formal Gate E evidence; the TS classification difference is recorded for
+  consumer review/fallback policy.
+
+### Open vertical-slice gaps to close next (evidence from slice 1)
+
+1. Facts snapshot lower clones `Vec<DeclarationFact>` per cache miss and then
+   allocates `Vec<Declaration>`; replace with borrowed fact lowering and measure
+   retained memory/churn (summary facts now persist for session lifetime).
+2. Artifact `outline::ParseResult` carries no revision/status/coverage field;
+   relation `parse_uncertain` derives only from legacy diagnostics, so Core
+   recovered/partial/opaque uncertainty can under-report through artifact
+   consumers. Carry explicit coverage/uncertainty metadata (or a bound artifact
+   wrapper) and preserve runtime revision/source checks.
+3. Helper `core_lowering_allowed` currently limits Core summary lowering to
+   Python/JS/TS; generated C/C++/Java/C#/Go/Rust and mixed Vue/Svelte still
+   follow legacy fallback on update. Extend runtime artifact lowering from Core
+   trees and embedded script lowering to these frontends with parity tests.
+4. Add recovered/partial + cached-artifact regressions: stale legacy fallback
+   cached into runtime must not mask Core uncertainty or revision changes;
+   partial/recovered edits must preserve explicit unknown/uncertain coverage.
+5. Re-run canonical and helper suites after each fix; reserve-formal remains
+   unconsumed until vertical preflight is clean.
+
+Vertical slice 1 canonical verification: `tools/check.sh` exits 0 (receipt
+`.cache/wave8/tools-check-vertical-facts.log` sha256
+`bf1bb9cd1449e758ae47a88a4c1ab329f3e61651d532624cf512014ca596455b`).

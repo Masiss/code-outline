@@ -599,13 +599,19 @@ diagnostics and fall back to full parsing while clean body facts keep the same
 spans.
 Recovered/diagnostic/opaque/request-unsupported documents fall back to full
 `IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
-session from committed source and releases it after the query. When declaration
-facts were collected and not consumed, summary edits retain them incrementally:
-prefix facts are reused, changed middle items are lowered during the existing
-incremental reparse, and suffix facts are shifted only when all spans are
-provably after the edit; otherwise facts are invalidated conservatively.
-Failed/cancelled/resource-exhausted summary edits preserve committed
-source/revision/diagnostics.
+session from committed source and releases it after the query. Declaration
+facts captured by a collecting summary are exposed verbatim via
+`declaration_facts_snapshot` (and the compatibility `take_declaration_facts`
+still consumes them); runtime artifact lowering snapshots facts so summary
+edits retain them incrementally: prefix facts are reused, changed middle items
+are lowered during the existing incremental reparse, and suffix facts are
+shifted only when all spans are provably after the edit; otherwise facts are
+invalidated conservatively. Failed/cancelled/resource-exhausted summary edits
+preserve committed source/revision/diagnostics. Active Pi-helper document
+updates now derive their outline/relationship artifact from the runtime's
+Core-cached/lowered artifact before falling back to legacy parsing, reusing
+the same summary fact pipeline rather than reparsing the edited source with
+legacy outline scanners.
 `ApplicationRuntime::diagnostics_only` selects this storage mode; structural
 query/fallback behavior remains explicit. The full future request/facts taxonomy
 remains roadmap/research. Partial syntax never masquerades as full; capability
