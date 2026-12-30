@@ -223,7 +223,7 @@ fn token_text(source: &str, token: LosslessToken) -> &str {
 
 /// Parse one failed member item inside a synthetic type wrapper, then return
 /// its recovered payload with synthetic wrapper tokens removed.
-fn try_wrapped_recovery<L: SimpleGeneratedLanguage>(
+pub(super) fn try_wrapped_recovery<L: SimpleGeneratedLanguage>(
     source: &str,
     raw: &[LosslessToken],
     budget: &mut ParseBudget,

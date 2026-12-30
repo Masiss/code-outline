@@ -80,6 +80,30 @@ impl SimpleGeneratedLanguage for CSharpGenerated {
         Some(("class __Recovery {", "}"))
     }
 
+    fn member_container_kind_names() -> &'static [&'static str] {
+        &[
+            "namespace_declaration",
+            "class_declaration",
+            "struct_declaration",
+            "interface_declaration",
+            "record_declaration",
+        ]
+    }
+
+    fn member_kind_names() -> &'static [&'static str] {
+        &[
+            "class_declaration",
+            "struct_declaration",
+            "interface_declaration",
+            "enum_declaration",
+            "record_declaration",
+            "delegate_declaration",
+            "method_declaration",
+            "property_declaration",
+            "field_declaration",
+        ]
+    }
+
     fn structural_language()
     -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
         Some(&structural::LANGUAGE)

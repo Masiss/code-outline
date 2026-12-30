@@ -84,6 +84,12 @@ pub(crate) trait SimpleGeneratedLanguage: Send + Sync + 'static {
     fn session_checkpoints_enabled() -> bool {
         false
     }
+    fn member_container_kind_names() -> &'static [&'static str] {
+        &[]
+    }
+    fn member_kind_names() -> &'static [&'static str] {
+        &[]
+    }
 }
 pub(crate) struct SimpleGeneratedFrontend<L: SimpleGeneratedLanguage> {
     marker: PhantomData<fn() -> L>,
@@ -413,6 +419,20 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
             new_tokens,
             edit,
             |token, source| map_terminal(L::artifacts(), source, token),
+        )
+    }
+
+    fn try_reuse_edited_member(
+        &self,
+        source: &str,
+        new_tokens: &[LosslessToken],
+        old_node: &Arc<GreenNode>,
+        base: u32,
+        edit: &Edit,
+        budget: &mut ParseBudget,
+    ) -> Option<(Arc<GreenNode>, u32)> {
+        super::member_reuse::try_reuse_edited_member::<L>(
+            source, new_tokens, old_node, base, edit, budget,
         )
     }
 

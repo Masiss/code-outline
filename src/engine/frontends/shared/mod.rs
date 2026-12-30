@@ -18,6 +18,8 @@ pub(crate) mod decl_tokens;
 pub(crate) mod decl_validate;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod generated;
+#[cfg(feature = "grammar-dev")]
+pub(crate) mod member_reuse;
 pub(crate) mod outline_stream;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod parse_invariance;

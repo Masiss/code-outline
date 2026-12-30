@@ -1218,3 +1218,53 @@ reparsing:
   identifier-query equivalence coverage; formal memory/recovery methodology;
   independent Gate D labels; fresh disjoint formal reserve validation/run for
   B–G.
+
+### 2026-12-30 — Narrow Java/C# edited-member splicing
+
+- Added `shared/member_reuse.rs` and `Frontend::try_reuse_edited_member`:
+  for generated Java/C# containers, an edit confined to a member reparses only
+  that member through the synthetic recovery wrapper, structurally transforms
+  only the replacement member, and splices it into unchanged sibling/member
+  containers while updating widths/token counts and noting the edit to parser
+  checkpoints. Uncertain boundaries, recovery/ambiguity, or non-member edits
+  fall back to localized/full parsing.
+- Moved `EngineError` to `frontend/error.rs` to keep `frontend.rs` within the
+  production size budget; added C#/Java member/container kind declarations.
+- Exposed `b` Gate E final incremental p50/p95 ratios: C 0.50/0.31, C++
+  0.26/0.36, C# 0.28/1.17, Go 0.53/1.30, Java 0.41/1.29, JS 0.84/5.71,
+  Python 0.37/0.51, Rust 0.45/0.71, Svelte 0.21/0.21, TS 0.41/0.46, Vue
+  0.47/0.49; full-parse p50/p95 0.08–0.58/0.08–0.58. C# p95 ratio improved
+  2.76→1.17, Java 2.68→1.29; all 11 languages remain incremental p50 ≤1.0.
+  Fallback counts: C 3, C++ 8, C# 0, Go 0, Java 1, JS 109, Python 106, Rust 2,
+  Svelte 108, TS 123, Vue 120. Holdout freshness stays 600/600 all 11
+  languages; identifier-query exact equivalence remains 0–6/120 files per
+  language; malformed detection unchanged (Core 60/60 vs Tree-sitter Go 58/60,
+  Python 57/60, Svelte 31/60, Vue 30/60); retained-tree peak-delta memory
+  ratios 0.083–0.483.
+- Verification: canonical `tools/check.sh` (CARGO_INCREMENTAL=0,
+  CARGO_BUILD_JOBS=2, local TMPDIR) exits 0; receipt
+  `.cache/review-vertical-check-stage24.log` sha256
+  `df307ebe09645020e731015fbfb004e8c8045a93ff1ec8fd5d2c1cd4b2d5b61f`.
+  Receipts: Gate E core `.cache/review-gate-e-core-b-final.json` sha256
+  `ec7fb0d1e848e2609d29334c1ab342a28d92ce7031b72e7c2cae453fdb7ae575`,
+  compare `.cache/review-gate-e-compare-b-final.json` sha256
+  `891b0caf66df958601ccfc2b34f7c13a4b79e5f23945ba9f24bd8f5e942f92d7`,
+  memory `.cache/review-gate-e-memory-b-final.json` sha256
+  `7beee186862fff7d1b049601c0b8812e91b28301d6327caeb8780ce6761e9d21`;
+  Gate B incremental remains 600/600 at
+  `.cache/review-gate-b-incremental-b-final.json` sha256
+  `9c6119e20ce612204cea05a6ebac62c2c462e9222bf8c52b03d344eb5f145c48`
+  (evaluation `660d40494427d8f690436d5eccaa5907f1eab77f3011f7d3cf5c7d853b267532`);
+  vertical probes parity-clean (`.cache/review-vertical-probe-final.json` sha256
+  `6a3585f952318428ceb292a988231fbaa008f6e9b6f181743911f5b9d0a098bc`,
+  `.cache/review-vertical-workflow-probe-final.json` sha256
+  `e151fb433811ba60495cf099983577fe9828981f90c80f01be1ea5e8bdce7840`);
+  helper protocol 48/48 both profiles (`.cache/review-vertical-helper-default-final.log`
+  sha256 `17cc0a727c60518d5985453c07922108f11d7c4cebe38698246245a512c3c978`,
+  `.cache/review-vertical-helper-grammar-final.log` sha256
+  `19b84cff23b4fa213d6f257e57e7f3f8fc5397db53bb6690b37989a6f0522630`);
+  qualification tooling self-tests PASS.
+- Remaining open: incremental p95 still above baseline for C#/Java/Go/JS; JS is
+  the largest gap. Identifier-query equivalence coverage; formal memory/recovery
+  methodology; independent Gate D labels; fresh disjoint formal reserve
+  validation/run for B–G.

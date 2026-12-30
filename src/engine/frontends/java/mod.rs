@@ -86,6 +86,26 @@ impl SimpleGeneratedLanguage for JavaGenerated {
         Some(("class __Recovery {", "}"))
     }
 
+    fn member_container_kind_names() -> &'static [&'static str] {
+        &[
+            "class_declaration",
+            "interface_declaration",
+            "enum_declaration",
+            "record_declaration",
+        ]
+    }
+
+    fn member_kind_names() -> &'static [&'static str] {
+        &[
+            "class_declaration",
+            "interface_declaration",
+            "enum_declaration",
+            "record_declaration",
+            "method_declaration",
+            "field_declaration",
+        ]
+    }
+
     fn structural_language()
     -> Option<&'static dyn crate::engine::frontends::shared::structural::StructuralLanguage> {
         Some(&structural::LANGUAGE)

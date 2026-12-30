@@ -2335,4 +2335,31 @@ fn parse_invariant_token_edits_reuse_tree_but_structural_keywords_reparse() {
     assert_eq!(resized.diagnostics, fresh.diagnostics);
     assert_eq!(resized.tree.structural_dump(), fresh.tree.structural_dump());
     assert!(resized.work.bytes_reparsed > 0);
+    assert!(resized.work.bytes_reparsed < session.source().len() as u64);
+
+    let csharp = find("csharp-generated").expect("csharp frontend");
+    let source = "namespace N {\n    class A {\n        int F(int x) {\n            int y = x + 1;\n            return y;\n        }\n    }\n}\n";
+    let mut session = IncrementalSession::open(
+        csharp,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open csharp");
+    let at = source.find("int y").expect("local") as u32;
+    let resized = session
+        .apply_edit(Edit::new(at, at + 5, "int value"))
+        .expect("resize csharp");
+    let fresh = parse(
+        csharp,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh csharp");
+    assert_eq!(resized.status, fresh.status);
+    assert_eq!(resized.diagnostics, fresh.diagnostics);
+    assert_eq!(resized.tree.structural_dump(), fresh.tree.structural_dump());
+    assert!(resized.work.bytes_reparsed > 0);
+    assert!(resized.work.bytes_reparsed < session.source().len() as u64);
 }

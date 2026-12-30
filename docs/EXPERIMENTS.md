@@ -987,29 +987,30 @@ reverted per frozen criteria. Receipt:
   44/120 exposed Go files previously bypassed localization), reuses unchanged
   recovered/error prefix/suffix items when diagnostics remain attributable, and
   treats strategy diagnostics as half-open over the reparsed region. Exposed
-  `b` Gate E final incremental p50/p95 ratios: C 0.48/0.30, C++ 0.28/0.39, C#
-  0.31/2.76, Go 0.54/1.27, Java 0.42/2.68, JS 0.84/5.60, Python 0.37/0.51,
-  Rust 0.46/0.75, Svelte 0.21/0.21, TS 0.42/0.48, Vue 0.47/0.47, with fresh
+  `b` Gate E final incremental p50/p95 ratios: C 0.50/0.31, C++ 0.26/0.36, C#
+  0.28/1.17, Go 0.53/1.30, Java 0.41/1.29, JS 0.84/5.71, Python 0.37/0.51,
+  Rust 0.45/0.71, Svelte 0.21/0.21, TS 0.41/0.46, Vue 0.47/0.49, with fresh
   equivalence 600/600 all languages (receipt
   `.cache/review-gate-e-compare-b-final.json` sha256
-  `903b54def70814f4580730f4ae2c88a6877f066e3756a549b5736f8fcded764e`).
+  `891b0caf66df958601ccfc2b34f7c13a4b79e5f23945ba9f24bd8f5e942f92d7`).
   Incremental fallback counts are C 3, C++ 8, C# 0, Go 0, Java 1, JS 109,
-  Python 106, Rust 2, Svelte 108, TS 123, Vue 120. The session now reuses the
-  complete tree with zero reparse for clean generated Complete edits that
-  preserve token spans/kinds/flags and mapped terminals, allowing only trivia
-  or literal/identifier text changes while rejecting structural-keyword
-  spellings; this covers roughly half of exposed edits and moved all 11
-  languages to incremental p50 ≤1.0. Trusted localized Complete/Recovered
-  results from generated frontends are no longer discarded for a redundant
-  canonical full reparse; other localized recovery work admits region-local
-  lexer diagnostics, lets generated frontends replace region-owned old
-  diagnostics (other frontends stay conservative), applies local validation
-  anchors around edits in recovered documents, and avoids stale stateful
-  checkpoints in conservative localized parsing. Shared structural fast paths
-  also use header-only declaration tokens, direct-index/binary-search schema
-  lookups, and 8-byte chunk block hashing. Full-parse p50/p95 ratios are
-  0.08–0.54/0.08–0.59; incremental p95 still exceeds baseline for C#/Java/Go/JS
-  and remains open.
+  Python 106, Rust 2, Svelte 108, TS 123, Vue 120. The parse-invariant
+  zero-reparse path covers roughly half of exposed generated edits and keeps
+  all 11 languages at incremental p50 ≤1.0. Java/C# additionally splice only
+  the edited member through the synthetic recovery wrapper, preserving
+  unchanged sibling members and transformed subtrees; this reduced C# p95
+  ratio 2.76→1.17 and Java p95 ratio 2.68→1.29. Trusted localized
+  Complete/Recovered results from generated frontends are kept without a
+  redundant full canonical reparse; other localized recovery work admits
+  region-local lexer diagnostics, lets generated frontends replace
+  region-owned old diagnostics (other frontends stay conservative), applies
+  local validation anchors around edits in recovered documents, and avoids
+  stale stateful checkpoints in conservative localized parsing. Shared
+  structural fast paths also use header-only declaration tokens,
+  direct-index/binary-search schema lookups, and 8-byte chunk block hashing.
+  Full-parse p50/p95 ratios are 0.08–0.58/0.08–0.58; incremental p95 still
+  exceeds baseline for C#/Java/Go/JS and remains open (JS p95 is the largest
+  remaining gap).
 - **Measured but open (Gate E query equivalence):** exact all-node query
   latency is 0.00–0.03x Tree-sitter baseline, but exact `(identifier) @id`
   capture digest equivalence matches only 0–6/120 files per language with

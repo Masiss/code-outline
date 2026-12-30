@@ -250,8 +250,12 @@ compiler fallback.
   same-length edit preserves token spans/kinds/flags and mapped grammar
   terminals (allowing only trivia or literal/identifier spelling changes that
   do not alter structural keywords); the session then reuses the entire tree
-  with zero reparse/re-transformation and fresh validation. Structural
-  declaration name spans inspect
+  with zero reparse/re-transformation and fresh validation. Generated Java/C#
+  sessions may also splice an edited class/namespace member: only the edited
+  member (or minimal container chain) is reparsed through the synthetic-member
+  entry wrapper and structurally transformed, while unchanged sibling members
+  remain shared; any recovery/ambiguity or uncertain child-boundary edit falls
+  back to localized/full parsing. Structural declaration name spans inspect
   header token views that stop at body/initializer boundaries (full token views
   remain for enum members and C aggregate trailing declarators), and schema
   name lookups use direct index/binary-search fast paths with conservative

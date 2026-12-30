@@ -1,6 +1,6 @@
 //! Conservative top-level/interior statement reuse-candidate collection.
 
-use super::super::budget::WorkCounters;
+use super::super::budget::{ParseBudget, WorkCounters};
 use super::super::frontend::{CoreParseResult, Frontend, ParsePlan};
 use super::super::lex::LosslessToken;
 use super::super::lex_incremental::LexDocument;
@@ -10,7 +10,7 @@ use super::super::reuse::{
 };
 use super::super::schema::NodeFlags;
 use super::super::source::Edit;
-use super::super::tree::{GreenChild, GreenNode};
+use super::super::tree::{CoreTree, GreenChild, GreenNode};
 use crate::span::Span;
 use std::sync::Arc;
 
@@ -325,52 +325,119 @@ impl super::IncrementalSession {
         {
             return None;
         }
-        let token_count = {
+        let (tree, work, _member_used) = {
             let document = replacement.as_ref()?;
             if !document.lexed.diagnostics.is_empty() {
                 return None;
             }
             let new_tokens = document.lexed.tokens.as_slice();
-            if !self.frontend.parse_tree_invariant_after_edit(
+            let old_tokens = self.lex_document.lexed.tokens.as_slice();
+            if self.frontend.parse_tree_invariant_after_edit(
                 &self.source,
                 new_source,
-                &self.lex_document.lexed.tokens,
+                old_tokens,
                 new_tokens,
                 edit,
             ) {
-                return None;
+                if super::validation::document_validation_has_findings(
+                    self.frontend,
+                    new_source,
+                    new_tokens,
+                    Some(old_tokens),
+                    segments,
+                    edit,
+                    true,
+                    true,
+                ) {
+                    return None;
+                }
+                let mut work = WorkCounters::default();
+                work.input_bytes = new_source.len() as u64;
+                work.inspected_bytes = work.input_bytes;
+                work.tokens = new_tokens.len() as u64;
+                work.reused_nodes = self.work.nodes.max(1);
+                work.reused_bytes = work.input_bytes;
+                work.reused_tokens = work.tokens;
+                work.bytes_lexed = bytes_scanned;
+                work.max_depth = self.work.max_depth;
+                (self.tree.clone(), work, false)
+            } else {
+                let (index, field, old_node, base) = self.edited_root_child(edit)?;
+                if super::validation::document_validation_has_findings(
+                    self.frontend,
+                    new_source,
+                    new_tokens,
+                    Some(old_tokens),
+                    segments,
+                    edit,
+                    true,
+                    true,
+                ) {
+                    return None;
+                }
+                let mut budget = ParseBudget::new_with_cancel(self.limits, new_source.len(), None);
+                budget.set_structural_block_cache(Arc::clone(&self.structural_cache));
+                if !budget.inspect(new_source.len() as u64) {
+                    return None;
+                }
+                budget.record_lex_bytes(bytes_scanned);
+                let (member, member_width) = self.frontend.try_reuse_edited_member(
+                    new_source,
+                    new_tokens,
+                    &old_node,
+                    base,
+                    edit,
+                    &mut budget,
+                )?;
+                let mut children = self.tree.root.children.as_slice().to_vec();
+                children[index] = GreenChild::Node {
+                    field,
+                    node: Arc::clone(&member),
+                };
+                let root_width = u32::try_from(new_source.len()).ok()?;
+                let root = Arc::new(GreenNode::new(
+                    self.tree.root.kind,
+                    root_width,
+                    self.tree.root.flags,
+                    children,
+                ));
+                if root.token_count as usize != new_tokens.len() {
+                    return None;
+                }
+                let mut work = budget.counters();
+                work.input_bytes = new_source.len() as u64;
+                work.inspected_bytes = work.input_bytes;
+                work.tokens = new_tokens.len() as u64;
+                work.bytes_lexed = bytes_scanned;
+                work.reused_nodes = self.work.nodes.max(1);
+                work.reused_bytes = work.input_bytes.saturating_sub(u64::from(member_width));
+                work.reused_tokens = work.tokens.saturating_sub(1);
+                work.bytes_reparsed = u64::from(member_width);
+                work.incremental_fallbacks = 0;
+                if let Some(state) = self.parser_state.as_mut() {
+                    state.note_edit(
+                        edit,
+                        &self.source,
+                        new_source,
+                        old_tokens,
+                        new_tokens,
+                        segments,
+                        converged,
+                    );
+                }
+                (CoreTree::new(root), work, true)
             }
-            if super::validation::document_validation_has_findings(
-                self.frontend,
-                new_source,
-                new_tokens,
-                Some(&self.lex_document.lexed.tokens),
-                segments,
-                edit,
-                true,
-                true,
-            ) {
-                return None;
-            }
-            new_tokens.len()
         };
-        let mut work = WorkCounters::default();
-        work.input_bytes = new_source.len() as u64;
-        work.inspected_bytes = work.input_bytes;
-        work.tokens = token_count as u64;
-        work.reused_nodes = self.work.nodes.max(1);
-        work.reused_bytes = work.input_bytes;
-        work.reused_tokens = work.tokens;
-        work.bytes_lexed = bytes_scanned;
-        work.max_depth = self.work.max_depth;
         let result = CoreParseResult {
             language_id: self.frontend.spec().id,
             plan: self.plan,
-            tree: self.tree.clone(),
+            tree,
             diagnostics: self.diagnostics.clone(),
             ambiguity_forests: self.ambiguity_forests.clone(),
             opaque_regions: self.opaque_regions.clone(),
-            source_map: self.source_map.clone(),
+            source_map: vec![crate::engine::frontend::SourceSegment::identity(
+                new_source.len() as u32,
+            )],
             status: self.status,
             work,
         };
@@ -389,5 +456,39 @@ impl super::IncrementalSession {
         self.last_fallback_reason = None;
         self.last_lex_converged = converged;
         Some(result)
+    }
+
+    fn edited_root_child(&self, edit: &Edit) -> Option<(usize, u16, Arc<GreenNode>, u32)> {
+        let mut offset = 0u32;
+        for (index, child) in self.tree.root.children.as_slice().iter().enumerate() {
+            match child {
+                GreenChild::Node { field, node } => {
+                    let end = offset.checked_add(node.width)?;
+                    let overlaps = if edit.start == edit.end {
+                        edit.start > offset && edit.start < end
+                    } else {
+                        edit.start < end && edit.end > offset
+                    };
+                    if overlaps {
+                        return (edit.start >= offset && edit.end <= end)
+                            .then(|| (index, *field, Arc::clone(node), offset));
+                    }
+                    offset = end;
+                }
+                GreenChild::Token(token) => {
+                    let end = offset.checked_add(token.width)?;
+                    let overlaps = if edit.start == edit.end {
+                        edit.start > offset && edit.start < end
+                    } else {
+                        edit.start < end && edit.end > offset
+                    };
+                    if overlaps {
+                        return None;
+                    }
+                    offset = end;
+                }
+            }
+        }
+        None
     }
 }
