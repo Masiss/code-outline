@@ -430,7 +430,7 @@ pub(super) fn finalize_tree<const PROFILE: bool>(
 }
 
 pub(crate) struct GeneratedArtifacts {
-    pub(crate) terminal_ids: HashMap<&'static str, TerminalId>,
+    pub(crate) terminal_ids: HashMap<String, TerminalId>,
     pub(crate) terminal_map: TerminalMap,
     pub(crate) table: ParseTable,
     pub(crate) fused: FusedSemanticTables,
@@ -457,7 +457,7 @@ impl GeneratedArtifacts {
 /// resolved language package emitted by `grammar_codegen`.
 pub(crate) fn build_package_artifacts(
     base_spec: &'static LanguageSpec,
-    grammar: &'static GrammarMetadata<'static>,
+    grammar: &GrammarMetadata<'_>,
     table: ParseTable,
     package: &PackageData,
     automatic_semicolon: Option<crate::engine::grammar::package::AutomaticSemicolonSpec>,
@@ -586,11 +586,11 @@ pub(crate) fn build_package_spec(
     }))
 }
 
-fn terminal_ids(grammar: &GrammarMetadata<'static>) -> HashMap<&'static str, TerminalId> {
+fn terminal_ids(grammar: &GrammarMetadata<'_>) -> HashMap<String, TerminalId> {
     let mut ids = HashMap::with_capacity(grammar.terminals.len());
     for (index, name) in grammar.terminals.iter().enumerate() {
         if let Ok(terminal) = TerminalId::try_from(index) {
-            ids.insert(*name, terminal);
+            ids.insert((*name).to_owned(), terminal);
         }
     }
     ids

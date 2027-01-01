@@ -30,7 +30,7 @@ mod static_data;
 pub use format::validate_package_metadata;
 use format::{PackageMeta, parse_meta, valid_identifier};
 use frontend::PackageFrontend;
-use static_data::{leak_grammar_metadata, package_data};
+use static_data::package_data;
 
 pub const PACKAGE_FORMAT_VERSION: u32 = 1;
 pub const PACKAGE_META_FILE: &str = "package.meta";
@@ -118,7 +118,6 @@ struct ValidatedPackage {
     base: &'static dyn Frontend,
     spec: &'static LanguageSpec,
     grammar: Grammar,
-    grammar_meta: &'static crate::engine::grammar::GrammarMetadata<'static>,
     package: PackageData,
     automatic_semicolon: Option<AutomaticSemicolonSpec>,
     algorithm: TableAlgorithm,
@@ -137,9 +136,18 @@ impl ValidatedPackage {
     fn compile_once(&self) -> Result<PackageFrontend, String> {
         let table = build_table(&self.grammar, self.algorithm)
             .map_err(|diagnostics| format_package_diagnostics(&diagnostics))?;
+        let terminal_names: Vec<&str> = self.grammar.terminals.iter().map(String::as_str).collect();
+        let grammar_meta = crate::engine::grammar::GrammarMetadata {
+            name: &self.grammar.name,
+            version: self.grammar.version,
+            start: self.grammar.start,
+            production_count: self.grammar.productions.len(),
+            grammar_digest: self.grammar.grammar_digest,
+            terminals: &terminal_names,
+        };
         let artifacts = build_package_artifacts(
             self.base.spec(),
-            self.grammar_meta,
+            &grammar_meta,
             table,
             &self.package,
             self.automatic_semicolon,
@@ -350,7 +358,6 @@ fn load_package(
     validate_spec(spec)
         .into_result()
         .map_err(|errors| PackageLoadError::new(label.clone(), format!("schema: {errors:?}")))?;
-    let grammar_meta = leak_grammar_metadata(&grammar);
     let queries = load_queries(directory, spec, limits)
         .map_err(|message| PackageLoadError::new(label.clone(), message))?;
     let algorithm = meta.algorithm;
@@ -360,7 +367,6 @@ fn load_package(
             base,
             spec,
             grammar,
-            grammar_meta,
             package,
             automatic_semicolon,
             algorithm,

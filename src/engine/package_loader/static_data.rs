@@ -4,7 +4,6 @@ use crate::engine::grammar::codegen::{ResolvedAutomaticSemicolonSpec, ResolvedPa
 use crate::engine::grammar::package::{
     AutomaticSemicolonSpec, PackageData, RecoverySpec, TerminalSpec,
 };
-use crate::engine::grammar::{Grammar, GrammarMetadata};
 use crate::engine::schema::{NodeFlags, TokenFlags};
 
 fn leak_str(value: String) -> &'static str {
@@ -13,25 +12,6 @@ fn leak_str(value: String) -> &'static str {
 
 fn leak_slice<T>(values: Vec<T>) -> &'static [T] {
     Box::leak(values.into_boxed_slice())
-}
-
-pub(super) fn leak_grammar_metadata(grammar: &Grammar) -> &'static GrammarMetadata<'static> {
-    let terminals = leak_slice(
-        grammar
-            .terminals
-            .iter()
-            .cloned()
-            .map(leak_str)
-            .collect::<Vec<_>>(),
-    );
-    Box::leak(Box::new(GrammarMetadata {
-        name: leak_str(grammar.name.clone()),
-        version: grammar.version,
-        start: grammar.start,
-        production_count: grammar.productions.len(),
-        grammar_digest: grammar.grammar_digest,
-        terminals,
-    }))
 }
 
 pub(super) fn package_data(

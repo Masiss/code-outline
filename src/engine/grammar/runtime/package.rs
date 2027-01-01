@@ -83,7 +83,7 @@ pub struct PackageData {
 /// Immutable terminal lookup tables built once per package.
 #[derive(Clone, Debug)]
 pub struct TerminalMap {
-    exact: Vec<HashMap<&'static str, TerminalId>>,
+    exact: Vec<HashMap<String, TerminalId>>,
     by_kind: Vec<Option<TerminalId>>,
     fallback: Vec<Option<TerminalId>>,
 }
@@ -119,7 +119,7 @@ impl TerminalMap {
         for &(kind, _) in fallbacks {
             max_kind = max_kind.max(kind as usize);
         }
-        let mut exact: Vec<HashMap<&'static str, TerminalId>> =
+        let mut exact: Vec<HashMap<String, TerminalId>> =
             (0..=max_kind).map(|_| HashMap::new()).collect();
         let mut by_kind: Vec<Option<TerminalId>> = vec![None; max_kind + 1];
         for (index, spec) in specs.iter().enumerate() {
@@ -144,7 +144,7 @@ impl TerminalMap {
                 continue;
             }
             for text in spec.texts {
-                if exact[kind].insert(text, terminal).is_some() {
+                if exact[kind].insert((*text).to_owned(), terminal).is_some() {
                     return Err(format!(
                         "duplicate terminal literal {text:?} for token kind {}",
                         spec.token_kind
