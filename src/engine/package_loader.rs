@@ -17,7 +17,7 @@ use crate::engine::frontend::Frontend;
 use crate::engine::grammar::Grammar;
 use crate::engine::grammar::codegen::resolve_package;
 use crate::engine::grammar::lr::{TableAlgorithm, build_table};
-use crate::engine::grammar::package::{AutomaticSemicolonSpec, PackageData};
+use crate::engine::grammar::package::AutomaticSemicolonSpec;
 use crate::engine::grammar::parse_grammar_annotated;
 use crate::engine::grammar::semantics::{build_package_artifacts, build_package_spec};
 use crate::engine::query_text::CompiledQuery;
@@ -30,7 +30,7 @@ mod static_data;
 pub use format::validate_package_metadata;
 use format::{PackageMeta, parse_meta, valid_identifier};
 use frontend::PackageFrontend;
-use static_data::package_data;
+use static_data::{OwnedPackageData, package_data};
 
 pub const PACKAGE_FORMAT_VERSION: u32 = 1;
 pub const PACKAGE_META_FILE: &str = "package.meta";
@@ -118,7 +118,7 @@ struct ValidatedPackage {
     base: &'static dyn Frontend,
     spec: &'static LanguageSpec,
     grammar: Grammar,
-    package: PackageData,
+    package: OwnedPackageData,
     automatic_semicolon: Option<AutomaticSemicolonSpec>,
     algorithm: TableAlgorithm,
     queries: Vec<PackageQuery>,

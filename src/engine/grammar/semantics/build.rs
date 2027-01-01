@@ -3,12 +3,13 @@
 // for the F3 qualification spike.
 
 use super::coretree_binding::{GrammarSchemaBinding, ValidatedEntry, validate_entry_binding};
+use super::package_view::terminal_ids;
 use super::*;
 use crate::engine::grammar::GrammarMetadata;
 use crate::engine::grammar::TerminalId;
 use crate::engine::grammar::lr::Action;
 use crate::engine::grammar::lr::ParseTable;
-use crate::engine::grammar::package::{PackageData, TerminalMap};
+use crate::engine::grammar::package::{PackageView, TerminalMap};
 use crate::engine::grammar::runtime::compact_fused::FusedSemanticTables;
 use crate::engine::grammar::runtime::{LrDiagnostic, RuntimeToken};
 use crate::engine::grammar::semantics::coretree_binding::{
@@ -459,7 +460,7 @@ pub(crate) fn build_package_artifacts(
     base_spec: &'static LanguageSpec,
     grammar: &GrammarMetadata<'_>,
     table: ParseTable,
-    package: &PackageData,
+    package: &impl PackageView,
     automatic_semicolon: Option<crate::engine::grammar::package::AutomaticSemicolonSpec>,
 ) -> GeneratedArtifacts {
     let spec = build_package_spec(base_spec, package);
@@ -468,11 +469,11 @@ pub(crate) fn build_package_artifacts(
         .expect("generated package schema must validate");
     let terminal_ids = terminal_ids(grammar);
     let fused = FusedSemanticTables::build(&table);
+    let terminal_specs = package.terminal_specs();
     let terminal_map =
-        TerminalMap::build_names(grammar.terminals, package.terminal_specs, package.fallbacks)
+        TerminalMap::build_views(grammar.terminals, &terminal_specs, package.fallbacks())
             .expect("generated package terminal map must validate");
-    let terminals = package
-        .terminal_specs
+    let terminals = terminal_specs
         .iter()
         .map(|spec| {
             Some(TerminalBinding {
@@ -481,62 +482,66 @@ pub(crate) fn build_package_artifacts(
             })
         })
         .collect::<Vec<_>>();
+    let production_kinds = package.production_kinds();
+    let production_field_offsets = package.production_field_offsets();
+    let production_fields = package.production_fields();
     assert_eq!(
-        package.production_kinds.len(),
+        production_kinds.len(),
         grammar.production_count,
         "generated package production behavior count must match grammar"
     );
     assert_eq!(
-        package.production_field_offsets.len(),
+        production_field_offsets.len(),
         grammar.production_count + 1,
         "generated package production field offsets must match grammar"
     );
     let productions = (0..grammar.production_count)
         .map(|index| {
-            let kind = package.production_kinds[index];
+            let kind = production_kinds[index];
             let behavior = if kind < 0 {
                 ProductionBehavior::Transparent
             } else {
-                let start = package.production_field_offsets[index] as usize;
-                let end = package.production_field_offsets[index + 1] as usize;
+                let start = production_field_offsets[index] as usize;
+                let end = production_field_offsets[index + 1] as usize;
                 ProductionBehavior::Node {
                     kind: u16::try_from(kind).expect("node kind fits u16"),
-                    fields: package.production_fields[start..end].to_vec(),
+                    fields: production_fields[start..end].to_vec(),
                 }
             };
             ProductionBinding { behavior }
         })
         .collect::<Vec<_>>();
     let production_flags = vec![NodeFlags::NONE; grammar.production_count];
+    let recovery = package.recovery();
     let mut binding = GrammarSchemaBinding::bind_entry_with_metadata(
         grammar,
         &table,
         spec,
-        package.entry_kind,
+        package.entry_kind(),
         terminals,
         productions,
         production_flags,
         RecoveryBinding {
-            error_node_kind: package.recovery.error_node_kind,
-            error_node_flags: package.recovery.error_node_flags,
-            error_token_kind: package.recovery.error_token_kind,
-            error_token_flags: package.recovery.error_token_flags,
-            missing_token_kind: package.recovery.missing_token_kind,
-            missing_token_flags: package.recovery.missing_token_flags,
+            error_node_kind: recovery.error_node_kind,
+            error_node_flags: recovery.error_node_flags,
+            error_token_kind: recovery.error_token_kind,
+            error_token_flags: recovery.error_token_flags,
+            missing_token_kind: recovery.missing_token_kind,
+            missing_token_flags: recovery.missing_token_flags,
         },
     )
     .expect("generated package schema binds grammar");
-    if let Some(insertion_terminal) = package.recovery.insertion_terminal {
+    if let Some(insertion_terminal) = recovery.insertion_terminal {
         binding = binding
             .with_recovery_policy(GeneratedRecoveryPolicy {
                 insertion_terminal,
-                synchronization_terminals: package.recovery.synchronization_terminals.to_vec(),
-                report_sync_token_as_unexpected: package.recovery.report_sync_token_as_unexpected,
-                general_insertion: package.recovery.general_insertion,
+                synchronization_terminals: recovery.synchronization_terminals.to_vec(),
+                report_sync_token_as_unexpected: recovery.report_sync_token_as_unexpected,
+                general_insertion: recovery.general_insertion,
             })
             .expect("generated package recovery policy binds grammar terminals");
     }
-    binding = binding.with_flattened_sequence_kinds(package.recovery.flattened_sequence_kinds);
+    binding = binding.with_flattened_sequence_kinds(recovery.flattened_sequence_kinds);
     binding = binding
         .with_automatic_semicolon(automatic_semicolon)
         .expect("generated package ASI policy binds declared grammar terminals");
@@ -550,48 +555,4 @@ pub(crate) fn build_package_artifacts(
         binding,
         spec,
     }
-}
-
-pub(crate) fn build_package_spec(
-    base: &'static LanguageSpec,
-    package: &PackageData,
-) -> &'static LanguageSpec {
-    let mut node_kinds = base.node_kinds.to_vec();
-    node_kinds.extend_from_slice(package.extra_node_kinds);
-    let node_kinds: &'static [crate::engine::schema::NodeKindSpec] =
-        Box::leak(node_kinds.into_boxed_slice());
-    let mut token_kinds = base.token_kinds.to_vec();
-    token_kinds.extend_from_slice(package.extra_token_kinds);
-    let token_kinds: &'static [crate::engine::schema::TokenKindSpec] =
-        Box::leak(token_kinds.into_boxed_slice());
-    let unsupported: &'static [&'static str] =
-        Box::leak(package.unsupported.to_vec().into_boxed_slice());
-    Box::leak(Box::new(LanguageSpec {
-        id: package.id,
-        name: package.name,
-        schema_version: base.schema_version,
-        grammar_schema_version: base.grammar_schema_version,
-        node_schema_version: base.node_schema_version,
-        outline_projection_version: base.outline_projection_version,
-        facts_schema_version: base.facts_schema_version,
-        frontend_contract_version: base.frontend_contract_version,
-        root_kind: base.root_kind,
-        error_kind: base.error_kind,
-        node_kinds,
-        fields: base.fields,
-        token_kinds,
-        projection_cuts: base.projection_cuts,
-        capabilities: base.capabilities,
-        unsupported,
-    }))
-}
-
-fn terminal_ids(grammar: &GrammarMetadata<'_>) -> HashMap<String, TerminalId> {
-    let mut ids = HashMap::with_capacity(grammar.terminals.len());
-    for (index, name) in grammar.terminals.iter().enumerate() {
-        if let Ok(terminal) = TerminalId::try_from(index) {
-            ids.insert((*name).to_owned(), terminal);
-        }
-    }
-    ids
 }
