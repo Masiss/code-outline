@@ -415,13 +415,13 @@ impl<'frontend> IncrementalSession<'frontend> {
                 state_noted = true;
             }
             let mut local_state = self.parser_state.take();
-            let loc_state = (!conservative_reparse)
+            let loc_state = (!conservative_reparse && !force_fresh)
                 .then_some(local_state.as_mut())
                 .flatten();
-            // Recovered trees can localize only when the frontend owns
-            // diagnostics by region.
+            let validation_local =
+                force_fresh && self.frontend.localized_region_owns_validation_diagnostics();
             let localized = if fallback_reason.is_none()
-                && !force_fresh
+                && (!force_fresh || validation_local)
                 && (!conservative_reparse || self.frontend.localized_region_owns_diagnostics())
             {
                 self.try_apply_localized(
@@ -442,7 +442,9 @@ impl<'frontend> IncrementalSession<'frontend> {
             self.parser_state = local_state;
             let localized_used = localized.is_some();
             let result = if let Some(result) = localized {
-                if conservative_reparse && let Some(state) = self.parser_state.as_mut() {
+                if (conservative_reparse || force_fresh)
+                    && let Some(state) = self.parser_state.as_mut()
+                {
                     state.reset();
                 }
                 result

@@ -627,3 +627,59 @@ fn recovered_tsx_edit_localizes_with_subdivided_tree_tokens() {
     assert_eq!(result.work.incremental_fallbacks, 0);
     assert!(result.work.reused_bytes > 0, "{:?}", result.work);
 }
+
+#[test]
+fn js_validation_findings_localize_with_region_diagnostics() {
+    let frontend = js();
+    let source = "export function healthy() { return 1; }\nconst value = 2;\n";
+    let at = source.find("const").unwrap();
+    let insert = Edit::new(at as u32, at as u32, "\n@@@\n".to_owned());
+    let inserted = insert.apply(source).unwrap();
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let broken = session.apply_edit(insert).unwrap();
+    let fresh_broken = parse(
+        frontend,
+        &inserted,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(broken.status, fresh_broken.status);
+    assert_eq!(broken.diagnostics, fresh_broken.diagnostics);
+    assert_eq!(
+        broken.tree.structural_dump(),
+        fresh_broken.tree.structural_dump()
+    );
+    assert!(!broken.diagnostics.is_empty());
+    assert_eq!(session.last_fallback_reason(), None);
+
+    let error_at = inserted.find("\n@@@\n").unwrap();
+    let remove = Edit::new(error_at as u32, (error_at + 5) as u32, String::new());
+    let repaired_source = remove.apply(&inserted).unwrap();
+    assert_eq!(repaired_source, source);
+    let repaired = session.apply_edit(remove).unwrap();
+    let fresh_repaired = parse(
+        frontend,
+        &repaired_source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(repaired.status, ParseStatus::Complete);
+    assert_eq!(repaired.status, fresh_repaired.status);
+    assert_eq!(repaired.diagnostics, fresh_repaired.diagnostics);
+    assert_eq!(
+        repaired.tree.structural_dump(),
+        fresh_repaired.tree.structural_dump()
+    );
+    repaired.tree.validate_lossless(&repaired_source).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(repaired.work.incremental_fallbacks, 0);
+    assert!(repaired.work.reused_bytes > 0, "{:?}", repaired.work);
+}
