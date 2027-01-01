@@ -153,7 +153,7 @@ pub fn resolve_package(
     let mut node_ids: std::collections::HashMap<String, NodeKindId> = base_spec
         .node_kinds
         .iter()
-        .map(|spec| (spec.name.to_owned(), spec.id))
+        .map(|spec| (spec.name.as_ref().to_owned(), spec.id))
         .collect();
     let mut extra_node_kinds = Vec::new();
     for (id, name) in &manifest.extra_nodes {
@@ -175,18 +175,18 @@ pub fn resolve_package(
         node_ids.insert(name.clone(), *id);
         extra_node_kinds.push(NodeKindSpec {
             id: *id,
-            name: Box::leak(name.clone().into_boxed_str()),
+            name: std::borrow::Cow::Owned(name.clone()),
         });
     }
     let field_ids: std::collections::HashMap<String, FieldId> = base_spec
         .fields
         .iter()
-        .map(|spec| (spec.name.to_owned(), spec.id))
+        .map(|spec| (spec.name.as_ref().to_owned(), spec.id))
         .collect();
     let mut token_ids: std::collections::HashMap<String, TokenKindId> = base_spec
         .token_kinds
         .iter()
-        .map(|spec| (spec.name.to_owned(), spec.id))
+        .map(|spec| (spec.name.as_ref().to_owned(), spec.id))
         .collect();
     let mut extra_token_kinds = Vec::new();
     for (id, name, trivia) in &manifest.extra_tokens {
@@ -210,7 +210,7 @@ pub fn resolve_package(
         token_ids.insert(name.clone(), *id);
         extra_token_kinds.push(TokenKindSpec {
             id: *id,
-            name: Box::leak(name.clone().into_boxed_str()),
+            name: std::borrow::Cow::Owned(name.clone()),
             is_trivia: *trivia,
         });
     }
@@ -289,18 +289,17 @@ pub fn resolve_package(
                 |(kind, flags, texts, special)| crate::engine::grammar::package::TerminalSpec {
                     token_kind: *kind,
                     flags: TokenFlags(*flags),
-                    texts: Box::leak(
+                    texts: std::borrow::Cow::Owned(
                         texts
                             .iter()
-                            .map(|text| &*Box::leak(text.clone().into_boxed_str()))
-                            .collect::<Vec<_>>()
-                            .into_boxed_slice(),
+                            .cloned()
+                            .map(std::borrow::Cow::Owned)
+                            .collect::<Vec<_>>(),
                     ),
                     special: *special,
                 },
             )
             .collect();
-        let specs = Box::leak(specs.into_boxed_slice());
         let mut fallback_pairs = Vec::with_capacity(manifest.fallbacks.len());
         for (token_name, terminal_name) in &manifest.fallbacks {
             let kind = resolve_token(token_name, &mut errors);
@@ -311,9 +310,8 @@ pub fn resolve_package(
                 )),
             }
         }
-        let fallbacks = Box::leak(fallback_pairs.into_boxed_slice());
         if let Err(error) =
-            crate::engine::grammar::package::TerminalMap::build(grammar, specs, fallbacks)
+            crate::engine::grammar::package::TerminalMap::build(grammar, &specs, &fallback_pairs)
         {
             errors.push(error);
         }
@@ -333,11 +331,11 @@ pub fn resolve_package(
         let schema_tokens = base_spec
             .token_kinds
             .iter()
-            .map(|spec| (spec.id, spec.name, spec.is_trivia))
+            .map(|spec| (spec.id, spec.name.as_ref(), spec.is_trivia))
             .chain(
                 extra_token_kinds
                     .iter()
-                    .map(|spec| (spec.id, spec.name, spec.is_trivia)),
+                    .map(|spec| (spec.id, spec.name.as_ref(), spec.is_trivia)),
             );
         for (kind, name, is_trivia) in schema_tokens {
             if is_trivia || kind < FIRST_CUSTOM_TOKEN {

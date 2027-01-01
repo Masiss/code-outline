@@ -9,7 +9,7 @@ use crate::engine::lex_incremental::{
 use crate::engine::source::Edit;
 
 impl Frontend for PyFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         &PY_SPEC
     }
 

@@ -441,7 +441,7 @@ pub(crate) fn parse_lexed_module_with_state(
                 normalize_diagnostics(&mut diagnostics, limits.max_diagnostics as usize);
                 return Ok(ParseOutcome {
                     result: CoreParseResult {
-                        language_id: spec.id,
+                        language_id: spec.id.clone(),
                         plan,
                         tree: CoreTree::new(error_root),
                         diagnostics,
@@ -488,7 +488,7 @@ pub(crate) fn parse_lexed_module_with_state(
     }
     Ok(ParseOutcome {
         result: CoreParseResult {
-            language_id: spec.id,
+            language_id: spec.id.clone(),
             plan,
             tree,
             diagnostics,

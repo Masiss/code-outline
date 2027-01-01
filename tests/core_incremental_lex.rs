@@ -494,7 +494,7 @@ fn incremental_lex_deterministic_fuzz_matches_fresh() {
 struct NonIncrementalFrontend(&'static dyn Frontend);
 
 impl Frontend for NonIncrementalFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         self.0.spec()
     }
 

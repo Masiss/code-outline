@@ -200,7 +200,7 @@ impl GeneratedGoFrontend {
                             token,
                         })
                         .collect::<Vec<_>>();
-                    recover_unmapped_entry(&artifacts.binding, artifacts.spec, &unmapped, budget)?
+                    recover_unmapped_entry(&artifacts.binding, &artifacts.spec, &unmapped, budget)?
                 }
             }
         } else {
@@ -263,8 +263,8 @@ impl GeneratedGoFrontend {
 }
 
 impl Frontend for GeneratedGoFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &artifacts().spec
     }
 
     fn guarantees_tree_invariants(&self) -> bool {
@@ -352,7 +352,7 @@ impl Frontend for GeneratedGoFrontend {
         edit: &Edit,
     ) -> bool {
         crate::engine::frontends::shared::parse_invariance::tokens_are_parse_invariant(
-            artifacts().spec,
+            &artifacts().spec,
             old_source,
             new_source,
             old_tokens,

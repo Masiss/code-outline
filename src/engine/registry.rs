@@ -6,9 +6,9 @@ use crate::engine::schema::{LanguageSpec, SpecValidation, validate_spec};
 use crate::language::Language;
 use std::sync::OnceLock;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct RegistryEntry {
-    id: &'static str,
+    id: std::borrow::Cow<'static, str>,
     frontend: &'static dyn Frontend,
 }
 
@@ -28,7 +28,7 @@ impl FrontendRegistry {
         let mut result = Self::default();
         for entry in registry() {
             result.entries.push(RegistryEntry {
-                id: entry.id,
+                id: entry.id.clone(),
                 frontend: entry.frontend,
             });
         }
@@ -37,7 +37,7 @@ impl FrontendRegistry {
 
     /// Register one frontend, rejecting duplicate/empty ids and invalid specs.
     pub fn register(&mut self, frontend: &'static dyn Frontend) -> Result<(), String> {
-        let id = frontend.spec().id;
+        let id = frontend.spec().id.clone();
         if id.is_empty() {
             return Err("frontend id must not be empty".to_owned());
         }
@@ -49,7 +49,7 @@ impl FrontendRegistry {
             return Err(format!("invalid frontend spec {id}: {validation}"));
         }
         self.entries.push(RegistryEntry { id, frontend });
-        self.entries.sort_by_key(|entry| entry.id);
+        self.entries.sort_by(|left, right| left.id.cmp(&right.id));
         Ok(())
     }
 
@@ -62,8 +62,8 @@ impl FrontendRegistry {
     }
 
     #[must_use]
-    pub fn ids(&self) -> Vec<&'static str> {
-        self.entries.iter().map(|entry| entry.id).collect()
+    pub fn ids(&self) -> Vec<&str> {
+        self.entries.iter().map(|entry| entry.id.as_ref()).collect()
     }
 }
 
@@ -71,69 +71,69 @@ impl FrontendRegistry {
 fn build_registry() -> Vec<RegistryEntry> {
     let mut entries = vec![
         RegistryEntry {
-            id: "javascript",
+            id: std::borrow::Cow::Borrowed("javascript"),
             frontend: crate::engine::frontends::javascript::frontend(),
         },
         RegistryEntry {
-            id: "python",
+            id: std::borrow::Cow::Borrowed("python"),
             frontend: crate::engine::frontends::python::frontend(),
         },
         RegistryEntry {
-            id: "typescript",
+            id: std::borrow::Cow::Borrowed("typescript"),
             frontend: crate::engine::frontends::javascript::typescript_frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "javascript-generated",
+            id: std::borrow::Cow::Borrowed("javascript-generated"),
             frontend: crate::engine::frontends::javascript::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "go-generated",
+            id: std::borrow::Cow::Borrowed("go-generated"),
             frontend: crate::engine::frontends::go::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "python-generated",
+            id: std::borrow::Cow::Borrowed("python-generated"),
             frontend: crate::engine::frontends::python::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "rust-generated",
+            id: std::borrow::Cow::Borrowed("rust-generated"),
             frontend: crate::engine::frontends::rust::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "vue",
+            id: std::borrow::Cow::Borrowed("vue"),
             frontend: crate::engine::frontends::vue::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "svelte",
+            id: std::borrow::Cow::Borrowed("svelte"),
             frontend: crate::engine::frontends::svelte::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "c-generated",
+            id: std::borrow::Cow::Borrowed("c-generated"),
             frontend: crate::engine::frontends::c::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "cpp-generated",
+            id: std::borrow::Cow::Borrowed("cpp-generated"),
             frontend: crate::engine::frontends::cpp::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "java-generated",
+            id: std::borrow::Cow::Borrowed("java-generated"),
             frontend: crate::engine::frontends::java::generated::frontend(),
         },
         #[cfg(feature = "grammar-dev")]
         RegistryEntry {
-            id: "csharp-generated",
+            id: std::borrow::Cow::Borrowed("csharp-generated"),
             frontend: crate::engine::frontends::csharp::generated::frontend(),
         },
     ];
-    entries.sort_by_key(|entry| entry.id);
+    entries.sort_by(|left, right| left.id.cmp(&right.id));
     entries
 }
 
@@ -143,7 +143,7 @@ fn registry() -> &'static [RegistryEntry] {
 
 #[must_use]
 pub fn list_ids() -> Vec<&'static str> {
-    registry().iter().map(|entry| entry.id).collect()
+    registry().iter().map(|entry| entry.id.as_ref()).collect()
 }
 
 #[must_use]
@@ -193,7 +193,12 @@ pub fn frontend_for_language(language: Language) -> Option<&'static dyn Frontend
 pub fn validate_registry() -> Vec<(String, SpecValidation)> {
     registry()
         .iter()
-        .map(|entry| (entry.id.to_owned(), validate_spec(entry.frontend.spec())))
+        .map(|entry| {
+            (
+                entry.id.as_ref().to_owned(),
+                validate_spec(entry.frontend.spec()),
+            )
+        })
         .collect()
 }
 

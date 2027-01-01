@@ -93,8 +93,8 @@ fn second_language_inherits_clean_and_recovered_document_fast_path() {
 static EXTERNAL_TINY: TinyFrontend = TinyFrontend;
 
 static INVALID_SPEC: LanguageSpec = LanguageSpec {
-    id: "",
-    name: "invalid",
+    id: std::borrow::Cow::Borrowed(""),
+    name: std::borrow::Cow::Borrowed("invalid"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -103,10 +103,10 @@ static INVALID_SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: 1,
     error_kind: 2,
-    node_kinds: &[],
-    fields: &[],
-    token_kinds: &[],
-    projection_cuts: &[],
+    node_kinds: std::borrow::Cow::Borrowed(&[]),
+    fields: std::borrow::Cow::Borrowed(&[]),
+    token_kinds: std::borrow::Cow::Borrowed(&[]),
+    projection_cuts: std::borrow::Cow::Borrowed(&[]),
     capabilities: Capabilities {
         full_syntax: false,
         surface_syntax: false,
@@ -116,7 +116,7 @@ static INVALID_SPEC: LanguageSpec = LanguageSpec {
         outline_projection: false,
         facts_projection: false,
     },
-    unsupported: &[],
+    unsupported: std::borrow::Cow::Borrowed(&[]),
 };
 
 struct InvalidExternalFrontend;
@@ -124,7 +124,7 @@ struct InvalidExternalFrontend;
 static INVALID_FRONTEND: InvalidExternalFrontend = InvalidExternalFrontend;
 
 impl Frontend for InvalidExternalFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         &INVALID_SPEC
     }
     fn tokenize(&self, _source: &str) -> LexedSource {

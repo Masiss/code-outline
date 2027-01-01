@@ -27,7 +27,7 @@ pub struct StressFrontend {
     grammar: Grammar,
     table: ParseTable,
     binding: GrammarSchemaBinding,
-    spec: &'static LanguageSpec,
+    spec: LanguageSpec,
     trivia_kind: u16,
     error_token_kind: u16,
 }
@@ -40,12 +40,12 @@ impl StressFrontend {
         let error_kind = 2;
         let mut node_kinds = vec![NodeKindSpec {
             id: error_kind,
-            name: "error",
+            name: std::borrow::Cow::Borrowed("error"),
         }];
         for (index, name) in grammar.nonterminals.iter().enumerate() {
             node_kinds.push(NodeKindSpec {
                 id: 10 + index as u16,
-                name: Box::leak(name.clone().into_boxed_str()),
+                name: std::borrow::Cow::Owned(name.clone()),
             });
         }
         let token_base = FIRST_CUSTOM_TOKEN;
@@ -55,7 +55,7 @@ impl StressFrontend {
             .enumerate()
             .map(|(index, name)| TokenKindSpec {
                 id: token_base + index as u16,
-                name: Box::leak(name.clone().into_boxed_str()),
+                name: std::borrow::Cow::Owned(name.clone()),
                 is_trivia: false,
             })
             .collect::<Vec<_>>();
@@ -65,27 +65,23 @@ impl StressFrontend {
         token_kinds.extend([
             TokenKindSpec {
                 id: trivia_kind,
-                name: "WHITESPACE",
+                name: std::borrow::Cow::Borrowed("WHITESPACE"),
                 is_trivia: true,
             },
             TokenKindSpec {
                 id: error_token_kind,
-                name: "ERROR_TOKEN",
+                name: std::borrow::Cow::Borrowed("ERROR_TOKEN"),
                 is_trivia: false,
             },
             TokenKindSpec {
                 id: missing_token_kind,
-                name: "MISSING_TOKEN",
+                name: std::borrow::Cow::Borrowed("MISSING_TOKEN"),
                 is_trivia: false,
             },
         ]);
-        let node_kinds = Box::leak(node_kinds.into_boxed_slice());
-        let token_kinds = Box::leak(token_kinds.into_boxed_slice());
-        let id = Box::leak(format!("stress-{}", grammar.name).into_boxed_str());
-        let name = Box::leak(format!("{} stress fixture", grammar.name).into_boxed_str());
-        let spec = Box::leak(Box::new(LanguageSpec {
-            id,
-            name,
+        let spec = LanguageSpec {
+            id: std::borrow::Cow::Owned(format!("stress-{}", grammar.name)),
+            name: std::borrow::Cow::Owned(format!("{} stress fixture", grammar.name)),
             schema_version: 1,
             grammar_schema_version: grammar.version,
             node_schema_version: 1,
@@ -94,17 +90,17 @@ impl StressFrontend {
             frontend_contract_version: 1,
             root_kind,
             error_kind,
-            node_kinds,
-            fields: &[],
-            token_kinds,
-            projection_cuts: &[],
+            node_kinds: std::borrow::Cow::Owned(node_kinds),
+            fields: std::borrow::Cow::Borrowed(&[]),
+            token_kinds: std::borrow::Cow::Owned(token_kinds),
+            projection_cuts: std::borrow::Cow::Borrowed(&[]),
             capabilities: Capabilities {
                 full_syntax: true,
                 incremental: true,
                 ..Capabilities::default()
             },
-            unsupported: &[],
-        }));
+            unsupported: std::borrow::Cow::Borrowed(&[]),
+        };
         let terminals = grammar
             .terminals
             .iter()
@@ -129,7 +125,7 @@ impl StressFrontend {
         let binding = GrammarSchemaBinding::bind_entry_with_flags(
             &grammar,
             &table,
-            spec,
+            &spec,
             root_kind,
             terminals,
             productions,
@@ -218,8 +214,8 @@ impl StressFrontend {
 }
 
 impl Frontend for StressFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        self.spec
+    fn spec(&self) -> &LanguageSpec {
+        &self.spec
     }
 
     fn reuse_boundary_safe(
@@ -366,7 +362,7 @@ impl Frontend for StressFrontend {
             Ok(input) => parse_bound_entry(
                 &self.table,
                 &self.binding,
-                self.spec,
+                &self.spec,
                 source,
                 &input,
                 budget,
@@ -380,7 +376,7 @@ impl Frontend for StressFrontend {
                         token,
                     })
                     .collect::<Vec<_>>();
-                recover_unmapped_entry(&self.binding, self.spec, &input, budget)?
+                recover_unmapped_entry(&self.binding, &self.spec, &input, budget)?
             }
         };
         Ok(ItemParse {

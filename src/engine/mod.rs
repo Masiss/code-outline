@@ -342,7 +342,7 @@ pub mod api {
             tree.validate_schema(spec).map_err(EngineError::Invariant)?;
             work.input_bytes = request.source.len() as u64;
             Ok(CoreParseResult {
-                language_id: spec.id,
+                language_id: spec.id.clone(),
                 plan: request.plan,
                 tree,
                 diagnostics,

@@ -46,7 +46,7 @@ pub trait GeneratedEntryAdapter: Send + Sync {
     fn artifacts_already_validated(&self) -> bool {
         false
     }
-    fn spec(&self) -> &'static LanguageSpec;
+    fn spec(&self) -> &LanguageSpec;
     /// Raw token index ending the top-level item starting at non-trivia `start`.
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize;
     /// Map an item raw-token slice 1:1 to bound input tokens. The slice contains

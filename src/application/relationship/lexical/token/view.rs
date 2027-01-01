@@ -213,7 +213,7 @@ impl<'a> BorrowedTokenView<'a> {
             return None;
         }
         let frontend = crate::engine::registry::frontend_for_language(language)?;
-        let specs = frontend.spec().token_kinds;
+        let specs = frontend.spec().token_kinds.as_ref();
         let max_id = specs
             .iter()
             .map(|spec| usize::from(spec.id))
@@ -225,7 +225,7 @@ impl<'a> BorrowedTokenView<'a> {
         let mut string_kind = vec![false; max_id];
         for spec in specs {
             let id = usize::from(spec.id);
-            let kind = match spec.name {
+            let kind = match spec.name.as_ref() {
                 "ident" | "keyword" => Some(TokenKind::Ident),
                 "number" => Some(TokenKind::Number),
                 "string" | "template" | "regex" | "jsx" | "char" | "rune" => {
@@ -238,7 +238,7 @@ impl<'a> BorrowedTokenView<'a> {
             if let Some(slot) = kind_map.get_mut(id) {
                 *slot = kind;
             }
-            if matches!(spec.name, "template" | "regex" | "jsx")
+            if matches!(spec.name.as_ref(), "template" | "regex" | "jsx")
                 && let Some(slot) = reject_embedded.get_mut(id)
             {
                 *slot = true;

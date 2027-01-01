@@ -54,7 +54,7 @@ impl IncrementalSession<'_> {
         work: WorkCounters,
     ) -> CoreParseResult {
         CoreParseResult {
-            language_id: self.frontend.spec().id,
+            language_id: self.frontend.spec().id.clone(),
             plan: self.plan,
             tree: self.tree.clone(),
             diagnostics: self.diagnostics.clone(),

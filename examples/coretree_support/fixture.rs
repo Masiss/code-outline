@@ -25,65 +25,65 @@ pub const GRAMMAR_SOURCE: &str = "grammar coretree_fx version 1 start root\n\
 const NODE_KINDS: &[NodeKindSpec] = &[
     NodeKindSpec {
         id: 1,
-        name: "root",
+        name: std::borrow::Cow::Borrowed("root"),
     },
     NodeKindSpec {
         id: 2,
-        name: "error",
+        name: std::borrow::Cow::Borrowed("error"),
     },
     NodeKindSpec {
         id: 3,
-        name: "binary",
+        name: std::borrow::Cow::Borrowed("binary"),
     },
     NodeKindSpec {
         id: 4,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
     },
     NodeKindSpec {
         id: 5,
-        name: "group",
+        name: std::borrow::Cow::Borrowed("group"),
     },
 ];
 const FIELDS: &[FieldSpec] = &[
     FieldSpec {
         id: 1,
-        name: "left",
+        name: std::borrow::Cow::Borrowed("left"),
     },
     FieldSpec {
         id: 2,
-        name: "right",
+        name: std::borrow::Cow::Borrowed("right"),
     },
 ];
 const TOKEN_KINDS: &[TokenKindSpec] = &[
     TokenKindSpec {
         id: 16,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: 17,
-        name: "plus",
+        name: std::borrow::Cow::Borrowed("plus"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: 18,
-        name: "lparen",
+        name: std::borrow::Cow::Borrowed("lparen"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: 19,
-        name: "rparen",
+        name: std::borrow::Cow::Borrowed("rparen"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: 20,
-        name: "whitespace",
+        name: std::borrow::Cow::Borrowed("whitespace"),
         is_trivia: true,
     },
 ];
 pub const SPEC: LanguageSpec = LanguageSpec {
-    id: "coretree_feasibility_fx",
-    name: "CoreTree feasibility fixture",
+    id: std::borrow::Cow::Borrowed("coretree_feasibility_fx"),
+    name: std::borrow::Cow::Borrowed("CoreTree feasibility fixture"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -92,10 +92,10 @@ pub const SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: 1,
     error_kind: 2,
-    node_kinds: NODE_KINDS,
-    fields: FIELDS,
-    token_kinds: TOKEN_KINDS,
-    projection_cuts: &[],
+    node_kinds: std::borrow::Cow::Borrowed(NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(TOKEN_KINDS),
+    projection_cuts: std::borrow::Cow::Borrowed(&[]),
     capabilities: Capabilities {
         full_syntax: false,
         surface_syntax: false,
@@ -105,7 +105,7 @@ pub const SPEC: LanguageSpec = LanguageSpec {
         outline_projection: false,
         facts_projection: false,
     },
-    unsupported: &[],
+    unsupported: std::borrow::Cow::Borrowed(&[]),
 };
 
 pub struct Fixture {

@@ -70,7 +70,7 @@ pub struct GrammarSchemaBinding {
     pub grammar_name: String,
     pub grammar_version: u32,
     pub grammar_digest: u64,
-    pub language_id: &'static str,
+    pub language_id: std::borrow::Cow<'static, str>,
     pub grammar_schema_version: u32,
     pub node_schema_version: u32,
     pub frontend_contract_version: u32,
@@ -95,8 +95,8 @@ pub struct GrammarSchemaBinding {
 impl GrammarSchemaBinding {
     /// Automatic-semicolon policy attached to this binding, if any.
     #[must_use]
-    pub const fn automatic_semicolon(&self) -> Option<AutomaticSemicolonSpec> {
-        self.automatic_semicolon
+    pub fn automatic_semicolon(&self) -> Option<&AutomaticSemicolonSpec> {
+        self.automatic_semicolon.as_ref()
     }
 
     /// Construct and validate a binding. Returns an error string for version,
@@ -341,7 +341,7 @@ impl GrammarSchemaBinding {
             grammar_name: grammar.name.to_owned(),
             grammar_version: grammar.version,
             grammar_digest: grammar.grammar_digest,
-            language_id: spec.id,
+            language_id: spec.id.clone(),
             grammar_schema_version: spec.grammar_schema_version,
             node_schema_version: spec.node_schema_version,
             frontend_contract_version: spec.frontend_contract_version,
@@ -446,26 +446,26 @@ impl GrammarSchemaBinding {
         mut self,
         policy: Option<AutomaticSemicolonSpec>,
     ) -> Result<Self, String> {
-        if let Some(policy) = policy {
+        if let Some(policy) = &policy {
             let declared = |terminal: TerminalId| self.terminal(terminal).is_some();
             if !declared(policy.terminal)
                 || policy
                     .restricted_after
                     .iter()
-                    .chain(policy.forbidden_after)
-                    .chain(policy.non_terminating_after)
-                    .chain(policy.restricted_before)
-                    .chain(policy.forbidden_before)
+                    .chain(policy.forbidden_after.iter())
+                    .chain(policy.non_terminating_after.iter())
+                    .chain(policy.restricted_before.iter())
+                    .chain(policy.forbidden_before.iter())
                     .any(|terminal| !declared(*terminal))
             {
                 return Err("automatic-semicolon policy references an unbound terminal".to_owned());
             }
             if [
-                policy.restricted_after,
-                policy.forbidden_after,
-                policy.non_terminating_after,
-                policy.restricted_before,
-                policy.forbidden_before,
+                &policy.restricted_after,
+                &policy.forbidden_after,
+                &policy.non_terminating_after,
+                &policy.restricted_before,
+                &policy.forbidden_before,
             ]
             .into_iter()
             .any(|terminals| terminals.contains(&policy.terminal))

@@ -213,8 +213,8 @@ impl GeneratedEntryAdapter for GeneratedJsEntryAdapter {
         Some(&self.artifacts.fused)
     }
 
-    fn spec(&self) -> &'static LanguageSpec {
-        self.artifacts.spec
+    fn spec(&self) -> &LanguageSpec {
+        &self.artifacts.spec
     }
 
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
@@ -253,8 +253,8 @@ impl GeneratedEntryAdapter for GeneratedJsEntryAdapter {
 }
 
 impl Frontend for GeneratedJsFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &artifacts().spec
     }
 
     fn guarantees_tree_invariants(&self) -> bool {
@@ -364,7 +364,7 @@ impl Frontend for GeneratedJsFrontend {
                         token,
                     })
                     .collect::<Vec<_>>();
-                recover_unmapped_entry(&artifacts.binding, artifacts.spec, &input, budget)?
+                recover_unmapped_entry(&artifacts.binding, &artifacts.spec, &input, budget)?
             }
         };
         outcome = finalize_outcome(plan, outcome)?;

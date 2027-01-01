@@ -12,7 +12,7 @@ use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::facts::declaration_facts_from_tree;
 use code_outline::engine::frontend::{ParsePlan, parse};
 use code_outline::engine::grammar::research::e1_models::{
-    RUST_GRAMMAR_SOURCE, RUST_PACKAGE_SOURCE,
+    JS_GRAMMAR_SOURCE, JS_PACKAGE_SOURCE, RUST_GRAMMAR_SOURCE, RUST_PACKAGE_SOURCE,
 };
 use code_outline::engine::package_loader::{
     PACKAGE_FORMAT_VERSION, PackageLoadLimits, PackageRegistry,
@@ -433,5 +433,55 @@ fn package_loader_fault_isolation_budgets_reload_and_policy_packages() {
     )
     .expect("updated package parse");
     assert_eq!(reparsed.status, ParseStatus::Complete);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn package_loader_owns_discovered_schema_and_policy_metadata() {
+    let root = temp_root("javascript-meta");
+    let package = JS_PACKAGE_SOURCE
+        .replace(
+            "package-id javascript-generated",
+            "package-id out-of-tree-js",
+        )
+        .replace(
+            "package-name JavaScript generated subset",
+            "package-name Out-of-tree JavaScript package",
+        );
+    write_package(
+        &root,
+        "js-policy",
+        "out-of-tree-js",
+        "Out-of-tree JavaScript package",
+        "javascript",
+        JS_GRAMMAR_SOURCE,
+        &package,
+        None,
+    );
+    let packages = PackageRegistry::discover(&root);
+    assert!(packages.errors().is_empty(), "{:?}", packages.errors());
+    let entry = packages.find("out-of-tree-js").expect("package entry");
+    assert!(matches!(entry.spec().id, std::borrow::Cow::Owned(_)));
+    assert_eq!(entry.spec().id, "out-of-tree-js");
+    assert_eq!(entry.spec().name, "Out-of-tree JavaScript package");
+    assert!(matches!(
+        entry.spec().node_kinds,
+        std::borrow::Cow::Owned(_)
+    ));
+    let generated = entry
+        .spec()
+        .node_kinds
+        .iter()
+        .find(|kind| kind.name == "generated_statements")
+        .expect("package-declared extra node kind");
+    assert!(matches!(generated.name, std::borrow::Cow::Owned(_)));
+    assert!(
+        entry
+            .spec()
+            .unsupported
+            .iter()
+            .any(|item| item == "generated_subset_grammar_only")
+    );
+    assert!(!entry.is_compiled(), "metadata discovery stays lazy");
     let _ = std::fs::remove_dir_all(root);
 }

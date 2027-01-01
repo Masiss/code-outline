@@ -62,87 +62,87 @@ const GRAMMAR_SOURCE: &str = "grammar tiny_calc version 1 start program\n\
 static NODE_KINDS: [NodeKindSpec; 7] = [
     NodeKindSpec {
         id: PROGRAM,
-        name: "TinyProgram",
+        name: std::borrow::Cow::Borrowed("TinyProgram"),
     },
     NodeKindSpec {
         id: STATEMENT,
-        name: "TinyStatement",
+        name: std::borrow::Cow::Borrowed("TinyStatement"),
     },
     NodeKindSpec {
         id: IDENTIFIER,
-        name: "TinyIdentifier",
+        name: std::borrow::Cow::Borrowed("TinyIdentifier"),
     },
     NodeKindSpec {
         id: NUMBER,
-        name: "TinyNumber",
+        name: std::borrow::Cow::Borrowed("TinyNumber"),
     },
     NodeKindSpec {
         id: BINARY,
-        name: "TinyBinary",
+        name: std::borrow::Cow::Borrowed("TinyBinary"),
     },
     NodeKindSpec {
         id: ERROR,
-        name: "TinyError",
+        name: std::borrow::Cow::Borrowed("TinyError"),
     },
     NodeKindSpec {
         id: TINY_STATEMENTS,
-        name: "TinyStatements",
+        name: std::borrow::Cow::Borrowed("TinyStatements"),
     },
 ];
 static FIELDS: [FieldSpec; 3] = [
     FieldSpec {
         id: FIELD_VALUE,
-        name: "value",
+        name: std::borrow::Cow::Borrowed("value"),
     },
     FieldSpec {
         id: FIELD_LEFT,
-        name: "left",
+        name: std::borrow::Cow::Borrowed("left"),
     },
     FieldSpec {
         id: FIELD_RIGHT,
-        name: "right",
+        name: std::borrow::Cow::Borrowed("right"),
     },
 ];
 static TOKEN_KINDS: [TokenKindSpec; 7] = [
     TokenKindSpec {
         id: TOK_IDENT,
-        name: "ident",
+        name: std::borrow::Cow::Borrowed("ident"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_NUMBER,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_PLUS,
-        name: "plus",
+        name: std::borrow::Cow::Borrowed("plus"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_SEMI,
-        name: "semi",
+        name: std::borrow::Cow::Borrowed("semi"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_WS,
-        name: "ws",
+        name: std::borrow::Cow::Borrowed("ws"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_COMMENT,
-        name: "comment",
+        name: std::borrow::Cow::Borrowed("comment"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_ERROR,
-        name: "bad",
+        name: std::borrow::Cow::Borrowed("bad"),
         is_trivia: false,
     },
 ];
 pub static SPEC: LanguageSpec = LanguageSpec {
-    id: "tiny-calc",
-    name: "TinyCalc",
+    id: std::borrow::Cow::Borrowed("tiny-calc"),
+    name: std::borrow::Cow::Borrowed("TinyCalc"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -151,10 +151,10 @@ pub static SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: PROGRAM,
     error_kind: ERROR,
-    node_kinds: &NODE_KINDS,
-    fields: &FIELDS,
-    token_kinds: &TOKEN_KINDS,
-    projection_cuts: &[],
+    node_kinds: std::borrow::Cow::Borrowed(&NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&TOKEN_KINDS),
+    projection_cuts: std::borrow::Cow::Borrowed(&[]),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: false,
@@ -164,7 +164,7 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         outline_projection: false,
         facts_projection: false,
     },
-    unsupported: &[],
+    unsupported: std::borrow::Cow::Borrowed(&[]),
 };
 
 struct Terminals {
@@ -433,7 +433,7 @@ fn unwrap_item_node(
 }
 
 impl Frontend for TinyFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         &SPEC
     }
 
@@ -478,7 +478,7 @@ impl Frontend for TinyFrontend {
 pub struct CanonicalTiny(pub TinyFrontend);
 
 impl Frontend for CanonicalTiny {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         &SPEC
     }
 

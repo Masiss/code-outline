@@ -26,7 +26,7 @@ pub use error::EngineError;
 /// Core services (source, budgets, tree, queries, incremental reuse, registry,
 /// verification) are shared and backend-neutral.
 pub trait Frontend: Send + Sync {
-    fn spec(&self) -> &'static LanguageSpec;
+    fn spec(&self) -> &LanguageSpec;
 
     /// Lossless tokenization covering the entire source.
     fn tokenize(&self, source: &str) -> LexedSource;
@@ -399,7 +399,7 @@ impl SourceSegment {
 /// Core parse result for new APIs. Legacy `ParseResult` is never retrofitted.
 #[derive(Clone, Debug)]
 pub struct CoreParseResult {
-    pub language_id: &'static str,
+    pub language_id: std::borrow::Cow<'static, str>,
     pub plan: ParsePlan,
     pub tree: CoreTree,
     pub diagnostics: Vec<CoreDiagnostic>,

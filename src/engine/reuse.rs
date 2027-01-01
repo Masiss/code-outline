@@ -24,7 +24,7 @@ pub enum ReuseUnitKind {
 /// following-token boundary) are inserted into [`ReuseCandidates`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReuseDescriptor {
-    pub language_id: &'static str,
+    pub language_id: std::borrow::Cow<'static, str>,
     pub plan: ParsePlan,
     pub unit: ReuseUnitKind,
     pub grammar_schema_version: u32,
@@ -41,7 +41,7 @@ pub struct ReuseDescriptor {
     /// Evidence that lexical mode/scanner state at entry is unchanged.
     pub entry_lexical_state: &'static str,
     /// Nonterminal/kind accepted by the entry continuation.
-    pub accepted_node_kind: &'static str,
+    pub accepted_node_kind: std::borrow::Cow<'static, str>,
     /// State after completing the reused node before the next item/statement.
     pub exit_state: &'static str,
     /// Included-range / embedding context under which the candidate was built.

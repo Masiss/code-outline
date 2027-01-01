@@ -19,17 +19,21 @@ static NODE_KINDS: [NodeKindSpec; 5] = [
 static FIELDS: [FieldSpec; 0] = [];
 
 static PROJECTION_CUTS: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
-    id: "svelte.embedded_body",
+    id: std::borrow::Cow::Borrowed("svelte.embedded_body"),
     kind: ProjectionCutKind::Defer,
-    observable_summary: "",
-    entry_context: "after a script/style open tag at embedded payload start",
-    exit_context: "before the matching close tag token",
-    failure_behavior: "mark embedded payload opaque in Surface/Outline with explicit region descriptor",
+    observable_summary: std::borrow::Cow::Borrowed(""),
+    entry_context: std::borrow::Cow::Borrowed(
+        "after a script/style open tag at embedded payload start",
+    ),
+    exit_context: std::borrow::Cow::Borrowed("before the matching close tag token"),
+    failure_behavior: std::borrow::Cow::Borrowed(
+        "mark embedded payload opaque in Surface/Outline with explicit region descriptor",
+    ),
 }];
 
 pub static SPEC: LanguageSpec = LanguageSpec {
-    id: "svelte",
-    name: "Svelte component",
+    id: std::borrow::Cow::Borrowed("svelte"),
+    name: std::borrow::Cow::Borrowed("Svelte component"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -38,10 +42,10 @@ pub static SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: SVELTE_DOCUMENT,
     error_kind: 2,
-    node_kinds: &NODE_KINDS,
-    fields: &FIELDS,
-    token_kinds: &TOKEN_KINDS,
-    projection_cuts: &PROJECTION_CUTS,
+    node_kinds: std::borrow::Cow::Borrowed(&NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&TOKEN_KINDS),
+    projection_cuts: std::borrow::Cow::Borrowed(&PROJECTION_CUTS),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: true,
@@ -51,9 +55,14 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &["embedded_script_languages_limited_to_javascript_and_typescript"],
+    unsupported: std::borrow::Cow::Borrowed(&[std::borrow::Cow::Borrowed(
+        "embedded_script_languages_limited_to_javascript_and_typescript",
+    )]),
 };
 
 const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {
-    NodeKindSpec { id, name }
+    NodeKindSpec {
+        id,
+        name: std::borrow::Cow::Borrowed(name),
+    }
 }

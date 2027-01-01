@@ -200,7 +200,7 @@ impl GeneratedExprFrontend {
 }
 
 impl Frontend for GeneratedExprFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         self.base.spec()
     }
 

@@ -38,8 +38,8 @@ static NODE_KINDS: [NodeKindSpec; 8] = [
 static FIELDS: [FieldSpec; 0] = [];
 
 pub(crate) static SPEC: LanguageSpec = LanguageSpec {
-    id: "css",
-    name: "CSS style region",
+    id: std::borrow::Cow::Borrowed("css"),
+    name: std::borrow::Cow::Borrowed("CSS style region"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -48,10 +48,10 @@ pub(crate) static SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: CSS_STYLESHEET,
     error_kind: CSS_ERROR,
-    node_kinds: &NODE_KINDS,
-    fields: &FIELDS,
-    token_kinds: &TOKEN_KINDS,
-    projection_cuts: &[],
+    node_kinds: std::borrow::Cow::Borrowed(&NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&TOKEN_KINDS),
+    projection_cuts: std::borrow::Cow::Borrowed(&[]),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: true,
@@ -61,14 +61,17 @@ pub(crate) static SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &[
-        "semantic_css_and_framework_compiler_completeness",
-        "indented_sass_syntax",
-    ],
+    unsupported: std::borrow::Cow::Borrowed(&[
+        std::borrow::Cow::Borrowed("semantic_css_and_framework_compiler_completeness"),
+        std::borrow::Cow::Borrowed("indented_sass_syntax"),
+    ]),
 };
 
 const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {
-    NodeKindSpec { id, name }
+    NodeKindSpec {
+        id,
+        name: std::borrow::Cow::Borrowed(name),
+    }
 }
 
 fn token_child(token: LosslessToken) -> GreenChild {
@@ -429,7 +432,7 @@ fn parse_sass_block(
 struct StyleFrontend;
 
 impl Frontend for StyleFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         &SPEC
     }
 

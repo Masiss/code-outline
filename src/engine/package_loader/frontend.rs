@@ -78,8 +78,8 @@ fn unwrap_item(
 }
 
 impl Frontend for PackageFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        self.artifacts.spec
+    fn spec(&self) -> &LanguageSpec {
+        &self.artifacts.spec
     }
 
     fn guarantees_tree_invariants(&self) -> bool {
@@ -169,7 +169,7 @@ impl Frontend for PackageFrontend {
                     .collect::<Vec<_>>();
                 recover_unmapped_entry(
                     &self.artifacts.binding,
-                    self.artifacts.spec,
+                    &self.artifacts.spec,
                     &unmapped,
                     budget,
                 )?

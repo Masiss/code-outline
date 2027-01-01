@@ -31,7 +31,7 @@ pub struct GeneratedJsSubsetFrontend {
     grammar: Grammar,
     table: ParseTable,
     binding: GrammarSchemaBinding,
-    spec: &'static LanguageSpec,
+    spec: LanguageSpec,
 }
 
 #[derive(Clone)]
@@ -39,7 +39,7 @@ pub struct GeneratedJsEntryAdapter {
     grammar: Grammar,
     table: ParseTable,
     binding: GrammarSchemaBinding,
-    spec: &'static LanguageSpec,
+    spec: LanguageSpec,
 }
 
 impl GeneratedEntryAdapter for GeneratedJsEntryAdapter {
@@ -51,8 +51,8 @@ impl GeneratedEntryAdapter for GeneratedJsEntryAdapter {
         &self.binding
     }
 
-    fn spec(&self) -> &'static LanguageSpec {
-        self.spec
+    fn spec(&self) -> &LanguageSpec {
+        &self.spec
     }
 
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
@@ -81,7 +81,7 @@ impl GeneratedJsSubsetFrontend {
         let error_kind = 2;
         let mut node_kinds = vec![NodeKindSpec {
             id: error_kind,
-            name: "error",
+            name: std::borrow::Cow::Borrowed("error"),
         }];
         node_kinds.extend(
             grammar
@@ -90,25 +90,25 @@ impl GeneratedJsSubsetFrontend {
                 .enumerate()
                 .map(|(index, name)| NodeKindSpec {
                     id: 10 + index as u16,
-                    name: Box::leak(name.clone().into_boxed_str()),
+                    name: std::borrow::Cow::Owned(name.clone()),
                 }),
         );
         let mut token_kinds = js::frontend().spec().token_kinds.to_vec();
         token_kinds.extend([
             TokenKindSpec {
                 id: TOKEN_ERROR,
-                name: "error",
+                name: std::borrow::Cow::Borrowed("error"),
                 is_trivia: false,
             },
             TokenKindSpec {
                 id: TOKEN_MISSING,
-                name: "missing",
+                name: std::borrow::Cow::Borrowed("missing"),
                 is_trivia: false,
             },
         ]);
-        let spec = Box::leak(Box::new(LanguageSpec {
-            id: Box::leak(format!("generated-{}", grammar.name).into_boxed_str()),
-            name: "Generated JavaScript grammar test frontend",
+        let spec = LanguageSpec {
+            id: std::borrow::Cow::Owned(format!("generated-{}", grammar.name)),
+            name: std::borrow::Cow::Borrowed("Generated JavaScript grammar test frontend"),
             schema_version: 1,
             grammar_schema_version: grammar.version,
             node_schema_version: 1,
@@ -117,17 +117,17 @@ impl GeneratedJsSubsetFrontend {
             frontend_contract_version: 1,
             root_kind,
             error_kind,
-            node_kinds: Box::leak(node_kinds.into_boxed_slice()),
-            fields: &[],
-            token_kinds: Box::leak(token_kinds.into_boxed_slice()),
-            projection_cuts: &[],
+            node_kinds: std::borrow::Cow::Owned(node_kinds),
+            fields: std::borrow::Cow::Borrowed(&[]),
+            token_kinds: std::borrow::Cow::Owned(token_kinds),
+            projection_cuts: std::borrow::Cow::Borrowed(&[]),
             capabilities: Capabilities {
                 full_syntax: true,
                 incremental: true,
                 ..Capabilities::default()
             },
-            unsupported: &[],
-        }));
+            unsupported: std::borrow::Cow::Borrowed(&[]),
+        };
         let terminals = grammar
             .terminals
             .iter()
@@ -149,7 +149,7 @@ impl GeneratedJsSubsetFrontend {
         let binding = GrammarSchemaBinding::bind_entry_with_flags(
             &grammar,
             &table,
-            spec,
+            &spec,
             root_kind,
             terminals,
             productions,
@@ -193,7 +193,7 @@ impl GeneratedJsSubsetFrontend {
         parse_bound_entry_profiled(
             &self.table,
             &self.binding,
-            self.spec,
+            &self.spec,
             source,
             input,
             budget,
@@ -227,8 +227,8 @@ impl GeneratedJsSubsetFrontend {
 }
 
 impl Frontend for GeneratedJsSubsetFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        self.spec
+    fn spec(&self) -> &LanguageSpec {
+        &self.spec
     }
 
     fn tokenize(&self, source: &str) -> LexedSource {
@@ -280,7 +280,7 @@ impl Frontend for GeneratedJsSubsetFrontend {
             grammar: self.grammar.clone(),
             table: self.table.clone(),
             binding: self.binding.clone(),
-            spec: self.spec,
+            spec: self.spec.clone(),
         });
         Some(Box::new(GeneratedEntrySessionState::new(adapter)))
     }
@@ -299,7 +299,7 @@ impl Frontend for GeneratedJsSubsetFrontend {
             Ok(input) => parse_bound_entry(
                 &self.table,
                 &self.binding,
-                self.spec,
+                &self.spec,
                 source,
                 &input,
                 budget,
@@ -313,7 +313,7 @@ impl Frontend for GeneratedJsSubsetFrontend {
                         token,
                     })
                     .collect::<Vec<_>>();
-                recover_unmapped_entry(&self.binding, self.spec, &input, budget)?
+                recover_unmapped_entry(&self.binding, &self.spec, &input, budget)?
             }
         };
         Ok(ItemParse {

@@ -164,7 +164,7 @@ impl ReuseCollector<'_> {
         let candidate = ReuseCandidate {
             node: Arc::clone(node),
             descriptor: ReuseDescriptor {
-                language_id: spec.id,
+                language_id: spec.id.clone(),
                 plan: self.plan,
                 unit,
                 grammar_schema_version: spec.grammar_schema_version,
@@ -182,7 +182,10 @@ impl ReuseCollector<'_> {
                 } else {
                     "leaf_token_sequence_verified"
                 },
-                accepted_node_kind: spec.node_name(node.kind).unwrap_or("unknown"),
+                accepted_node_kind: spec
+                    .node_name(node.kind)
+                    .map(|name| std::borrow::Cow::Owned(name.to_owned()))
+                    .unwrap_or(std::borrow::Cow::Borrowed("unknown")),
                 exit_state: match unit {
                     ReuseUnitKind::TopItem => "completed_module_item",
                     ReuseUnitKind::Statement => "completed_statement",
@@ -441,7 +444,7 @@ impl super::IncrementalSession<'_> {
             }
         };
         let result = CoreParseResult {
-            language_id: self.frontend.spec().id,
+            language_id: self.frontend.spec().id.clone(),
             plan: self.plan,
             tree,
             diagnostics: self.diagnostics.clone(),

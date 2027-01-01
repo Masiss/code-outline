@@ -45,7 +45,8 @@ fn production_generated_frontend_registers_production_schema_and_generated_table
         find("javascript").is_some(),
         "default JS remains registered"
     );
-    let ids = FrontendRegistry::builtins().ids();
+    let registry = FrontendRegistry::builtins();
+    let ids = registry.ids();
     assert!(ids.contains(&"javascript-generated"));
     assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
     assert!(validate_registry().iter().all(|(_, v)| v.is_ok()));
@@ -67,15 +68,15 @@ fn production_generated_frontend_registers_production_schema_and_generated_table
     assert!(spec.capabilities.surface_syntax);
     assert!(spec.capabilities.outline_projection);
     assert!(spec.capabilities.incremental);
-    for kind in production.node_kinds {
-        assert_eq!(spec.node_name(kind.id), Some(kind.name));
+    for kind in production.node_kinds.iter() {
+        assert_eq!(spec.node_name(kind.id), Some(kind.name.as_ref()));
     }
     assert_eq!(
         generated.tokenize("let a = 1;").tokens,
         js::frontend().tokenize("let a = 1;").tokens
     );
 
-    let generated_frontend = generated::frontend().spec().id;
+    let generated_frontend = generated::frontend().spec().id.clone();
     assert_eq!(generated_frontend, "javascript-generated");
     let generated_impl = generated::GeneratedJsFrontend::new();
     assert_eq!(

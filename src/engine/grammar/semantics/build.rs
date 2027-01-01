@@ -436,12 +436,12 @@ pub(crate) struct GeneratedArtifacts {
     pub(crate) table: ParseTable,
     pub(crate) fused: FusedSemanticTables,
     pub(crate) binding: GrammarSchemaBinding,
-    pub(crate) spec: &'static LanguageSpec,
+    pub(crate) spec: LanguageSpec,
 }
 
 impl GeneratedArtifacts {
     pub(crate) fn validated_entry(&self) -> ValidatedEntry<'_> {
-        ValidatedEntry::trusted(&self.table, &self.binding, self.spec)
+        ValidatedEntry::trusted(&self.table, &self.binding, &self.spec)
     }
 
     pub(crate) fn node_kind(&self, name: &str) -> crate::engine::schema::NodeKindId {
@@ -457,14 +457,14 @@ impl GeneratedArtifacts {
 /// Build and validate immutable generated-language artifacts once from a
 /// resolved language package emitted by `grammar_codegen`.
 pub(crate) fn build_package_artifacts(
-    base_spec: &'static LanguageSpec,
+    base_spec: &LanguageSpec,
     grammar: &GrammarMetadata<'_>,
     table: ParseTable,
     package: &impl PackageView,
     automatic_semicolon: Option<crate::engine::grammar::package::AutomaticSemicolonSpec>,
 ) -> GeneratedArtifacts {
     let spec = build_package_spec(base_spec, package);
-    crate::engine::schema::validate_spec(spec)
+    crate::engine::schema::validate_spec(&spec)
         .into_result()
         .expect("generated package schema must validate");
     let terminal_ids = terminal_ids(grammar);
@@ -516,7 +516,7 @@ pub(crate) fn build_package_artifacts(
     let mut binding = GrammarSchemaBinding::bind_entry_with_metadata(
         grammar,
         &table,
-        spec,
+        &spec,
         package.entry_kind(),
         terminals,
         productions,
@@ -545,7 +545,7 @@ pub(crate) fn build_package_artifacts(
     binding = binding
         .with_automatic_semicolon(automatic_semicolon)
         .expect("generated package ASI policy binds declared grammar terminals");
-    validate_entry_binding(&table, &binding, spec)
+    validate_entry_binding(&table, &binding, &spec)
         .expect("generated artifact binding must validate against its table/schema");
     GeneratedArtifacts {
         terminal_ids,

@@ -401,7 +401,7 @@ fn main() {
             .is_some_and(|(_, advertised)| *advertised);
         let legacy_text = legacy_evidence(case, legacy_support);
         let chosen = frontend_for_language(case.language)
-            .map_or("none".to_owned(), |fe| fe.spec().id.to_owned());
+            .map_or("none".to_owned(), |fe| fe.spec().id.as_ref().to_owned());
         for (index, (id, gate)) in case.frontends.iter().enumerate() {
             let Some(frontend) = find(id) else {
                 println!(

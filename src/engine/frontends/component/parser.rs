@@ -236,7 +236,7 @@ pub(crate) fn parse_component_item(
 }
 
 impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
-    fn spec(&self) -> &'static crate::engine::schema::LanguageSpec {
+    fn spec(&self) -> &crate::engine::schema::LanguageSpec {
         K::SPEC
     }
 

@@ -56,7 +56,7 @@ fn reuse_in_node<L: SimpleGeneratedLanguage>(
     delta: i64,
     budget: &mut ParseBudget,
 ) -> Option<(Arc<GreenNode>, u32)> {
-    let spec = L::artifacts().spec;
+    let spec = &L::artifacts().spec;
     let mut offset = base;
     for (index, child) in node.children.as_slice().iter().enumerate() {
         match child {
@@ -172,7 +172,7 @@ fn reparse_member<L: SimpleGeneratedLanguage>(
     let node = if let Some(language) = L::structural_language() {
         super::structural::transform_tree(
             source,
-            L::artifacts().spec,
+            &L::artifacts().spec,
             payload,
             member_start,
             language,

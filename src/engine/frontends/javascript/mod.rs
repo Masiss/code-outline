@@ -139,420 +139,430 @@ pub const TOK_WHITESPACE: TokenKindId = 25;
 static JS_NODE_KINDS: [NodeKindSpec; 62] = [
     NodeKindSpec {
         id: PROGRAM,
-        name: "program",
+        name: std::borrow::Cow::Borrowed("program"),
     },
     NodeKindSpec {
         id: ERROR,
-        name: "error",
+        name: std::borrow::Cow::Borrowed("error"),
     },
     NodeKindSpec {
         id: IDENTIFIER,
-        name: "identifier",
+        name: std::borrow::Cow::Borrowed("identifier"),
     },
     NodeKindSpec {
         id: FUNCTION_DECLARATION,
-        name: "function_declaration",
+        name: std::borrow::Cow::Borrowed("function_declaration"),
     },
     NodeKindSpec {
         id: CLASS_DECLARATION,
-        name: "class_declaration",
+        name: std::borrow::Cow::Borrowed("class_declaration"),
     },
     NodeKindSpec {
         id: METHOD_DEFINITION,
-        name: "method_definition",
+        name: std::borrow::Cow::Borrowed("method_definition"),
     },
     NodeKindSpec {
         id: VARIABLE_DECLARATION,
-        name: "variable_declaration",
+        name: std::borrow::Cow::Borrowed("variable_declaration"),
     },
     NodeKindSpec {
         id: VARIABLE_DECLARATOR,
-        name: "variable_declarator",
+        name: std::borrow::Cow::Borrowed("variable_declarator"),
     },
     NodeKindSpec {
         id: IMPORT_STATEMENT,
-        name: "import_statement",
+        name: std::borrow::Cow::Borrowed("import_statement"),
     },
     NodeKindSpec {
         id: EXPORT_STATEMENT,
-        name: "export_statement",
+        name: std::borrow::Cow::Borrowed("export_statement"),
     },
     NodeKindSpec {
         id: EXPRESSION_STATEMENT,
-        name: "expression_statement",
+        name: std::borrow::Cow::Borrowed("expression_statement"),
     },
     NodeKindSpec {
         id: STATEMENT_BLOCK,
-        name: "statement_block",
+        name: std::borrow::Cow::Borrowed("statement_block"),
     },
     NodeKindSpec {
         id: FORMAL_PARAMETERS,
-        name: "formal_parameters",
+        name: std::borrow::Cow::Borrowed("formal_parameters"),
     },
     NodeKindSpec {
         id: RETURN_STATEMENT,
-        name: "return_statement",
+        name: std::borrow::Cow::Borrowed("return_statement"),
     },
     NodeKindSpec {
         id: THROW_STATEMENT,
-        name: "throw_statement",
+        name: std::borrow::Cow::Borrowed("throw_statement"),
     },
     NodeKindSpec {
         id: IF_STATEMENT,
-        name: "if_statement",
+        name: std::borrow::Cow::Borrowed("if_statement"),
     },
     NodeKindSpec {
         id: FOR_STATEMENT,
-        name: "for_statement",
+        name: std::borrow::Cow::Borrowed("for_statement"),
     },
     NodeKindSpec {
         id: WHILE_STATEMENT,
-        name: "while_statement",
+        name: std::borrow::Cow::Borrowed("while_statement"),
     },
     NodeKindSpec {
         id: SWITCH_STATEMENT,
-        name: "switch_statement",
+        name: std::borrow::Cow::Borrowed("switch_statement"),
     },
     NodeKindSpec {
         id: TRY_STATEMENT,
-        name: "try_statement",
+        name: std::borrow::Cow::Borrowed("try_statement"),
     },
     NodeKindSpec {
         id: CALL_EXPRESSION,
-        name: "call_expression",
+        name: std::borrow::Cow::Borrowed("call_expression"),
     },
     NodeKindSpec {
         id: MEMBER_EXPRESSION,
-        name: "member_expression",
+        name: std::borrow::Cow::Borrowed("member_expression"),
     },
     NodeKindSpec {
         id: BINARY_EXPRESSION,
-        name: "binary_expression",
+        name: std::borrow::Cow::Borrowed("binary_expression"),
     },
     NodeKindSpec {
         id: UNARY_EXPRESSION,
-        name: "unary_expression",
+        name: std::borrow::Cow::Borrowed("unary_expression"),
     },
     NodeKindSpec {
         id: ASSIGNMENT_EXPRESSION,
-        name: "assignment_expression",
+        name: std::borrow::Cow::Borrowed("assignment_expression"),
     },
     NodeKindSpec {
         id: ARROW_FUNCTION,
-        name: "arrow_function",
+        name: std::borrow::Cow::Borrowed("arrow_function"),
     },
     NodeKindSpec {
         id: OBJECT,
-        name: "object",
+        name: std::borrow::Cow::Borrowed("object"),
     },
     NodeKindSpec {
         id: ARRAY,
-        name: "array",
+        name: std::borrow::Cow::Borrowed("array"),
     },
     NodeKindSpec {
         id: PARENTHESIZED_EXPRESSION,
-        name: "parenthesized_expression",
+        name: std::borrow::Cow::Borrowed("parenthesized_expression"),
     },
     NodeKindSpec {
         id: STRING,
-        name: "string",
+        name: std::borrow::Cow::Borrowed("string"),
     },
     NodeKindSpec {
         id: NUMBER,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
     },
     NodeKindSpec {
         id: CLASS_BODY,
-        name: "class_body",
+        name: std::borrow::Cow::Borrowed("class_body"),
     },
     NodeKindSpec {
         id: FIELD_DEFINITION,
-        name: "field_definition",
+        name: std::borrow::Cow::Borrowed("field_definition"),
     },
     NodeKindSpec {
         id: INTERFACE_DECLARATION,
-        name: "interface_declaration",
+        name: std::borrow::Cow::Borrowed("interface_declaration"),
     },
     NodeKindSpec {
         id: TYPE_ALIAS_DECLARATION,
-        name: "type_alias_declaration",
+        name: std::borrow::Cow::Borrowed("type_alias_declaration"),
     },
     NodeKindSpec {
         id: ENUM_DECLARATION,
-        name: "enum_declaration",
+        name: std::borrow::Cow::Borrowed("enum_declaration"),
     },
     NodeKindSpec {
         id: NAMESPACE_DECLARATION,
-        name: "namespace_declaration",
+        name: std::borrow::Cow::Borrowed("namespace_declaration"),
     },
     NodeKindSpec {
         id: JSX_ELEMENT,
-        name: "jsx_element",
+        name: std::borrow::Cow::Borrowed("jsx_element"),
     },
     NodeKindSpec {
         id: TEMPLATE_LITERAL,
-        name: "template_literal",
+        name: std::borrow::Cow::Borrowed("template_literal"),
     },
     NodeKindSpec {
         id: REGEX,
-        name: "regex",
+        name: std::borrow::Cow::Borrowed("regex"),
     },
     NodeKindSpec {
         id: OBJECT_PATTERN,
-        name: "object_pattern",
+        name: std::borrow::Cow::Borrowed("object_pattern"),
     },
     NodeKindSpec {
         id: ARRAY_PATTERN,
-        name: "array_pattern",
+        name: std::borrow::Cow::Borrowed("array_pattern"),
     },
     NodeKindSpec {
         id: SUBSCRIPT_EXPRESSION,
-        name: "subscript_expression",
+        name: std::borrow::Cow::Borrowed("subscript_expression"),
     },
     NodeKindSpec {
         id: CONDITIONAL_EXPRESSION,
-        name: "conditional_expression",
+        name: std::borrow::Cow::Borrowed("conditional_expression"),
     },
     NodeKindSpec {
         id: UPDATE_EXPRESSION,
-        name: "update_expression",
+        name: std::borrow::Cow::Borrowed("update_expression"),
     },
     NodeKindSpec {
         id: FUNCTION_EXPRESSION,
-        name: "function_expression",
+        name: std::borrow::Cow::Borrowed("function_expression"),
     },
     NodeKindSpec {
         id: CLASS_EXPRESSION,
-        name: "class_expression",
+        name: std::borrow::Cow::Borrowed("class_expression"),
     },
     NodeKindSpec {
         id: SPREAD_ELEMENT,
-        name: "spread_element",
+        name: std::borrow::Cow::Borrowed("spread_element"),
     },
     NodeKindSpec {
         id: PROPERTY,
-        name: "property",
+        name: std::borrow::Cow::Borrowed("property"),
     },
     NodeKindSpec {
         id: ARGUMENTS,
-        name: "arguments",
+        name: std::borrow::Cow::Borrowed("arguments"),
     },
     NodeKindSpec {
         id: FOR_HEADER,
-        name: "for_header",
+        name: std::borrow::Cow::Borrowed("for_header"),
     },
     NodeKindSpec {
         id: DECORATOR,
-        name: "decorator",
+        name: std::borrow::Cow::Borrowed("decorator"),
     },
     NodeKindSpec {
         id: LITERAL,
-        name: "literal",
+        name: std::borrow::Cow::Borrowed("literal"),
     },
     NodeKindSpec {
         id: TYPE_ANNOTATION,
-        name: "type_annotation",
+        name: std::borrow::Cow::Borrowed("type_annotation"),
     },
     NodeKindSpec {
         id: TYPE_PARAMETERS,
-        name: "type_parameters",
+        name: std::borrow::Cow::Borrowed("type_parameters"),
     },
     NodeKindSpec {
         id: DO_STATEMENT,
-        name: "do_statement",
+        name: std::borrow::Cow::Borrowed("do_statement"),
     },
     NodeKindSpec {
         id: LABELED_STATEMENT,
-        name: "labeled_statement",
+        name: std::borrow::Cow::Borrowed("labeled_statement"),
     },
     NodeKindSpec {
         id: NEW_EXPRESSION,
-        name: "new_expression",
+        name: std::borrow::Cow::Borrowed("new_expression"),
     },
     NodeKindSpec {
         id: DECORATED_DECLARATION,
-        name: "decorated_declaration",
+        name: std::borrow::Cow::Borrowed("decorated_declaration"),
     },
     NodeKindSpec {
         id: OPAQUE_REGION,
-        name: "opaque_region",
+        name: std::borrow::Cow::Borrowed("opaque_region"),
     },
     NodeKindSpec {
         id: YIELD_EXPRESSION,
-        name: "yield_expression",
+        name: std::borrow::Cow::Borrowed("yield_expression"),
     },
     NodeKindSpec {
         id: TYPE_LITERAL,
-        name: "type_literal",
+        name: std::borrow::Cow::Borrowed("type_literal"),
     },
 ];
 
 static JS_FIELDS: [FieldSpec; 22] = [
     FieldSpec {
         id: FIELD_NAME,
-        name: "name",
+        name: std::borrow::Cow::Borrowed("name"),
     },
     FieldSpec {
         id: FIELD_BODY,
-        name: "body",
+        name: std::borrow::Cow::Borrowed("body"),
     },
     FieldSpec {
         id: FIELD_PARAMETERS,
-        name: "parameters",
+        name: std::borrow::Cow::Borrowed("parameters"),
     },
     FieldSpec {
         id: FIELD_CALLEE,
-        name: "callee",
+        name: std::borrow::Cow::Borrowed("callee"),
     },
     FieldSpec {
         id: FIELD_PROPERTY,
-        name: "property",
+        name: std::borrow::Cow::Borrowed("property"),
     },
     FieldSpec {
         id: FIELD_LEFT,
-        name: "left",
+        name: std::borrow::Cow::Borrowed("left"),
     },
     FieldSpec {
         id: FIELD_RIGHT,
-        name: "right",
+        name: std::borrow::Cow::Borrowed("right"),
     },
     FieldSpec {
         id: FIELD_OPERATOR,
-        name: "operator",
+        name: std::borrow::Cow::Borrowed("operator"),
     },
     FieldSpec {
         id: FIELD_OBJECT,
-        name: "object",
+        name: std::borrow::Cow::Borrowed("object"),
     },
     FieldSpec {
         id: FIELD_ARGUMENTS,
-        name: "arguments",
+        name: std::borrow::Cow::Borrowed("arguments"),
     },
     FieldSpec {
         id: FIELD_VALUE,
-        name: "value",
+        name: std::borrow::Cow::Borrowed("value"),
     },
     FieldSpec {
         id: FIELD_SOURCE,
-        name: "source",
+        name: std::borrow::Cow::Borrowed("source"),
     },
     FieldSpec {
         id: FIELD_CONDITION,
-        name: "condition",
+        name: std::borrow::Cow::Borrowed("condition"),
     },
     FieldSpec {
         id: FIELD_CONSEQUENT,
-        name: "consequent",
+        name: std::borrow::Cow::Borrowed("consequent"),
     },
     FieldSpec {
         id: FIELD_ALTERNATIVE,
-        name: "alternative",
+        name: std::borrow::Cow::Borrowed("alternative"),
     },
     FieldSpec {
         id: FIELD_SUPERCLASS,
-        name: "superclass",
+        name: std::borrow::Cow::Borrowed("superclass"),
     },
     FieldSpec {
         id: FIELD_DECORATOR,
-        name: "decorator",
+        name: std::borrow::Cow::Borrowed("decorator"),
     },
     FieldSpec {
         id: FIELD_INDEX,
-        name: "index",
+        name: std::borrow::Cow::Borrowed("index"),
     },
     FieldSpec {
         id: FIELD_KEY,
-        name: "key",
+        name: std::borrow::Cow::Borrowed("key"),
     },
     FieldSpec {
         id: FIELD_TYPE,
-        name: "type",
+        name: std::borrow::Cow::Borrowed("type"),
     },
     FieldSpec {
         id: FIELD_HANDLER,
-        name: "handler",
+        name: std::borrow::Cow::Borrowed("handler"),
     },
     FieldSpec {
         id: FIELD_FINALIZER,
-        name: "finalizer",
+        name: std::borrow::Cow::Borrowed("finalizer"),
     },
 ];
 
 static JS_TOKENS: [TokenKindSpec; 10] = [
     TokenKindSpec {
         id: TOK_IDENT,
-        name: "ident",
+        name: std::borrow::Cow::Borrowed("ident"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_NUMBER,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_STRING,
-        name: "string",
+        name: std::borrow::Cow::Borrowed("string"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_TEMPLATE,
-        name: "template",
+        name: std::borrow::Cow::Borrowed("template"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_REGEX,
-        name: "regex",
+        name: std::borrow::Cow::Borrowed("regex"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_JSX,
-        name: "jsx",
+        name: std::borrow::Cow::Borrowed("jsx"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_PUNCT,
-        name: "punct",
+        name: std::borrow::Cow::Borrowed("punct"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_COMMENT,
-        name: "comment",
+        name: std::borrow::Cow::Borrowed("comment"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_DOC_COMMENT,
-        name: "doc_comment",
+        name: std::borrow::Cow::Borrowed("doc_comment"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_WHITESPACE,
-        name: "whitespace",
+        name: std::borrow::Cow::Borrowed("whitespace"),
         is_trivia: true,
     },
 ];
 
 static JS_PROJECTION_CUTS: [ProjectionCutSpec; 2] = [
     ProjectionCutSpec {
-        id: "js.function_body",
+        id: std::borrow::Cow::Borrowed("js.function_body"),
         kind: ProjectionCutKind::Defer,
-        observable_summary: "",
-        entry_context: "after function/method signature at opening brace",
-        exit_context: "matching closing brace token consumed; opaque region",
-        failure_behavior: "widen to full syntax when delimiter recovery is uncertain",
+        observable_summary: std::borrow::Cow::Borrowed(""),
+        entry_context: std::borrow::Cow::Borrowed(
+            "after function/method signature at opening brace",
+        ),
+        exit_context: std::borrow::Cow::Borrowed(
+            "matching closing brace token consumed; opaque region",
+        ),
+        failure_behavior: std::borrow::Cow::Borrowed(
+            "widen to full syntax when delimiter recovery is uncertain",
+        ),
     },
     ProjectionCutSpec {
-        id: "js.class_body",
+        id: std::borrow::Cow::Borrowed("js.class_body"),
         kind: ProjectionCutKind::DescendSelective,
-        observable_summary: "class members and signatures recognized; method bodies opaque",
-        entry_context: "after class heritage clause at opening brace",
-        exit_context: "matching closing brace token consumed",
-        failure_behavior: "widen to full syntax parse for the enclosing item",
+        observable_summary: std::borrow::Cow::Borrowed(
+            "class members and signatures recognized; method bodies opaque",
+        ),
+        entry_context: std::borrow::Cow::Borrowed("after class heritage clause at opening brace"),
+        exit_context: std::borrow::Cow::Borrowed("matching closing brace token consumed"),
+        failure_behavior: std::borrow::Cow::Borrowed(
+            "widen to full syntax parse for the enclosing item",
+        ),
     },
 ];
 
 static JS_SPEC: LanguageSpec = LanguageSpec {
-    id: "javascript",
-    name: "JavaScript",
+    id: std::borrow::Cow::Borrowed("javascript"),
+    name: std::borrow::Cow::Borrowed("JavaScript"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 2,
@@ -561,10 +571,10 @@ static JS_SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: PROGRAM,
     error_kind: ERROR,
-    node_kinds: &JS_NODE_KINDS,
-    fields: &JS_FIELDS,
-    token_kinds: &JS_TOKENS,
-    projection_cuts: &JS_PROJECTION_CUTS,
+    node_kinds: std::borrow::Cow::Borrowed(&JS_NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&JS_FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&JS_TOKENS),
+    projection_cuts: std::borrow::Cow::Borrowed(&JS_PROJECTION_CUTS),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: true,
@@ -574,16 +584,16 @@ static JS_SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &[
-        "jsx_internal_syntax",
-        "template_component_syntax",
-        "full_ts_type_system",
-    ],
+    unsupported: std::borrow::Cow::Borrowed(&[
+        std::borrow::Cow::Borrowed("jsx_internal_syntax"),
+        std::borrow::Cow::Borrowed("template_component_syntax"),
+        std::borrow::Cow::Borrowed("full_ts_type_system"),
+    ]),
 };
 
 static TS_SPEC: LanguageSpec = LanguageSpec {
-    id: "typescript",
-    name: "TypeScript",
+    id: std::borrow::Cow::Borrowed("typescript"),
+    name: std::borrow::Cow::Borrowed("TypeScript"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 2,
@@ -592,10 +602,10 @@ static TS_SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: PROGRAM,
     error_kind: ERROR,
-    node_kinds: &JS_NODE_KINDS,
-    fields: &JS_FIELDS,
-    token_kinds: &JS_TOKENS,
-    projection_cuts: &JS_PROJECTION_CUTS,
+    node_kinds: std::borrow::Cow::Borrowed(&JS_NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&JS_FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&JS_TOKENS),
+    projection_cuts: std::borrow::Cow::Borrowed(&JS_PROJECTION_CUTS),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: true,
@@ -605,11 +615,11 @@ static TS_SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &[
-        "jsx_internal_syntax",
-        "template_component_syntax",
-        "full_ts_type_system",
-    ],
+    unsupported: std::borrow::Cow::Borrowed(&[
+        std::borrow::Cow::Borrowed("jsx_internal_syntax"),
+        std::borrow::Cow::Borrowed("template_component_syntax"),
+        std::borrow::Cow::Borrowed("full_ts_type_system"),
+    ]),
 };
 
 pub struct JsFrontend {

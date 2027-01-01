@@ -1,6 +1,7 @@
 //! Versioned language specification: syntax schema, capabilities, projection
 //! cut contracts, and validation for the Phase 12 core engine.
 
+use std::borrow::Cow;
 use std::fmt;
 
 pub type NodeKindId = u16;
@@ -108,22 +109,22 @@ impl std::ops::BitOrAssign for TokenFlags {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NodeKindSpec {
     pub id: NodeKindId,
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FieldSpec {
     pub id: FieldId,
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TokenKindSpec {
     pub id: TokenKindId,
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub is_trivia: bool,
 }
 
@@ -139,19 +140,19 @@ pub enum ProjectionCutKind {
     Unsupported,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProjectionCutSpec {
     /// Stable language-local cut identifier (production/occurrence).
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     pub kind: ProjectionCutKind,
     /// Observable classification/summary values required from this cut.
-    pub observable_summary: &'static str,
+    pub observable_summary: Cow<'static, str>,
     /// Required entry lexical/parser context.
-    pub entry_context: &'static str,
+    pub entry_context: Cow<'static, str>,
     /// Required exit lexical/parser context or boundary expectation.
-    pub exit_context: &'static str,
+    pub exit_context: Cow<'static, str>,
     /// Behavior on malformed/uncertain input (widen/fallback/unsupported).
-    pub failure_behavior: &'static str,
+    pub failure_behavior: Cow<'static, str>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -169,10 +170,10 @@ pub struct Capabilities {
 
 /// Static, versioned language specification. Generated/local artifacts and
 /// manifests reference these versions and identifiers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct LanguageSpec {
-    pub id: &'static str,
-    pub name: &'static str,
+    pub id: Cow<'static, str>,
+    pub name: Cow<'static, str>,
     pub schema_version: u32,
     /// Grammar/recognition artifact version (0 when not grammar-derived).
     pub grammar_schema_version: u32,
@@ -185,31 +186,31 @@ pub struct LanguageSpec {
     pub frontend_contract_version: u32,
     pub root_kind: NodeKindId,
     pub error_kind: NodeKindId,
-    pub node_kinds: &'static [NodeKindSpec],
-    pub fields: &'static [FieldSpec],
-    pub token_kinds: &'static [TokenKindSpec],
-    pub projection_cuts: &'static [ProjectionCutSpec],
+    pub node_kinds: Cow<'static, [NodeKindSpec]>,
+    pub fields: Cow<'static, [FieldSpec]>,
+    pub token_kinds: Cow<'static, [TokenKindSpec]>,
+    pub projection_cuts: Cow<'static, [ProjectionCutSpec]>,
     pub capabilities: Capabilities,
-    pub unsupported: &'static [&'static str],
+    pub unsupported: Cow<'static, [Cow<'static, str>]>,
 }
 
 impl LanguageSpec {
     #[must_use]
-    pub fn node_name(&self, id: NodeKindId) -> Option<&'static str> {
+    pub fn node_name(&self, id: NodeKindId) -> Option<&str> {
         if let Some(index) = id.checked_sub(1)
             && let Some(kind) = self.node_kinds.get(index as usize)
             && kind.id == id
         {
-            return Some(kind.name);
+            return Some(kind.name.as_ref());
         }
         self.node_kinds
             .iter()
             .find(|kind| kind.id == id)
-            .map(|kind| kind.name)
+            .map(|kind| kind.name.as_ref())
     }
 
     #[must_use]
-    pub fn field_name(&self, id: FieldId) -> Option<&'static str> {
+    pub fn field_name(&self, id: FieldId) -> Option<&str> {
         if id == 0 {
             return Some("");
         }
@@ -217,23 +218,23 @@ impl LanguageSpec {
             && let Some(field) = self.fields.get(index as usize)
             && field.id == id
         {
-            return Some(field.name);
+            return Some(field.name.as_ref());
         }
         self.fields
             .iter()
             .find(|field| field.id == id)
-            .map(|field| field.name)
+            .map(|field| field.name.as_ref())
     }
 
     #[must_use]
-    pub fn token_name(&self, id: TokenKindId) -> Option<&'static str> {
+    pub fn token_name(&self, id: TokenKindId) -> Option<&str> {
         if let Ok(index) = self.token_kinds.binary_search_by_key(&id, |token| token.id) {
-            return Some(self.token_kinds[index].name);
+            return Some(self.token_kinds[index].name.as_ref());
         }
         self.token_kinds
             .iter()
             .find(|token| token.id == id)
-            .map(|token| token.name)
+            .map(|token| token.name.as_ref())
     }
 
     #[must_use]
@@ -429,27 +430,27 @@ mod tests {
     static NODES: [NodeKindSpec; 2] = [
         NodeKindSpec {
             id: 1,
-            name: "Root",
+            name: std::borrow::Cow::Borrowed("Root"),
         },
         NodeKindSpec {
             id: 2,
-            name: "Error",
+            name: std::borrow::Cow::Borrowed("Error"),
         },
     ];
     static FIELDS: [FieldSpec; 1] = [FieldSpec {
         id: 1,
-        name: "name",
+        name: std::borrow::Cow::Borrowed("name"),
     }];
     static TOKENS: [TokenKindSpec; 1] = [TokenKindSpec {
         id: 16,
-        name: "Ident",
+        name: std::borrow::Cow::Borrowed("Ident"),
         is_trivia: false,
     }];
 
     fn spec(cuts: &'static [ProjectionCutSpec]) -> LanguageSpec {
         LanguageSpec {
-            id: "toy",
-            name: "Toy",
+            id: std::borrow::Cow::Borrowed("toy"),
+            name: std::borrow::Cow::Borrowed("Toy"),
             schema_version: 1,
             grammar_schema_version: 1,
             node_schema_version: 1,
@@ -458,15 +459,15 @@ mod tests {
             frontend_contract_version: 1,
             root_kind: 1,
             error_kind: 2,
-            node_kinds: &NODES,
-            fields: &FIELDS,
-            token_kinds: &TOKENS,
-            projection_cuts: cuts,
+            node_kinds: std::borrow::Cow::Borrowed(&NODES),
+            fields: std::borrow::Cow::Borrowed(&FIELDS),
+            token_kinds: std::borrow::Cow::Borrowed(&TOKENS),
+            projection_cuts: std::borrow::Cow::Borrowed(cuts),
             capabilities: Capabilities {
                 full_syntax: true,
                 ..Capabilities::default()
             },
-            unsupported: &[],
+            unsupported: std::borrow::Cow::Borrowed(&[]),
         }
     }
 
@@ -480,19 +481,19 @@ mod tests {
         static DUP: [NodeKindSpec; 3] = [
             NodeKindSpec {
                 id: 1,
-                name: "Root",
+                name: std::borrow::Cow::Borrowed("Root"),
             },
             NodeKindSpec {
                 id: 1,
-                name: "Root",
+                name: std::borrow::Cow::Borrowed("Root"),
             },
             NodeKindSpec {
                 id: 2,
-                name: "Error",
+                name: std::borrow::Cow::Borrowed("Error"),
             },
         ];
         let mut bad = spec(&[]);
-        bad.node_kinds = &DUP;
+        bad.node_kinds = std::borrow::Cow::Borrowed(&DUP);
         let report = validate_spec(&bad);
         assert!(!report.is_ok());
         assert!(
@@ -509,12 +510,12 @@ mod tests {
     #[test]
     fn projection_cut_contracts_are_validated() {
         static BAD: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
-            id: "initializer",
+            id: std::borrow::Cow::Borrowed("initializer"),
             kind: ProjectionCutKind::Summarize,
-            observable_summary: "",
-            entry_context: "",
-            exit_context: "boundary",
-            failure_behavior: "widen",
+            observable_summary: std::borrow::Cow::Borrowed(""),
+            entry_context: std::borrow::Cow::Borrowed(""),
+            exit_context: std::borrow::Cow::Borrowed("boundary"),
+            failure_behavior: std::borrow::Cow::Borrowed("widen"),
         }];
         let mut s = spec(&BAD);
         s.capabilities.outline_projection = true;
@@ -528,12 +529,12 @@ mod tests {
                 .any(|e| e.contains("observable_summary"))
         );
         static GOOD: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
-            id: "initializer",
+            id: std::borrow::Cow::Borrowed("initializer"),
             kind: ProjectionCutKind::Summarize,
-            observable_summary: "Function vs Value classification",
-            entry_context: "variable declaration initializer after =",
-            exit_context: "; or ASI boundary",
-            failure_behavior: "descend or widen reparse",
+            observable_summary: std::borrow::Cow::Borrowed("Function vs Value classification"),
+            entry_context: std::borrow::Cow::Borrowed("variable declaration initializer after ="),
+            exit_context: std::borrow::Cow::Borrowed("; or ASI boundary"),
+            failure_behavior: std::borrow::Cow::Borrowed("descend or widen reparse"),
         }];
         assert!(validate_spec(&spec(&GOOD)).is_ok());
     }

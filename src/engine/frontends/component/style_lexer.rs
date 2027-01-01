@@ -22,7 +22,7 @@ pub(super) static TOKEN_KINDS: [TokenKindSpec; 5] = [
 const fn t(id: TokenKindId, name: &'static str, trivia: bool) -> TokenKindSpec {
     TokenKindSpec {
         id,
-        name,
+        name: std::borrow::Cow::Borrowed(name),
         is_trivia: trivia,
     }
 }

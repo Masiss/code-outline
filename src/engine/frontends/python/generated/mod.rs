@@ -105,8 +105,8 @@ impl GeneratedEntryAdapter for GeneratedPyEntryAdapter {
         true
     }
 
-    fn spec(&self) -> &'static LanguageSpec {
-        artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &artifacts().spec
     }
 
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {
@@ -192,7 +192,7 @@ impl GeneratedPyFrontend {
                             token,
                         })
                         .collect::<Vec<_>>();
-                    recover_unmapped_entry(&artifacts.binding, artifacts.spec, &unmapped, budget)?
+                    recover_unmapped_entry(&artifacts.binding, &artifacts.spec, &unmapped, budget)?
                 }
             }
         } else {
@@ -224,8 +224,8 @@ impl GeneratedPyFrontend {
 }
 
 impl Frontend for GeneratedPyFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
-        artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &artifacts().spec
     }
 
     fn guarantees_tree_invariants(&self) -> bool {

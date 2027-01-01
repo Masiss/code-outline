@@ -11,10 +11,6 @@ use crate::engine::schema::{
     FieldId, NodeFlags, NodeKindId, NodeKindSpec, TokenFlags, TokenKindId, TokenKindSpec,
 };
 
-fn leak_slice<T>(values: Vec<T>) -> &'static [T] {
-    Box::leak(values.into_boxed_slice())
-}
-
 struct OwnedTerminalSpec {
     token_kind: TokenKindId,
     flags: TokenFlags,
@@ -123,7 +119,7 @@ impl PackageView for OwnedPackageData {
 pub(super) fn package_data(
     resolved: ResolvedPackage,
 ) -> (OwnedPackageData, Option<AutomaticSemicolonSpec>) {
-    let automatic_semicolon = resolved.automatic_semicolon.map(leak_automatic_semicolon);
+    let automatic_semicolon = resolved.automatic_semicolon.map(own_automatic_semicolon);
     let package = OwnedPackageData {
         id: resolved.id,
         name: resolved.name,
@@ -160,13 +156,40 @@ pub(super) fn package_data(
     (package, automatic_semicolon)
 }
 
-fn leak_automatic_semicolon(spec: ResolvedAutomaticSemicolonSpec) -> AutomaticSemicolonSpec {
+fn own_automatic_semicolon(spec: ResolvedAutomaticSemicolonSpec) -> AutomaticSemicolonSpec {
     AutomaticSemicolonSpec {
         terminal: spec.terminal,
-        restricted_after: leak_slice(spec.restricted_after),
-        forbidden_after: leak_slice(spec.forbidden_after),
-        non_terminating_after: leak_slice(spec.non_terminating_after),
-        restricted_before: leak_slice(spec.restricted_before),
-        forbidden_before: leak_slice(spec.forbidden_before),
+        restricted_after: Cow::Owned(spec.restricted_after),
+        forbidden_after: Cow::Owned(spec.forbidden_after),
+        non_terminating_after: Cow::Owned(spec.non_terminating_after),
+        restricted_before: Cow::Owned(spec.restricted_before),
+        forbidden_before: Cow::Owned(spec.forbidden_before),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolved_automatic_semicolon_metadata_is_owned() {
+        let policy = own_automatic_semicolon(ResolvedAutomaticSemicolonSpec {
+            terminal: 7,
+            restricted_after: vec![1, 2],
+            forbidden_after: vec![3],
+            non_terminating_after: vec![4],
+            restricted_before: vec![5],
+            forbidden_before: vec![6],
+        });
+        assert!(matches!(policy.restricted_after, Cow::Owned(_)));
+        assert!(matches!(policy.forbidden_after, Cow::Owned(_)));
+        assert!(matches!(policy.non_terminating_after, Cow::Owned(_)));
+        assert!(matches!(policy.restricted_before, Cow::Owned(_)));
+        assert!(matches!(policy.forbidden_before, Cow::Owned(_)));
+        assert_eq!(policy.restricted_after.as_ref(), &[1, 2]);
+        assert_eq!(policy.forbidden_after.as_ref(), &[3]);
+        assert_eq!(policy.non_terminating_after.as_ref(), &[4]);
+        assert_eq!(policy.restricted_before.as_ref(), &[5]);
+        assert_eq!(policy.forbidden_before.as_ref(), &[6]);
     }
 }

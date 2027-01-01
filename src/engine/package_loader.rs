@@ -116,7 +116,7 @@ impl PackageQuery {
 struct ValidatedPackage {
     meta: PackageMeta,
     base: &'static dyn Frontend,
-    spec: &'static LanguageSpec,
+    spec: LanguageSpec,
     grammar: Grammar,
     package: OwnedPackageData,
     automatic_semicolon: Option<AutomaticSemicolonSpec>,
@@ -150,7 +150,7 @@ impl ValidatedPackage {
             &grammar_meta,
             table,
             &self.package,
-            self.automatic_semicolon,
+            self.automatic_semicolon.clone(),
         );
         Ok(PackageFrontend::new(artifacts, self.base))
     }
@@ -187,8 +187,8 @@ impl PackageEntry {
     }
 
     #[must_use]
-    pub const fn spec(&self) -> &'static LanguageSpec {
-        self.inner.spec
+    pub const fn spec(&self) -> &LanguageSpec {
+        &self.inner.spec
     }
 
     #[must_use]
@@ -355,10 +355,10 @@ fn load_package(
     }
     let (package, automatic_semicolon) = package_data(resolved);
     let spec = build_package_spec(base_spec, &package);
-    validate_spec(spec)
+    validate_spec(&spec)
         .into_result()
         .map_err(|errors| PackageLoadError::new(label.clone(), format!("schema: {errors:?}")))?;
-    let queries = load_queries(directory, spec, limits)
+    let queries = load_queries(directory, &spec, limits)
         .map_err(|message| PackageLoadError::new(label.clone(), message))?;
     let algorithm = meta.algorithm;
     Ok(PackageEntry {
@@ -378,7 +378,7 @@ fn load_package(
 
 fn load_queries(
     directory: &Path,
-    spec: &'static LanguageSpec,
+    spec: &LanguageSpec,
     limits: &PackageLoadLimits,
 ) -> Result<Vec<PackageQuery>, String> {
     let path = directory.join(PACKAGE_QUERIES_FILE);

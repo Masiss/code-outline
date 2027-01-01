@@ -14,14 +14,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Declarative mapping and validation metadata for one grammar terminal.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TerminalSpec {
     /// Lexer token kind this terminal binds to (used for tree validation).
     pub token_kind: TokenKindId,
     /// Required token flags for validation (normally `NONE`).
     pub flags: TokenFlags,
     /// Exact lexemes mapped to this terminal for `token_kind`.
-    pub texts: &'static [&'static str],
+    pub texts: Cow<'static, [Cow<'static, str>]>,
     /// True when a language hook supplies pattern-based mapping instead of
     /// literal/default table lookup.
     pub special: bool,
@@ -35,14 +35,14 @@ pub struct TerminalSpec {
 /// action exists, because the preceding token requires a continuation.
 /// `restricted_before` terminals force a terminator when the grammar state can
 /// end the preceding expression (for example postfix `++`/`--`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AutomaticSemicolonSpec {
     pub terminal: TerminalId,
-    pub restricted_after: &'static [TerminalId],
-    pub forbidden_after: &'static [TerminalId],
-    pub non_terminating_after: &'static [TerminalId],
-    pub restricted_before: &'static [TerminalId],
-    pub forbidden_before: &'static [TerminalId],
+    pub restricted_after: Cow<'static, [TerminalId]>,
+    pub forbidden_after: Cow<'static, [TerminalId]>,
+    pub non_terminating_after: Cow<'static, [TerminalId]>,
+    pub restricted_before: Cow<'static, [TerminalId]>,
+    pub forbidden_before: Cow<'static, [TerminalId]>,
 }
 
 /// Recovery artifact mapping and bounded recovery policy for one package.
@@ -150,7 +150,7 @@ impl PackageView for PackageData {
             .map(|spec| TerminalSpecView {
                 token_kind: spec.token_kind,
                 flags: spec.flags,
-                texts: spec.texts.to_vec(),
+                texts: spec.texts.iter().map(AsRef::as_ref).collect(),
                 special: spec.special,
             })
             .collect()
@@ -196,8 +196,8 @@ impl TerminalMap {
     /// Build and validate the lookup tables against grammar terminal order.
     pub fn build(
         grammar: &Grammar,
-        specs: &'static [TerminalSpec],
-        fallbacks: &'static [(TokenKindId, TerminalId)],
+        specs: &[TerminalSpec],
+        fallbacks: &[(TokenKindId, TerminalId)],
     ) -> Result<Self, String> {
         let terminal_names: Vec<&str> = grammar.terminals.iter().map(String::as_str).collect();
         Self::build_names(&terminal_names, specs, fallbacks)
@@ -206,15 +206,15 @@ impl TerminalMap {
     /// Build from static terminal names without constructing the grammar IR.
     pub(crate) fn build_names(
         terminal_names: &[&str],
-        specs: &'static [TerminalSpec],
-        fallbacks: &'static [(TokenKindId, TerminalId)],
+        specs: &[TerminalSpec],
+        fallbacks: &[(TokenKindId, TerminalId)],
     ) -> Result<Self, String> {
         let views: Vec<TerminalSpecView<'_>> = specs
             .iter()
             .map(|spec| TerminalSpecView {
                 token_kind: spec.token_kind,
                 flags: spec.flags,
-                texts: spec.texts.to_vec(),
+                texts: spec.texts.iter().map(AsRef::as_ref).collect(),
                 special: spec.special,
             })
             .collect();

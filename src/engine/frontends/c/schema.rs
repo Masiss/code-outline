@@ -88,17 +88,21 @@ static FIELDS: [FieldSpec; 6] = [
 ];
 
 static PROJECTION_CUTS: [ProjectionCutSpec; 1] = [ProjectionCutSpec {
-    id: "c.function_body",
+    id: std::borrow::Cow::Borrowed("c.function_body"),
     kind: ProjectionCutKind::Defer,
-    observable_summary: "",
-    entry_context: "after function/method signature at opening brace",
-    exit_context: "matching closing brace token consumed as opaque region",
-    failure_behavior: "widen to full syntax when brace recovery is uncertain",
+    observable_summary: std::borrow::Cow::Borrowed(""),
+    entry_context: std::borrow::Cow::Borrowed("after function/method signature at opening brace"),
+    exit_context: std::borrow::Cow::Borrowed(
+        "matching closing brace token consumed as opaque region",
+    ),
+    failure_behavior: std::borrow::Cow::Borrowed(
+        "widen to full syntax when brace recovery is uncertain",
+    ),
 }];
 
 pub static SPEC: LanguageSpec = LanguageSpec {
-    id: "c",
-    name: "c subset",
+    id: std::borrow::Cow::Borrowed("c"),
+    name: std::borrow::Cow::Borrowed("c subset"),
     schema_version: 1,
     grammar_schema_version: 1,
     node_schema_version: 1,
@@ -107,10 +111,10 @@ pub static SPEC: LanguageSpec = LanguageSpec {
     frontend_contract_version: 1,
     root_kind: C_TRANSLATION_UNIT,
     error_kind: C_ERROR,
-    node_kinds: &NODE_KINDS,
-    fields: &FIELDS,
-    token_kinds: &TOKEN_KINDS,
-    projection_cuts: &PROJECTION_CUTS,
+    node_kinds: std::borrow::Cow::Borrowed(&NODE_KINDS),
+    fields: std::borrow::Cow::Borrowed(&FIELDS),
+    token_kinds: std::borrow::Cow::Borrowed(&TOKEN_KINDS),
+    projection_cuts: std::borrow::Cow::Borrowed(&PROJECTION_CUTS),
     capabilities: Capabilities {
         full_syntax: true,
         surface_syntax: true,
@@ -120,17 +124,23 @@ pub static SPEC: LanguageSpec = LanguageSpec {
         outline_projection: true,
         facts_projection: false,
     },
-    unsupported: &[
-        "c_subset_grammar_only",
-        "full_expression_semantics_not_in_subset",
-        "preprocessor_conditionals_not_in_subset",
-        "typedef_names_modeled_as_declarations_not_type_nodes",
-    ],
+    unsupported: std::borrow::Cow::Borrowed(&[
+        std::borrow::Cow::Borrowed("c_subset_grammar_only"),
+        std::borrow::Cow::Borrowed("full_expression_semantics_not_in_subset"),
+        std::borrow::Cow::Borrowed("preprocessor_conditionals_not_in_subset"),
+        std::borrow::Cow::Borrowed("typedef_names_modeled_as_declarations_not_type_nodes"),
+    ]),
 };
 
 const fn n(id: NodeKindId, name: &'static str) -> NodeKindSpec {
-    NodeKindSpec { id, name }
+    NodeKindSpec {
+        id,
+        name: std::borrow::Cow::Borrowed(name),
+    }
 }
 const fn f(id: FieldId, name: &'static str) -> FieldSpec {
-    FieldSpec { id, name }
+    FieldSpec {
+        id,
+        name: std::borrow::Cow::Borrowed(name),
+    }
 }

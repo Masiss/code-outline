@@ -563,7 +563,7 @@ impl IncrementalSession<'_> {
             work.reused_tokens = work.reused_tokens.saturating_add(reused_tokens);
             work.incremental_fallbacks = 0;
             return Some(CoreParseResult {
-                language_id: spec.id,
+                language_id: spec.id.clone(),
                 plan: self.plan,
                 tree,
                 diagnostics,

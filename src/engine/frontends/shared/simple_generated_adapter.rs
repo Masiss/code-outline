@@ -68,8 +68,8 @@ impl<L: SimpleGeneratedLanguage> GeneratedEntryAdapter for SimpleGeneratedEntryA
         true
     }
 
-    fn spec(&self) -> &'static LanguageSpec {
-        L::artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &L::artifacts().spec
     }
 
     fn raw_item_end(&self, source: &str, tokens: &[LosslessToken], start: usize) -> usize {

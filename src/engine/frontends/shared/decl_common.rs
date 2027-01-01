@@ -25,57 +25,57 @@ pub const TOK_MODIFIER: TokenKindId = 26;
 pub static TOKEN_KINDS: [TokenKindSpec; 11] = [
     TokenKindSpec {
         id: TOK_IDENT,
-        name: "ident",
+        name: std::borrow::Cow::Borrowed("ident"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_KEYWORD,
-        name: "keyword",
+        name: std::borrow::Cow::Borrowed("keyword"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_NUMBER,
-        name: "number",
+        name: std::borrow::Cow::Borrowed("number"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_STRING,
-        name: "string",
+        name: std::borrow::Cow::Borrowed("string"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_CHAR,
-        name: "char",
+        name: std::borrow::Cow::Borrowed("char"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_PUNCT,
-        name: "punct",
+        name: std::borrow::Cow::Borrowed("punct"),
         is_trivia: false,
     },
     TokenKindSpec {
         id: TOK_COMMENT,
-        name: "comment",
+        name: std::borrow::Cow::Borrowed("comment"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_WHITESPACE,
-        name: "whitespace",
+        name: std::borrow::Cow::Borrowed("whitespace"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_DIRECTIVE,
-        name: "directive",
+        name: std::borrow::Cow::Borrowed("directive"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_ANNOTATION,
-        name: "annotation",
+        name: std::borrow::Cow::Borrowed("annotation"),
         is_trivia: true,
     },
     TokenKindSpec {
         id: TOK_MODIFIER,
-        name: "modifier",
+        name: std::borrow::Cow::Borrowed("modifier"),
         is_trivia: true,
     },
 ];

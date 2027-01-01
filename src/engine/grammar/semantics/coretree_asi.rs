@@ -15,7 +15,7 @@ pub(super) enum PreDispatch {
 }
 
 pub(super) fn before_dispatch(
-    policy: Option<AutomaticSemicolonSpec>,
+    policy: Option<&AutomaticSemicolonSpec>,
     table: &ParseTable,
     state: u32,
     previous_terminal: Option<TerminalId>,
@@ -59,7 +59,7 @@ pub(super) struct Lookahead<'a> {
 }
 
 pub(super) fn should_insert_after_no_action(
-    policy: Option<AutomaticSemicolonSpec>,
+    policy: Option<&AutomaticSemicolonSpec>,
     table: &ParseTable,
     state: u32,
     previous_terminal: Option<TerminalId>,
@@ -87,7 +87,7 @@ pub(super) fn should_insert_after_no_action(
 }
 
 pub(super) fn synthetic_semicolon(
-    policy: Option<AutomaticSemicolonSpec>,
+    policy: Option<&AutomaticSemicolonSpec>,
     binding: &GrammarSchemaBinding,
 ) -> Option<GreenToken> {
     let policy = policy?;

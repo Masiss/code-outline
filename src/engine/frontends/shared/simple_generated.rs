@@ -170,7 +170,7 @@ pub(crate) fn finalize_full_item<L: SimpleGeneratedLanguage>(
         let base = raw.first().map_or(0, |token| token.span.start);
         outcome.node = super::structural::transform_tree(
             source,
-            artifacts.spec,
+            &artifacts.spec,
             outcome.node,
             base,
             language,
@@ -235,7 +235,7 @@ fn parse_item_with_validation<L: SimpleGeneratedLanguage>(
                         token,
                     })
                     .collect::<Vec<_>>();
-                recover_unmapped_entry(&artifacts.binding, artifacts.spec, &unmapped, budget)?
+                recover_unmapped_entry(&artifacts.binding, &artifacts.spec, &unmapped, budget)?
             }
         }
     } else {
@@ -284,7 +284,7 @@ fn parse_item_with_validation<L: SimpleGeneratedLanguage>(
         let base = raw.first().map_or(0, |token| token.span.start);
         outcome.node = super::structural::transform_tree(
             source,
-            artifacts.spec,
+            &artifacts.spec,
             outcome.node,
             base,
             language,
@@ -313,8 +313,8 @@ fn parse_item_with_validation<L: SimpleGeneratedLanguage>(
 }
 
 impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
-    fn spec(&self) -> &'static LanguageSpec {
-        L::artifacts().spec
+    fn spec(&self) -> &LanguageSpec {
+        &L::artifacts().spec
     }
     fn guarantees_tree_invariants(&self) -> bool {
         true
@@ -397,7 +397,7 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
         {
             return Some(result.map(|mut document| {
                 if document.ambiguity_forests.is_empty() {
-                    let spec = L::artifacts().spec;
+                    let spec = &L::artifacts().spec;
                     let mut offset = 0u32;
                     for child in &mut document.children {
                         let width = match child {
@@ -447,7 +447,7 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
         edit: &Edit,
     ) -> bool {
         super::parse_invariance::tokens_are_parse_invariant(
-            L::artifacts().spec,
+            &L::artifacts().spec,
             old_source,
             new_source,
             old_tokens,

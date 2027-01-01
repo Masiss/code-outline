@@ -12,7 +12,7 @@ use crate::engine::lex_incremental::{
 use crate::engine::source::Edit;
 
 impl Frontend for JsFrontend {
-    fn spec(&self) -> &'static LanguageSpec {
+    fn spec(&self) -> &LanguageSpec {
         self.spec
     }
 

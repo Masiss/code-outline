@@ -49,7 +49,7 @@ pub fn emit_package_data(package: &ResolvedPackage) -> String {
     out.push_str("        extra_node_kinds: &[\n");
     for node in &package.extra_node_kinds {
         out.push_str(&format!(
-            "            crate::engine::schema::NodeKindSpec {{ id: {}, name: {:?} }},\n",
+            "            crate::engine::schema::NodeKindSpec {{ id: {}, name: std::borrow::Cow::Borrowed({:?}) }},\n",
             node.id, node.name
         ));
     }
@@ -57,7 +57,7 @@ pub fn emit_package_data(package: &ResolvedPackage) -> String {
     out.push_str("        extra_token_kinds: &[\n");
     for token in &package.extra_token_kinds {
         out.push_str(&format!(
-            "            crate::engine::schema::TokenKindSpec {{ id: {}, name: {:?}, is_trivia: {} }},\n",
+            "            crate::engine::schema::TokenKindSpec {{ id: {}, name: std::borrow::Cow::Borrowed({:?}), is_trivia: {} }},\n",
             token.id, token.name, token.is_trivia
         ));
     }
@@ -70,10 +70,10 @@ pub fn emit_package_data(package: &ResolvedPackage) -> String {
     out.push_str("        terminal_specs: &[\n");
     for (kind, flags, texts, special) in &package.terminal_specs {
         let texts_expr = format!(
-            "&[{}]",
+            "std::borrow::Cow::Borrowed(&[{}])",
             texts
                 .iter()
-                .map(|text| format!("{text:?}"))
+                .map(|text| format!("std::borrow::Cow::Borrowed({text:?})"))
                 .collect::<Vec<_>>()
                 .join(", ")
         );
@@ -189,7 +189,7 @@ pub fn emit_package_data(package: &ResolvedPackage) -> String {
             ("forbidden_before", &policy.forbidden_before),
         ] {
             out.push_str(&format!(
-                "        {name}: &[{}],\n",
+                "        {name}: std::borrow::Cow::Borrowed(&[{}]),\n",
                 terminals
                     .iter()
                     .map(u16::to_string)
