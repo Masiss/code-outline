@@ -277,7 +277,13 @@ pub(super) fn parse_region(
             forest.validate(source, spec).ok()?;
         }
         prefix.extend_into(&mut children);
-        if node.kind == spec.root_kind {
+        // Validation-aware generated item parsing can return the document-root
+        // wrapper because the fresh fast-document path exposes its top-level
+        // children directly. Restrict flattening to those generated frontends
+        // so per-item frontends preserve their canonical top-item root shape.
+        if frontend.localized_region_synthesizes_validation_diagnostics()
+            && node.kind == spec.root_kind
+        {
             for child in node.children.iter() {
                 match child {
                     GreenChild::Token(token) => children.push(GreenChild::Token(*token)),
