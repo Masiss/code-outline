@@ -32,6 +32,8 @@ use region::{RegionInput, map_token_point, parse_region};
 
 fn child_position(
     children: &[GreenChild],
+    old_tokens: &[LosslessToken],
+    byte_map_raw_tokens: bool,
     raw_token_mode: bool,
     target: usize,
 ) -> Option<(u32, usize)> {
@@ -39,14 +41,41 @@ fn child_position(
     let mut tokens = 0usize;
     for child in &children[..target] {
         offset = offset.checked_add(child.width())?;
-        let count = if raw_token_mode {
-            child_raw_token_count(child)
+        if byte_map_raw_tokens {
+            tokens = raw_token_boundary_index(old_tokens, offset)?;
         } else {
-            child_token_count(child)
-        };
-        tokens = tokens.checked_add(count)?;
+            let count = if raw_token_mode {
+                child_raw_token_count(child)
+            } else {
+                child_token_count(child)
+            };
+            tokens = tokens.checked_add(count)?;
+        }
     }
     Some((offset, tokens))
+}
+
+/// Map a root-child byte boundary to the raw lexer token index when every raw
+/// token has positive width. Tree leaves may subdivide a raw token (component
+/// template syntax) or add zero-width synthetic tokens, so leaf token counts
+/// cannot identify raw lexer ranges directly.
+fn raw_token_boundary_index(tokens: &[LosslessToken], offset: u32) -> Option<usize> {
+    if offset == 0 {
+        return tokens
+            .first()
+            .is_none_or(|token| token.span.start == 0)
+            .then_some(0);
+    }
+    let index = tokens.partition_point(|token| token.span.end <= offset);
+    if index == 0 || tokens[index - 1].span.end != offset {
+        return None;
+    }
+    if let Some(next) = tokens.get(index)
+        && next.span.start != offset
+    {
+        return None;
+    }
+    Some(index)
 }
 
 fn previous_node_index(children: &[GreenChild], before: usize) -> Option<usize> {
@@ -86,6 +115,7 @@ impl IncrementalSession<'_> {
         lexed_diagnostics: &[CoreDiagnostic],
         cancel: Option<&CancelToken>,
         state: Option<&mut Box<dyn SessionParseState>>,
+        old_lex_document_available: bool,
     ) -> Option<CoreParseResult> {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return None;
@@ -95,8 +125,18 @@ impl IncrementalSession<'_> {
         {
             return None;
         }
+        let old_tokens = self.lex_document.lexed.tokens.as_slice();
         let raw_token_mode = self.tree.root.token_count as usize != old_token_count;
-        if raw_token_mode && raw_token_count_node(&self.tree.root) != old_token_count {
+        // Frontends with in-place lexing replace `self.lex_document` before
+        // parse reconstruction; byte positions only describe the old tree when
+        // the old token document is still available.
+        let byte_map_raw_tokens = raw_token_mode
+            && old_lex_document_available
+            && old_tokens.iter().all(|token| token.width() > 0);
+        if raw_token_mode
+            && !byte_map_raw_tokens
+            && raw_token_count_node(&self.tree.root) != old_token_count
+        {
             return None;
         }
         let frontend = self.frontend;
@@ -158,14 +198,22 @@ impl IncrementalSession<'_> {
         for (index, child) in children.iter().enumerate() {
             let width = child.width();
             let start = offset;
-            let token_start = token_cursor;
-            let end = offset.checked_add(width)?;
-            let count = if raw_token_mode {
-                child_raw_token_count(child)
+            let token_start = if byte_map_raw_tokens {
+                raw_token_boundary_index(old_tokens, start)?
             } else {
-                child_token_count(child)
+                token_cursor
             };
-            let token_end = token_cursor.checked_add(count)?;
+            let end = offset.checked_add(width)?;
+            let token_end = if byte_map_raw_tokens {
+                raw_token_boundary_index(old_tokens, end)?
+            } else {
+                let count = if raw_token_mode {
+                    child_raw_token_count(child)
+                } else {
+                    child_token_count(child)
+                };
+                token_cursor.checked_add(count)?
+            };
             if !(edit.end < start || edit.start > end) {
                 if !saw_overlap {
                     overlap_first = Some(index);
@@ -269,12 +317,23 @@ impl IncrementalSession<'_> {
                 suffix_start = next + 1;
             }
             if prefix_end != original_prefix || suffix_start != original_suffix {
-                (old_region_start_byte, old_region_start_token) =
-                    child_position(children, raw_token_mode, prefix_end)?;
+                (old_region_start_byte, old_region_start_token) = child_position(
+                    children,
+                    old_tokens,
+                    byte_map_raw_tokens,
+                    raw_token_mode,
+                    prefix_end,
+                )?;
                 (old_region_end_byte, old_region_end_token) = if suffix_start == children.len() {
                     (old_len, old_token_count)
                 } else {
-                    child_position(children, raw_token_mode, suffix_start)?
+                    child_position(
+                        children,
+                        old_tokens,
+                        byte_map_raw_tokens,
+                        raw_token_mode,
+                        suffix_start,
+                    )?
                 };
             }
         }
@@ -320,12 +379,16 @@ impl IncrementalSession<'_> {
                     );
                 }
                 middle_offset = end;
-                let child_tokens = if raw_token_mode {
-                    child_raw_token_count(child)
+                middle_token = if byte_map_raw_tokens {
+                    raw_token_boundary_index(old_tokens, middle_offset)?
                 } else {
-                    child_token_count(child)
+                    let child_tokens = if raw_token_mode {
+                        child_raw_token_count(child)
+                    } else {
+                        child_token_count(child)
+                    };
+                    middle_token.checked_add(child_tokens)?
                 };
-                middle_token = middle_token.checked_add(child_tokens)?;
             }
         }
         let reused_nodes = total_nodes.saturating_sub(middle_nodes);

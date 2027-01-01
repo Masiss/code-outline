@@ -610,3 +610,66 @@ fn m11_recovered_component_edits_localize_other_items_and_match_fresh() {
         );
     }
 }
+
+#[test]
+fn m11_component_recovered_localization_maps_raw_token_boundaries_with_split_template_tokens() {
+    for id in ["vue", "svelte"] {
+        let frontend = frontend(id);
+        let source = "<template><div><span>one</span></template>\n<script>\nconst value = 1;\n</script>\n<style>.a{}</style>\n";
+        let before = parse(
+            frontend,
+            source,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(before.status, ParseStatus::Recovered, "{id}");
+        let raw_tokens = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source,
+            ParseLimits::default(),
+        )
+        .unwrap()
+        .lexed_tokens()
+        .len();
+        assert!(
+            before.tree.root.token_count as usize > raw_tokens,
+            "{id}: template syntax must split raw tokens into more tree leaves"
+        );
+        let mut session = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            source,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let at = source.find("1").unwrap() as u32;
+        let edit = Edit::new(at, at + 1, "2");
+        let after = edit.apply(source).unwrap();
+        let result = session.apply_edit(edit).unwrap();
+        let fresh = parse(
+            frontend,
+            &after,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, fresh.status, "{id}");
+        assert_eq!(result.diagnostics, fresh.diagnostics, "{id}");
+        assert_eq!(
+            result.tree.structural_dump(),
+            fresh.tree.structural_dump(),
+            "{id}"
+        );
+        assert_eq!(session.last_fallback_reason(), None, "{id}");
+        assert_eq!(result.work.incremental_fallbacks, 0, "{id}");
+        assert!(result.work.reused_bytes > 0, "{id}: {:?}", result.work);
+        assert!(
+            result.work.bytes_reparsed < after.len() as u64,
+            "{id}: {:?} len={}",
+            result.work,
+            after.len()
+        );
+    }
+}

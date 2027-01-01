@@ -426,6 +426,7 @@ impl<'frontend> IncrementalSession<'frontend> {
                     lexed_diagnostics,
                     cancel,
                     loc_state,
+                    replacement_lex_document.is_some(),
                 )
             } else {
                 None
