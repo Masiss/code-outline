@@ -17,9 +17,41 @@ use crate::protocol::{
 };
 use crate::service::Service;
 
+const MAX_REVISION_IDENTITIES: usize = 32;
+
+#[derive(Clone, Default)]
+pub(super) struct RevisionHistory {
+    entries: std::collections::VecDeque<(u64, SourceIdentity)>,
+}
+
+impl RevisionHistory {
+    pub(super) fn record(&mut self, revision: u64, identity: SourceIdentity) {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|(stored, _)| *stored == revision)
+        {
+            entry.1 = identity;
+            return;
+        }
+        if self.entries.len() >= MAX_REVISION_IDENTITIES {
+            self.entries.pop_front();
+        }
+        self.entries.push_back((revision, identity));
+    }
+
+    pub(super) fn identity(&self, revision: u64) -> Option<SourceIdentity> {
+        self.entries
+            .iter()
+            .find(|(stored, _)| *stored == revision)
+            .map(|(_, identity)| *identity)
+    }
+}
+
 pub(super) struct SourceEvidence {
     pub(super) revision: u64,
     pub(super) identity: SourceIdentity,
+    pub(super) history: RevisionHistory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +207,36 @@ impl Service {
         Ok(json!({ "path": relative, "removed": removed }))
     }
 
+    pub(super) fn record_source_evidence(
+        &mut self,
+        relative: &str,
+        revision: u64,
+        identity: SourceIdentity,
+    ) {
+        let evidence = self
+            .source_evidence
+            .entry(relative.to_owned())
+            .or_insert_with(|| SourceEvidence {
+                revision,
+                identity,
+                history: RevisionHistory::default(),
+            });
+        evidence.revision = revision;
+        evidence.identity = identity;
+        evidence.history.record(revision, identity);
+    }
+
+    pub(super) fn record_index_evidence(&mut self, relative: &str, identity: SourceIdentity) {
+        let Some(revision) = self.index.file_revision(relative).map(|value| value.0) else {
+            self.index_history.remove(relative);
+            return;
+        };
+        self.index_history
+            .entry(relative.to_owned())
+            .or_default()
+            .record(revision, identity);
+    }
+
     pub(super) fn remove_path(&mut self, relative: &str) -> Result<bool, ServiceError> {
         let relative = validate_relative(relative)?;
         let removed_index = self.index.remove(relative);
@@ -184,6 +246,7 @@ impl Service {
         self.document_order.retain(|path| path != relative);
         self.source_evidence.remove(relative);
         self.source_stamps.remove(relative);
+        self.index_history.remove(relative);
         self.relationship.remove(relative);
         Ok(removed_index)
     }
@@ -256,6 +319,7 @@ impl Service {
                     self.relationship.remove(relative);
                 }
             }
+            self.record_index_evidence(relative, source.identity());
             return Ok(json!({ "unchanged": true }));
         }
         let parsed_owned;
@@ -300,6 +364,7 @@ impl Service {
         let accepted = matches!(outcome, IndexOutcome::Indexed { .. });
         if accepted {
             self.record_source_stamp(relative);
+            self.record_index_evidence(relative, source.identity());
 
             if refresh_relationship {
                 let revision = self
@@ -321,6 +386,7 @@ impl Service {
             }
         } else {
             self.source_stamps.remove(relative);
+            self.index_history.remove(relative);
             self.relationship.remove(relative);
         }
         Ok(serde_json::to_value(outcome).unwrap_or(Value::Null))

@@ -43,7 +43,9 @@ use crate::protocol::{
     SCALE_MAX_SOURCE_BYTES, ServiceError, compact_snapshot, failure, line_range_json, minimal_edit,
     required_path, source_window, string_array, success, valid_id, validate_relative,
 };
-use crate::workspace::{DocumentState, SourceEvidence, SourceStamp, new_workspace_index};
+use crate::workspace::{
+    DocumentState, RevisionHistory, SourceEvidence, SourceStamp, new_workspace_index,
+};
 
 const MAX_RELATIONSHIP_ITEMS: usize = 8;
 const MAX_CHECK_ITEMS: usize = 8;
@@ -241,6 +243,7 @@ pub struct Service {
     pub(super) relationship: Box<RelationshipIndex>,
     pub(super) documents: BTreeMap<String, DocumentState>,
     pub(super) source_evidence: BTreeMap<String, SourceEvidence>,
+    pub(super) index_history: BTreeMap<String, RevisionHistory>,
     pub(super) source_stamps: BTreeMap<String, SourceStamp>,
     pub(super) document_order: VecDeque<String>,
     pub(super) limits: HelperLimits,
@@ -317,6 +320,7 @@ impl Service {
             relationship: Box::new(RelationshipIndex::new(relationship_limits)),
             documents: BTreeMap::new(),
             source_evidence: BTreeMap::new(),
+            index_history: BTreeMap::new(),
             source_stamps: BTreeMap::new(),
             document_order: VecDeque::new(),
             limits,
@@ -671,40 +675,52 @@ impl Service {
             .get("revision")
             .and_then(Value::as_u64)
             .ok_or_else(|| ServiceError::new("invalid_request", "revision is required"))?;
-        if let Some(state) = self.documents.get(relative) {
-            if state.revision.0 != expected {
-                return Err(ServiceError::new(
-                    "stale_revision",
-                    "document revision changed",
-                ));
-            }
-            let (_, source) = self.load_source(relative)?;
-            if source != state.source.as_ref() {
+        let document = self.documents.get(relative);
+        let evidence = self.source_evidence.get(relative);
+        let expected_identity = evidence
+            .and_then(|evidence| {
+                evidence
+                    .history
+                    .identity(expected)
+                    .or_else(|| (evidence.revision == expected).then_some(evidence.identity))
+            })
+            .or_else(|| {
+                document
+                    .filter(|state| state.revision.0 == expected)
+                    .map(|state| SourceIdentity::from_source(&state.source))
+            });
+        if document.is_none() && expected_identity.is_none() && evidence.is_none() {
+            return Err(ServiceError::new(
+                "analysis_unavailable",
+                "document context is not retained and no source evidence exists",
+            ));
+        }
+        let (_, source) = self.load_source(relative)?;
+        let disk_identity = SourceIdentity::from_source(&source);
+        if let Some(expected_identity) = expected_identity {
+            if disk_identity != expected_identity {
                 return Err(ServiceError::new(
                     "stale_revision",
                     "disk source changed after context was captured",
                 ));
             }
-            return Ok(json!({ "current": true, "path": relative, "revision": expected }));
-        }
-        let Some(evidence) = self.source_evidence.get(relative) else {
-            return Err(ServiceError::new(
-                "analysis_unavailable",
-                "document context is not retained and no source evidence exists",
-            ));
-        };
-        if evidence.revision != expected {
-            return Err(ServiceError::new(
-                "stale_revision",
-                "document revision changed",
-            ));
-        }
-        let (_, source) = self.load_source(relative)?;
-        if SourceIdentity::from_source(&source) != evidence.identity {
+        } else if evidence.is_some_and(|evidence| evidence.identity != disk_identity) {
             return Err(ServiceError::new(
                 "stale_revision",
                 "disk source changed after context was captured",
             ));
+        }
+        if let Some(state) = document {
+            if state.revision.0 == expected {
+                return Ok(json!({ "current": true, "path": relative, "revision": expected }));
+            }
+            return Ok(json!({
+                "current": true,
+                "path": relative,
+                "revision": expected,
+                "current_revision": state.revision.0,
+                "source_revalidated": true
+            }));
         }
         Ok(json!({
             "current": true,
@@ -725,19 +741,36 @@ impl Service {
             })?;
         let (language, source) = self.load_source(relative)?;
         let verified = VerifiedSource::new(&source);
-        let changed = !self.index.source_matches_verified(relative, verified);
-        let _ = self.index_source_verified(relative, language, verified)?;
-        let current = self
-            .index
-            .file_revision(relative)
-            .map(|revision| revision.0);
-        if changed || current != Some(expected) {
-            return Err(ServiceError::new(
-                "stale_candidate",
-                "indexed source identity or file revision changed",
-            ));
+        let identity = verified.identity();
+        let expected_identity = self
+            .index_history
+            .get(relative)
+            .and_then(|history| history.identity(expected));
+        let indexed_matches = self.index.source_matches_verified(relative, verified);
+        let expected_matches = match expected_identity {
+            Some(expected_identity) => expected_identity == identity,
+            None => indexed_matches,
+        };
+        if expected_matches {
+            if !indexed_matches {
+                let _ = self.index_source_verified(relative, language, verified)?;
+            }
+            let current = self
+                .index
+                .file_revision(relative)
+                .map(|revision| revision.0)
+                .unwrap_or(expected);
+            return Ok(json!({
+                "current": true,
+                "path": relative,
+                "file_revision": current
+            }));
         }
-        Ok(json!({ "current": true, "path": relative, "file_revision": expected }))
+        let _ = self.index_source_verified(relative, language, verified)?;
+        Err(ServiceError::new(
+            "stale_candidate",
+            "indexed source identity changed since the candidate revision",
+        ))
     }
 
     fn invalidate_workspace(&mut self) -> Result<Value, ServiceError> {
@@ -746,6 +779,7 @@ impl Service {
         }
         self.document_order.clear();
         self.source_evidence.clear();
+        self.index_history.clear();
         self.source_stamps.clear();
         self.index
             .clear()
@@ -987,13 +1021,7 @@ impl Service {
                     source,
                 },
             );
-            self.source_evidence.insert(
-                relative.to_owned(),
-                SourceEvidence {
-                    revision: evidence_revision,
-                    identity,
-                },
-            );
+            self.record_source_evidence(relative, evidence_revision, identity);
             self.touch_document(relative);
             let checks_json = self.live_checks_json(relative, &[], None);
             return Ok(json!({
@@ -1250,13 +1278,7 @@ impl Service {
             .expect("document checked above");
         state.revision = after.revision;
         state.source = runtime_source;
-        self.source_evidence.insert(
-            relative.to_owned(),
-            SourceEvidence {
-                revision: after.revision.0,
-                identity,
-            },
-        );
+        self.record_source_evidence(relative, after.revision.0, identity);
         self.touch_document(relative);
         let checks_json = self.live_checks_json(relative, &affected_paths, Some(edit_window));
         Ok(json!({

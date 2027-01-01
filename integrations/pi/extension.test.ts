@@ -113,6 +113,10 @@ test("Pi hooks block stale native edits, ignore failed writes, and append conser
   try {
     const first = await tool.execute("context-1", { path: "src/edit.js" }, undefined, () => {}, context);
     assert.equal(first.isError, undefined);
+    await writeFile(file, "export const stable = () => 9;\n", "utf8");
+    await writeFile(file, "export const stable = () => 1;\n", "utf8");
+    const reverted = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-reverted", toolName: "edit", input: { path: "src/edit.js" } }, context);
+    assert.equal(reverted, undefined);
     await writeFile(file, "export const stable = () => ;\n", "utf8");
     const staleBlock = await handlers.get("tool_call")!({ type: "tool_call", toolCallId: "edit-1", toolName: "edit", input: { path: "src/edit.js" } }, context);
     assert.equal(staleBlock.block, true);

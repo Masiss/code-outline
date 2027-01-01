@@ -2054,3 +2054,124 @@ fn active_python_assignment_edit_keeps_core_declarations_in_context() {
     assert_eq!(renamed["result"]["focus"]["name"], "xx");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn revision_mismatch_with_reverted_source_revalidates_without_blocking() {
+    let root = workspace();
+    let source_path = root.join("src/lib.rs");
+    let first = "pub fn item() -> u32 { 1 }\n";
+    let second = "pub fn item() -> u32 { 2 }\n";
+    fs::write(&source_path, first).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/lib.rs"}));
+    assert_eq!(opened["result"]["revision"], 1);
+
+    fs::write(&source_path, second).unwrap();
+    let changed = call(&mut service, 2, "sync", json!({"path": "src/lib.rs"}));
+    assert_eq!(changed["result"]["snapshot"]["revision"], 2);
+    fs::write(&source_path, first).unwrap();
+    let reverted = call(&mut service, 3, "sync", json!({"path": "src/lib.rs"}));
+    assert_eq!(reverted["result"]["snapshot"]["revision"], 3);
+
+    let old_match = call(
+        &mut service,
+        4,
+        "verify",
+        json!({"path": "src/lib.rs", "revision": 1}),
+    );
+    assert_eq!(old_match["ok"], true);
+    assert_eq!(old_match["result"]["current"], true);
+    assert_eq!(old_match["result"]["revision"], 1);
+    assert_eq!(old_match["result"]["current_revision"], 3);
+    assert_eq!(old_match["result"]["source_revalidated"], true);
+
+    let old_changed = call(
+        &mut service,
+        5,
+        "verify",
+        json!({"path": "src/lib.rs", "revision": 2}),
+    );
+    assert_eq!(old_changed["ok"], false);
+    assert_eq!(old_changed["error"]["code"], "stale_revision");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn index_revision_mismatch_revalidates_matching_source_identity() {
+    let root = workspace();
+    let source_path = root.join("src/lib.rs");
+    let first = "pub fn item() -> u32 { 1 }\n";
+    let second = "pub fn item() -> u32 { 2 }\n";
+    fs::write(&source_path, first).unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let registered = call(
+        &mut service,
+        1,
+        "register_paths",
+        json!({"paths": ["src/lib.rs"]}),
+    );
+    let rev1 = registered["result"]["outcomes"][0]["outcome"]["revision"]
+        .as_u64()
+        .unwrap();
+
+    fs::write(&source_path, second).unwrap();
+    let changed = call(&mut service, 2, "sync", json!({"path": "src/lib.rs"}));
+    let rev2 = changed["result"]["index_file_revision"].as_u64().unwrap();
+    assert_ne!(rev1, rev2);
+
+    fs::write(&source_path, first).unwrap();
+    let reverted = call(&mut service, 3, "sync", json!({"path": "src/lib.rs"}));
+    let rev3 = reverted["result"]["index_file_revision"].as_u64().unwrap();
+
+    let old_match = call(
+        &mut service,
+        4,
+        "verify_index",
+        json!({"path": "src/lib.rs", "revision": rev1}),
+    );
+    assert_eq!(old_match["ok"], true);
+    assert_eq!(old_match["result"]["current"], true);
+    assert_eq!(old_match["result"]["file_revision"], rev3);
+
+    let old_changed = call(
+        &mut service,
+        5,
+        "verify_index",
+        json!({"path": "src/lib.rs", "revision": rev2}),
+    );
+    assert_eq!(old_changed["ok"], false);
+    assert_eq!(old_changed["error"]["code"], "stale_candidate");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn deleted_source_still_blocks_document_and_index_verification() {
+    let root = workspace();
+    let source_path = root.join("src/deleted.rs");
+    fs::write(&source_path, "pub fn deleted() {}\n").unwrap();
+    let mut service = Service::new(&root).unwrap();
+    let opened = call(&mut service, 1, "context", json!({"path": "src/deleted.rs"}));
+    assert_eq!(opened["result"]["revision"], 1);
+    let index_revision = opened["result"]["index_file_revision"]
+        .as_u64()
+        .unwrap();
+
+    fs::remove_file(&source_path).unwrap();
+    let document = call(
+        &mut service,
+        2,
+        "verify",
+        json!({"path": "src/deleted.rs", "revision": 1}),
+    );
+    assert_eq!(document["ok"], false);
+    assert_eq!(document["error"]["code"], "not_found");
+    let index = call(
+        &mut service,
+        3,
+        "verify_index",
+        json!({"path": "src/deleted.rs", "revision": index_revision}),
+    );
+    assert_eq!(index["ok"], false);
+    assert_eq!(index["error"]["code"], "not_found");
+    fs::remove_dir_all(root).unwrap();
+}
