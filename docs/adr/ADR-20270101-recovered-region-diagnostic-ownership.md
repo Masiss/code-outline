@@ -32,6 +32,14 @@ remain reusable. Any diagnostic still straddling a reuse/reparse boundary
 falls back to the conservative driver. No cross-request cache or new
 diagnostic ownership metadata is introduced.
 
+When a recovered edit re-parses a top-level item that extends beyond the old
+suffix boundary, the driver retries through end of document and keeps only
+prefix reuse. Trees that subdivide raw tokens (component templates, JSX/TSX)
+retain out-of-place lexing so root-child byte boundaries can be mapped to raw
+token indices. JavaScript/TypeScript also declare validation findings
+region-owned because repeated-at-sign findings are regenerated from lexed and
+item diagnostics; parser state is reset whenever force-fresh applies.
+
 Lexer checkpoint correctness supports the same fresh-equivalence contract:
 component lexer checkpoints include marker/tag lookahead examined while
 producing earlier tokens, and JavaScript lexer state encodes whether the byte
