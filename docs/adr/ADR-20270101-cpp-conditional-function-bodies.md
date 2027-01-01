@@ -44,3 +44,13 @@ syntax subset. The generated C++ table gains nine bounded GLR conflicts on the
 existing deferred header/body decision, and the C++ declaration-fact
 regression covers branch headers sharing one body. The frozen generated corpus
 test passes all 12 C++ files alongside the unchanged other language corpora.
+
+The deferred decision is kept bounded in large namespace items: GLR conflict
+forks are pushed so the work stack processes Shift before Reduce, resolving a
+dead recursive-header branch before another independent function conflict
+queues, while `if`/`for`/`while`/`switch`/`catch` are keyword terminals
+excluded from function headers so control-flow blocks cannot match the
+recursive alternative. Regenerated C++ tables remove the exposed
+`max_glr_branches` rollbacks on the Catch2 amalgamated source while preserving
+conditional-header lowering and corpus coverage. Canonical gate `r20` passes
+on `1ac51ad`.
