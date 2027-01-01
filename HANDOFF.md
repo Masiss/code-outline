@@ -3,8 +3,7 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `b6408b1` (`perf: localize generated validation findings with fresh tree
-  shape`).
+  `4d9347d` (`perf: own package runtime metadata instead of leaking it`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -17,9 +16,10 @@
   (clean component prefix reuse boundaries), `d1f3f1a` (carried region-external
   lexer recovery diagnostics), `1ac51ad` (bounded C++ GLR pending branches and
   control headers), `e143b49` (package grammar metadata reclamation),
-  `b6408b1` (generated validation-finding localization) and plan/ADR records
-  `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`,
-  `1f01a9a`, `cdb2837`, `66c2c3c` and `19bdec5`.
+  `b6408b1` (generated validation-finding localization), `4d9347d` (owned
+  package runtime metadata) and plan/ADR records `8983cce`, `4687ffb`,
+  `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`, `1f01a9a`, `cdb2837`,
+  `66c2c3c`, `19bdec5` and `892f235`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -78,8 +78,10 @@
   fresh-document tree shape via validation-aware item parsing and wrapper
   flattening. Lazy package compilation now builds `GrammarMetadata` from the
   owned validated grammar for the artifact-build call rather than leaking it
-  process-static; terminal lookup keys are owned. Remaining package-static
-  metadata is `PackageData` and the extended `LanguageSpec`.
+  process-static; terminal lookup keys are owned. Runtime-loaded packages now
+  own their `PackageData` payloads via a `PackageView` compilation view instead
+  of leaking static slices. Remaining package-static metadata is the extended
+  `LanguageSpec` and small automatic-semicolon policy arrays.
 - Earlier state remains: C++ conditional headers sharing one body use nested
   branch `function_definition` nodes with `group_tokens` GLR deferral; Pi
   source-integrity blocking follows accepted D2; mixed parsing shares request
@@ -92,19 +94,17 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `b6408b1` exited 0 (run `r22`): rustfmt,
+- Canonical `tools/check.sh` on `4d9347d` exited 0 (run `r23`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r22.log`, SHA-256
-  `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`.
-  Earlier `r21` on `e143b49` passed with SHA-256
-  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`, `r20`
-  on `1ac51ad` with
-  `ee190678505733d7d9606204876fbeea03be260e049d7762c62faab97c557d4d`, and
-  `r19` on `d1f3f1a` with
-  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97`.
+  `.cache/core01-gate-20270101-r23.log`, SHA-256
+  `193a98e257258e5a62dfbd97334e8b7943e0e8f7bed58e6e44f794086768e7ad`.
+  Earlier `r22` on `b6408b1` passed with SHA-256
+  `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`, and
+  `r21` on `e143b49` with
+  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
   `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`), `r6`
   for `a89d33a` (SHA-256
@@ -119,7 +119,7 @@
 
 - Exposed development recovered-state fallbacks and C++ `max_glr_branches`
   rollbacks are now zero across all 11 languages. Remaining in-scope work:
-  package `PackageData`/`LanguageSpec` process-lifetime storage, parser
+  extended `LanguageSpec`/automatic-semicolon process-lifetime storage, parser
   coverage residuals, broader Core L2–L4 and performance/qualification
   evidence, and externally blocked formal qualification pins/references.
 - Resolve or explicitly retain parser recovery/coverage residuals under the

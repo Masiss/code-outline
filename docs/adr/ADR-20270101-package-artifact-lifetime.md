@@ -18,10 +18,12 @@ artifacts.
   that borrow for their lifetime.
 - Built-in engine entry points continue to expose `'static` sessions because
   the built-in registry is process-static.
-- The `PackageData` wrapper is owned by its package entry, while its
-  string/slice payloads and extended schema remain process-static because
-  `Frontend::spec()` returns `&'static LanguageSpec`. This ADR does not claim
-  complete package metadata reclamation.
+- Runtime-loaded package metadata owns its `PackageData` payloads (id/name,
+  unsupported strings, terminal specs, production tables, fallback and recovery
+  arrays) through a `PackageView` compilation view; built-in generated packages
+  still expose their static `PackageData`. The extended schema remains
+  process-static because `Frontend::spec()` returns `&'static LanguageSpec`.
+  This ADR does not claim complete package metadata reclamation.
 - Lazy compilation constructs `GrammarMetadata` from the owned validated
   `Grammar` only for the artifact-build call; grammar metadata and terminal
   names are no longer leaked into process-static storage. `TerminalMap` literal
@@ -34,10 +36,10 @@ artifacts.
 
 - Dropping the owning registry releases compiled package parse tables and
   frontend runtime artifacts, and Rust prevents sessions from outliving them.
-- Package schemas and `PackageData` payloads still consume process-lifetime
-  memory. Removing that final lifetime boundary requires a separate
-  `LanguageSpec` contract change and evidence that the broader API migration is
-  worthwhile.
+- Package schemas, extended `LanguageSpec` metadata and small
+  automatic-semicolon policies still consume process-lifetime memory. Removing
+  that final lifetime boundary requires a separate `LanguageSpec` contract
+  change and evidence that the broader API migration is worthwhile.
 - The change preserves the package format, lazy compilation behavior, default
   built-in frontend lifetime and all qualification gates.
 

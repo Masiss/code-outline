@@ -9,7 +9,7 @@ it does not repeat their detailed work items.
 ## Current state
 
 **In progress; no overall Core 0.1 qualification.** The tracked code checkpoint is
-`b6408b1` (`perf: localize generated validation findings with fresh tree shape`). Source and tests contain a broad
+`4d9347d` (`perf: own package runtime metadata instead of leaking it`). Source and tests contain a broad
 engine, application and integration implementation, and the `grammar-dev`
 profile routes Core frontends across the current 11-language product scope.
 Implementation availability is uneven and does not establish equal language
@@ -91,13 +91,13 @@ their evidence and build resources do not conflict. Gate F consolidation may
 depend on fixes in those plans. Current completion evidence is owned by each
 plan and by the qualification records; this overview adds no PASS claim.
 
-The canonical `tools/check.sh` gate exits 0 on source checkpoint `b6408b1`
-(run `r22`), including rustfmt, architecture rules, all seven Clippy profiles,
+The canonical `tools/check.sh` gate exits 0 on source checkpoint `4d9347d`
+(run `r23`), including rustfmt, architecture rules, all seven Clippy profiles,
 default/analysis/application/application-serde suites, grammar-dev
 conformance, application+grammar-dev conformance, the 7-test release grammar
 qualification and package-list hygiene. Log receipt:
-[`.cache/core01-gate-20270101-r22.log`](../../.cache/core01-gate-20270101-r22.log),
-SHA-256 `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`.
+[`.cache/core01-gate-20270101-r23.log`](../../.cache/core01-gate-20270101-r23.log),
+SHA-256 `193a98e257258e5a62dfbd97334e8b7943e0e8f7bed58e6e44f794086768e7ad`.
 This receipt covers `a89d33a` (fact-stage work and mixed region reuse),
 `0f39da1` (localized recovered reconstruction and lexer/component recovery),
 `7dc4d41` (component localized-region raw token boundary mapping), `2dcc001`
@@ -108,9 +108,10 @@ validation findings), `599a5ba` (recovered zero-width Python token alignment),
 `6a77a85` (JS/TS safe prefix-boundary trimming), `dd53fd7` (clean component
 prefix reuse boundaries), `d1f3f1a` (carried region-external lexer recovery
 diagnostics), `1ac51ad` (bounded C++ GLR pending branches and control header
-exclusion), `e143b49` (package grammar metadata reclamation) and `b6408b1`
-(generated validation-finding localization); earlier passing receipts remain
-under `.cache/core01-gate-20270101-r9.log` through `r21`.
+exclusion), `e143b49` (package grammar metadata reclamation), `b6408b1`
+(generated validation-finding localization) and `4d9347d` (owned package
+runtime metadata); earlier passing receipts remain under
+`.cache/core01-gate-20270101-r9.log` through `r22`.
 The bounded Pi source-integrity change `b8a9785` remains verified by its
 helper/extension suites and helper Clippy outside the canonical crate graph.
 These receipts do not establish a formal qualification PASS or change the
