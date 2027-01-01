@@ -3,12 +3,13 @@
 //! precise mapping of embedded query captures back to original coordinates.
 
 use crate::engine::api::{Engine, ParseRequest};
-use crate::engine::budget::ParseLimits;
+use crate::engine::budget::{ParseBudget, ParseLimits};
 use crate::engine::diagnostics::ParseStatus;
+use crate::engine::facts::{DeclarationContext, DeclarationFacts};
 use crate::engine::frontend::{CoreParseResult, EngineError, Frontend, ParsePlan, SourceSegment};
 use crate::engine::query::{Capture, SyntaxQuery, query};
 pub use crate::engine::regions::{DocumentRegion, EmbeddedRegionKind};
-use crate::engine::source::{IncludedRange, YieldContract};
+use crate::engine::source::{IncludedRange, SourceIdentity, YieldContract};
 use crate::span::Span;
 
 /// Result of routing one region to its embedded frontend.
@@ -24,6 +25,8 @@ pub struct EmbeddedParse {
 pub struct MixedDocument {
     pub document: CoreParseResult,
     pub regions: Vec<EmbeddedParse>,
+    /// Source identity for the exact document from which all parses were built.
+    pub source_identity: SourceIdentity,
 }
 
 /// A query capture routed from an embedded parse result into original source
@@ -167,10 +170,63 @@ pub fn parse_mixed(
             unsupported,
         });
     }
-    Ok(MixedDocument { document, regions })
+    Ok(MixedDocument {
+        document,
+        regions,
+        source_identity: SourceIdentity::from_source(source),
+    })
 }
 
 impl MixedDocument {
+    /// Lower declaration facts from the owned document tree while reusing
+    /// matching embedded region parses from this same request.
+    ///
+    /// The source identity must match the parse request that built this
+    /// document. The budget is seeded with the document and region parse work,
+    /// then reused regions add no duplicate parse work; a mismatched language,
+    /// plan, content span, clean-tree requirement or exhausted limit returns
+    /// `None`. No cache survives this call.
+    #[must_use]
+    pub fn declaration_facts(
+        &self,
+        frontend: &dyn Frontend,
+        source: &str,
+        limits: ParseLimits,
+    ) -> Option<DeclarationFacts> {
+        if self.source_identity != SourceIdentity::from_source(source)
+            || self.document.language_id != frontend.spec().id
+            || self.document.plan != ParsePlan::FullSyntax
+            || self.document.status != ParseStatus::Complete
+            || !self.document.diagnostics.is_empty()
+            || !self.document.ambiguity_forests.is_empty()
+            || !self.document.opaque_regions.is_empty()
+        {
+            return None;
+        }
+        let mut budget = ParseBudget::new(limits, source.len());
+        let mut prior = self.document.work.clone();
+        for embedded in &self.regions {
+            if let Some(result) = embedded.result.as_ref() {
+                prior.merge(&result.work);
+            }
+        }
+        if !budget.merge_work(&prior) {
+            return None;
+        }
+        let context = DeclarationContext::from_embedded_regions(&self.regions);
+        let facts = crate::engine::facts::declaration_facts_from_tree_with_budget_and_context(
+            frontend,
+            source,
+            &self.document.tree,
+            &mut budget,
+            Some(&context),
+        )?;
+        Some(DeclarationFacts {
+            facts,
+            work: budget.counters(),
+        })
+    }
+
     /// Execute a structural query against regions routed to `language_id`,
     /// mapping every capture back to original source coordinates.
     #[must_use]

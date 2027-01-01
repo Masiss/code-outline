@@ -1,53 +1,6 @@
-//! Canonical source-content identity and one-shot verification helper.
+//! One-shot verification helper over the engine-owned source identity.
 
-/// Cheap deterministic source-content identity (byte length + 64-bit mixing
-/// hash) used as source-integrity evidence for bound parsed artifacts, index
-/// caches and helper provenance. Not a cryptographic proof of byte identity.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SourceIdentity {
-    hash: u64,
-    len: u32,
-}
-
-impl SourceIdentity {
-    #[must_use]
-    pub fn from_source(source: &str) -> Self {
-        let bytes = source.as_bytes();
-        let mut hash = 0x9e37_79b9_7f4a_7c15_u64 ^ (bytes.len() as u64);
-        let (chunks, remainder) = bytes.as_chunks::<8>();
-        for chunk in chunks {
-            hash ^= u64::from_le_bytes(*chunk);
-            hash = hash.rotate_left(27).wrapping_mul(0x3c79_ac49_2ba7_b653);
-        }
-        for byte in remainder {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-        hash ^= hash >> 33;
-        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        let hash = hash ^ (hash >> 33);
-        Self {
-            hash,
-            len: u32::try_from(source.len()).unwrap_or(u32::MAX),
-        }
-    }
-
-    #[must_use]
-    pub const fn fingerprint(self) -> u64 {
-        self.hash
-    }
-
-    #[must_use]
-    pub const fn byte_len(self) -> u32 {
-        self.len
-    }
-
-    /// Legacy packed form `(len << 64) | hash`, with a nonzero low word used by
-    /// existing workspace/index identity fields.
-    #[must_use]
-    pub fn as_u128(self) -> u128 {
-        (u128::from(self.len) << 64) | u128::from(self.hash | u64::from(self.hash == 0))
-    }
-}
+pub use crate::engine::source::SourceIdentity;
 
 /// A borrowed source text with its identity computed exactly once at
 /// construction. APIs accepting `VerifiedSource` can reuse the same identity

@@ -493,3 +493,69 @@ fn m11_component_script_facts_use_remaining_session_budget() {
     assert_eq!(limited.status(), ParseStatus::Complete);
     assert!(limited.declaration_facts().is_none());
 }
+
+#[test]
+fn m11_mixed_declaration_facts_reuse_owned_regions_and_reject_stale_source() {
+    use code_outline::engine::facts::declaration_facts_from_tree_with_work;
+
+    let source = concat!(
+        "<script>const first = 1;</script>\n",
+        "<script>const second = 2;</script>\n",
+    );
+    let vue = frontend("vue");
+    let mixed = parse_mixed(vue, source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
+    let prior_steps = mixed.document.work.steps
+        + mixed
+            .regions
+            .iter()
+            .filter_map(|region| region.result.as_ref())
+            .map(|result| result.work.steps)
+            .sum::<u64>();
+    assert!(prior_steps > 0);
+    let result = mixed
+        .declaration_facts(
+            vue,
+            source,
+            ParseLimits {
+                max_steps: prior_steps,
+                ..ParseLimits::default()
+            },
+        )
+        .expect("owned region parses should satisfy the shared work budget");
+    let names: Vec<_> = result
+        .facts
+        .iter()
+        .map(|fact| &source[fact.name.start as usize..fact.name.end as usize])
+        .collect();
+    assert_eq!(names, ["first", "second"]);
+    assert_eq!(result.work.steps, prior_steps);
+
+    let session =
+        IncrementalSession::open(vue, ParsePlan::FullSyntax, source, ParseLimits::default())
+            .unwrap();
+    let stage = session
+        .declaration_facts_with_work()
+        .expect("component session facts");
+    assert_eq!(stage.facts, result.facts);
+    assert!(stage.work.steps > session.work().steps);
+    let parsed = parse(vue, source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
+    let direct = declaration_facts_from_tree_with_work(vue, source, &parsed.tree)
+        .expect("document tree facts");
+    assert_eq!(direct.facts, stage.facts);
+    assert!(direct.work.steps > 0);
+
+    let changed = source.replacen("first", "other", 1);
+    assert_eq!(changed.len(), source.len());
+    assert!(
+        mixed
+            .declaration_facts(vue, &changed, ParseLimits::default())
+            .is_none(),
+        "a same-length source change must invalidate owned region reuse"
+    );
+    assert!(
+        mixed
+            .declaration_facts(frontend("svelte"), source, ParseLimits::default())
+            .is_none(),
+        "a different frontend/language must not reuse component regions"
+    );
+}

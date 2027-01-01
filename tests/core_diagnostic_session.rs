@@ -571,3 +571,32 @@ fn summary_memory_stats_account_for_declaration_facts_across_edits() {
     assert!(after.declaration_fact_bytes > 0);
     assert!(after.estimated_retained_bytes >= after.declaration_fact_bytes);
 }
+
+#[test]
+fn declaration_fact_apis_report_fact_stage_work_without_consuming_summary() {
+    let frontend = js();
+    let source = "export function add(a, b) { return a + b; }\nconst total = add(1, 2);\n";
+    let mut session = DiagnosticSession::open_shared_collecting_declarations(
+        frontend,
+        ParsePlan::FullSyntax,
+        std::sync::Arc::from(source),
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(!session.retains_tree());
+    let first = session
+        .declaration_facts_with_work()
+        .expect("summary facts with work");
+    let repeated = session
+        .declaration_facts_with_work()
+        .expect("facts API is non-destructive");
+    assert_eq!(first, repeated);
+    assert_eq!(first.facts, session.declaration_facts().unwrap());
+    assert_eq!(first.work, session.work());
+    assert!(first.work.steps > 0 && first.work.nodes > 0);
+    let taken = session
+        .take_declaration_facts_with_work()
+        .expect("take facts with work");
+    assert_eq!(taken, first);
+    assert!(session.declaration_facts_with_work().is_none());
+}

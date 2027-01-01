@@ -3,7 +3,7 @@
 //! JavaScript/TypeScript Core frontend and remap spans into document offsets.
 
 use crate::engine::budget::ParseBudget;
-use crate::engine::facts::{DeclarationFact, DeclarationLowering};
+use crate::engine::facts::{DeclarationContext, DeclarationFact, DeclarationLowering};
 use crate::engine::frontend::{Frontend, ParsePlan, parse};
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -23,6 +23,7 @@ fn lower_item_with_budget(
     node: &GreenNode,
     base: u32,
     budget: &mut ParseBudget,
+    context: Option<&DeclarationContext<'_>>,
 ) -> Option<Vec<DeclarationFact>> {
     if spec.node_name(node.kind) != Some("script_element") {
         return Some(Vec::new());
@@ -62,18 +63,37 @@ fn lower_item_with_budget(
         return Some(Vec::new());
     }
 
-    let used = budget.counters();
-    let diagnostic_count = u32::try_from(used.diagnostics_stored).unwrap_or(u32::MAX);
-    let limits = crate::engine::api::remaining_limits(budget.limits(), &used, diagnostic_count);
-    let result = parse(frontend, text, ParsePlan::FullSyntax, limits).ok()?;
-    if !budget.merge_work(&result.work) || !result.status.is_success() {
+    let result = match context
+        .and_then(|context| context.reusable_parse(content, language, ParsePlan::FullSyntax))
+    {
+        Some(result) => result,
+        None => {
+            let used = budget.counters();
+            let diagnostic_count = u32::try_from(used.diagnostics_stored).unwrap_or(u32::MAX);
+            let limits =
+                crate::engine::api::remaining_limits(budget.limits(), &used, diagnostic_count);
+            let parsed = parse(frontend, text, ParsePlan::FullSyntax, limits).ok()?;
+            if !budget.merge_work(&parsed.work) || !parsed.status.is_success() {
+                return None;
+            }
+            return finish_script_facts(frontend, text, content, &parsed.tree, budget);
+        }
+    };
+    if !result.status.is_success() {
         return None;
     }
+    finish_script_facts(frontend, text, content, &result.tree, budget)
+}
+
+fn finish_script_facts(
+    frontend: &'static dyn Frontend,
+    text: &str,
+    content: Span,
+    tree: &crate::engine::tree::CoreTree,
+    budget: &mut ParseBudget,
+) -> Option<Vec<DeclarationFact>> {
     let facts = crate::engine::facts::declaration_facts_from_tree_with_budget(
-        frontend,
-        text,
-        &result.tree,
-        budget,
+        frontend, text, tree, budget,
     )?;
     let mut shifted = Vec::with_capacity(facts.len());
     for fact in facts {
@@ -109,6 +129,19 @@ impl DeclarationLowering for ComponentDeclarationLowering {
         _leading_documentation: Option<Span>,
         budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
-        lower_item_with_budget(spec, source, node, base, budget)
+        lower_item_with_budget(spec, source, node, base, budget, None)
+    }
+
+    fn item_declaration_facts_with_context(
+        &self,
+        spec: &LanguageSpec,
+        source: &str,
+        node: &GreenNode,
+        base: u32,
+        _leading_documentation: Option<Span>,
+        budget: &mut ParseBudget,
+        context: Option<&DeclarationContext<'_>>,
+    ) -> Option<Vec<DeclarationFact>> {
+        lower_item_with_budget(spec, source, node, base, budget, context)
     }
 }

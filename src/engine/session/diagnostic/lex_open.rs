@@ -29,9 +29,22 @@ impl<'frontend> DiagnosticSession<'frontend> {
     /// summary facts, without consuming session state.
     #[must_use]
     pub fn declaration_facts(&self) -> Option<Vec<DeclarationFact>> {
+        self.declaration_facts_with_work()
+            .map(|result| result.facts)
+    }
+
+    /// Lower or clone declaration facts and report cumulative work counters for
+    /// the parse/fact budget (including nested embedded-region parsing).
+    #[must_use]
+    pub fn declaration_facts_with_work(&self) -> Option<crate::engine::facts::DeclarationFacts> {
         match &self.state {
-            State::Summary(summary) => summary.declaration_facts.clone(),
-            State::Full(session) => session.declaration_facts(),
+            State::Summary(summary) => summary.declaration_facts.as_ref().map(|facts| {
+                crate::engine::facts::DeclarationFacts {
+                    facts: facts.clone(),
+                    work: summary.work.clone(),
+                }
+            }),
+            State::Full(session) => session.declaration_facts_with_work(),
         }
     }
 

@@ -1,8 +1,9 @@
 //! Bounded syntactic declaration facts derived from a validated green tree.
 //! These are syntax-level facts, not a semantic binding/type/CFG engine.
 
-use crate::engine::budget::{ParseBudget, ParseLimits};
-use crate::engine::frontend::Frontend;
+use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
+use crate::engine::frontend::{CoreParseResult, Frontend, ParsePlan};
+use crate::engine::mixed::EmbeddedParse;
 use crate::engine::schema::{LanguageSpec, NodeFlags};
 use crate::engine::tree::{CoreTree, GreenChild, WalkItem};
 use crate::span::Span;
@@ -32,6 +33,60 @@ pub struct DeclarationFact {
     pub documentation: Option<Span>,
 }
 
+/// Declaration facts plus cumulative work counters for the parse/fact budget.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclarationFacts {
+    pub facts: Vec<DeclarationFact>,
+    pub work: WorkCounters,
+}
+
+/// Same-request embedded parses available to language-owned lowering.
+///
+/// The context borrows region results already owned by a caller (for example a
+/// [`crate::engine::mixed::MixedDocument`]); it performs no caching across
+/// requests and only matches the exact content span, language and parse plan.
+#[derive(Clone, Copy)]
+pub struct DeclarationContext<'a> {
+    embedded_regions: &'a [EmbeddedParse],
+}
+
+impl<'a> DeclarationContext<'a> {
+    pub(crate) const fn from_embedded_regions(regions: &'a [EmbeddedParse]) -> Self {
+        Self {
+            embedded_regions: regions,
+        }
+    }
+
+    /// Return an owned embedded parse matching the exact source span, language
+    /// and parse plan with a lossless tree whose width covers that span.
+    #[must_use]
+    pub fn reusable_parse(
+        &self,
+        source_span: Span,
+        language_id: &str,
+        plan: ParsePlan,
+    ) -> Option<&'a CoreParseResult> {
+        let width = source_span.end.checked_sub(source_span.start)?;
+        self.embedded_regions.iter().find_map(|embedded| {
+            let region = &embedded.region;
+            if region.content_span != source_span
+                || !region.language_id.is_some_and(|id| id == language_id)
+            {
+                return None;
+            }
+            let result = embedded.result.as_ref()?;
+            let selected = Span::new(0, width);
+            (result.language_id == language_id
+                && result.plan == plan
+                && result.tree.root.width == width
+                && result.source_map.iter().any(|segment| {
+                    segment.document_span == selected && segment.original_span == source_span
+                }))
+            .then_some(result)
+        })
+    }
+}
+
 /// Language-owned lowering contract from clean Core item trees to neutral
 /// declaration facts.
 pub trait DeclarationLowering: Send + Sync {
@@ -48,6 +103,23 @@ pub trait DeclarationLowering: Send + Sync {
         leading_documentation: Option<Span>,
         budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>>;
+
+    /// Optional context-aware variant used when the same request already owns
+    /// embedded-region parse results. Default ignores the context.
+    #[allow(clippy::too_many_arguments)]
+    fn item_declaration_facts_with_context(
+        &self,
+        spec: &crate::engine::schema::LanguageSpec,
+        source: &str,
+        node: &crate::engine::tree::GreenNode,
+        base: u32,
+        leading_documentation: Option<Span>,
+        budget: &mut ParseBudget,
+        context: Option<&DeclarationContext<'_>>,
+    ) -> Option<Vec<DeclarationFact>> {
+        let _ = context;
+        self.item_declaration_facts(spec, source, node, base, leading_documentation, budget)
+    }
 
     /// Optional language-owned cross-item finalization over the complete
     /// flattened fact list (for example linking Go receiver methods to their
@@ -72,8 +144,23 @@ pub fn declaration_facts_from_tree(
     source: &str,
     tree: &CoreTree,
 ) -> Option<Vec<DeclarationFact>> {
+    declaration_facts_from_tree_with_work(frontend, source, tree).map(|result| result.facts)
+}
+
+/// Lower declaration facts while reporting cumulative work counters for the
+/// stage budget, including nested embedded-region parses performed by lowering.
+#[must_use]
+pub fn declaration_facts_from_tree_with_work(
+    frontend: &dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+) -> Option<DeclarationFacts> {
     let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
-    declaration_facts_from_tree_with_budget(frontend, source, tree, &mut budget)
+    let facts = declaration_facts_from_tree_with_budget(frontend, source, tree, &mut budget)?;
+    Some(DeclarationFacts {
+        facts,
+        work: budget.counters(),
+    })
 }
 
 pub(crate) fn declaration_facts_from_tree_with_budget(
@@ -81,6 +168,16 @@ pub(crate) fn declaration_facts_from_tree_with_budget(
     source: &str,
     tree: &CoreTree,
     budget: &mut ParseBudget,
+) -> Option<Vec<DeclarationFact>> {
+    declaration_facts_from_tree_with_budget_and_context(frontend, source, tree, budget, None)
+}
+
+pub(crate) fn declaration_facts_from_tree_with_budget_and_context(
+    frontend: &dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+    budget: &mut ParseBudget,
+    context: Option<&DeclarationContext<'_>>,
 ) -> Option<Vec<DeclarationFact>> {
     const DIRTY: NodeFlags = NodeFlags::ERROR
         .union(NodeFlags::RECOVERED)
@@ -123,13 +220,14 @@ pub(crate) fn declaration_facts_from_tree_with_budget(
                 if node.flags.intersects(DIRTY) {
                     return None;
                 }
-                let facts = lowering.item_declaration_facts(
+                let facts = lowering.item_declaration_facts_with_context(
                     spec,
                     source,
                     node,
                     offset,
                     pending_doc,
                     budget,
+                    context,
                 )?;
                 if budget.is_halted() {
                     return None;
@@ -165,10 +263,24 @@ pub fn declaration_facts_from_recovered_tree(
     source: &str,
     tree: &CoreTree,
 ) -> Vec<DeclarationFact> {
+    declaration_facts_from_recovered_tree_with_work(frontend, source, tree).facts
+}
+
+/// Lower declarations from returned recovery evidence with cumulative
+/// fact-stage work counters.
+#[must_use]
+pub fn declaration_facts_from_recovered_tree_with_work(
+    frontend: &dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+) -> DeclarationFacts {
     let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
     let spec = frontend.spec();
     let Some(lowering) = frontend.declaration_lowering() else {
-        return Vec::new();
+        return DeclarationFacts {
+            facts: Vec::new(),
+            work: budget.counters(),
+        };
     };
     let mut out = Vec::new();
     let mut offset = 0u32;
@@ -234,7 +346,10 @@ pub fn declaration_facts_from_recovered_tree(
         }
     }
     lowering.finalize_facts(spec, source, &mut out);
-    out
+    DeclarationFacts {
+        facts: out,
+        work: budget.counters(),
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

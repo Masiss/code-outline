@@ -1887,7 +1887,9 @@ fn go_repeated_map_literals_and_new_calls_do_not_exhaust_glr_branches() {
 fn recovered_declaration_facts_recover_intact_top_level_items() {
     use code_outline::engine::budget::ParseLimits;
     use code_outline::engine::diagnostics::ParseStatus;
-    use code_outline::engine::facts::declaration_facts_from_recovered_tree;
+    use code_outline::engine::facts::{
+        declaration_facts_from_recovered_tree, declaration_facts_from_recovered_tree_with_work,
+    };
     use code_outline::engine::frontend::{ParsePlan, parse};
     use code_outline::engine::registry::find;
 
@@ -1902,6 +1904,9 @@ fn recovered_declaration_facts_recover_intact_top_level_items() {
     .unwrap();
     assert_ne!(result.status, ParseStatus::Complete);
     let facts = declaration_facts_from_recovered_tree(frontend, source, &result.tree);
+    let with_work = declaration_facts_from_recovered_tree_with_work(frontend, source, &result.tree);
+    assert_eq!(with_work.facts, facts);
+    assert_eq!(with_work.work.input_bytes, source.len() as u64);
     let names: Vec<&str> = facts
         .iter()
         .filter_map(|fact| source.get(fact.name.start as usize..fact.name.end as usize))

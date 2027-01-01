@@ -152,11 +152,24 @@ impl<'frontend> DiagnosticSession<'frontend> {
     /// `None` after consumption, when unsupported, or when any item required
     /// legacy fallback.
     pub fn take_declaration_facts(&mut self) -> Option<Vec<DeclarationFact>> {
+        self.take_declaration_facts_with_work()
+            .map(|result| result.facts)
+    }
+
+    /// Take captured declaration facts together with the summary's cumulative
+    /// parse/fact work counters.
+    pub fn take_declaration_facts_with_work(
+        &mut self,
+    ) -> Option<crate::engine::facts::DeclarationFacts> {
         let State::Summary(summary) = &mut self.state else {
             return None;
         };
         summary.item_fact_counts = None;
-        summary.declaration_facts.take()
+        let facts = summary.declaration_facts.take()?;
+        Some(crate::engine::facts::DeclarationFacts {
+            facts,
+            work: summary.work.clone(),
+        })
     }
 
     /// Borrow the canonical lossless token sequence for this revision.
@@ -528,6 +541,14 @@ impl IncrementalSession<'_> {
     /// clean full-syntax tree whose frontend lowering covers every item.
     #[must_use]
     pub fn declaration_facts(&self) -> Option<Vec<DeclarationFact>> {
+        self.declaration_facts_with_work()
+            .map(|result| result.facts)
+    }
+
+    /// Lower declaration facts and report cumulative work counters for the
+    /// seeded parse/fact budget, including nested embedded-region parsing.
+    #[must_use]
+    pub fn declaration_facts_with_work(&self) -> Option<crate::engine::facts::DeclarationFacts> {
         if self.plan != ParsePlan::FullSyntax
             || self.status != ParseStatus::Complete
             || !self.diagnostics.is_empty()
@@ -540,11 +561,15 @@ impl IncrementalSession<'_> {
         if !budget.merge_work(&self.work) {
             return None;
         }
-        crate::engine::facts::declaration_facts_from_tree_with_budget(
+        let facts = crate::engine::facts::declaration_facts_from_tree_with_budget(
             self.frontend,
             &self.source,
             &self.tree,
             &mut budget,
-        )
+        )?;
+        Some(crate::engine::facts::DeclarationFacts {
+            facts,
+            work: budget.counters(),
+        })
     }
 }
