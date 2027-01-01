@@ -3,8 +3,7 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `599a5ba` (`fix: align recovered zero-width Python trees to raw token
-  indices`).
+  `6a77a85` (`perf: trim JS/TS localized prefix to a safe reuse boundary`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -13,8 +12,9 @@
   retry through suffix), `5d2ee45` (retain old lex document for subdivided
   trees), `763ad3c` (Clippy reborrow fix), `8b9e363` (JS/TS region-owned
   validation findings), `599a5ba` (recovered Python zero-width token
-  alignment) and plan/ADR records `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`
-  and `b20a29b`.
+  alignment), `6a77a85` (JS/TS safe prefix-boundary trimming) and plan/ADR
+  records `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b` and
+  `4e8692d`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -60,10 +60,11 @@
   region-owned and stay localized, with parser state reset when force-fresh
   applies. Recovered Python trees that add synthetic zero-width leaves while
   preserving raw zero-width tokens retain the old lex document and align
-  root-child boundaries by walking leaves against raw tokens. Latest exposed
-  development fallback counts are JavaScript 0, TypeScript 6, Python 0,
-  Svelte 1, Vue 2, C 4, C++ 7 recovered plus 15 resource-limit rollbacks,
-  Rust 0; Java/C#/Go 0.
+  root-child boundaries by walking leaves against raw tokens. JS/TS can trim
+  leading reused items until the prefix boundary is non-dirty and
+  reuse-boundary safe. Latest exposed development fallback counts are
+  JavaScript 0, TypeScript 1, Python 0, Svelte 1, Vue 2, C 4, C++ 7 recovered
+  plus 15 resource-limit rollbacks, Rust 0; Java/C#/Go 0.
 - Earlier state remains: C++ conditional headers sharing one body use nested
   branch `function_definition` nodes with `group_tokens` GLR deferral; Pi
   source-integrity blocking follows accepted D2; mixed parsing shares request
@@ -76,16 +77,17 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `599a5ba` exited 0 (run `r16`): rustfmt,
+- Canonical `tools/check.sh` on `6a77a85` exited 0 (run `r17`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r16.log`, SHA-256
-  `ac8623c348207f2ca12abd14ac5716b4a54244117298ab59e7d406a6f8310cca`.
-  Earlier `r15` on `8b9e363` passed with SHA-256
-  `b62ca163cd3e5c185d2df6d966bc7c46f8be0c0e93a3213ba6923562ee2d4a27`, and
-  `r13` on `763ad3c` with `a3ff19419995c80d6fc11dc7755b01eb59f4b417dac43aa2e5e6cc9d993c7de6`.
+  `.cache/core01-gate-20270101-r17.log`, SHA-256
+  `d0f4ead599c928b1699437b55f3a34099e5196ba07e340a1bebe6e364f9ca83b`.
+  Earlier `r16` on `599a5ba` passed with SHA-256
+  `ac8623c348207f2ca12abd14ac5716b4a54244117298ab59e7d406a6f8310cca` and
+  `r15` on `8b9e363` with
+  `b62ca163cd3e5c185d2df6d966bc7c46f8be0c0e93a3213ba6923562ee2d4a27`.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
   `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`), `r6`
   for `a89d33a` (SHA-256
@@ -99,7 +101,7 @@
 ## Remaining work
 
 - Remaining exposed development fallbacks under ARCHITECTURE §3.3 are
-  TypeScript 6, C 4, C++ 7 recovered plus 15 rolled-back `max_glr_branches`
+  TypeScript 1, C 4, C++ 7 recovered plus 15 rolled-back `max_glr_branches`
   resource-limit results (the C++ Catch2 amalgamated source exceeds the
   default GLR branch limit even on fresh parse), Svelte 1 and Vue 2. Also
   unresolved: package metadata process-lifetime storage, parser coverage
