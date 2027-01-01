@@ -3,8 +3,8 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `1ac51ad` (`fix: bound C++ GLR pending branches and exclude control
-  headers`).
+  `e143b49` (`perf: reclaim package grammar metadata with compiled
+  artifacts`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -16,8 +16,9 @@
   alignment), `6a77a85` (JS/TS safe prefix-boundary trimming), `dd53fd7`
   (clean component prefix reuse boundaries), `d1f3f1a` (carried region-external
   lexer recovery diagnostics), `1ac51ad` (bounded C++ GLR pending branches and
-  control headers) and plan/ADR records `8983cce`, `4687ffb`, `70e4f41`,
-  `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`, `1f01a9a` and `cdb2837`.
+  control headers), `e143b49` (package grammar metadata reclamation) and
+  plan/ADR records `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b`,
+  `4e8692d`, `a6fc33e`, `1f01a9a`, `cdb2837` and `66c2c3c`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -73,7 +74,10 @@
   recovered with no remaining `max_glr_branches` rollbacks, Rust 0;
   Java/C#/Go 0. C++ conditional-header GLR forks now resolve dead shift
   branches immediately and exclude control-flow keywords from function
-  headers.
+  headers. Lazy package compilation now builds `GrammarMetadata` from the
+  owned validated grammar for the artifact-build call rather than leaking it
+  process-static; terminal lookup keys are owned. Remaining package-static
+  metadata is `PackageData` and the extended `LanguageSpec`.
 - Earlier state remains: C++ conditional headers sharing one body use nested
   branch `function_definition` nodes with `group_tokens` GLR deferral; Pi
   source-integrity blocking follows accepted D2; mixed parsing shares request
@@ -86,15 +90,17 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `1ac51ad` exited 0 (run `r20`): rustfmt,
+- Canonical `tools/check.sh` on `e143b49` exited 0 (run `r21`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r20.log`, SHA-256
-  `ee190678505733d7d9606204876fbeea03be260e049d7762c62faab97c557d4d`.
-  Earlier `r19` on `d1f3f1a` passed with SHA-256
-  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97`, and
+  `.cache/core01-gate-20270101-r21.log`, SHA-256
+  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`.
+  Earlier `r20` on `1ac51ad` passed with SHA-256
+  `ee190678505733d7d9606204876fbeea03be260e049d7762c62faab97c557d4d`, `r19`
+  on `d1f3f1a` with
+  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97` and
   `r18` on `dd53fd7` with
   `765d0b713509626929d089eedd8545a5e373a93f821642b366d8b95bdb5adff8`.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
@@ -112,9 +118,10 @@
 - Remaining exposed development fallbacks under ARCHITECTURE §3.3 are C 4
   and C++ 9 recovered-state cases (mostly generated whole-document validation
   findings around error-fix insert, which are not yet safely region-owned).
-  Also unresolved: package metadata process-lifetime storage, parser coverage
-  residuals, and external qualification pin/reference blockers. The C++
-  Catch2 `max_glr_branches` rollbacks are resolved.
+  Also unresolved: package `PackageData`/`LanguageSpec` process-lifetime
+  storage, parser coverage residuals, and external qualification pin/reference
+  blockers. C++ Catch2 `max_glr_branches` rollbacks and leaked package
+  grammar metadata are resolved.
 - Resolve or explicitly retain parser recovery/coverage residuals under the
   frozen denominator; exposed C++ Catch2 macro-body and JavaScript UMD function
   expression seed misses need label-scope review before parser changes. Do not

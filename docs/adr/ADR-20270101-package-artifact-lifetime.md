@@ -22,6 +22,10 @@ artifacts.
   string/slice payloads and extended schema remain process-static because
   `Frontend::spec()` returns `&'static LanguageSpec`. This ADR does not claim
   complete package metadata reclamation.
+- Lazy compilation constructs `GrammarMetadata` from the owned validated
+  `Grammar` only for the artifact-build call; grammar metadata and terminal
+  names are no longer leaked into process-static storage. `TerminalMap` literal
+  keys and generated artifact terminal-id maps own their strings.
 - Package discovery keeps at most the configured number of candidate package
   directories and reports overflow once. Concurrent compilation uses the
   `OnceLock` initializer so one entry produces one frontend.
@@ -30,9 +34,10 @@ artifacts.
 
 - Dropping the owning registry releases compiled package parse tables and
   frontend runtime artifacts, and Rust prevents sessions from outliving them.
-- Package schemas still consume process-lifetime memory. Removing that final
-  lifetime boundary requires a separate `LanguageSpec` contract change and
-  evidence that the broader API migration is worthwhile.
+- Package schemas and `PackageData` payloads still consume process-lifetime
+  memory. Removing that final lifetime boundary requires a separate
+  `LanguageSpec` contract change and evidence that the broader API migration is
+  worthwhile.
 - The change preserves the package format, lazy compilation behavior, default
   built-in frontend lifetime and all qualification gates.
 
