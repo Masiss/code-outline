@@ -419,7 +419,7 @@ impl<'frontend> IncrementalSession<'frontend> {
                 .then_some(local_state.as_mut())
                 .flatten();
             let validation_local =
-                force_fresh && self.frontend.localized_region_owns_validation_diagnostics();
+                force_fresh && self.frontend.localized_region_allows_validation();
             let localized = if fallback_reason.is_none()
                 && (!force_fresh || validation_local)
                 && (!conservative_reparse || self.frontend.localized_region_owns_diagnostics())

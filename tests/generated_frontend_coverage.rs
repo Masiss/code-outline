@@ -604,3 +604,78 @@ fn cpp_large_namespace_with_control_flow_parses_without_pending_branch_buildup()
         Some(source.as_str())
     );
 }
+
+fn assert_localized_edit_matches_fresh(
+    frontend: &dyn Frontend,
+    source: &str,
+    at: usize,
+    replacement: &str,
+) -> code_outline::engine::frontend::CoreParseResult {
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let edit = Edit::new(at as u32, at as u32, replacement.to_owned());
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(session.last_fallback_reason(), None);
+    result
+}
+
+#[test]
+fn generated_validation_findings_localize_with_fresh_tree_shape() {
+    for id in ["c-generated", "cpp-generated"] {
+        let frontend = find(id).expect("generated frontend");
+        let source = "int alpha(void) { return 1; }\nint beta(void) { return 2; }\n";
+        let at = source.find("int beta").unwrap();
+        let inserted = assert_localized_edit_matches_fresh(frontend, source, at, "\n@@@\n");
+        assert_eq!(inserted.status, ParseStatus::Recovered);
+        assert!(!inserted.diagnostics.is_empty());
+
+        let edited = Edit::new(at as u32, at as u32, "\n@@@\n".to_owned())
+            .apply(source)
+            .unwrap();
+        let mut session = IncrementalSession::open(
+            frontend,
+            ParsePlan::FullSyntax,
+            &edited,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let remove = Edit::new(at as u32, (at + 5) as u32, String::new());
+        let repaired = remove.apply(&edited).unwrap();
+        let result = session.apply_edit(remove).unwrap();
+        let fresh = parse(
+            frontend,
+            &repaired,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, fresh.status);
+        assert_eq!(result.diagnostics, fresh.diagnostics);
+        assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+        assert_eq!(session.last_fallback_reason(), None);
+        assert_eq!(result.status, ParseStatus::Complete);
+    }
+
+    let c = find("c-generated").expect("c generated frontend");
+    let source = "int f(void) { return 1; }\n";
+    let at = source.find("; }").unwrap();
+    let result = assert_localized_edit_matches_fresh(c, source, at, "[");
+    assert_eq!(result.status, ParseStatus::Recovered);
+    assert!(!result.diagnostics.is_empty());
+}

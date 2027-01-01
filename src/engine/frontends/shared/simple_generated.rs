@@ -187,6 +187,17 @@ pub(crate) fn parse_item<L: SimpleGeneratedLanguage>(
     plan: ParsePlan,
     budget: &mut ParseBudget,
 ) -> Result<ItemParse, &'static str> {
+    parse_item_with_validation::<L>(source, tokens, start, plan, budget, None)
+}
+
+fn parse_item_with_validation<L: SimpleGeneratedLanguage>(
+    source: &str,
+    tokens: &[LosslessToken],
+    start: usize,
+    plan: ParsePlan,
+    budget: &mut ParseBudget,
+    validation: Option<&[crate::engine::diagnostics::CoreDiagnostic]>,
+) -> Result<ItemParse, &'static str> {
     let artifacts = L::artifacts();
     let structure = scan_brace_item(
         source,
@@ -256,7 +267,15 @@ pub(crate) fn parse_item<L: SimpleGeneratedLanguage>(
     };
     outcome =
         super::simple_recovery::finalize_with_recovery::<L>(plan, source, raw, budget, outcome)?;
+    let span_start = raw.first().map_or(0, |token| token.span.start);
+    let span_end = raw.last().map_or(span_start, |token| token.span.end);
+    let skip_structural = validation.is_some_and(|diagnostics| {
+        diagnostics.iter().any(|diagnostic| {
+            span_start <= diagnostic.span.start && diagnostic.span.end <= span_end
+        })
+    });
     if plan == ParsePlan::FullSyntax
+        && !skip_structural
         && outcome.status == crate::engine::diagnostics::ParseStatus::Complete
         && outcome.diagnostics.is_empty()
         && outcome.ambiguity.is_none()
@@ -302,6 +321,22 @@ impl<L: SimpleGeneratedLanguage> Frontend for SimpleGeneratedFrontend<L> {
     }
     fn localized_region_owns_diagnostics(&self) -> bool {
         true
+    }
+
+    fn localized_region_synthesizes_validation_diagnostics(&self) -> bool {
+        true
+    }
+
+    fn parse_top_item_for_localized(
+        &self,
+        source: &str,
+        tokens: &[LosslessToken],
+        start: usize,
+        plan: ParsePlan,
+        budget: &mut ParseBudget,
+        validation: &[crate::engine::diagnostics::CoreDiagnostic],
+    ) -> Result<ItemParse, &'static str> {
+        parse_item_with_validation::<L>(source, tokens, start, plan, budget, Some(validation))
     }
     fn open_session_state(
         &self,

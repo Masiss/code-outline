@@ -10,12 +10,67 @@ use crate::engine::lex_incremental::ReusedTokenSegment;
 use crate::engine::reuse::{ReuseCandidates, ReuseUnitKind};
 use crate::engine::schema::NodeFlags;
 use crate::engine::session::raw_tokens::{
-    child_raw_token_count, child_token_count, consumed_width, raw_token_boundary_index,
+    child_raw_token_count, child_token_count, consumed_width, raw_child_token_indices,
+    raw_token_boundary_index, raw_token_count_node,
 };
 use crate::engine::session_state::SessionParseState;
 use crate::engine::tree::{
-    AmbiguityForest, GreenChild, GreenToken, hoist_node, split_root_leading,
+    AmbiguityForest, GreenChild, GreenNode, GreenToken, hoist_node, split_root_leading,
 };
+use std::sync::Arc;
+
+pub(super) struct RawTokenMap<'a> {
+    old_tokens: &'a [LosslessToken],
+    aligned_indices: Option<Vec<usize>>,
+    byte_map: bool,
+    raw_token_mode: bool,
+}
+
+impl<'a> RawTokenMap<'a> {
+    pub(super) fn new(
+        root: &GreenNode,
+        old_tokens: &'a [LosslessToken],
+        raw_token_mode: bool,
+        old_token_count: usize,
+        old_lex_document_available: bool,
+    ) -> Option<Self> {
+        let byte_map = raw_token_mode
+            && old_lex_document_available
+            && old_tokens.iter().all(|token| token.width() > 0);
+        let aligned_indices = if raw_token_mode && !byte_map && old_lex_document_available {
+            Some(raw_child_token_indices(&root.children, old_tokens)?)
+        } else {
+            if raw_token_mode && !byte_map && raw_token_count_node(root) != old_token_count {
+                return None;
+            }
+            None
+        };
+        Some(Self {
+            old_tokens,
+            aligned_indices,
+            byte_map,
+            raw_token_mode,
+        })
+    }
+
+    pub(super) const fn maps_raw_tokens(&self) -> bool {
+        self.byte_map || self.aligned_indices.is_some()
+    }
+
+    pub(super) const fn raw_token_mode(&self) -> bool {
+        self.raw_token_mode
+    }
+
+    pub(super) fn boundary(&self, index: usize, offset: u32) -> Option<usize> {
+        if let Some(indices) = self.aligned_indices.as_deref() {
+            indices.get(index).copied()
+        } else if self.byte_map {
+            raw_token_boundary_index(self.old_tokens, offset)
+        } else {
+            None
+        }
+    }
+}
 
 pub(super) struct RegionOutcome {
     pub(super) children: Vec<GreenChild>,
@@ -27,18 +82,15 @@ pub(super) struct RegionOutcome {
 
 pub(super) fn child_position(
     children: &[GreenChild],
-    old_tokens: &[LosslessToken],
-    raw_indices: Option<&[usize]>,
-    byte_map_raw_tokens: bool,
-    raw_token_mode: bool,
+    raw: &RawTokenMap<'_>,
     target: usize,
 ) -> Option<(u32, usize)> {
     let mut offset = 0u32;
     let mut tokens = 0usize;
     for child in &children[..target] {
         offset = offset.checked_add(child.width())?;
-        if raw_indices.is_none() && !byte_map_raw_tokens {
-            let count = if raw_token_mode {
+        if !raw.maps_raw_tokens() {
+            let count = if raw.raw_token_mode() {
                 child_raw_token_count(child)
             } else {
                 child_token_count(child)
@@ -46,10 +98,8 @@ pub(super) fn child_position(
             tokens = tokens.checked_add(count)?;
         }
     }
-    let tokens = if let Some(indices) = raw_indices {
-        *indices.get(target)?
-    } else if byte_map_raw_tokens {
-        raw_token_boundary_index(old_tokens, offset)?
+    let tokens = if raw.maps_raw_tokens() {
+        raw.boundary(target, offset)?
     } else {
         tokens
     };
@@ -116,6 +166,7 @@ pub(super) fn parse_region(
     >,
     mut state: Option<&mut Box<dyn SessionParseState>>,
     boundary_overrun: &mut bool,
+    validation: &[CoreDiagnostic],
 ) -> Option<RegionOutcome> {
     let RegionInput {
         tokens,
@@ -184,9 +235,13 @@ pub(super) fn parse_region(
             state
                 .parse_top_item(source, tokens, index, plan, &mut budget, candidates)
                 .ok()?
-        } else {
+        } else if validation.is_empty() {
             frontend
                 .parse_top_item_with_reuse(source, tokens, index, plan, &mut budget, candidates)
+                .ok()?
+        } else {
+            frontend
+                .parse_top_item_for_localized(source, tokens, index, plan, &mut budget, validation)
                 .ok()?
         };
         if !matches!(item.status, ParseStatus::Complete | ParseStatus::Recovered) {
@@ -222,7 +277,24 @@ pub(super) fn parse_region(
             forest.validate(source, spec).ok()?;
         }
         prefix.extend_into(&mut children);
-        children.push(GreenChild::Node { field: 0, node });
+        if node.kind == spec.root_kind {
+            for child in node.children.iter() {
+                match child {
+                    GreenChild::Token(token) => children.push(GreenChild::Token(*token)),
+                    GreenChild::Node { field, node: inner } => {
+                        children.push(GreenChild::Node {
+                            field: *field,
+                            node: apply_item_status_flags(
+                                mark_top_item(Arc::clone(inner)),
+                                item.status,
+                            ),
+                        });
+                    }
+                }
+            }
+        } else {
+            children.push(GreenChild::Node { field: 0, node });
+        }
         diagnostics.extend(item.diagnostics);
         ambiguity_forests.extend(item.ambiguity_forests);
         status = status.combine(item.status);

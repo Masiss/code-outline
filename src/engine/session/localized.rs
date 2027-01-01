@@ -18,8 +18,7 @@ use crate::engine::schema::NodeFlags;
 use crate::engine::session::IncrementalSession;
 use crate::engine::session::raw_tokens::{
     carried_outside_lexed_diagnostics_match, child_raw_token_count, child_token_count,
-    consumed_width, raw_child_token_indices, raw_token_boundary_index, raw_token_count_node,
-    shift_span, split_region_lexed_diagnostics,
+    consumed_width, shift_span, split_region_lexed_diagnostics,
 };
 use crate::engine::session::reuse_collector::ReuseCollector;
 use crate::engine::session_state::SessionParseState;
@@ -29,9 +28,11 @@ use crate::span::Span;
 
 #[path = "localized/region.rs"]
 mod region;
+#[path = "localized/validation.rs"]
+mod validation;
 use region::{
-    RegionInput, child_position, map_token_point, next_node_index, node_is_dirty, parse_region,
-    previous_node_index,
+    RawTokenMap, RegionInput, child_position, map_token_point, next_node_index, node_is_dirty,
+    parse_region, previous_node_index,
 };
 
 impl IncrementalSession<'_> {
@@ -64,34 +65,17 @@ impl IncrementalSession<'_> {
         // Frontends with in-place lexing replace `self.lex_document` before
         // parse reconstruction; byte positions only describe the old tree when
         // the old token document is still available.
-        let byte_map_raw_tokens = raw_token_mode
-            && old_lex_document_available
-            && old_tokens.iter().all(|token| token.width() > 0);
         let frontend = self.frontend;
         let spec = frontend.spec();
         let children = &self.tree.root.children;
-        let aligned_raw_indices =
-            if raw_token_mode && !byte_map_raw_tokens && old_lex_document_available {
-                Some(raw_child_token_indices(children, old_tokens)?)
-            } else {
-                if raw_token_mode
-                    && !byte_map_raw_tokens
-                    && raw_token_count_node(&self.tree.root) != old_token_count
-                {
-                    return None;
-                }
-                None
-            };
-        let mapped_raw_tokens = byte_map_raw_tokens || aligned_raw_indices.is_some();
-        let boundary = |index: usize, offset: u32| -> Option<usize> {
-            if let Some(indices) = aligned_raw_indices.as_deref() {
-                indices.get(index).copied()
-            } else if byte_map_raw_tokens {
-                raw_token_boundary_index(old_tokens, offset)
-            } else {
-                None
-            }
-        };
+        let raw_tokens = RawTokenMap::new(
+            &self.tree.root,
+            old_tokens,
+            raw_token_mode,
+            old_token_count,
+            old_lex_document_available,
+        )?;
+        let mapped_raw_tokens = raw_tokens.maps_raw_tokens();
         let delta = edit.delta();
         let old_len = u32::try_from(self.source.len()).ok()?;
 
@@ -149,13 +133,13 @@ impl IncrementalSession<'_> {
             let width = child.width();
             let start = offset;
             let token_start = if mapped_raw_tokens {
-                boundary(index, start)?
+                raw_tokens.boundary(index, start)?
             } else {
                 token_cursor
             };
             let end = offset.checked_add(width)?;
             let token_end = if mapped_raw_tokens {
-                boundary(index + 1, end)?
+                raw_tokens.boundary(index + 1, end)?
             } else {
                 let count = if raw_token_mode {
                     child_raw_token_count(child)
@@ -267,25 +251,12 @@ impl IncrementalSession<'_> {
                 suffix_start = next + 1;
             }
             if prefix_end != original_prefix || suffix_start != original_suffix {
-                (old_region_start_byte, old_region_start_token) = child_position(
-                    children,
-                    old_tokens,
-                    aligned_raw_indices.as_deref(),
-                    byte_map_raw_tokens,
-                    raw_token_mode,
-                    prefix_end,
-                )?;
+                (old_region_start_byte, old_region_start_token) =
+                    child_position(children, &raw_tokens, prefix_end)?;
                 (old_region_end_byte, old_region_end_token) = if suffix_start == children.len() {
                     (old_len, old_token_count)
                 } else {
-                    child_position(
-                        children,
-                        old_tokens,
-                        aligned_raw_indices.as_deref(),
-                        byte_map_raw_tokens,
-                        raw_token_mode,
-                        suffix_start,
-                    )?
+                    child_position(children, &raw_tokens, suffix_start)?
                 };
             }
         }
@@ -318,17 +289,15 @@ impl IncrementalSession<'_> {
                 (old_region_start_byte, old_region_start_token) = if prefix_end == 0 {
                     (0, 0)
                 } else {
-                    child_position(
-                        children,
-                        old_tokens,
-                        aligned_raw_indices.as_deref(),
-                        byte_map_raw_tokens,
-                        raw_token_mode,
-                        prefix_end,
-                    )?
+                    child_position(children, &raw_tokens, prefix_end)?
                 };
             }
         }
+        let validation = if frontend.localized_region_synthesizes_validation_diagnostics() {
+            frontend.document_validation_diagnostics(new_source, new_tokens)
+        } else {
+            Vec::new()
+        };
         let mut state = state;
         loop {
             let mut candidates = ReuseCandidates::new();
@@ -379,7 +348,7 @@ impl IncrementalSession<'_> {
                     middle_offset = end;
                     let child_index = prefix_end + slice_index;
                     middle_token = if mapped_raw_tokens {
-                        boundary(child_index + 1, middle_offset)?
+                        raw_tokens.boundary(child_index + 1, middle_offset)?
                     } else {
                         let child_tokens = if raw_token_mode {
                             child_raw_token_count(child)
@@ -486,6 +455,7 @@ impl IncrementalSession<'_> {
                 &self.structural_cache,
                 state.as_deref_mut(),
                 &mut boundary_overrun,
+                &validation,
             );
             let region = if let Some(region) = region {
                 region
@@ -553,6 +523,19 @@ impl IncrementalSession<'_> {
             root_children.extend_from_slice(&children[..prefix_end]);
             root_children.extend(region.children);
             root_children.extend_from_slice(&children[suffix_start..]);
+            if !validation.is_empty()
+                && validation::merge_validation_diagnostics(
+                    &mut diagnostics,
+                    &mut root_children,
+                    &validation,
+                    new_region_start_byte,
+                    new_region_end_byte,
+                    delta,
+                    self.limits.max_diagnostics as usize,
+                )?
+            {
+                status = status.combine(ParseStatus::Recovered);
+            }
             let root_width = u32::try_from(new_source.len()).ok()?;
             let root_flags = match status {
                 ParseStatus::Complete => NodeFlags::NONE,
