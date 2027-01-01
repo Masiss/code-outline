@@ -3,8 +3,8 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `e143b49` (`perf: reclaim package grammar metadata with compiled
-  artifacts`).
+  `b6408b1` (`perf: localize generated validation findings with fresh tree
+  shape`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -16,9 +16,10 @@
   alignment), `6a77a85` (JS/TS safe prefix-boundary trimming), `dd53fd7`
   (clean component prefix reuse boundaries), `d1f3f1a` (carried region-external
   lexer recovery diagnostics), `1ac51ad` (bounded C++ GLR pending branches and
-  control headers), `e143b49` (package grammar metadata reclamation) and
-  plan/ADR records `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b`,
-  `4e8692d`, `a6fc33e`, `1f01a9a`, `cdb2837` and `66c2c3c`.
+  control headers), `e143b49` (package grammar metadata reclamation),
+  `b6408b1` (generated validation-finding localization) and plan/ADR records
+  `8983cce`, `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`,
+  `1f01a9a`, `cdb2837`, `66c2c3c` and `19bdec5`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -70,11 +71,12 @@
   diagnostics are accepted into localized results only when they exactly match
   carried old diagnostics shifted with the edit; other outside diagnostics
   still fall back conservatively. Latest exposed development fallback counts
-  are JavaScript 0, TypeScript 0, Python 0, Svelte 0, Vue 0, C 4, C++ 9
-  recovered with no remaining `max_glr_branches` rollbacks, Rust 0;
-  Java/C#/Go 0. C++ conditional-header GLR forks now resolve dead shift
-  branches immediately and exclude control-flow keywords from function
-  headers. Lazy package compilation now builds `GrammarMetadata` from the
+  are **0 recovered-state fallbacks across all 11 languages and no remaining
+  `max_glr_branches` rollbacks**. C++ conditional-header GLR forks resolve
+  dead shift branches immediately and exclude control-flow keywords from
+  function headers. Generated validation findings localize with canonical
+  fresh-document tree shape via validation-aware item parsing and wrapper
+  flattening. Lazy package compilation now builds `GrammarMetadata` from the
   owned validated grammar for the artifact-build call rather than leaking it
   process-static; terminal lookup keys are owned. Remaining package-static
   metadata is `PackageData` and the extended `LanguageSpec`.
@@ -90,19 +92,19 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `e143b49` exited 0 (run `r21`): rustfmt,
+- Canonical `tools/check.sh` on `b6408b1` exited 0 (run `r22`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r21.log`, SHA-256
-  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`.
-  Earlier `r20` on `1ac51ad` passed with SHA-256
-  `ee190678505733d7d9606204876fbeea03be260e049d7762c62faab97c557d4d`, `r19`
-  on `d1f3f1a` with
-  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97` and
-  `r18` on `dd53fd7` with
-  `765d0b713509626929d089eedd8545a5e373a93f821642b366d8b95bdb5adff8`.
+  `.cache/core01-gate-20270101-r22.log`, SHA-256
+  `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`.
+  Earlier `r21` on `e143b49` passed with SHA-256
+  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`, `r20`
+  on `1ac51ad` with
+  `ee190678505733d7d9606204876fbeea03be260e049d7762c62faab97c557d4d`, and
+  `r19` on `d1f3f1a` with
+  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97`.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
   `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`), `r6`
   for `a89d33a` (SHA-256
@@ -115,13 +117,11 @@
 
 ## Remaining work
 
-- Remaining exposed development fallbacks under ARCHITECTURE §3.3 are C 4
-  and C++ 9 recovered-state cases (mostly generated whole-document validation
-  findings around error-fix insert, which are not yet safely region-owned).
-  Also unresolved: package `PackageData`/`LanguageSpec` process-lifetime
-  storage, parser coverage residuals, and external qualification pin/reference
-  blockers. C++ Catch2 `max_glr_branches` rollbacks and leaked package
-  grammar metadata are resolved.
+- Exposed development recovered-state fallbacks and C++ `max_glr_branches`
+  rollbacks are now zero across all 11 languages. Remaining in-scope work:
+  package `PackageData`/`LanguageSpec` process-lifetime storage, parser
+  coverage residuals, broader Core L2–L4 and performance/qualification
+  evidence, and externally blocked formal qualification pins/references.
 - Resolve or explicitly retain parser recovery/coverage residuals under the
   frozen denominator; exposed C++ Catch2 macro-body and JavaScript UMD function
   expression seed misses need label-scope review before parser changes. Do not
