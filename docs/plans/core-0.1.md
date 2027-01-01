@@ -9,7 +9,7 @@ it does not repeat their detailed work items.
 ## Current state
 
 **In progress; no overall Core 0.1 qualification.** The tracked code checkpoint is
-`2dcc001` (`perf: localize recovered edits in generated JS and Python`). Source and tests contain a broad
+`763ad3c` (`fix: use option as_deref_mut for localized parser state`). Source and tests contain a broad
 engine, application and integration implementation, and the `grammar-dev`
 profile routes Core frontends across the current 11-language product scope.
 Implementation availability is uneven and does not establish equal language
@@ -91,23 +91,20 @@ their evidence and build resources do not conflict. Gate F consolidation may
 depend on fixes in those plans. Current completion evidence is owned by each
 plan and by the qualification records; this overview adds no PASS claim.
 
-The canonical `tools/check.sh` gate exits 0 on source checkpoint `2dcc001`
-(run `r11`), including rustfmt, architecture rules, all seven Clippy profiles,
+The canonical `tools/check.sh` gate exits 0 on source checkpoint `763ad3c`
+(run `r13`), including rustfmt, architecture rules, all seven Clippy profiles,
 default/analysis/application/application-serde suites, grammar-dev
 conformance, application+grammar-dev conformance, the 7-test release grammar
 qualification and package-list hygiene. Log receipt:
-[`.cache/core01-gate-20270101-r11.log`](../../.cache/core01-gate-20270101-r11.log),
-SHA-256 `b4b792465e8d591f4f393353efc980f4faa3b06cac9e169403bd42477e5e5eb8`.
+[`.cache/core01-gate-20270101-r13.log`](../../.cache/core01-gate-20270101-r13.log),
+SHA-256 `a3ff19419995c80d6fc11dc7755b01eb59f4b417dac43aa2e5e6cc9d993c7de6`.
 This receipt covers `a89d33a` (fact-stage work and mixed region reuse),
 `0f39da1` (localized recovered reconstruction and lexer/component recovery),
-`7dc4d41` (component localized-region raw token boundary mapping) and
-`2dcc001` (generated JS/Python localized recovery); the earlier `r9` receipt
-for `0f39da1` is
-[`.cache/core01-gate-20270101-r9.log`](../../.cache/core01-gate-20270101-r9.log),
-SHA-256 `719f991fbcc078b85353ae7d5c8d5bdad4a58348b761c95d8a3b7d1e40c95fd5`,
-and `r10` for `7dc4d41` is
-[`.cache/core01-gate-20270101-r10.log`](../../.cache/core01-gate-20270101-r10.log),
-SHA-256 `ee1180401f27eee4899e3cb78690b5cf345400bdfae3fc3dee607740f0d28fc3`.
+`7dc4d41` (component localized-region raw token boundary mapping), `2dcc001`
+(generated JS/Python localized recovery), `ad24d53` (reparse through suffix on
+region-boundary overrun), `5d2ee45` (retain old lex document for subdivided
+trees) and `763ad3c` (Clippy reborrow fix); earlier passing receipts remain
+under `.cache/core01-gate-20270101-r9.log` through `r11`.
 The bounded Pi source-integrity change `b8a9785` remains verified by its
 helper/extension suites and helper Clippy outside the canonical crate graph.
 These receipts do not establish a formal qualification PASS or change the
