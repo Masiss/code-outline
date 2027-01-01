@@ -1,8 +1,10 @@
 use code_outline::engine::budget::ParseLimits;
+use code_outline::engine::diagnostics::ParseStatus;
 use code_outline::engine::frontend::{Frontend, ParsePlan, parse};
 use code_outline::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use code_outline::engine::registry::find;
-use code_outline::engine::source::EngineSpan as Span;
+use code_outline::engine::session::IncrementalSession;
+use code_outline::engine::source::{Edit, EngineSpan as Span};
 use code_outline::engine::tree::lossless_yield;
 
 fn js() -> &'static dyn Frontend {
@@ -311,4 +313,217 @@ fn physical_range_dispatch_respects_request_wide_additive_budget() {
         lossless_yield(&result.tree, source).as_deref(),
         Some(source)
     );
+}
+
+#[test]
+fn recovered_js_edit_localizes_across_dirty_boundary_lookahead_diagnostic() {
+    let frontend = js();
+    let source = "expobnt fu/* c */n// note\nction aha(a, b) let extra = 1;\n({\n  const sum = a + b;\n  return suml extra =/* c */1;\n\n\n}\nexport const value// note\n = alpha(1, 2);\n\n// note\n";
+    let fresh_before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(fresh_before.status, ParseStatus::Recovered);
+    assert!(fresh_before.diagnostics.len() >= 2);
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find("alpha").unwrap() as u32;
+    let edit = Edit::new(at, at + 5, "omega");
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.reused_bytes > 0, "work={:?}", result.work);
+    assert!(
+        result.work.bytes_reparsed < after.len() as u64,
+        "work={:?} len={}",
+        result.work,
+        after.len()
+    );
+}
+
+fn assert_recovered_edit_localizes(
+    frontend: &'static dyn Frontend,
+    source: &str,
+    old: &str,
+    new: &str,
+) {
+    let before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(
+        matches!(before.status, ParseStatus::Recovered) && !before.diagnostics.is_empty(),
+        "fixture must start recovered: {:?} {:?}",
+        before.status,
+        before.diagnostics
+    );
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find(old).unwrap() as u32;
+    let edit = Edit::new(at, at + old.len() as u32, new);
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.reused_bytes > 0, "work={:?}", result.work);
+    assert!(
+        result.work.bytes_reparsed < after.len() as u64,
+        "work={:?} len={}",
+        result.work,
+        after.len()
+    );
+}
+
+#[test]
+fn recovered_incremental_edits_localize_for_procedural_frontends() {
+    let js_source = "export function broken() { return (1 +; }\nexport function healthy() { return 2; }\nexport const value = healthy();\n";
+    assert_recovered_edit_localizes(js(), js_source, "2", "3");
+    let ts = find("typescript").expect("typescript frontend");
+    let ts_source = "export function broken(): number { return (1 +; }\nexport function healthy(): number { return 2; }\nexport const value: number = healthy();\n";
+    assert_recovered_edit_localizes(ts, ts_source, "2", "3");
+    let py = code_outline::engine::frontends::python::frontend();
+    let py_source =
+        "def broken():\n    return )\n\ndef healthy():\n    return 2\n\nvalue = healthy()\n";
+    assert_recovered_edit_localizes(py, py_source, "2", "3");
+}
+
+#[test]
+fn randomized_recovered_incremental_edits_match_fresh() {
+    for (frontend, base) in [
+        (
+            js(),
+            "export function alpha(a, b) { return a + b; }\nconst value = alpha(1, 2);\n",
+        ),
+        (
+            find("typescript").expect("typescript frontend"),
+            "export function alpha(a: number, b: number): number { return a + b; }\nconst value: number = alpha(1, 2);\n",
+        ),
+        (
+            code_outline::engine::frontends::python::frontend(),
+            "def alpha(a, b):\n    return a + b\n\nvalue = alpha(1, 2)\n",
+        ),
+    ] {
+        for seed in [0x1234_5678_9abc_def0u64, 0x0ddc_0ffe_e123_4567u64] {
+            let mut state = seed;
+            let mut next = || {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                state
+            };
+            let snippets = ["// note\n", " ", "\n", "}", "(", ")", "x", "\n@@@\n"];
+            let mut session = IncrementalSession::open(
+                frontend,
+                ParsePlan::FullSyntax,
+                base,
+                ParseLimits::default(),
+            )
+            .unwrap();
+            let mut source = base.to_owned();
+            for step in 0..120 {
+                let len = source.len();
+                if len == 0 {
+                    break;
+                }
+                let choice = next() as usize;
+                let start = if choice.is_multiple_of(7) {
+                    len
+                } else {
+                    (next() as usize) % (len + 1)
+                };
+                let mut start = start.min(len);
+                while !source.is_char_boundary(start) {
+                    start -= 1;
+                }
+                let action = (choice / 5) % 3;
+                let edit = if action == 0 {
+                    let snippet = snippets[(next() as usize) % snippets.len()];
+                    Edit::new(start as u32, start as u32, snippet)
+                } else if action == 1 {
+                    let end = (start + ((next() as usize) % 4) + 1).min(len);
+                    let mut end = end;
+                    while !source.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    Edit::new(start as u32, end as u32, "")
+                } else {
+                    let end = (start + 1).min(len);
+                    let mut end = end;
+                    while !source.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    if end <= start {
+                        continue;
+                    }
+                    Edit::new(
+                        start as u32,
+                        end as u32,
+                        snippets[(next() as usize) % snippets.len()],
+                    )
+                };
+                if edit.validate(&source).is_err() {
+                    continue;
+                }
+                source = edit.apply(&source).unwrap();
+                let result = session.apply_edit(edit).unwrap();
+                let fresh = parse(
+                    frontend,
+                    &source,
+                    ParsePlan::FullSyntax,
+                    ParseLimits::default(),
+                )
+                .unwrap();
+                assert_eq!(
+                    result.status, fresh.status,
+                    "seed={seed:#x} step={step} source={source:?}"
+                );
+                assert_eq!(
+                    result.diagnostics, fresh.diagnostics,
+                    "seed={seed:#x} step={step} source={source:?}"
+                );
+                assert_eq!(
+                    result.tree.structural_dump(),
+                    fresh.tree.structural_dump(),
+                    "seed={seed:#x} step={step} source={source:?}"
+                );
+            }
+        }
+    }
 }

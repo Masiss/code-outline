@@ -1146,6 +1146,45 @@ fn component_invalid_template_attributes_and_bare_decorators_recover() {
 
 #[cfg(feature = "grammar-dev")]
 #[test]
+fn component_stray_tag_slash_recovers_without_stalling() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    for id in ["vue", "svelte"] {
+        let frontend = find(id).expect("component frontend");
+        for (source, expect_recovered) in [
+            ("<e/v>", true),
+            ("<a/b>", true),
+            ("<template><div/></template>", false),
+            ("<template><e / ></template>", true),
+            ("<template><e/ ></template>", true),
+            ("<template><foo/bar></foo/bar></template>", true),
+        ] {
+            let result = parse(
+                frontend,
+                source,
+                ParsePlan::FullSyntax,
+                ParseLimits::default(),
+            )
+            .unwrap();
+            if expect_recovered {
+                assert_eq!(result.status, ParseStatus::Recovered, "{id}: {source:?}");
+                assert!(!result.diagnostics.is_empty(), "{id}: {source:?}");
+                assert!(
+                    result.diagnostics.iter().any(|diagnostic| {
+                        diagnostic.kind
+                            == code_outline::engine::diagnostics::DiagnosticKind::UnexpectedToken
+                    }),
+                    "{id}: {source:?}: {:?}",
+                    result.diagnostics
+                );
+            }
+            result.tree.validate_lossless(source).unwrap();
+            result.tree.validate_schema(frontend.spec()).unwrap();
+        }
+    }
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
 fn c_macro_decorated_enum_function_and_function_pointer_array_parse_clean() {
     use code_outline::engine::diagnostics::ParseStatus;
     let frontend = find("c-generated").expect("frontend");

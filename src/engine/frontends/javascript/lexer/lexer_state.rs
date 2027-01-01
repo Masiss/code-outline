@@ -19,6 +19,9 @@ pub(super) fn encode(state: &JsLexState, out: &mut Vec<u8>, boundary: u32) {
             if has_lookahead {
                 flags |= 0x80;
             }
+            if state.previous_at {
+                flags |= 0x40;
+            }
             out.push(flags);
             let offset_rel =
                 u32::try_from(scanner.offset.saturating_sub(boundary as usize)).unwrap_or(u32::MAX);
@@ -45,6 +48,9 @@ pub(super) fn encode(state: &JsLexState, out: &mut Vec<u8>, boundary: u32) {
             if has_lookahead {
                 flags |= 0x80;
             }
+            if state.previous_at {
+                flags |= 0x40;
+            }
             out.push(flags);
             out.push(lexeme_kind_tag(lexeme.kind));
             encode_u32(out, lexeme.span.end.saturating_sub(lexeme.span.start));
@@ -66,7 +72,7 @@ pub(super) fn decode(bytes: &[u8], boundary: u32) -> Option<JsLexState> {
     let mut position = 2usize;
     match tag {
         0 => {
-            if flags & !0x8f != 0 {
+            if flags & !0xcf != 0 {
                 return None;
             }
             let offset_rel = decode_u32(bytes, &mut position)? as usize;
@@ -94,12 +100,10 @@ pub(super) fn decode(bytes: &[u8], boundary: u32) -> Option<JsLexState> {
                     scanner,
                     pending_line_break: flags & 1 != 0,
                 },
+                previous_at: flags & 0x40 != 0,
             })
         }
         1 => {
-            if flags & !0xbf != 0 {
-                return None;
-            }
             let kind = kind_from_tag(*bytes.get(position)?)?;
             position += 1;
             let width = decode_u32(bytes, &mut position)?;
@@ -134,6 +138,7 @@ pub(super) fn decode(bytes: &[u8], boundary: u32) -> Option<JsLexState> {
                     scanner_after,
                     pending_line_break: flags & 1 != 0,
                 },
+                previous_at: flags & 0x40 != 0,
             })
         }
         _ => None,

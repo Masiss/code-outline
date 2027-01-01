@@ -11,8 +11,8 @@ use crate::engine::diagnostics::CoreDiagnostic;
 use crate::engine::lex::{LexedSource, LosslessToken};
 use crate::engine::lex_incremental::{IncrementalLexer, LexStep};
 use crate::engine::regions::{
-    TagKind, close_tag_at, find_close_tag, find_comment_end, find_marker, find_template_close,
-    tag_at,
+    TagKind, close_tag_at, find_close_tag, find_comment_end, find_marker, find_tag_end,
+    find_template_close, tag_at,
 };
 use crate::engine::schema::TokenFlags;
 use crate::span::Span;
@@ -84,10 +84,11 @@ impl<'a, K: ComponentLanguage> ComponentLexer<'a, K> {
             TagKind::Script => find_close_tag(self.source, start, name),
             TagKind::Style => find_close_tag(self.source, start, name),
         };
-        if let Some((close_start, close_end)) = close
-            && close_start == start
-        {
-            return Some(self.close_tag(start, close_end));
+        if let Some((close_start, close_end)) = close {
+            self.examined = self.examined.max(close_end as u32);
+            if close_start == start {
+                return Some(self.close_tag(start, close_end));
+            }
         }
         let content_end = close.map_or(self.source.len(), |(close_start, _)| close_start);
         if content_end <= start {
@@ -131,6 +132,11 @@ impl<'a, K: ComponentLanguage> ComponentLexer<'a, K> {
             }
             let marker = find_marker(self.source, start + 1, true);
             let end = marker.unwrap_or(self.source.len());
+            if let Some(marker) = marker
+                && let Some(marker_end) = find_tag_end(self.source, marker)
+            {
+                self.examined = self.examined.max(marker_end as u32);
+            }
             self.pos = end;
             if self.source[start..end].trim().is_empty() {
                 return Some(self.token(TOK_WHITESPACE, start, TokenFlags::TRIVIA));
@@ -159,6 +165,11 @@ impl<'a, K: ComponentLanguage> ComponentLexer<'a, K> {
         }
         let marker = find_marker(self.source, start + 1, false);
         let end = marker.unwrap_or(self.source.len());
+        if let Some(marker) = marker
+            && let Some(marker_end) = find_tag_end(self.source, marker)
+        {
+            self.examined = self.examined.max(marker_end as u32);
+        }
         self.pos = end;
         Some(self.token(TOK_TEMPLATE_CONTENT, start, TokenFlags::NONE))
     }
@@ -209,6 +220,10 @@ impl<'a, K: ComponentLanguage> IncrementalLexer<'a> for ComponentLexer<'a, K> {
         state_out.clear();
         state_out.push(self.state);
         let start = self.pos;
+        // The state before this token depends on every byte inspected while
+        // producing earlier tokens, including marker/tag lookahead beyond the
+        // previous token's span.
+        let horizon = self.examined.max(start as u32);
         let token = match self.state {
             STATE_TOP => self.top_token(start)?,
             STATE_SCRIPT_CONTENT => {
@@ -229,7 +244,7 @@ impl<'a, K: ComponentLanguage> IncrementalLexer<'a> for ComponentLexer<'a, K> {
         Some(LexStep {
             token,
             boundary: start as u32,
-            horizon: start as u32,
+            horizon,
         })
     }
 

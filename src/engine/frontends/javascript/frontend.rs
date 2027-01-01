@@ -24,6 +24,10 @@ impl Frontend for JsFrontend {
         true
     }
 
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
+
     fn prefer_out_of_place_lex(
         &self,
         _old_source: &str,

@@ -128,6 +128,14 @@ enum JsPhase {
 pub(super) struct JsLexState {
     cursor: u32,
     phase: JsPhase,
+    /// Whether the source byte immediately before this token boundary is `@`.
+    /// The repeated-at-sign diagnostic depends on it even though the scanner
+    /// state itself does not, so encoded state equality must include it.
+    previous_at: bool,
+}
+
+fn previous_is_at(source: &str, boundary: usize) -> bool {
+    boundary > 0 && source.as_bytes().get(boundary - 1) == Some(&b'@')
 }
 
 impl JsLexState {
@@ -144,6 +152,7 @@ impl JsLexState {
                 },
                 pending_line_break: false,
             },
+            previous_at: false,
         }
     }
 
@@ -229,6 +238,7 @@ impl<'a> JsLexer<'a> {
                 },
                 pending_line_break: false,
             },
+            previous_at: previous_is_at(source, offset),
         };
         Self::resume(source, state)
     }
@@ -260,12 +270,14 @@ impl<'a> JsLexer<'a> {
                         };
                         let new_pending = pending_line_break
                             || self.source.get(start..end).is_some_and(has_line_break);
+                        let cursor = lexeme.span.end.max(self.state.cursor);
                         self.state = JsLexState {
-                            cursor: lexeme.span.end.max(self.state.cursor),
+                            cursor,
                             phase: JsPhase::Ready {
                                 scanner: scanner_after,
                                 pending_line_break: new_pending,
                             },
+                            previous_at: previous_is_at(self.source, cursor as usize),
                         };
                         LosslessToken::new(kind, lexeme.span, flags)
                     }
@@ -283,12 +295,14 @@ impl<'a> JsLexer<'a> {
                         if pending_line_break {
                             flags |= TokenFlags::LINE_BREAK_BEFORE;
                         }
+                        let cursor = lexeme.span.end.max(self.state.cursor);
                         self.state = JsLexState {
-                            cursor: lexeme.span.end.max(self.state.cursor),
+                            cursor,
                             phase: JsPhase::Ready {
                                 scanner: scanner_after,
                                 pending_line_break: false,
                             },
+                            previous_at: previous_is_at(self.source, cursor as usize),
                         };
                         let token = LosslessToken::new(kind, lexeme.span, flags);
                         if kind == TOK_PUNCT
@@ -333,6 +347,7 @@ impl<'a> JsLexer<'a> {
                                     scanner: scanner_after,
                                     pending_line_break,
                                 },
+                                previous_at: previous_is_at(self.source, end),
                             };
                             Some(JsLexedStep {
                                 token: LosslessToken::new(
@@ -349,6 +364,10 @@ impl<'a> JsLexer<'a> {
                                     scanner: scanner_after,
                                     pending_line_break,
                                 },
+                                previous_at: previous_is_at(
+                                    self.source,
+                                    self.state.cursor as usize,
+                                ),
                             };
                             None
                         }
@@ -372,6 +391,7 @@ impl<'a> JsLexer<'a> {
                                     scanner_after,
                                     pending_line_break: pending_after,
                                 },
+                                previous_at: false,
                             };
                             Some(JsLexedStep {
                                 token,
@@ -391,12 +411,14 @@ impl<'a> JsLexer<'a> {
                                     };
                                     let new_pending = pending_line_break
                                         || self.source.get(start..end).is_some_and(has_line_break);
+                                    let cursor = end.max(previous_cursor);
                                     self.state = JsLexState {
-                                        cursor: end.max(previous_cursor) as u32,
+                                        cursor: cursor as u32,
                                         phase: JsPhase::Ready {
                                             scanner: scanner_after,
                                             pending_line_break: new_pending,
                                         },
+                                        previous_at: previous_is_at(self.source, cursor),
                                     };
                                     LosslessToken::new(kind, lexeme.span, flags)
                                 }
@@ -414,12 +436,14 @@ impl<'a> JsLexer<'a> {
                                     if pending_line_break {
                                         flags |= TokenFlags::LINE_BREAK_BEFORE;
                                     }
+                                    let cursor = end.max(previous_cursor);
                                     self.state = JsLexState {
-                                        cursor: end.max(previous_cursor) as u32,
+                                        cursor: cursor as u32,
                                         phase: JsPhase::Ready {
                                             scanner: scanner_after,
                                             pending_line_break: false,
                                         },
+                                        previous_at: previous_is_at(self.source, cursor),
                                     };
                                     let token = LosslessToken::new(kind, lexeme.span, flags);
                                     if kind == TOK_PUNCT

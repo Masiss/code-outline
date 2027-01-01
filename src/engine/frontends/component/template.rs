@@ -284,6 +284,15 @@ fn validate_tag_attributes(source: &str, tag_start: usize, tag_end: usize) -> Ve
         if byte == b'>' || (byte == b'/' && bytes.get(pos + 1) == Some(&b'>')) {
             break;
         }
+        if byte == b'/' {
+            let start = tag_start + pos;
+            diagnostics.push(CoreDiagnostic::new(
+                DiagnosticKind::UnexpectedToken,
+                Span::new(start as u32, (start + 1) as u32),
+            ));
+            pos += 1;
+            continue;
+        }
         if matches!(byte, b'@' | b'#' | b':') {
             let next = bytes.get(pos + 1).copied();
             if !next.is_some_and(|b| {

@@ -921,3 +921,76 @@ fn same_token_content_substitution_matches_fresh_for_generated_frontends() {
         result.tree.validate_lossless(&edited).unwrap();
     }
 }
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn js_consecutive_at_diagnostic_depends_on_previous_byte_in_lexer_state() {
+    use code_outline::engine::registry::find;
+    let frontend = find("typescript").expect("typescript");
+    let old = format!("{}x@@", "x ".repeat(15));
+    let document = frontend.tokenize_document(&old);
+    assert!(
+        document.checkpoint_at_token(32).is_some(),
+        "expected a stride checkpoint at the second @ token"
+    );
+    assert!(
+        !document.lexed.diagnostics.is_empty(),
+        "consecutive @ must produce a lexer diagnostic"
+    );
+    let at = old.rfind("@@").expect("consecutive at") as u32;
+    let edit = Edit::new(at, at + 1, "(");
+    let new_source = edit.apply(&old).unwrap();
+    let incremental = frontend
+        .lex_incremental(&old, &document, &edit, &new_source)
+        .expect("incremental lex");
+    let fresh = frontend.tokenize_document(&new_source);
+    assert_eq!(
+        incremental.document.lexed.tokens, fresh.lexed.tokens,
+        "tokens must match fresh"
+    );
+    assert_eq!(
+        incremental.document.lexed.diagnostics, fresh.lexed.diagnostics,
+        "stale consecutive @ diagnostic must not survive tail reuse"
+    );
+    assert!(fresh.lexed.diagnostics.is_empty());
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
+fn component_incremental_lex_tracks_marker_lookahead_horizon() {
+    use code_outline::engine::registry::find;
+    const BASE: &str = "<template>\n  <div>{{ value }}</div>\n</template>\n<script>\nconst value = 1;\nexport function f() { return value; }\n</script>\n<style>\n.a { color: red; }\n</style>\n";
+    let first = Edit::new(50, 50, "{{");
+    let second = Edit::new(125, 126, "");
+    for id in ["vue", "svelte"] {
+        let frontend = find(id).expect("component frontend");
+        let mut document = frontend.tokenize_document(BASE);
+        let first_source = first.apply(BASE).unwrap();
+        let first_incremental = frontend
+            .lex_incremental(BASE, &document, &first, &first_source)
+            .expect("first incremental lex");
+        document = first_incremental.document;
+        let first_fresh = frontend.tokenize_document(&first_source);
+        assert_eq!(
+            document.lexed.tokens, first_fresh.lexed.tokens,
+            "{id}: first tokens"
+        );
+        assert_eq!(
+            document.lexed.diagnostics, first_fresh.lexed.diagnostics,
+            "{id}: first diagnostics"
+        );
+        let second_source = second.apply(&first_source).unwrap();
+        let second_incremental = frontend
+            .lex_incremental(&first_source, &document, &second, &second_source)
+            .expect("second incremental lex");
+        let second_fresh = frontend.tokenize_document(&second_source);
+        assert_eq!(
+            second_incremental.document.lexed.tokens, second_fresh.lexed.tokens,
+            "{id}: marker lookahead lookbehind must not reuse a stale content split"
+        );
+        assert_eq!(
+            second_incremental.document.lexed.diagnostics, second_fresh.lexed.diagnostics,
+            "{id}: second diagnostics"
+        );
+    }
+}

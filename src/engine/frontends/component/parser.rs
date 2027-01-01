@@ -240,6 +240,10 @@ impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
         K::SPEC
     }
 
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
+
     fn declaration_lowering(
         &self,
     ) -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {
