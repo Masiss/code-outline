@@ -25,6 +25,11 @@ terminal CLASS kind keyword text class
 terminal NAMESPACE kind keyword text namespace
 terminal TEMPLATE kind keyword text template
 terminal USING kind keyword text using
+terminal IF kind keyword text if
+terminal FOR kind keyword text for
+terminal WHILE kind keyword text while
+terminal SWITCH kind keyword text switch
+terminal CATCH kind keyword text catch
 terminal SEMI kind punct text ;
 terminal LPAREN kind punct text (
 terminal RPAREN kind punct text )

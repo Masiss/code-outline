@@ -14,6 +14,11 @@ impl DeclLexerLanguage for CPPLexerLanguage {
         "namespace",
         "template",
         "using",
+        "if",
+        "for",
+        "while",
+        "switch",
+        "catch",
     ];
     const MODIFIERS: &'static [&'static str] = &[
         "typedef",

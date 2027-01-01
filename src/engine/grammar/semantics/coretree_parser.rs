@@ -387,7 +387,11 @@ pub(super) fn parse_prepared_entry<I: PreparedView>(
                             .branch_leading_trivia_cloned
                             .saturating_add(leading.saturating_mul(forks));
                     }
-                    for action in actions.iter().copied() {
+                    // Push in reverse action order so the LIFO work stack tries
+                    // Shift before Reduce. A dead shift branch is resolved before
+                    // DFS continues, preventing pending forks from accumulating
+                    // across independent conflicts in a large item.
+                    for action in actions.iter().rev().copied() {
                         if !budget.speculative_step() {
                             return Err("resource_limit");
                         }

@@ -572,3 +572,35 @@ fn generated_frontends_cover_added_capability_families_and_incremental_parity() 
         assert_eq!(session.last_fallback_reason(), None);
     }
 }
+
+#[test]
+fn cpp_large_namespace_with_control_flow_parses_without_pending_branch_buildup() {
+    let frontend = find("cpp-generated").expect("cpp generated frontend");
+    let mut source = String::from("namespace N {\n");
+    for index in 0..80 {
+        source.push_str(&format!(
+            "int f{index}(int x) {{\n    if (x > {index}) {{ return x; }}\n    while (x > 0) {{ x = x - 1; }}\n    return 0;\n}}\n"
+        ));
+    }
+    source.push_str("}\n");
+    let parsed = parse(
+        frontend,
+        &source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("parse");
+    assert_eq!(
+        parsed.status,
+        ParseStatus::Complete,
+        "{:?}",
+        parsed.diagnostics
+    );
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    parsed.tree.validate_lossless(&source).unwrap();
+    parsed.tree.validate_schema(frontend.spec()).unwrap();
+    assert_eq!(
+        lossless_yield(&parsed.tree, &source).as_deref(),
+        Some(source.as_str())
+    );
+}
