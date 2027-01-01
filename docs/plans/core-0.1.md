@@ -9,7 +9,7 @@ it does not repeat their detailed work items.
 ## Current state
 
 **In progress; no overall Core 0.1 qualification.** The tracked code checkpoint is
-`0f39da1ea1a6e44b601d0cb2e33a64c0f0b3b626`. Source and tests contain a broad
+`7dc4d41` (`perf: map localized component regions by raw token boundaries`). Source and tests contain a broad
 engine, application and integration implementation, and the `grammar-dev`
 profile routes Core frontends across the current 11-language product scope.
 Implementation availability is uneven and does not establish equal language
@@ -91,16 +91,20 @@ their evidence and build resources do not conflict. Gate F consolidation may
 depend on fixes in those plans. Current completion evidence is owned by each
 plan and by the qualification records; this overview adds no PASS claim.
 
-The canonical `tools/check.sh` gate exits 0 on source checkpoint `0f39da1`
-(run `r9`), including rustfmt, architecture rules, all seven Clippy profiles,
+The canonical `tools/check.sh` gate exits 0 on source checkpoint `7dc4d41`
+(run `r10`), including rustfmt, architecture rules, all seven Clippy profiles,
 default/analysis/application/application-serde suites, grammar-dev
 conformance, application+grammar-dev conformance, the 7-test release grammar
 qualification and package-list hygiene. Log receipt:
+[`.cache/core01-gate-20270101-r10.log`](../../.cache/core01-gate-20270101-r10.log),
+SHA-256 `ee1180401f27eee4899e3cb78690b5cf345400bdfae3fc3dee607740f0d28fc3`.
+This receipt covers `a89d33a` (fact-stage work and mixed region reuse),
+`0f39da1` (localized recovered reconstruction and lexer/component recovery)
+and `7dc4d41` (component localized-region raw token boundary mapping); the
+earlier `r9` receipt for `0f39da1` is
 [`.cache/core01-gate-20270101-r9.log`](../../.cache/core01-gate-20270101-r9.log),
 SHA-256 `719f991fbcc078b85353ae7d5c8d5bdad4a58348b761c95d8a3b7d1e40c95fd5`.
-This receipt covers `a89d33a` (fact-stage work and mixed region reuse) and
-`0f39da1` (localized recovered reconstruction and lexer/component recovery).
-The earlier bounded Pi source-integrity change `b8a9785` remains verified by its
+The bounded Pi source-integrity change `b8a9785` remains verified by its
 helper/extension suites and helper Clippy outside the canonical crate graph.
 These receipts do not establish a formal qualification PASS or change the
 untouched Wave 8 reserve status.
