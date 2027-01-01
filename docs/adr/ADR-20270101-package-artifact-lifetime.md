@@ -21,9 +21,11 @@ artifacts.
 - Runtime-loaded package metadata owns its `PackageData` payloads (id/name,
   unsupported strings, terminal specs, production tables, fallback and recovery
   arrays) through a `PackageView` compilation view; built-in generated packages
-  still expose their static `PackageData`. The extended schema remains
-  process-static because `Frontend::spec()` returns `&'static LanguageSpec`.
-  This ADR does not claim complete package metadata reclamation.
+  still expose their static `PackageData`. The follow-up
+  [owned language spec metadata ADR](ADR-20270101-owned-language-spec-metadata.md)
+  removes the remaining process-static schema and automatic-semicolon boundary:
+  runtime packages own their `LanguageSpec` and policy arrays, and
+  `Frontend::spec()` borrows from the frontend.
 - Lazy compilation constructs `GrammarMetadata` from the owned validated
   `Grammar` only for the artifact-build call; grammar metadata and terminal
   names are no longer leaked into process-static storage. `TerminalMap` literal
@@ -36,14 +38,17 @@ artifacts.
 
 - Dropping the owning registry releases compiled package parse tables and
   frontend runtime artifacts, and Rust prevents sessions from outliving them.
-- Package schemas, extended `LanguageSpec` metadata and small
-  automatic-semicolon policies still consume process-lifetime memory. Removing
-  that final lifetime boundary requires a separate `LanguageSpec` contract
-  change and evidence that the broader API migration is worthwhile.
+- Package metadata reclamation is complete for runtime-loaded packages: their
+  schema (`LanguageSpec`), terminal metadata, production tables, automatic
+  semicolon policy, frontend and parser artifacts are released when the owning
+  registry is dropped. Built-in registry schemas remain intentionally
+  process-static. See
+  [ADR-20270101 — Own language specs and generated package metadata](ADR-20270101-owned-language-spec-metadata.md).
 - The change preserves the package format, lazy compilation behavior, default
   built-in frontend lifetime and all qualification gates.
 
 ## References
 
 - [ARCHITECTURE.md](../../ARCHITECTURE.md) §§4, C10, T7, T9, T10
+- [ADR-20270101 — Own language specs and generated package metadata](ADR-20270101-owned-language-spec-metadata.md)
 - [Core 0.1 consolidation plan](../plans/consolidation-and-extensibility.md)

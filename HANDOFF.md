@@ -3,7 +3,7 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `4d9347d` (`perf: own package runtime metadata instead of leaking it`).
+  `9596ba5` (`perf: own language specs and automatic-semicolon metadata`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -17,9 +17,10 @@
   lexer recovery diagnostics), `1ac51ad` (bounded C++ GLR pending branches and
   control headers), `e143b49` (package grammar metadata reclamation),
   `b6408b1` (generated validation-finding localization), `4d9347d` (owned
-  package runtime metadata) and plan/ADR records `8983cce`, `4687ffb`,
+  package runtime metadata), `9596ba5` (owned language specs and
+  automatic-semicolon metadata) and plan/ADR records `8983cce`, `4687ffb`,
   `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`, `1f01a9a`, `cdb2837`,
-  `66c2c3c`, `19bdec5` and `892f235`.
+  `66c2c3c`, `19bdec5`, `892f235` and `f935693`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -79,9 +80,17 @@
   flattening. Lazy package compilation now builds `GrammarMetadata` from the
   owned validated grammar for the artifact-build call rather than leaking it
   process-static; terminal lookup keys are owned. Runtime-loaded packages now
-  own their `PackageData` payloads via a `PackageView` compilation view instead
-  of leaking static slices. Remaining package-static metadata is the extended
-  `LanguageSpec` and small automatic-semicolon policy arrays.
+  own their `PackageData` payloads via a `PackageView` compilation view,
+  their `LanguageSpec` (schema entries and identifiers use borrowed-or-owned
+  `Cow` storage), terminal metadata, production tables, recovery arrays and
+  automatic-semicolon boundary arrays. `Frontend::spec()` and
+  `GeneratedEntryAdapter::spec()` borrow from the frontend/adapter instead of
+  requiring `'static`; result/evidence language ids are `Cow`. Resolving a
+  package no longer leaks extra kinds or temporary terminal specs, generated
+  tables are regenerated through `grammar_codegen`, and no `Box::leak` remains
+  in engine production source. Built-in registry schemas remain intentionally
+  static; runtime package metadata is reclaimed with its registry. See
+  [ADR-20270101](docs/adr/ADR-20270101-owned-language-spec-metadata.md).
 - Earlier state remains: C++ conditional headers sharing one body use nested
   branch `function_definition` nodes with `group_tokens` GLR deferral; Pi
   source-integrity blocking follows accepted D2; mixed parsing shares request
@@ -94,17 +103,28 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `4d9347d` exited 0 (run `r23`): rustfmt,
+- Canonical `tools/check.sh` on `9596ba5` exited 0 (run `r25`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r23.log`, SHA-256
-  `193a98e257258e5a62dfbd97334e8b7943e0e8f7bed58e6e44f794086768e7ad`.
-  Earlier `r22` on `b6408b1` passed with SHA-256
+  `.cache/core01-gate-20270101-r25.log`, SHA-256
+  `307757ba2e252647947905212de4ea147b17cd3f96801d7a00f7c193eb526571`.
+  The intermediate `r24` run failed Clippy on two needless borrows and was
+  superseded by `r25`; earlier `r23` on `4d9347d` passed with SHA-256
+  `193a98e257258e5a62dfbd97334e8b7943e0e8f7bed58e6e44f794086768e7ad`, `r22`
+  on `b6408b1` passed with
   `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`, and
   `r21` on `e143b49` with
   `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`.
+- Targeted metadata checks passed on `9596ba5`: `package_loader` (3 tests,
+  including owned schema/policy discovery assertions), `package_validation`
+  (5), `generated_frontend_coverage` (11 passed, 1 ignored),
+  `generated_declaration_lowering` (4), `review_20261228_regressions` (49),
+  `core_research_regressions` (19), `generated_javascript_asi`,
+  `core_grammar_coretree_frontend` (9), `core_grammar_stage6_qualification`,
+  `core_grammar_session_checkpoint`, and `architecture_rules` (5). Clippy
+  `grammar-dev` and `application,grammar-dev` all-target profiles passed.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
   `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`), `r6`
   for `a89d33a` (SHA-256
@@ -119,15 +139,20 @@
 
 - Exposed development recovered-state fallbacks and C++ `max_glr_branches`
   rollbacks are now zero across all 11 languages. Remaining in-scope work:
-  extended `LanguageSpec`/automatic-semicolon process-lifetime storage, parser
-  coverage residuals, broader Core L2–L4 and performance/qualification
-  evidence, and externally blocked formal qualification pins/references.
+  parser and coverage residuals, broader Core L2–L4 and
+  performance/qualification evidence, and externally blocked formal
+  qualification pins/references.
+- A targeted non-canonical stress suite (`core_grammar_coretree_stress`)
+  exposed a pre-existing localized reconstruction shape mismatch: the
+  validation-localized wrapper flattening in `localized/region.rs` also
+  flattens custom frontends whose fresh module path preserves a root-kind item
+  wrapper. The failure reproduces on pre-metadata `f935693`; fix the flattening
+  condition before treating custom stress frontends as localized-parity clean.
 - Resolve or explicitly retain parser recovery/coverage residuals under the
   frozen denominator; exposed C++ Catch2 macro-body and JavaScript UMD function
   expression seed misses need label-scope review before parser changes. Do not
   consume or modify the formal reserve.
 - Resolve qualification pin/missing-reference blockers before any formal reserve
   use.
-- Package metadata still requires process-lifetime storage while
-  `Frontend::spec()` returns `&'static LanguageSpec`; package artifact lifetime
-  reclamation is partial. Keep Pi 0.2 work separate from Core 0.1 readiness.
+- Runtime package metadata reclamation is complete; built-in registry schemas
+  remain static by design. Keep Pi 0.2 work separate from Core 0.1 readiness.
