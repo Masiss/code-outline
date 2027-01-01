@@ -232,6 +232,10 @@ impl Frontend for GeneratedPyFrontend {
         true
     }
 
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
+
     fn tokenize(&self, source: &str) -> LexedSource {
         if nested::may_have_fstring(source) {
             nested::tokenize(source)

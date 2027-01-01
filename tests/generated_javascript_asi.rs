@@ -296,3 +296,50 @@ fn generated_javascript_asi_splits_a_line_broken_prefix_update_after_an_expressi
         Some(source)
     );
 }
+
+#[test]
+fn generated_javascript_recovered_edit_localizes_and_matches_fresh() {
+    let frontend = js_generated();
+    let source = "function broken() { return (1 +; }\nfunction healthy() { return 2; }\nconst value = healthy();\n";
+    let before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(before.status, ParseStatus::Recovered);
+    assert!(!before.diagnostics.is_empty());
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find("2").unwrap() as u32;
+    let edit = Edit::new(at, at + 1, "3");
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result.tree.validate_lossless(&after).unwrap();
+    result.tree.validate_schema(frontend.spec()).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.reused_bytes > 0, "{:?}", result.work);
+    assert!(
+        result.work.bytes_reparsed < after.len() as u64,
+        "{:?} len={}",
+        result.work,
+        after.len()
+    );
+}

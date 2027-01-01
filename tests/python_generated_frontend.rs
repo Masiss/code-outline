@@ -372,6 +372,48 @@ fn python_generated_session_edit_matches_fresh_parse_and_reuses_prefix() {
 }
 
 #[test]
+fn python_generated_recovered_edit_localizes_and_matches_fresh() {
+    let frontend = generated_front();
+    let source =
+        "def broken():\n    return )\n\ndef healthy():\n    return 2\n\nvalue = healthy()\n";
+    let before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(before.status, ParseStatus::Recovered);
+    assert!(!before.diagnostics.is_empty());
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find("2").unwrap() as u32;
+    let edit = Edit::new(at, at + 1, "3");
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result.tree.validate_lossless(&after).unwrap();
+    result.tree.validate_schema(frontend.spec()).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.bytes_reparsed <= after.len() as u64);
+}
+
+#[test]
 #[ignore = "manual shared-host generated Python vs procedural timing baseline"]
 fn measure_python_generated_vs_procedural() {
     use std::hint::black_box;
@@ -484,6 +526,7 @@ fn python_generated_incremental_layout_resume_matches_fresh_across_edits() {
         (state >> 33) as usize
     };
     let mut reused_less_than_full = 0usize;
+    let mut localized_from_recovered = 0usize;
     for step in 0..32 {
         let len = session.source().len();
         let start = next() % (len + 1);
@@ -524,11 +567,11 @@ fn python_generated_incremental_layout_resume_matches_fresh_across_edits() {
         );
         updated.tree.validate_lossless(new_source.as_ref()).unwrap();
         if previous_conservative {
-            assert_eq!(
-                session.last_fallback_reason(),
-                Some("recovered_state_conservative"),
-                "step {step} source={new_source:?}"
-            );
+            match session.last_fallback_reason() {
+                Some("recovered_state_conservative") => {}
+                None => localized_from_recovered += 1,
+                other => panic!("unexpected fallback {other:?} step {step}"),
+            }
         } else {
             assert_eq!(
                 session.last_fallback_reason(),
@@ -547,6 +590,10 @@ fn python_generated_incremental_layout_resume_matches_fresh_across_edits() {
     assert!(
         reused_less_than_full > 0,
         "incremental resumption should scan a suffix rather than the whole source"
+    );
+    assert!(
+        localized_from_recovered > 0,
+        "recovered generated Python edits should localize when region-owned"
     );
     session.reset_incremental_state();
 }

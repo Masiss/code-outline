@@ -261,6 +261,10 @@ impl Frontend for GeneratedJsFrontend {
         true
     }
 
+    fn localized_region_owns_diagnostics(&self) -> bool {
+        true
+    }
+
     fn tokenize(&self, source: &str) -> LexedSource {
         if source.as_bytes().contains(&b'`') {
             nested::tokenize(source)
