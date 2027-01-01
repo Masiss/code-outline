@@ -225,3 +225,30 @@ int alternate_branch;
         );
     }
 }
+
+#[test]
+fn cpp_generated_lowers_conditional_branch_headers_sharing_one_body() {
+    let source = r#"#if defined(A)
+int first(int x) {
+#else
+int second(int x) {
+#endif
+    return x;
+}
+"#;
+    let facts = facts_for("cpp-generated", source);
+    let names: Vec<&str> = facts.iter().map(|(_, name, _, _)| name.as_str()).collect();
+    for expected in ["first", "second"] {
+        assert!(names.contains(&expected), "missing {expected}: {facts:?}");
+    }
+    assert_eq!(
+        names.iter().filter(|name| **name == "first").count(),
+        1,
+        "{facts:?}"
+    );
+    assert_eq!(
+        names.iter().filter(|name| **name == "second").count(),
+        1,
+        "{facts:?}"
+    );
+}

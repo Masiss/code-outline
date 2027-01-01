@@ -34,7 +34,7 @@ rule linkage_block glr : STRING LBRACE items RBRACE %node(namespace_definition;0
 rule plain_function_header : head_tokens LPAREN group_tokens RPAREN %node(generated_list) | plain_function_header LPAREN group_tokens RPAREN %node(generated_list;0,0,0,0) ;
 rule function_header : plain_function_header trailing_return %node(generated_list;0,0) ;
 rule trailing_return : %empty %node(generated_list) | OTHER tail_tokens %node(generated_list;0,0) | EQ tail_tokens %node(generated_list;0,0) ;
-rule function_definition : function_header block %node(function_definition;0,body) | plain_function_header COLON ctor_list block %node(function_definition;0,0,0,body) ;
+rule function_definition : function_header block %node(function_definition;0,body) | function_header LBRACE function_definition %node(function_definition;0,0,0) | plain_function_header COLON ctor_list block %node(function_definition;0,0,0,body) ;
 rule ctor_list : ctor_entry %node(generated_list;0) | ctor_list COMMA ctor_entry %node(generated_list;0,0,0) ;
 rule ctor_entry : ctor_name ctor_value %node(generated_list;0,0) ;
 rule ctor_value : LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
@@ -58,5 +58,5 @@ rule semi_tokens : %empty %node(generated_list) | semi_tokens semi_atom %node(ge
 rule semi_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | COLON %transparent | COMMA %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;
 rule angle_tokens : %empty %node(generated_list) | angle_tokens angle_atom %node(generated_list;0,0) ;
 rule angle_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | COLON %transparent | COMMA %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | EQ %transparent | LT angle_tokens GT %node(generated_list;0,0,0) | LPAREN angle_tokens RPAREN %node(parenthesized_expression;0,value,0) ;
-rule group_tokens : %empty %node(generated_list) | group_tokens group_atom %node(generated_list;0,0) ;
+rule group_tokens glr : %empty %node(generated_list) | group_tokens group_atom %node(generated_list;0,0) ;
 rule group_atom : IDENT %transparent | OTHER %transparent | NUMBER %transparent | STRING %transparent | CHAR %transparent | COLON %transparent | COMMA %transparent | STRUCT %transparent | UNION %transparent | ENUM %transparent | CLASS %transparent | NAMESPACE %transparent | TEMPLATE %transparent | USING %transparent | SEMI %transparent | EQ %transparent | LT %transparent | GT %transparent | LPAREN group_tokens RPAREN %node(parenthesized_expression;0,value,0) | LBRACE group_tokens RBRACE %node(block;0,body,0) ;

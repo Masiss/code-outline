@@ -126,7 +126,24 @@ fn walk(
                 descend(spec, source, node, base, index.or(parent), out)
             }
         }
-        "function_definition" | "function_declaration" => {
+        "function_definition" => {
+            if let Some(name) = callable_name(header) {
+                let sig_end = header_signature_end(source, &tokens, range_end);
+                push(
+                    out,
+                    DeclarationFactKind::Function,
+                    name.span,
+                    start,
+                    range_end,
+                    sig_end,
+                    parent,
+                );
+            }
+            // A conditional branch chain nests function_definition nodes that
+            // share the innermost body; lower each alternate header too.
+            descend(spec, source, node, base, parent, out)
+        }
+        "function_declaration" => {
             if let Some(name) = callable_name(header) {
                 let sig_end = header_signature_end(source, &tokens, range_end);
                 push(
