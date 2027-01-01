@@ -3,7 +3,8 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `dd53fd7` (`perf: allow clean component prefix reuse boundaries`).
+  `d1f3f1a` (`fix: carry region-external lexer recovery diagnostics in
+  localization`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -13,8 +14,9 @@
   trees), `763ad3c` (Clippy reborrow fix), `8b9e363` (JS/TS region-owned
   validation findings), `599a5ba` (recovered Python zero-width token
   alignment), `6a77a85` (JS/TS safe prefix-boundary trimming), `dd53fd7`
-  (clean component prefix reuse boundaries) and plan/ADR records `8983cce`,
-  `4687ffb`, `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d` and `a6fc33e`.
+  (clean component prefix reuse boundaries), `d1f3f1a` (carried region-external
+  lexer recovery diagnostics) and plan/ADR records `8983cce`, `4687ffb`,
+  `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e` and `1f01a9a`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -62,10 +64,12 @@
   preserving raw zero-width tokens retain the old lex document and align
   root-child boundaries by walking leaves against raw tokens. JS/TS can trim
   leading reused items until the prefix boundary is non-dirty and
-  reuse-boundary safe; clean component items are valid reuse boundaries while
-  recovered/error items remain unsafe. Latest exposed development fallback
-  counts are JavaScript 0, TypeScript 1, Python 0, Svelte 0, Vue 0, C 4, C++
-  7 recovered plus 15 resource-limit rollbacks, Rust 0; Java/C#/Go 0.
+  recovered/error items remain unsafe. Region-external lexer recovery
+  diagnostics are accepted into localized results only when they exactly match
+  carried old diagnostics shifted with the edit; other outside diagnostics
+  still fall back conservatively. Latest exposed development fallback counts
+  are JavaScript 0, TypeScript 0, Python 0, Svelte 0, Vue 0, C 4, C++ 7
+  recovered plus 15 resource-limit rollbacks, Rust 0; Java/C#/Go 0.
 - Earlier state remains: C++ conditional headers sharing one body use nested
   branch `function_definition` nodes with `group_tokens` GLR deferral; Pi
   source-integrity blocking follows accepted D2; mixed parsing shares request
@@ -78,16 +82,17 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `dd53fd7` exited 0 (run `r18`): rustfmt,
+- Canonical `tools/check.sh` on `d1f3f1a` exited 0 (run `r19`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r18.log`, SHA-256
-  `765d0b713509626929d089eedd8545a5e373a93f821642b366d8b95bdb5adff8`.
-  Earlier `r17` on `6a77a85` passed with SHA-256
-  `d0f4ead599c928b1699437b55f3a34099e5196ba07e340a1bebe6e364f9ca83b`, `r16`
-  on `599a5ba` with
+  `.cache/core01-gate-20270101-r19.log`, SHA-256
+  `fa5bfb58faab2a855166a4941f0e217f2bc86b367ae03419920449a81c61bb97`.
+  Earlier `r18` on `dd53fd7` passed with SHA-256
+  `765d0b713509626929d089eedd8545a5e373a93f821642b366d8b95bdb5adff8`, `r17`
+  on `6a77a85` with `d0f4ead599c928b1699437b55f3a34099e5196ba07e340a1bebe6e364f9ca83b`,
+  `r16` on `599a5ba` with
   `ac8623c348207f2ca12abd14ac5716b4a54244117298ab59e7d406a6f8310cca` and
   `r15` on `8b9e363` with
   `b62ca163cd3e5c185d2df6d966bc7c46f8be0c0e93a3213ba6923562ee2d4a27`.
@@ -103,13 +108,13 @@
 
 ## Remaining work
 
-- Remaining exposed development fallbacks under ARCHITECTURE §3.3 are
-  TypeScript 1, C 4 (whole-document generated validation findings around
-  error-fix insert), C++ 7 recovered plus 15 rolled-back `max_glr_branches`
-  resource-limit results (the C++ Catch2 amalgamated source exceeds the
-  default GLR branch limit even on fresh parse). Also unresolved: package
-  metadata process-lifetime storage, parser coverage residuals, and external
-  qualification pin/reference blockers.
+- Remaining exposed development fallbacks under ARCHITECTURE §3.3 are C 4
+  (whole-document generated validation findings around error-fix insert) and
+  C++ 7 recovered plus 15 rolled-back `max_glr_branches` resource-limit results
+  (the C++ Catch2 amalgamated source exceeds the default GLR branch limit even
+  on fresh parse). Also unresolved: package metadata process-lifetime storage,
+  parser coverage residuals, and external qualification pin/reference
+  blockers.
 - Resolve or explicitly retain parser recovery/coverage residuals under the
   frozen denominator; exposed C++ Catch2 macro-body and JavaScript UMD function
   expression seed misses need label-scope review before parser changes. Do not
