@@ -482,7 +482,7 @@ impl IncrementalSession<'_> {
                 &mut candidates,
                 cancel,
                 &self.structural_cache,
-                state.as_mut().map(|slot| &mut **slot),
+                state.as_deref_mut(),
                 &mut boundary_overrun,
             );
             let region = if let Some(region) = region {
