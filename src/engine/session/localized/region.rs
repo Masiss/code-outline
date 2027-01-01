@@ -59,6 +59,7 @@ pub(super) fn parse_region(
         std::sync::Mutex<crate::engine::budget::StructuralBlockCache>,
     >,
     mut state: Option<&mut Box<dyn SessionParseState>>,
+    boundary_overrun: &mut bool,
 ) -> Option<RegionOutcome> {
     let RegionInput {
         tokens,
@@ -137,6 +138,9 @@ pub(super) fn parse_region(
         }
         let next = item.next_token;
         if next <= item_start || next > end {
+            if next > end {
+                *boundary_overrun = true;
+            }
             return None;
         }
         let item_tokens = (next - item_start) as u64;

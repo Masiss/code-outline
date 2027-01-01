@@ -527,3 +527,50 @@ fn randomized_recovered_incremental_edits_match_fresh() {
         }
     }
 }
+
+#[test]
+fn recovered_python_error_removal_absorbs_item_crossing_region_end() {
+    let frontend = code_outline::engine::frontends::python::frontend();
+    let source = "def f():\n    a = 1\n    b = 2\n    return a + b\n\ndef g():\n    return 3\n";
+    let at = source.find("    b = 2").unwrap();
+    let insert = Edit::new(at as u32, at as u32, "\n@@@\n".to_owned());
+    let inserted = insert.apply(source).unwrap();
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let broken = session.apply_edit(insert).unwrap();
+    assert_eq!(broken.status, ParseStatus::Recovered);
+    assert!(!broken.diagnostics.is_empty());
+    let error_at = inserted.find("\n@@@\n").unwrap();
+    let remove = Edit::new(error_at as u32, (error_at + 5) as u32, String::new());
+    let repaired_source = remove.apply(&inserted).unwrap();
+    assert_eq!(repaired_source, source);
+    let repaired = session.apply_edit(remove).unwrap();
+    let fresh = parse(
+        frontend,
+        &repaired_source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(repaired.status, fresh.status);
+    assert_eq!(repaired.diagnostics, fresh.diagnostics);
+    assert_eq!(
+        repaired.tree.structural_dump(),
+        fresh.tree.structural_dump()
+    );
+    repaired.tree.validate_lossless(&repaired_source).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(repaired.work.incremental_fallbacks, 0);
+    assert!(repaired.work.reused_bytes > 0, "{:?}", repaired.work);
+    assert!(
+        repaired.work.bytes_reparsed < repaired_source.len() as u64,
+        "{:?} len={}",
+        repaired.work,
+        repaired_source.len()
+    );
+}
