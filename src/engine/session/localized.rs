@@ -18,7 +18,7 @@ use crate::engine::schema::NodeFlags;
 use crate::engine::session::IncrementalSession;
 use crate::engine::session::raw_tokens::{
     child_raw_token_count, child_token_count, consumed_width, filter_region_lexed_diagnostics,
-    raw_token_count_node, shift_span,
+    raw_child_token_indices, raw_token_boundary_index, raw_token_count_node, shift_span,
 };
 use crate::engine::session::reuse_collector::ReuseCollector;
 use crate::engine::session_state::SessionParseState;
@@ -33,6 +33,7 @@ use region::{RegionInput, map_token_point, parse_region};
 fn child_position(
     children: &[GreenChild],
     old_tokens: &[LosslessToken],
+    raw_indices: Option<&[usize]>,
     byte_map_raw_tokens: bool,
     raw_token_mode: bool,
     target: usize,
@@ -41,9 +42,7 @@ fn child_position(
     let mut tokens = 0usize;
     for child in &children[..target] {
         offset = offset.checked_add(child.width())?;
-        if byte_map_raw_tokens {
-            tokens = raw_token_boundary_index(old_tokens, offset)?;
-        } else {
+        if raw_indices.is_none() && !byte_map_raw_tokens {
             let count = if raw_token_mode {
                 child_raw_token_count(child)
             } else {
@@ -52,30 +51,14 @@ fn child_position(
             tokens = tokens.checked_add(count)?;
         }
     }
+    let tokens = if let Some(indices) = raw_indices {
+        *indices.get(target)?
+    } else if byte_map_raw_tokens {
+        raw_token_boundary_index(old_tokens, offset)?
+    } else {
+        tokens
+    };
     Some((offset, tokens))
-}
-
-/// Map a root-child byte boundary to the raw lexer token index when every raw
-/// token has positive width. Tree leaves may subdivide a raw token (component
-/// template syntax) or add zero-width synthetic tokens, so leaf token counts
-/// cannot identify raw lexer ranges directly.
-fn raw_token_boundary_index(tokens: &[LosslessToken], offset: u32) -> Option<usize> {
-    if offset == 0 {
-        return tokens
-            .first()
-            .is_none_or(|token| token.span.start == 0)
-            .then_some(0);
-    }
-    let index = tokens.partition_point(|token| token.span.end <= offset);
-    if index == 0 || tokens[index - 1].span.end != offset {
-        return None;
-    }
-    if let Some(next) = tokens.get(index)
-        && next.span.start != offset
-    {
-        return None;
-    }
-    Some(index)
 }
 
 fn previous_node_index(children: &[GreenChild], before: usize) -> Option<usize> {
@@ -133,15 +116,31 @@ impl IncrementalSession<'_> {
         let byte_map_raw_tokens = raw_token_mode
             && old_lex_document_available
             && old_tokens.iter().all(|token| token.width() > 0);
-        if raw_token_mode
-            && !byte_map_raw_tokens
-            && raw_token_count_node(&self.tree.root) != old_token_count
-        {
-            return None;
-        }
         let frontend = self.frontend;
         let spec = frontend.spec();
         let children = &self.tree.root.children;
+        let aligned_raw_indices =
+            if raw_token_mode && !byte_map_raw_tokens && old_lex_document_available {
+                Some(raw_child_token_indices(children, old_tokens)?)
+            } else {
+                if raw_token_mode
+                    && !byte_map_raw_tokens
+                    && raw_token_count_node(&self.tree.root) != old_token_count
+                {
+                    return None;
+                }
+                None
+            };
+        let mapped_raw_tokens = byte_map_raw_tokens || aligned_raw_indices.is_some();
+        let boundary = |index: usize, offset: u32| -> Option<usize> {
+            if let Some(indices) = aligned_raw_indices.as_deref() {
+                indices.get(index).copied()
+            } else if byte_map_raw_tokens {
+                raw_token_boundary_index(old_tokens, offset)
+            } else {
+                None
+            }
+        };
         let delta = edit.delta();
         let old_len = u32::try_from(self.source.len()).ok()?;
 
@@ -198,14 +197,14 @@ impl IncrementalSession<'_> {
         for (index, child) in children.iter().enumerate() {
             let width = child.width();
             let start = offset;
-            let token_start = if byte_map_raw_tokens {
-                raw_token_boundary_index(old_tokens, start)?
+            let token_start = if mapped_raw_tokens {
+                boundary(index, start)?
             } else {
                 token_cursor
             };
             let end = offset.checked_add(width)?;
-            let token_end = if byte_map_raw_tokens {
-                raw_token_boundary_index(old_tokens, end)?
+            let token_end = if mapped_raw_tokens {
+                boundary(index + 1, end)?
             } else {
                 let count = if raw_token_mode {
                     child_raw_token_count(child)
@@ -320,6 +319,7 @@ impl IncrementalSession<'_> {
                 (old_region_start_byte, old_region_start_token) = child_position(
                     children,
                     old_tokens,
+                    aligned_raw_indices.as_deref(),
                     byte_map_raw_tokens,
                     raw_token_mode,
                     prefix_end,
@@ -330,6 +330,7 @@ impl IncrementalSession<'_> {
                     child_position(
                         children,
                         old_tokens,
+                        aligned_raw_indices.as_deref(),
                         byte_map_raw_tokens,
                         raw_token_mode,
                         suffix_start,
@@ -373,7 +374,7 @@ impl IncrementalSession<'_> {
                 };
                 let mut middle_offset = old_region_start_byte;
                 let mut middle_token = old_region_start_token;
-                for child in &children[prefix_end..suffix_start] {
+                for (slice_index, child) in children[prefix_end..suffix_start].iter().enumerate() {
                     let width = child.width();
                     let end = middle_offset.checked_add(width)?;
                     if let GreenChild::Node { node, .. } = child {
@@ -386,8 +387,9 @@ impl IncrementalSession<'_> {
                         );
                     }
                     middle_offset = end;
-                    middle_token = if byte_map_raw_tokens {
-                        raw_token_boundary_index(old_tokens, middle_offset)?
+                    let child_index = prefix_end + slice_index;
+                    middle_token = if mapped_raw_tokens {
+                        boundary(child_index + 1, middle_offset)?
                     } else {
                         let child_tokens = if raw_token_mode {
                             child_raw_token_count(child)

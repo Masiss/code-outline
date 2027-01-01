@@ -683,3 +683,49 @@ fn js_validation_findings_localize_with_region_diagnostics() {
     assert_eq!(repaired.work.incremental_fallbacks, 0);
     assert!(repaired.work.reused_bytes > 0, "{:?}", repaired.work);
 }
+
+#[test]
+fn recovered_python_zero_width_synthetic_tree_maps_raw_tokens() {
+    let frontend = code_outline::engine::frontends::python::frontend();
+    let source =
+        "class A:\n    def m(self):\n        return 1\n\n    def n(self):\n        return 2\n";
+    let at = source.find("        return 2").unwrap();
+    let insert = Edit::new(at as u32, at as u32, "\n@@@\n".to_owned());
+    let inserted = insert.apply(source).unwrap();
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let broken = session.apply_edit(insert).unwrap();
+    assert_eq!(broken.status, ParseStatus::Recovered);
+    let raw_tokens = session.lexed_tokens().len();
+    assert!(
+        session.tree().root.token_count as usize > raw_tokens,
+        "recovered Python tree must add synthetic zero-width tokens"
+    );
+    let error_at = inserted.find("\n@@@\n").unwrap();
+    let remove = Edit::new(error_at as u32, (error_at + 5) as u32, String::new());
+    let repaired_source = remove.apply(&inserted).unwrap();
+    assert_eq!(repaired_source, source);
+    let repaired = session.apply_edit(remove).unwrap();
+    let fresh = parse(
+        frontend,
+        &repaired_source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(repaired.status, ParseStatus::Complete);
+    assert_eq!(repaired.status, fresh.status);
+    assert_eq!(repaired.diagnostics, fresh.diagnostics);
+    assert_eq!(
+        repaired.tree.structural_dump(),
+        fresh.tree.structural_dump()
+    );
+    repaired.tree.validate_lossless(&repaired_source).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(repaired.work.incremental_fallbacks, 0);
+}

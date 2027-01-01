@@ -254,14 +254,14 @@ impl<'frontend> IncrementalSession<'frontend> {
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
         let mut lex_document_touched = false;
-        // Subdivided tree leaves (component templates, JSX/TSX) need the old
-        // lex document for byte-boundary mapping during localized reuse.
-        let tree_subdivides_raw_tokens = raw_tokens::tree_subdivides_raw_tokens(
+        // Subdivided or recovered trees with synthetic zero-width leaves need
+        // the old lex document to map root boundaries back to raw tokens.
+        let keep_old_lex = raw_tokens::tree_needs_old_lex_for_localization(
             &self.tree.root,
             old_token_count,
             &self.lex_document.lexed.tokens,
         );
-        let prefer_out_of_place_lex = tree_subdivides_raw_tokens
+        let prefer_out_of_place_lex = keep_old_lex
             || self.frontend.prefer_out_of_place_lex(
                 &self.source,
                 &self.lex_document.lexed.tokens,
