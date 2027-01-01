@@ -574,3 +574,56 @@ fn recovered_python_error_removal_absorbs_item_crossing_region_end() {
         repaired_source.len()
     );
 }
+
+#[test]
+fn recovered_tsx_edit_localizes_with_subdivided_tree_tokens() {
+    let frontend = code_outline::engine::registry::find("typescript").unwrap();
+    let source = "const view = <div className=\"x\">hello {name}</div>;\nexport function broken( { return 1; }\nexport function healthy() { return 2; }\n";
+    let before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(before.status, ParseStatus::Recovered);
+    assert!(!before.diagnostics.is_empty());
+    let raw_tokens = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap()
+    .lexed_tokens()
+    .len();
+    assert!(
+        before.tree.root.token_count as usize > raw_tokens,
+        "TSX tree must subdivide raw tokens"
+    );
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find("healthy").unwrap() as u32;
+    let edit = Edit::new(at, at + 7, "renam");
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result.tree.validate_lossless(&after).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.reused_bytes > 0, "{:?}", result.work);
+}

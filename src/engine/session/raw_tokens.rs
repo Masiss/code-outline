@@ -38,6 +38,19 @@ pub(super) fn raw_token_count_node(node: &GreenNode) -> usize {
     count
 }
 
+/// True when top-level tree leaves exceed raw lexer tokens because parser
+/// output subdivides raw tokens (component templates, JSX/TSX) rather than
+/// only adding zero-width synthetic tokens.
+pub(super) fn tree_subdivides_raw_tokens(
+    node: &GreenNode,
+    old_token_count: usize,
+    old_tokens: &[LosslessToken],
+) -> bool {
+    node.token_count as usize != old_token_count
+        && old_tokens.iter().all(|token| token.width() > 0)
+        && raw_token_count_node(node) != old_token_count
+}
+
 pub(super) fn child_raw_token_count(child: &GreenChild) -> usize {
     match child {
         GreenChild::Node { node, .. } => raw_token_count_node(node),
