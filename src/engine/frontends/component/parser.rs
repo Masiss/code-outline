@@ -244,6 +244,25 @@ impl<K: ComponentLanguage> Frontend for super::ComponentFrontend<K> {
         true
     }
 
+    fn localized_region_can_trim_prefix_boundary(&self) -> bool {
+        true
+    }
+
+    fn reuse_boundary_safe(
+        &self,
+        _source: &str,
+        _tokens: &[LosslessToken],
+        _after_raw: usize,
+        node: &GreenNode,
+    ) -> bool {
+        !node.flags.intersects(
+            NodeFlags::ERROR
+                | NodeFlags::RECOVERED
+                | NodeFlags::PARTIAL
+                | NodeFlags::CONTEXT_SENSITIVE,
+        )
+    }
+
     fn declaration_lowering(
         &self,
     ) -> Option<&'static dyn crate::engine::facts::DeclarationLowering> {

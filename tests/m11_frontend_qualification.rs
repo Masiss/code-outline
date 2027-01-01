@@ -673,3 +673,59 @@ fn m11_component_recovered_localization_maps_raw_token_boundaries_with_split_tem
         );
     }
 }
+
+#[test]
+fn component_reuse_boundary_allows_clean_items_and_rejects_dirty() {
+    for id in ["vue", "svelte"] {
+        let frontend = frontend(id);
+        let clean = "<template><div>ok</div></template><script>const value = 1;</script>";
+        let parsed = parse(
+            frontend,
+            clean,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let tokens = frontend.tokenize(clean).tokens;
+        let clean_node = parsed
+            .tree
+            .root
+            .children
+            .iter()
+            .find_map(|child| match child {
+                code_outline::engine::tree::GreenChild::Node { node, .. } => Some(node),
+                code_outline::engine::tree::GreenChild::Token(_) => None,
+            })
+            .expect("component item node");
+        assert!(
+            frontend.reuse_boundary_safe(clean, &tokens, 0, clean_node),
+            "{id}"
+        );
+
+        let dirty =
+            "<template><div>ok</div></template><script>const value = 1;</script><style>.a{}";
+        let recovered = parse(
+            frontend,
+            dirty,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        let dirty_tokens = frontend.tokenize(dirty).tokens;
+        let dirty_node = recovered
+            .tree
+            .root
+            .children
+            .iter()
+            .rev()
+            .find_map(|child| match child {
+                code_outline::engine::tree::GreenChild::Node { node, .. } => Some(node),
+                code_outline::engine::tree::GreenChild::Token(_) => None,
+            })
+            .expect("recovered component item node");
+        assert!(
+            !frontend.reuse_boundary_safe(dirty, &dirty_tokens, 0, dirty_node),
+            "{id}"
+        );
+    }
+}
