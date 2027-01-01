@@ -18,3 +18,4 @@ contracts or owner-only decisions require explicit owner authorization.
 - [ADR-20270101 — Package artifact lifetime follows registry ownership](ADR-20270101-package-artifact-lifetime.md)
 - [ADR-20270101 — Preserve C/C++ declaration facts in alternate preprocessor branches](ADR-20270101-c-conditional-branch-declarations.md)
 - [ADR-20270101 — Model conditional C++ function headers sharing one body](ADR-20270101-cpp-conditional-function-bodies.md)
+- [ADR-20270101 — Localized recovered reconstruction owns region diagnostics](ADR-20270101-recovered-region-diagnostic-ownership.md)
