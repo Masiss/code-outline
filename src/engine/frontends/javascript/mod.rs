@@ -11,6 +11,7 @@ mod core;
 mod core_balanced;
 pub(super) mod declarations;
 mod declarations_classes;
+mod declarations_nested;
 mod declarations_stream;
 mod declarations_types;
 mod frontend;
@@ -91,6 +92,8 @@ pub const NEW_EXPRESSION: NodeKindId = 58;
 pub const DECORATED_DECLARATION: NodeKindId = 59;
 pub const OPAQUE_REGION: NodeKindId = 60;
 pub const YIELD_EXPRESSION: NodeKindId = 61;
+// Grammar-package manifests currently use node ids through 90.
+pub const TYPE_LITERAL: NodeKindId = 91;
 pub const JSX_OPENING_ELEMENT: NodeKindId = JSX_ELEMENT;
 pub const JSX_CLOSING_ELEMENT: NodeKindId = JSX_ELEMENT;
 pub const JSX_ATTRIBUTE: NodeKindId = PROPERTY;
@@ -133,7 +136,7 @@ pub const TOK_COMMENT: TokenKindId = 23;
 pub const TOK_DOC_COMMENT: TokenKindId = 24;
 pub const TOK_WHITESPACE: TokenKindId = 25;
 
-static JS_NODE_KINDS: [NodeKindSpec; 61] = [
+static JS_NODE_KINDS: [NodeKindSpec; 62] = [
     NodeKindSpec {
         id: PROGRAM,
         name: "program",
@@ -378,6 +381,10 @@ static JS_NODE_KINDS: [NodeKindSpec; 61] = [
         id: YIELD_EXPRESSION,
         name: "yield_expression",
     },
+    NodeKindSpec {
+        id: TYPE_LITERAL,
+        name: "type_literal",
+    },
 ];
 
 static JS_FIELDS: [FieldSpec; 22] = [
@@ -548,7 +555,7 @@ static JS_SPEC: LanguageSpec = LanguageSpec {
     name: "JavaScript",
     schema_version: 1,
     grammar_schema_version: 1,
-    node_schema_version: 1,
+    node_schema_version: 2,
     outline_projection_version: 1,
     facts_schema_version: 1,
     frontend_contract_version: 1,
@@ -579,7 +586,7 @@ static TS_SPEC: LanguageSpec = LanguageSpec {
     name: "TypeScript",
     schema_version: 1,
     grammar_schema_version: 1,
-    node_schema_version: 1,
+    node_schema_version: 2,
     outline_projection_version: 1,
     facts_schema_version: 1,
     frontend_contract_version: 1,

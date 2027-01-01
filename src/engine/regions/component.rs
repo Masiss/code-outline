@@ -580,6 +580,7 @@ pub fn component_regions(source: &str, svelte: bool) -> Vec<DocumentRegion> {
 }
 
 /// First unsupported embedded-region reason for a mixed-language document.
+#[cfg(feature = "outline")]
 #[must_use]
 pub fn unsupported_region_reason(
     language: crate::language::Language,

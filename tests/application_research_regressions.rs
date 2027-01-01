@@ -1,6 +1,5 @@
 #![cfg(feature = "application")]
 
-use code_outline::Language;
 use code_outline::application::{
     AppParseStatus, ApplicationRuntime, CheckLimits, IndexLimits, RelationshipChangeKind,
     RelationshipIndex, RelationshipLimits, RelationshipUpdateContext, RelationshipWorkspace,
@@ -14,6 +13,18 @@ use code_outline::engine::frontends::javascript;
 use code_outline::engine::session::IncrementalSession;
 use code_outline::engine::source::Edit;
 use code_outline::parse_outline;
+use code_outline::{Declaration, Language, ScopeId};
+
+fn scope_owner_name(
+    declarations: &[Declaration],
+    source: &str,
+    scope: Option<ScopeId>,
+) -> Option<String> {
+    scope
+        .and_then(|scope| declarations.get(scope.index() as usize))
+        .and_then(|owner| owner.name.text(source))
+        .map(str::to_owned)
+}
 
 #[test]
 fn identifier_keyword_edit_does_not_reuse_stale_outline() {
@@ -1052,34 +1063,71 @@ fn diagnostic_summary_retains_declaration_facts_across_incremental_edits() {
             .expect("retained edit facts");
         let legacy = parse_outline(&current, language).unwrap();
         let extra_variables = usize::from(language == Language::Python);
+        let actual_names: Vec<_> = artifact
+            .declarations
+            .iter()
+            .filter_map(|declaration| declaration.name.text(&current))
+            .collect();
+        let legacy_names: Vec<_> = legacy
+            .declarations
+            .iter()
+            .filter_map(|declaration| {
+                current.get(declaration.name.start() as usize..declaration.name.end() as usize)
+            })
+            .collect();
+        let expected_structural_members = usize::from(language == Language::TypeScript);
         assert_eq!(
             artifact.declarations.len(),
-            legacy.declarations.len() + extra_variables
+            legacy.declarations.len() + extra_variables + expected_structural_members,
+            "language {language:?}; lowered: {actual_names:?}; legacy: {legacy_names:?}"
         );
         assert_eq!(artifact.diagnostics, legacy.diagnostics);
         assert_eq!(
             artifact.documentation_fragments,
             legacy.documentation_fragments
         );
-        for (lowered, expected) in artifact
-            .declarations
-            .iter()
-            .take(legacy.declarations.len())
-            .zip(&legacy.declarations)
-        {
+        let mut unmatched: Vec<_> = artifact.declarations.iter().collect();
+        for expected in &legacy.declarations {
+            let index = unmatched
+                .iter()
+                .position(|lowered| {
+                    lowered.kind == expected.kind
+                        && lowered.name == expected.name
+                        && lowered.range == expected.range
+                })
+                .expect("every legacy declaration remains in Core facts");
+            let lowered = unmatched.remove(index);
             assert_eq!(lowered.kind, expected.kind);
             assert_eq!(lowered.name, expected.name);
             assert_eq!(lowered.range, expected.range);
             assert_eq!(lowered.signature, expected.signature);
-            assert_eq!(lowered.parent_scope, expected.parent_scope);
-            assert_eq!(lowered.own_scope, expected.own_scope);
+            assert_eq!(
+                scope_owner_name(&artifact.declarations, &current, lowered.parent_scope),
+                scope_owner_name(&legacy.declarations, &current, expected.parent_scope)
+            );
+            assert_eq!(
+                scope_owner_name(&artifact.declarations, &current, lowered.own_scope),
+                scope_owner_name(&legacy.declarations, &current, expected.own_scope)
+            );
             assert_eq!(lowered.documentation, expected.documentation);
         }
         if extra_variables == 1 {
-            let variable = artifact.declarations.last().unwrap();
+            let variable = unmatched.pop().unwrap();
             assert_eq!(variable.range.text(&current), Some("value = 2"));
             assert_eq!(variable.parent_scope, None);
         }
+        if expected_structural_members == 1 {
+            let member = unmatched.pop().unwrap();
+            assert_eq!(member.name.text(&current), Some("ok"));
+            assert!(
+                member
+                    .range
+                    .text(&current)
+                    .unwrap()
+                    .contains("ok: T | null")
+            );
+        }
+        assert!(unmatched.is_empty());
     }
 }
 
@@ -1253,14 +1301,36 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
         .lower_outline_artifact(opened.document_id, opened.revision)
         .unwrap()
         .expect("javascript lowering facts");
-    assert_eq!(lowered.declarations.len(), legacy.declarations.len());
+    let lowered_names: Vec<_> = lowered
+        .declarations
+        .iter()
+        .filter_map(|declaration| declaration.name.text(source))
+        .collect();
+    let legacy_names: Vec<_> = legacy
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            source.get(declaration.name.start() as usize..declaration.name.end() as usize)
+        })
+        .collect();
+    assert_eq!(
+        lowered.declarations.len(),
+        legacy.declarations.len(),
+        "lowered: {lowered_names:?}; legacy: {legacy_names:?}"
+    );
     for (lowered_decl, legacy_decl) in lowered.declarations.iter().zip(&legacy.declarations) {
         assert_eq!(lowered_decl.kind, legacy_decl.kind);
         assert_eq!(lowered_decl.name, legacy_decl.name);
         assert_eq!(lowered_decl.range, legacy_decl.range);
         assert_eq!(lowered_decl.signature, legacy_decl.signature);
-        assert_eq!(lowered_decl.parent_scope, legacy_decl.parent_scope);
-        assert_eq!(lowered_decl.own_scope, legacy_decl.own_scope);
+        assert_eq!(
+            scope_owner_name(&lowered.declarations, source, lowered_decl.parent_scope),
+            scope_owner_name(&legacy.declarations, source, legacy_decl.parent_scope)
+        );
+        assert_eq!(
+            scope_owner_name(&lowered.declarations, source, lowered_decl.own_scope),
+            scope_owner_name(&legacy.declarations, source, legacy_decl.own_scope)
+        );
         assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
     }
 
@@ -1274,16 +1344,69 @@ fn javascript_core_declaration_lowering_matches_legacy_and_falls_back_for_unsupp
         .lower_outline_artifact(opened.document_id, opened.revision)
         .unwrap()
         .expect("typescript lowering facts");
-    assert_eq!(lowered.declarations.len(), legacy.declarations.len());
-    for (lowered_decl, legacy_decl) in lowered.declarations.iter().zip(&legacy.declarations) {
+    let lowered_names: Vec<_> = lowered
+        .declarations
+        .iter()
+        .filter_map(|declaration| declaration.name.text(typescript))
+        .collect();
+    let legacy_names: Vec<_> = legacy
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            typescript.get(declaration.name.start() as usize..declaration.name.end() as usize)
+        })
+        .collect();
+    let mut unmatched: Vec<_> = lowered.declarations.iter().collect();
+    for legacy_decl in &legacy.declarations {
+        let index = unmatched
+            .iter()
+            .position(|lowered_decl| {
+                lowered_decl.kind == legacy_decl.kind
+                    && lowered_decl.name == legacy_decl.name
+                    && lowered_decl.range == legacy_decl.range
+            })
+            .expect("every legacy declaration remains in Core facts");
+        let lowered_decl = unmatched.remove(index);
         assert_eq!(lowered_decl.kind, legacy_decl.kind);
         assert_eq!(lowered_decl.name, legacy_decl.name);
         assert_eq!(lowered_decl.range, legacy_decl.range);
         assert_eq!(lowered_decl.signature, legacy_decl.signature);
-        assert_eq!(lowered_decl.parent_scope, legacy_decl.parent_scope);
-        assert_eq!(lowered_decl.own_scope, legacy_decl.own_scope);
+        assert_eq!(
+            scope_owner_name(&lowered.declarations, typescript, lowered_decl.parent_scope),
+            scope_owner_name(&legacy.declarations, typescript, legacy_decl.parent_scope)
+        );
+        assert_eq!(
+            scope_owner_name(&lowered.declarations, typescript, lowered_decl.own_scope),
+            scope_owner_name(&legacy.declarations, typescript, legacy_decl.own_scope)
+        );
         assert_eq!(lowered_decl.documentation, legacy_decl.documentation);
     }
+    let mut additional_member_names: Vec<_> = unmatched
+        .iter()
+        .filter_map(|declaration| declaration.name.text(typescript))
+        .collect();
+    additional_member_names.sort_unstable();
+    assert_eq!(
+        additional_member_names,
+        ["ok", "value"],
+        "lowered: {lowered_names:?}; legacy: {legacy_names:?}"
+    );
+    assert!(unmatched.iter().any(|declaration| {
+        declaration.name.text(typescript) == Some("ok")
+            && declaration
+                .range
+                .text(typescript)
+                .unwrap()
+                .contains("ok: true")
+    }));
+    assert!(unmatched.iter().any(|declaration| {
+        declaration.name.text(typescript) == Some("value")
+            && declaration
+                .range
+                .text(typescript)
+                .unwrap()
+                .contains("value: T")
+    }));
 
     let unsupported = "module.exports = async () => { const x = 1; return x; };\n";
     let mut runtime = ApplicationRuntime::diagnostics_only(RuntimeLimits::default());

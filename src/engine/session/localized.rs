@@ -199,7 +199,7 @@ fn parse_region(
     })
 }
 
-impl IncrementalSession {
+impl IncrementalSession<'_> {
     /// Attempt localized root reconstruction for the current edit. Returns
     /// `None` when any invariant is uncertain so the general driver can run.
     #[allow(clippy::too_many_arguments)]

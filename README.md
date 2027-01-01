@@ -15,9 +15,10 @@ opt-in Pi extension/helper. Product direction and gates are defined in
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries and technical contracts/invariants |
 | [AGENTS.md](AGENTS.md) | Execution rules, research process, build/test commands, qualification process and navigation |
 
-Everything else under `docs/` is a record/evidence ledger or entry map; see
-[docs/README.md](docs/README.md). The current PRODUCT 0.1 audit is in
-[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md).
+The [roadmap](ROADMAP.md) states current development horizons, the
+[development plans](docs/plans/README.md) track implementation state, and
+[HANDOFF.md](HANDOFF.md) holds the single current resume checkpoint. Historical
+records and documentation navigation are indexed in [docs/README.md](docs/README.md).
 
 ## Quick orientation
 
@@ -45,3 +46,13 @@ tools/check.sh
 
 Pi integration (opt-in) is documented in [DESIGN.md](DESIGN.md) and lives under
 `integrations/pi` and `integrations/pi-helper`.
+
+## Optional Pi setup
+
+From the repository root:
+
+```sh
+npm install --prefix integrations/pi --ignore-scripts --no-audit --no-fund
+cargo build --manifest-path integrations/pi-helper/Cargo.toml
+pi -e ./integrations/pi/extension.ts
+```

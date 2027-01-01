@@ -1,9 +1,6 @@
 //! Convert resolved package data and parse tables into immutable static artifacts.
 
-use crate::engine::grammar::codegen::{
-    GeneratedDenseTableData, ResolvedAutomaticSemicolonSpec, ResolvedPackage,
-};
-use crate::engine::grammar::lr::{ParseTable, TableAlgorithm};
+use crate::engine::grammar::codegen::{ResolvedAutomaticSemicolonSpec, ResolvedPackage};
 use crate::engine::grammar::package::{
     AutomaticSemicolonSpec, PackageData, RecoverySpec, TerminalSpec,
 };
@@ -18,9 +15,28 @@ fn leak_slice<T>(values: Vec<T>) -> &'static [T] {
     Box::leak(values.into_boxed_slice())
 }
 
-pub(super) fn leak_package_data(
+pub(super) fn leak_grammar_metadata(grammar: &Grammar) -> &'static GrammarMetadata<'static> {
+    let terminals = leak_slice(
+        grammar
+            .terminals
+            .iter()
+            .cloned()
+            .map(leak_str)
+            .collect::<Vec<_>>(),
+    );
+    Box::leak(Box::new(GrammarMetadata {
+        name: leak_str(grammar.name.clone()),
+        version: grammar.version,
+        start: grammar.start,
+        production_count: grammar.productions.len(),
+        grammar_digest: grammar.grammar_digest,
+        terminals,
+    }))
+}
+
+pub(super) fn package_data(
     resolved: ResolvedPackage,
-) -> (&'static PackageData, Option<AutomaticSemicolonSpec>) {
+) -> (PackageData, Option<AutomaticSemicolonSpec>) {
     let id = leak_str(resolved.id);
     let name = leak_str(resolved.name);
     let unsupported = leak_slice(
@@ -51,7 +67,7 @@ pub(super) fn leak_package_data(
     let extra_token_kinds = leak_slice(resolved.extra_token_kinds);
     let synchronization_terminals = leak_slice(resolved.synchronization_terminals);
     let flattened_sequence_kinds = leak_slice(resolved.flattened_sequence_kinds);
-    let package = Box::leak(Box::new(PackageData {
+    let package = PackageData {
         id,
         name,
         entry_kind: resolved.entry_kind,
@@ -76,7 +92,7 @@ pub(super) fn leak_package_data(
             general_insertion: resolved.general_insertion,
             flattened_sequence_kinds,
         },
-    }));
+    };
     (package, automatic_semicolon)
 }
 
@@ -88,56 +104,5 @@ fn leak_automatic_semicolon(spec: ResolvedAutomaticSemicolonSpec) -> AutomaticSe
         non_terminating_after: leak_slice(spec.non_terminating_after),
         restricted_before: leak_slice(spec.restricted_before),
         forbidden_before: leak_slice(spec.forbidden_before),
-    }
-}
-
-pub(super) fn leak_grammar_metadata(grammar: &Grammar) -> &'static GrammarMetadata<'static> {
-    let terminals = leak_slice(
-        grammar
-            .terminals
-            .iter()
-            .cloned()
-            .map(leak_str)
-            .collect::<Vec<_>>(),
-    );
-    Box::leak(Box::new(GrammarMetadata {
-        name: leak_str(grammar.name.clone()),
-        version: grammar.version,
-        start: grammar.start,
-        production_count: grammar.productions.len(),
-        grammar_digest: grammar.grammar_digest,
-        terminals,
-    }))
-}
-
-pub(super) fn leak_dense_table(
-    table: &ParseTable,
-    algorithm: TableAlgorithm,
-) -> GeneratedDenseTableData<'static> {
-    let conflict_action_codes = table
-        .conflict_actions
-        .iter()
-        .map(|action| action.encode())
-        .collect::<Vec<_>>();
-    GeneratedDenseTableData {
-        algorithm: algorithm.name(),
-        grammar_name: leak_str(table.grammar_name.clone()),
-        grammar_version: table.grammar_version,
-        grammar_digest: table.grammar_digest,
-        table_digest: table.table_digest,
-        terminal_count: table.terminal_count,
-        nonterminal_count: table.nonterminal_count,
-        state_count: table.state_count,
-        production_count: table.production_count,
-        production_rhs_len: leak_slice(table.production_rhs_len.clone()),
-        production_lhs: leak_slice(table.production_lhs.clone()),
-        action_codes: leak_slice(table.action_codes.clone()),
-        contextual_offsets: leak_slice(table.contextual_offsets.clone()),
-        contextual_terminals: leak_slice(table.contextual_terminals.clone()),
-        contextual_primary_mask: leak_slice(table.contextual_primary_mask.clone()),
-        conflict_cells: leak_slice(table.conflict_cells.clone()),
-        conflict_offsets: leak_slice(table.conflict_offsets.clone()),
-        conflict_action_codes: leak_slice(conflict_action_codes),
-        gotos: leak_slice(table.gotos.clone()),
     }
 }

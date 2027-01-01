@@ -9,5 +9,6 @@ mod exports;
 mod expr;
 mod jsx;
 mod misc;
+mod object;
 mod primary;
 mod stmt;

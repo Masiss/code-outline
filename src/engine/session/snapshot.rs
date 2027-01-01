@@ -8,6 +8,8 @@ use crate::engine::query_text::{CompiledQuery, QueryError, QueryLimits};
 use crate::engine::tree::CoreTree;
 use std::sync::Arc;
 
+use super::IncrementalSession;
+
 #[derive(Clone, Debug)]
 pub struct DocumentSnapshot {
     pub revision: u64,
@@ -18,6 +20,22 @@ pub struct DocumentSnapshot {
     pub source_map: Vec<SourceSegment>,
     pub status: ParseStatus,
     pub work: WorkCounters,
+}
+
+impl IncrementalSession<'_> {
+    #[must_use]
+    pub fn snapshot(&self) -> DocumentSnapshot {
+        DocumentSnapshot {
+            revision: self.revision,
+            source: Arc::clone(&self.source),
+            tree: self.tree.clone(),
+            diagnostics: self.diagnostics.clone(),
+            opaque_regions: self.opaque_regions.clone(),
+            source_map: self.source_map.clone(),
+            status: self.status,
+            work: self.work.clone(),
+        }
+    }
 }
 
 impl DocumentSnapshot {

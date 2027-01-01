@@ -432,6 +432,8 @@ fn probe_incremental(
         let mut fallbacks = 0u64;
         let mut lossless_ok = 0u64;
         let mut schema_ok = 0u64;
+        let mut token_inventory_ok = 0u64;
+        let mut changed_ranges_ok = 0u64;
         let query_syntax = SyntaxQuery::single(Pattern::any_node().with_capture("node"));
         for seq in sequences {
             let rel = seq["path"].as_str().ok_or("sequence path missing")?;
@@ -451,6 +453,7 @@ fn probe_incremental(
                 .iter()
                 .enumerate()
             {
+                let old_tree = session.tree().clone();
                 let start_char = step["start"].as_u64().ok_or("start")? as usize;
                 let end_char = step["end"].as_u64().ok_or("end")? as usize;
                 let replacement = step["replacement"].as_str().ok_or("replacement")?;
@@ -472,6 +475,7 @@ fn probe_incremental(
                     ParseLimits::default(),
                 )
                 .map_err(|e| format!("fresh parse: {e:?}"))?;
+                let fresh_tokens = frontend.tokenize(&next).tokens;
                 edits += 1;
                 if result.work.incremental_fallbacks > 0 {
                     fallbacks += 1;
@@ -479,16 +483,34 @@ fn probe_incremental(
                 let status_eq = result.status == fresh.status;
                 let diag_eq = result.diagnostics == fresh.diagnostics;
                 let tree_eq = result.tree.structural_dump() == fresh.tree.structural_dump();
+                let token_inventory_eq = session.lexed_tokens() == fresh_tokens.as_slice();
                 let opaque_eq = result.opaque_regions == fresh.opaque_regions;
                 let map_eq = result.source_map == fresh.source_map;
+                let incremental_changed_ranges = old_tree.changed_ranges(&result.tree);
+                let fresh_changed_ranges = old_tree.changed_ranges(&fresh.tree);
+                let changed_ranges_eq = incremental_changed_ranges == fresh_changed_ranges;
                 let query_eq = session.query(&query_syntax) == query(&fresh.tree, &query_syntax);
                 let facts_eq = session.declaration_facts()
                     == declaration_facts_from_tree(frontend, &next, &fresh.tree);
-                let equal =
-                    status_eq && diag_eq && tree_eq && opaque_eq && map_eq && query_eq && facts_eq;
+                let equal = status_eq
+                    && diag_eq
+                    && tree_eq
+                    && token_inventory_eq
+                    && opaque_eq
+                    && map_eq
+                    && changed_ranges_eq
+                    && query_eq
+                    && facts_eq;
                 if equal {
                     matched += 1;
-                } else if failures.len() < 100 {
+                }
+                if token_inventory_eq {
+                    token_inventory_ok += 1;
+                }
+                if changed_ranges_eq {
+                    changed_ranges_ok += 1;
+                }
+                if !equal && failures.len() < 100 {
                     failures.push(json!({
                         "sequence": seq["sequence"],
                         "step": step_index,
@@ -497,8 +519,12 @@ fn probe_incremental(
                         "fresh_status": status_name(fresh.status),
                         "diag_eq": diag_eq,
                         "tree_eq": tree_eq,
+                        "token_inventory_eq": token_inventory_eq,
                         "opaque_eq": opaque_eq,
                         "map_eq": map_eq,
+                        "changed_ranges_eq": changed_ranges_eq,
+                        "incremental_changed_ranges": incremental_changed_ranges.iter().map(|span| [span.start, span.end]).collect::<Vec<_>>(),
+                        "fresh_changed_ranges": fresh_changed_ranges.iter().map(|span| [span.start, span.end]).collect::<Vec<_>>(),
                         "query_eq": query_eq,
                         "facts_eq": facts_eq,
                         "result_diags": result.diagnostics.len(),
@@ -523,6 +549,8 @@ fn probe_incremental(
                 "fallbacks": fallbacks,
                 "lossless_ok": lossless_ok,
                 "schema_ok": schema_ok,
+                "token_inventory_ok": token_inventory_ok,
+                "changed_ranges_ok": changed_ranges_ok,
                 "failure_count": failures.len(),
                 "failures": failures,
             }),

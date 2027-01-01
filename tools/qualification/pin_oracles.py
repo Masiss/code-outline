@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import sys
 
+from oracles import resolve_pinned_command, resolve_pinned_file
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = pathlib.Path(__file__).with_name("ORACLE-PINS.json")
 CONTRACT = ROOT / "docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md"
@@ -91,14 +93,31 @@ def capture() -> dict:
 
 def validate() -> None:
     doc = json.loads(OUT.read_text())
-    assert doc["schema_version"] == 1
-    assert doc["contract_sha256"] == contract_sha()
+    if doc.get("schema_version") != 1:
+        raise RuntimeError("unsupported oracle pin manifest schema")
+    if doc.get("contract_sha256") != contract_sha():
+        raise RuntimeError("oracle pin manifest does not match the frozen contract")
+    failures = []
     for name, entry in doc["commands"].items():
-        assert entry.get("path"), f"missing required oracle command {name}"
-        assert entry.get("sha256"), f"missing hash for oracle command {name}"
-    for name in ["repo_java_oracle", "repo_vue_oracle", "repo_svelte_oracle"]:
-        assert doc["files"][name]["sha256"], f"missing oracle implementation {name}"
-    assert doc["tree_sitter_libs"], "pinned Tree-sitter grammar libraries missing"
+        try:
+            resolve_pinned_command(name, entry)
+        except RuntimeError as error:
+            failures.append(str(error))
+    for name, entry in doc["files"].items():
+        try:
+            resolve_pinned_file(name, entry)
+        except RuntimeError as error:
+            failures.append(str(error))
+    for name, expected in doc.get("tree_sitter_libs", {}).items():
+        path = TSLIBS / name
+        if not path.is_file():
+            failures.append(f"pinned Tree-sitter library missing: {path}")
+        elif sha256(path.resolve()) != expected:
+            failures.append(f"pinned Tree-sitter library hash mismatch: {path}")
+    if not doc.get("tree_sitter_libs"):
+        failures.append("pinned Tree-sitter grammar libraries missing")
+    if failures:
+        raise RuntimeError("oracle pin preflight failed:\n- " + "\n- ".join(failures))
     print("oracle pin manifest is valid")
 
 
@@ -106,7 +125,11 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--write":
         OUT.write_text(json.dumps(capture(), indent=2, sort_keys=True) + "\n")
         print(f"wrote {OUT}")
-    validate()
+    try:
+        validate()
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

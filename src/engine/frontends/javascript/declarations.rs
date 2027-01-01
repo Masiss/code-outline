@@ -4,6 +4,7 @@
 //! Unsupported forms return `None` so callers fall back to the legacy outline
 //! parser; no legacy imports are used.
 
+use crate::engine::budget::ParseBudget;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::schema::LanguageSpec;
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -243,6 +244,7 @@ fn lower_declarator(
     )> = None;
     let mut value_node: Option<(&GreenNode, u32)> = None;
     let mut type_end: Option<u32> = None;
+    let mut type_nodes = Vec::new();
     for child in declarator.children.as_slice() {
         match child {
             GreenChild::Node {
@@ -256,6 +258,7 @@ fn lower_declarator(
                     name_item = Some((Some(child_node), None, span));
                 } else if field_name == "type" || child_name == "type_annotation" {
                     type_end = Some(span.end);
+                    type_nodes.push((child_node, span.start));
                 } else if field_name == "value" {
                     value_node = Some((child_node, span.start));
                 }
@@ -318,6 +321,17 @@ fn lower_declarator(
         );
         fact.parent = parent;
         out.push(fact);
+        let declarator_index = u32::try_from(out.len() - 1).ok()?;
+        for (type_node, type_base) in type_nodes {
+            super::declarations_types::lower_nested_type_literals(
+                spec,
+                source,
+                type_node,
+                type_base,
+                declarator_index,
+                out,
+            )?;
+        }
         return Some(());
     }
     if name_kind == "object_pattern" || name_kind == "array_pattern" {
@@ -349,7 +363,7 @@ fn lower_declarator(
     None
 }
 
-fn lower_variable(
+pub(super) fn lower_variable(
     spec: &LanguageSpec,
     source: &str,
     node: &GreenNode,
@@ -554,6 +568,10 @@ pub(super) fn item_declaration_facts(
 ) -> Option<Vec<DeclarationFact>> {
     let mut facts = Vec::new();
     lower_root(spec, source, node, base, leading_documentation, &mut facts)?;
+    super::declarations_classes::lower_object_methods(spec, source, node, base, &mut facts)?;
+    super::declarations_nested::lower_control_block_variables(
+        spec, source, node, base, &mut facts,
+    )?;
     Some(facts)
 }
 
@@ -569,6 +587,7 @@ impl DeclarationLowering for JsDeclarationLowering {
         node: &GreenNode,
         base: u32,
         leading_documentation: Option<Span>,
+        _budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
         item_declaration_facts(spec, source, node, base, leading_documentation)
     }

@@ -46,7 +46,7 @@ impl WorkAgg {
 
 struct TraceState<'a> {
     frontend: &'static dyn code_outline::engine::frontend::Frontend,
-    session: IncrementalSession,
+    session: IncrementalSession<'static>,
     latencies: Vec<u64>,
     agg: WorkAgg,
     fallbacks: BTreeMap<&'static str, u64>,

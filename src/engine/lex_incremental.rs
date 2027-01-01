@@ -75,7 +75,22 @@ pub struct IncrementalLex {
     pub reused_prefix_tokens: u64,
     pub reused_tail_tokens: u64,
     pub reused_segments: Vec<ReusedTokenSegment>,
+    /// True when the new lexer state matches an old mapped boundary, including
+    /// EOF when there is no remaining token tail to reuse.
     pub converged: bool,
+}
+
+pub(super) fn eof_state_matches(document: &LexDocument, source_len: usize, state: &[u8]) -> bool {
+    let Ok(offset) = u32::try_from(source_len) else {
+        return false;
+    };
+    let token_index = document.lexed.tokens.len();
+    let Some((entry_index, checkpoint)) = document.checkpoint_at_token(token_index) else {
+        return false;
+    };
+    document.checkpoint_byte_offset(token_index) == Some(offset)
+        && checkpoint.is_restartable_at(offset)
+        && document.state_bytes(entry_index) == Some(state)
 }
 
 fn append_checkpoint(
@@ -499,6 +514,12 @@ pub fn incremental_lex_document<'a, L: IncrementalLexer<'a>>(
                 state_buf.clear();
                 let eof_offset = new_source.len() as u32;
                 let horizon = lexer.final_state_into(&mut state_buf, eof_offset);
+                let old_eof = i64::try_from(old_len).ok();
+                if i64::from(eof_offset).checked_sub(delta) == old_eof
+                    && eof_state_matches(old, old_len, &state_buf)
+                {
+                    converged = true;
+                }
                 if tokens
                     .last()
                     .is_some_and(|token| token.span.end != eof_offset)

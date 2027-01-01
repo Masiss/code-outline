@@ -258,7 +258,7 @@ impl ReuseCollector<'_> {
     }
 }
 
-impl super::IncrementalSession {
+impl super::IncrementalSession<'_> {
     pub(super) fn collect_reuse_candidates(
         &self,
         edit: &Edit,
@@ -304,7 +304,7 @@ impl super::IncrementalSession {
     }
 }
 
-impl super::IncrementalSession {
+impl super::IncrementalSession<'_> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn try_reuse_parse_invariant_tree(
         &mut self,
@@ -351,6 +351,18 @@ impl super::IncrementalSession {
                 ) {
                     return None;
                 }
+                let tree = self.tree.clone();
+                if let Some(state) = self.parser_state.as_mut() {
+                    state.note_edit(
+                        edit,
+                        &self.source,
+                        new_source,
+                        old_tokens,
+                        new_tokens,
+                        segments,
+                        converged,
+                    );
+                }
                 let mut work = WorkCounters::default();
                 work.input_bytes = new_source.len() as u64;
                 work.inspected_bytes = work.input_bytes;
@@ -360,7 +372,7 @@ impl super::IncrementalSession {
                 work.reused_tokens = work.tokens;
                 work.bytes_lexed = bytes_scanned;
                 work.max_depth = self.work.max_depth;
-                (self.tree.clone(), work, false)
+                (tree, work, false)
             } else {
                 let (index, field, old_node, base) = self.edited_root_child(edit)?;
                 if super::validation::document_validation_has_findings(

@@ -399,3 +399,97 @@ fn m11_resource_limits_and_unknown_embedded_language_are_explicit() {
         .expect_err("source limit must be enforced");
     assert!(error.to_string().contains("exceeds"), "{error}");
 }
+
+#[test]
+fn m11_mixed_regions_share_the_document_work_budget() {
+    let source = concat!(
+        "<script>const first = 1;</script>\n",
+        "<script>const second = 2;</script>\n",
+        "<script>const third = 3;</script>\n",
+    );
+    let frontend = frontend("vue");
+    let complete = parse_mixed(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(complete.regions.len(), 3);
+    let first = complete.regions[0]
+        .result
+        .as_ref()
+        .expect("first embedded script parse");
+    let max_steps = complete.document.work.steps + first.work.steps;
+    assert!(max_steps > 0);
+
+    let limited = parse_mixed(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits {
+            max_steps,
+            ..ParseLimits::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        limited.regions[0].result.as_ref().unwrap().status,
+        ParseStatus::Complete
+    );
+    assert!(matches!(
+        limited.regions[1].result.as_ref().unwrap().status,
+        ParseStatus::ResourceExceeded("max_steps")
+    ));
+    assert!(limited.regions[2].result.is_none());
+    assert_eq!(
+        limited.regions[2].unsupported,
+        Some("parse_resource_limit_exceeded")
+    );
+    let total_steps = limited.document.work.steps
+        + limited
+            .regions
+            .iter()
+            .filter_map(|region| region.result.as_ref())
+            .map(|result| result.work.steps)
+            .sum::<u64>();
+    assert_eq!(total_steps, max_steps + 1);
+}
+
+#[test]
+fn m11_component_script_facts_use_remaining_session_budget() {
+    let source = concat!(
+        "<script>const first = 1;</script>\n",
+        "<script>const second = 2;</script>\n",
+    );
+    let vue_frontend = frontend("vue");
+    let complete = IncrementalSession::open(
+        vue_frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert!(complete.declaration_facts().is_some());
+
+    let script = parse(
+        frontend("javascript"),
+        "const first = 1;",
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let max_steps = complete.work().steps + script.work.steps;
+    let limited = IncrementalSession::open(
+        vue_frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits {
+            max_steps,
+            ..ParseLimits::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(limited.status(), ParseStatus::Complete);
+    assert!(limited.declaration_facts().is_none());
+}

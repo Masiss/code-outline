@@ -17,18 +17,18 @@ fn frontend(id: &str) -> &'static dyn Frontend {
     find(id).unwrap_or_else(|| panic!("missing frontend {id}"))
 }
 
-fn assert_complete(id: &str, source: &str) {
+fn assert_complete(id: &str, source: &str, context: &str) {
     let fe = frontend(id);
     let result = parse(fe, source, ParsePlan::FullSyntax, ParseLimits::default()).unwrap();
     assert_eq!(
         result.status,
         ParseStatus::Complete,
-        "{id}: {:?}",
+        "{id} ({context}): {:?}",
         result.diagnostics
     );
     assert!(
         result.diagnostics.is_empty(),
-        "{id}: {:?}",
+        "{id} ({context}): {:?}",
         result.diagnostics
     );
     result.tree.validate_lossless(source).unwrap();
@@ -36,7 +36,7 @@ fn assert_complete(id: &str, source: &str) {
     assert_eq!(
         lossless_yield(&result.tree, source).as_deref(),
         Some(source),
-        "{id}"
+        "{id} ({context})"
     );
 }
 
@@ -58,7 +58,7 @@ fn assert_corpus_complete(id: &str, dir: &str, expected_files: usize) {
     assert_eq!(paths.len(), expected_files, "{id} corpus size");
     for path in paths {
         let source = std::fs::read_to_string(&path).unwrap();
-        assert_complete(id, &source);
+        assert_complete(id, &source, path.to_str().unwrap());
     }
 }
 
@@ -94,7 +94,7 @@ func i() {
 	_ = new(*map[string]int)
 }
 "#;
-    assert_complete("go-generated", source);
+    assert_complete("go-generated", source, "labeled for and pointer conversion");
 }
 
 #[test]
@@ -118,7 +118,11 @@ def scan(items):
         case _:
             raise TypeError("unsupported")
 "#;
-    assert_complete("python-generated", source);
+    assert_complete(
+        "python-generated",
+        source,
+        "match guards and async declarations",
+    );
 }
 
 #[test]
@@ -131,7 +135,7 @@ public:
     Box operator+(Box other) { return other; }
 };
 "#;
-    assert_complete("cpp-generated", source);
+    assert_complete("cpp-generated", source, "symbolic operator definition");
 }
 
 #[test]

@@ -10,7 +10,7 @@ pub(super) fn artifacts() -> &'static GeneratedArtifacts {
         build_package_artifacts(
             crate::engine::frontends::python::frontend().spec(),
             &generated_tables::python_subset_lalr::GRAMMAR_META,
-            generated_tables::python_subset_lalr::DENSE,
+            generated_tables::python_subset_lalr::DENSE.to_parse_table(),
             &generated_tables::python_subset_lalr::PACKAGE,
             generated_tables::python_subset_lalr::AUTOMATIC_SEMICOLON,
         )

@@ -24,6 +24,34 @@ impl Frontend for JsFrontend {
         true
     }
 
+    fn prefer_out_of_place_lex(
+        &self,
+        _old_source: &str,
+        old_tokens: &[LosslessToken],
+        edit: &Edit,
+        _new_source: &str,
+    ) -> bool {
+        crate::engine::frontends::shared::parse_invariance::edit_inside_flexible_token(
+            self.spec,
+            old_tokens,
+            edit,
+            &["number", "string", "comment", "doc_comment", "whitespace"],
+        )
+    }
+
+    fn parse_tree_invariant_after_edit(
+        &self,
+        old_source: &str,
+        new_source: &str,
+        old_tokens: &[LosslessToken],
+        new_tokens: &[LosslessToken],
+        edit: &Edit,
+    ) -> bool {
+        crate::engine::frontends::shared::parse_invariance::script_tokens_are_parse_invariant(
+            self.spec, old_source, new_source, old_tokens, new_tokens, edit,
+        )
+    }
+
     fn may_produce_opaque_regions_with_tokens(
         &self,
         plan: ParsePlan,

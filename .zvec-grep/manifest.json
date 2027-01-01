@@ -1,0 +1,55 @@
+{
+  "sourceRoot": {
+    "recordedPath": "/home/masis/src/code-outline",
+    "recordedUsername": "masis"
+  },
+  "scan": {
+    "globs": [],
+    "included_formats": [],
+    "excluded_formats": [],
+    "include_hidden": false,
+    "follow_symlinks": false,
+    "max_depth": null,
+    "max_file_size_bytes": null,
+    "use_default_ignores": true,
+    "ignore_files": [],
+    "nested_git": true
+  },
+  "indexVersion": 5,
+  "storageGeneration": "e0edd277-80eb-44d8-acd8-3690c88767e8",
+  "createdTime": 1798704950135,
+  "updatedTime": 1798798950891,
+  "index": {
+    "state": "enabled",
+    "descriptor": {
+      "defaultEmbeddingModel": {
+        "model": {
+          "provider": "local",
+          "name": "potion-code-16m-v2",
+          "contentKinds": [
+            "text",
+            "code"
+          ],
+          "maxBatchSize": 256
+        },
+        "dimension": 256,
+        "metric": "cosine",
+        "maxInputTokens": 1024,
+        "maxImageBytes": null
+      },
+      "embeddingRoutes": {},
+      "embeddingConfigs": {
+        "local/potion-code-16m-v2": {
+          "device": "cpu"
+        }
+      }
+    }
+  },
+  "maintenanceConfig": {
+    "segmentMaxDocs": 65536,
+    "gcMinGarbage": 0.4,
+    "gcMinEfficiency": 0.5,
+    "gcBudgetDocs": 65536
+  },
+  "gcLayout": 2
+}

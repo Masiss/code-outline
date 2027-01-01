@@ -257,7 +257,7 @@ impl<'a> JsParser<'a> {
             self.consume(buffer, budget);
         }
         if self.at("(") {
-            self.consume_balanced_raw(buffer, budget, "(", ")", FOR_HEADER, 0);
+            self.parse_for_header(buffer, budget);
         } else {
             self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
         }
@@ -268,6 +268,46 @@ impl<'a> JsParser<'a> {
         }
         self.close(buffer);
     }
+
+    fn parse_for_header(&mut self, buffer: &mut EventBuffer, budget: &mut ParseBudget) {
+        self.open(buffer, budget, FOR_HEADER, 0, NodeFlags::NONE);
+        self.consume(buffer, budget);
+        if matches!(
+            self.cursor.peek_text(0),
+            Some("const" | "let" | "var" | "using")
+        ) {
+            self.parse_variable_declaration(buffer, budget, 0, NodeFlags::NONE);
+        }
+
+        let mut paren = 0i32;
+        let mut bracket = 0i32;
+        let mut brace = 0i32;
+        while !budget.is_halted() && !self.cursor.at_eof() {
+            let text = self.cursor.peek_text(0).unwrap_or("");
+            if paren == 0 && bracket == 0 && brace == 0 && text == ")" {
+                break;
+            }
+            match text {
+                "(" => paren += 1,
+                ")" => paren = (paren - 1).max(0),
+                "[" => bracket += 1,
+                "]" => bracket = (bracket - 1).max(0),
+                "{" => brace += 1,
+                "}" => brace = (brace - 1).max(0),
+                _ => {}
+            }
+            if self.consume(buffer, budget).is_none() {
+                break;
+            }
+        }
+        if self.at(")") {
+            self.consume(buffer, budget);
+        } else {
+            self.recover_here(buffer, budget, DiagnosticKind::UnclosedDelimiter);
+        }
+        self.close(buffer);
+    }
+
     pub(in crate::engine::frontends::javascript) fn parse_while(
         &mut self,
         buffer: &mut EventBuffer,

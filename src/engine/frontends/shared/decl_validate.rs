@@ -27,11 +27,9 @@ pub(crate) fn invalid_at_token_diagnostics(
             match directive_keyword(text) {
                 Some("if" | "ifdef" | "ifndef") => conditional_depth += 1,
                 Some("endif") => conditional_depth = (conditional_depth - 1).max(0),
-                // Alternate-branch directives consume through their matching
-                // `#endif` token in the lexer, so they close the conditional.
-                Some("else" | "elif" | "elifdef" | "elifndef") => {
-                    conditional_depth = (conditional_depth - 1).max(0);
-                }
+                // Keep both source branches inside the same conditional scope;
+                // only the matching #endif closes it.
+                Some("else" | "elif" | "elifdef" | "elifndef") => {}
                 _ => {}
             }
             continue;

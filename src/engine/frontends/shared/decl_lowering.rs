@@ -5,6 +5,7 @@
 //! and neutral `DeclarationFact` assembly. Names come only from nodes marked
 //! with the schema `name` field (never from positional identifier guesses).
 
+use crate::engine::budget::ParseBudget;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::schema::{LanguageSpec, NodeKindId};
 use crate::engine::tree::{GreenChild, GreenNode};
@@ -105,6 +106,7 @@ impl<R: SchemaDeclarationRules> DeclarationLowering for SchemaDeclarationLowerin
         node: &GreenNode,
         base: u32,
         leading_documentation: Option<Span>,
+        _budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
         let mut out = Vec::new();
         let mut doc = leading_documentation;

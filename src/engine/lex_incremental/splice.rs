@@ -5,7 +5,8 @@
 use super::state_store::StateStore;
 use super::{
     CheckpointEntry, IncrementalLexer, LexDocument, ReusedTokenSegment, append_checkpoint,
-    restart_checkpoint, shifted_offset, should_store_checkpoint, validate_sparse_checkpoints,
+    eof_state_matches, restart_checkpoint, shifted_offset, should_store_checkpoint,
+    validate_sparse_checkpoints,
 };
 use crate::engine::diagnostics::CoreDiagnostic;
 use crate::engine::lex::{LosslessToken, validate_lossless_tokens};
@@ -21,6 +22,8 @@ pub struct IncrementalLexInPlace {
     pub reused_prefix_tokens: u64,
     pub reused_tail_tokens: u64,
     pub reused_segments: Vec<ReusedTokenSegment>,
+    /// True when the new lexer state matches an old mapped boundary, including
+    /// EOF when there is no remaining token tail to reuse.
     pub converged: bool,
 }
 
@@ -224,6 +227,12 @@ pub fn incremental_lex_document_in_place<'a, L: IncrementalLexer<'a>>(
                 state_buf.clear();
                 let eof_offset = new_source.len() as u32;
                 let horizon = lexer.final_state_into(&mut state_buf, eof_offset);
+                let old_eof = i64::try_from(old_source_len).ok();
+                if i64::from(eof_offset).checked_sub(delta) == old_eof
+                    && eof_state_matches(old, old_source_len, &state_buf)
+                {
+                    converged = true;
+                }
                 let has_tokens = c > 0 || !fresh_tokens.is_empty();
                 if previous_end != eof_offset || (!has_tokens && eof_offset != 0) {
                     return Err("checkpoint_boundary_mismatch");

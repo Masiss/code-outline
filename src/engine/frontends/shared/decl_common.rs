@@ -87,6 +87,7 @@ pub trait DeclLexerLanguage: Send + Sync + 'static {
     /// Declaration modifiers/directives lexed as lossless trivia.
     const MODIFIERS: &'static [&'static str];
     const PREPROCESSOR: bool;
+    const SKIP_PREPROCESSOR_ALTERNATE_BRANCH: bool = true;
     const ANNOTATIONS: bool;
     const CPP_RAW_STRINGS: bool;
     const JAVA_TEXT_BLOCKS: bool;
@@ -390,7 +391,7 @@ impl<'a, L: DeclLexerLanguage> IncrementalLexer<'a> for DeclLexer<'a, L> {
             && super::decl_scan::at_line_start(self.source, self.pos)
         {
             let (mut end, skip_alternate) = super::decl_scan::directive_end(self.source, self.pos);
-            if skip_alternate {
+            if skip_alternate && L::SKIP_PREPROCESSOR_ALTERNATE_BRANCH {
                 end = super::decl_scan::skip_alternate_branch(self.source, end);
             }
             self.pos = end;

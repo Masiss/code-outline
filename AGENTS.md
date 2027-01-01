@@ -1,58 +1,67 @@
 # Repository Guidelines
 
-## Canonical documentation (four sources only)
+## Documentation authority and change control
 
-Use exactly these four living sources for guidance; every fact has one owner:
+The four root documents below are protected foundations. Each concern has one
+owner:
 
 | Source | Owns | Does not own |
 |---|---|---|
-| [PRODUCT.md](PRODUCT.md) | Product goals, users, scope, capabilities, quality/product gates, pending boundaries | Implementation, module details, commands |
+| [PRODUCT.md](PRODUCT.md) | Product goals, users, scope, capabilities, quality/product gates and pending boundaries | Implementation state, module details, commands |
 | [DESIGN.md](DESIGN.md) | Product-facing behavior, input/output, interfaces, interaction and UX | Module ownership, build commands, gates |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries, technical contracts/invariants | Product goals/gates, execution checklists |
-| [AGENTS.md](AGENTS.md) | Execution rules, research process, build/test commands, qualification process, navigation | Product goals, architecture rationale |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Approved technical directions, architecture, modules, ownership, data flow, dependency boundaries and technical contracts/invariants | Product goals/gates, execution checklists |
+| [AGENTS.md](AGENTS.md) | Execution rules, document authority, research process, build/test commands and qualification process | Product goals, architecture rationale |
 
-All other files under `docs/` are **records, not parallel guidance**:
-[QUALIFICATION.md](docs/QUALIFICATION.md) (historical verification ledger),
-[EVIDENCE.md](docs/EVIDENCE.md) (source/report/receipt register),
-[DECISIONS.md](docs/DECISIONS.md) (accepted ADR rationales),
-[EXPERIMENTS.md](docs/EXPERIMENTS.md) (rejected/uncertain trials),
-[ROADMAP.md](docs/ROADMAP.md) (backlog/history),
-[PERFORMANCE-METHODOLOGY.md](docs/PERFORMANCE-METHODOLOGY.md) (measurement
-protocol), [CHANGELOG.md](docs/CHANGELOG.md), dated milestone scopes/reports,
-and frozen `docs/archive/` reports. `README.md` and `docs/README.md` are entry
-maps only. Historical files are not edited to match current source; record new
-results by adding to the owning record and linking it.
+The development documents have separate roles:
 
-When sources conflict, stop and surface the conflict to the owner rather than
-picking the convenient document, lowering a gate, or rewriting history.
-Do not open a new milestone, change product goals/scope, or promote
-unqualified/experimental capability without owner direction. Implementation
-audits and proposed decisions go in a dated record (see
-[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md)).
+| Document | Owns |
+|---|---|
+| [ROADMAP.md](ROADMAP.md) | Product-aligned development horizons, current direction and active plan links |
+| [docs/plans/](docs/plans/README.md) | Detailed implementation state, remaining work, dependencies and completion evidence |
+| [HANDOFF.md](HANDOFF.md) | The single current session checkpoint and resume context |
+| [docs/adr/](docs/adr/README.md) | Accepted decisions and their rationale |
+| [docs/research/](docs/README.md#research-and-audit-records) | Dated investigation, alternatives, experiments and audit findings |
+| [docs/qualification/](docs/qualification/README.md) | Qualification contracts, result indexes and evidence-routing rules |
+| [docs/archive/](docs/archive/README.md) | Historical material preserved without rewriting it to match current source |
+
+README files are navigation only. Existing `docs/ROADMAP.md`, `docs/DECISIONS.md`,
+`docs/EXPERIMENTS.md`, `docs/QUALIFICATION.md`, `docs/EVIDENCE.md` and dated
+milestone files remain historical records at their existing paths. They do not
+become current guidance because an old link points to them. `MEMORY.md` is a
+legacy pointer and is not the current handoff. Frozen contracts with tooling
+path dependencies remain at their original path and bytes.
+
+Implementation agents may read the protected foundations but must not edit
+them, weaken guardrails, change gates or amend accepted decisions without
+explicit owner authorization naming the document and change scope. When source
+and a protected contract disagree, preserve the contract, record the verified
+implementation discrepancy in its owning plan or research record, and escalate
+any contract decision to the owner. Editorial cleanup is not authorization to
+change an approved meaning.
+
+**Protection requirement:** repository instructions alone are not an
+independent lock. Describe protected documents as hard-locked only when
+implementation-session permissions make those paths read-only and repository
+review rules require owner approval for protected-document and guardrail paths.
+Both controls must be outside implementation-agent authority to weaken. The
+current enforcement state is recorded in [HANDOFF.md](HANDOFF.md).
 
 ## Project structure
 
-`code-outline` is a Rust 2024 library (Rust 1.98+); see
-[ARCHITECTURE.md](ARCHITECTURE.md) for the full module map and contracts.
+`code-outline` is a Rust 2024 library (Rust 1.98+). The feature boundaries and
+conceptual ownership rules are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-- Legacy range-only outline API (`parse_outline`, `src/outline.rs`, legacy
-  language modules under `src/{c,cpp,csharp,go,java,python}/`, `src/rust.rs`,
-  `src/frontends/js_ts/outline/`, `src/component/`): default `outline` feature.
-- Core engine (`src/engine/`): lossless lexing, immutable `CoreTree`, schema/
-  request/plan, queries/facts, incremental sessions, recovery, projection,
-  registry, procedural JS/TS/Python frontends, mixed regions, opt-in grammar
-  tooling. Shared JS/TS scanner: `src/engine/js_lex/` (legacy
-  `src/frontends/js_ts/lex/engine.rs` re-exports it). Generated frontends/tables
-  are `grammar-dev` only.
-- Analysis (`src/analysis/`, `src/unified.rs`): `analysis` feature (implies
-  `outline`, adds optional Serde). Default must stay Serde-free; `serde_json` is
-  dev-only.
-- Application (`src/application/`): `application` implies `outline`;
-  `application-serde` separately enables serialized DTOs. Revisioned lifecycle,
-  bounded explicit-registration workspace/relationship indexes, deltas and
-  conservative live checks.
-- Pi integration lives under `integrations/pi/` and `integrations/pi-helper/`;
-  it must not add a Pi dependency to the library or change defaults.
+- Legacy outline and optional analysis surfaces coexist with the Core engine;
+  default `outline` remains Serde-free.
+- The Core engine owns parsing, lossless syntax, schemas, queries, facts,
+  incremental sessions and recovery. Language frontends own language policy.
+- The optional application layer owns revisioned documents and bounded explicit
+  workspace/relationship indexes. Pi integrations remain outside the library
+  dependency graph.
+- This section describes responsibilities, not a required file/module layout.
+  Agents may reorganize implementation within the approved ownership and
+  dependency boundaries. Use source search and Cargo features for exact current
+  locations.
 
 ## Verification tiers and build resources
 
@@ -71,7 +80,9 @@ gate without its evidence.
   analysis tests, application runtime/workspace/adapter/mixed/serde suites,
   grammar-dev frontend/declaration conformance, application+grammar-dev Core/
   vertical-role conformance, release grammar qualification, and package-list
-  hygiene. Run it before reporting completion or repository-wide health.
+  hygiene. The package list excludes ignored/stale paths; distributable crates
+  must not depend on private path dependencies. Run it before reporting
+  completion or repository-wide health.
 - **Focused required commands** (when not using the full gate): `cargo build`,
   `cargo check --no-default-features`, `cargo test` (legacy outline + core),
   `cargo test --features analysis`, `cargo test --features grammar-dev --
@@ -89,14 +100,21 @@ gate without its evidence.
   stale processes, and incremental caches; clean your own stale artifacts and
   retry environment-related failures. Record persistent environment limits.
 
-Core/architecture guardrails enforced by `tests/architecture_rules.rs` and
-`tools/check.sh` (see [ARCHITECTURE.md](ARCHITECTURE.md) §4): no `unsafe` in
-library source; production `.rs` files ≤800 lines, >600 require reviewed
-allowlist entry (only `@generated` `src/engine/grammar/generated_tables.rs`
-exempt); engine must not import legacy `analysis`/`frontends`/`component`/
-`lexer`/`outline` or `application`; legacy frontends must not import `analysis`;
-`src/outline.rs` is a leaf; generated tables never hand-edited; package list
-excludes `.cache/` and stale `frontends/**`. Do not weaken these guardrails.
+Core/architecture guardrails are requirements (see
+[ARCHITECTURE.md](ARCHITECTURE.md) §4): no `unsafe` in library source;
+production `.rs` files ≤800 lines, >600 require a reviewed allowlist entry
+(only `@generated` `src/engine/grammar/generated_tables.rs` is exempt); engine
+must not import legacy `analysis`/`frontends`/`component`/`lexer`/`outline` or
+`application`; legacy frontends must not import `analysis` or `component`;
+`src/outline.rs` is a leaf; generated tables are never hand-edited; package
+list excludes `.cache/` and stale `frontends/**`. Do not weaken these
+guardrails.
+
+Automated enforcement must name the exact test/script and its coverage. Do not
+claim that a guardrail is mechanically enforced merely because it appears in
+this document or because a selected gate exits successfully. Track verified
+enforcement gaps in the [consolidation plan](docs/plans/consolidation-and-extensibility.md)
+and report the exact checks actually run.
 
 ## Coding style and testing
 
@@ -120,6 +138,13 @@ frontend/grammar changes run freshness/round-trip tests and regenerate via
 `experiments/independent_frontend/` (frozen assets, not a production dependency).
 Prefer generalized regressions for the root cause over a single-fixture patch.
 
+Correctness, recovery, incremental and invariant verification require zero
+unexplained mismatches. Property, fuzz and randomized runs record reproducible
+seeds and include adversarial-complexity checks. Contract migrations require
+applicable legacy parity, independent oracle validation, separate workload
+scorecards and controlled paired measurement; do not report best-pass-only
+results.
+
 ## Research, autonomy and qualification process
 
 PRODUCT.md owns gates and capability lifecycle; ARCHITECTURE.md owns the
@@ -136,18 +161,23 @@ process:
   results; they do not prescribe implementation strategy or end useful
   simplification.
 - **Autonomy and escalation.** Within approved contracts, invariants and
-  thresholds, choose technical details, sequences of work, and decisions; record
-  rationale in dated records and continue until the goal is complete or a real
-  external blocker remains. Do not pause for routine approval or stop after each
-  checkpoint. Maintain one concise, evidence-updated development strategy record
-  (actual maturity, bottlenecks, leverage order, review triggers); gates confirm
-  results and do not prescribe roadmap order. Escalate only contract/source
-  conflicts, scope or gate changes, irreversible/high-risk actions, or
-  owner-only blockers. Never self-authorize weaker targets, gates, or contracts.
+  thresholds, choose technical details and work sequence, and define
+  experiment-level hypotheses/gates; record accepted decisions in the
+  appropriate ADR and keep progress in the owning plan. Do not change product
+  or milestone gates. Do not open a milestone, expand approved scope, or promote
+  an experimental/unqualified capability without explicit owner direction.
+  Technical autonomy within approved scope remains unchanged. Do not pause for
+  routine approval or stop after each checkpoint. ROADMAP owns
+  direction, plans own implementation state, and HANDOFF owns resume context;
+  do not maintain another living strategy or parallel backlog. Escalate
+  contract/source conflicts, scope or gate changes, irreversible/high-risk
+  actions, and owner-only blockers. Never self-authorize weaker targets, gates
+  or contracts.
 - **Research freedom and consolidation.** Use long-lived research branches for
   exploration, keep experimental code hidden/feature-gated, and consolidate
-  deliberately. Evidence-based architectural decisions require a recorded
-  rationale (ADR/dated record); preserve all invariants.
+  deliberately. Record accepted architecture decisions in `docs/adr/` with a
+  rationale; keep investigations and rejected/uncertain trials in
+  `docs/research/`. Preserve approved invariants.
 - **Qualification independence and evidence.** Before formal qualification,
   freeze scope, baseline, corpus/workloads, oracle, denominator, sample size,
   method, environment, and exception handling. Keep development/validation
@@ -160,7 +190,9 @@ process:
   Record source URL/commit/license/hash and oracle pins. Report per-language,
   per-capability, per-workload with sample sizes; never average away failures.
   Preserve raw receipts under `.cache/` and cite paths/hashes in the owning
-  record; do not rewrite historical receipts or frozen reports.
+  record; do not rewrite historical receipts or frozen reports. Follow the
+  immutable receipt-path and hash rules in
+  [docs/qualification/README.md](docs/qualification/README.md).
 - **Qualification tooling is part of the evidence chain.** Treat materializers,
   oracles, labelers and probes as reliability-critical code: preserve exact
   bytes/newlines/UTF-8 boundaries, verify hashes and pins, fail closed on
@@ -169,11 +201,19 @@ process:
   valid/invalid/CRLF/offset behavior and oracle edge cases. Never couple label
   generation to parser-under-test output. Keep probe output compact and
   machine-readable; write detailed artifacts under ignored `.cache/`.
-- **Gate status.** Track gates separately: **PASS** only with contract-valid
-  evidence; **OPEN/FAIL** when unmet; **NOT MEASURED** when no valid evidence
-  exists. No PASS from improvement alone, empty output, or absent samples.
-  Milestones are COMPLETE only when mandatory assigned gates pass; otherwise
-  PARTIAL with explicit blocker/gap. Stretch targets remain direction.
+- **Guardrail enforcement.** Keep the architectural invariant separate from
+  the automated check that is supposed to enforce it. Name the exact test/script
+  and its coverage; text scans and selected test targets are not proof of all
+  possible violations. Track missing enforcement in the owning development
+  plan. Do not weaken a guardrail to match current enforcement.
+- **Checkpoint context.** Update the single root `HANDOFF.md` at each meaningful
+  checkpoint. Replace old session state with the new source identity, changes,
+  verification, open issues and resume point. Do not append session history or
+  copy plan/qualification content into the handoff.
+- **Gate status.** Apply the status vocabulary and milestone completion rules
+  in [PRODUCT.md](PRODUCT.md). Preserve each gate's scope and evidence identity;
+  do not infer PASS from improvement, empty output, absent samples or a broad
+  aggregate. Stretch targets remain direction.
 - **Resource/workload discipline.** Expose actual resource costs before
   optimizing or setting protection; retain emergency safety limits. Prefer
   algorithmic efficiency; use selective parallelism only when measured benefit

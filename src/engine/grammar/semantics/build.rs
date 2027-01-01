@@ -6,7 +6,6 @@ use super::coretree_binding::{GrammarSchemaBinding, ValidatedEntry, validate_ent
 use super::*;
 use crate::engine::grammar::GrammarMetadata;
 use crate::engine::grammar::TerminalId;
-use crate::engine::grammar::codegen::GeneratedDenseTableData;
 use crate::engine::grammar::lr::Action;
 use crate::engine::grammar::lr::ParseTable;
 use crate::engine::grammar::package::{PackageData, TerminalMap};
@@ -459,8 +458,8 @@ impl GeneratedArtifacts {
 pub(crate) fn build_package_artifacts(
     base_spec: &'static LanguageSpec,
     grammar: &'static GrammarMetadata<'static>,
-    table_data: GeneratedDenseTableData<'static>,
-    package: &'static PackageData,
+    table: ParseTable,
+    package: &PackageData,
     automatic_semicolon: Option<crate::engine::grammar::package::AutomaticSemicolonSpec>,
 ) -> GeneratedArtifacts {
     let spec = build_package_spec(base_spec, package);
@@ -468,7 +467,6 @@ pub(crate) fn build_package_artifacts(
         .into_result()
         .expect("generated package schema must validate");
     let terminal_ids = terminal_ids(grammar);
-    let table = table_data.to_parse_table();
     let fused = FusedSemanticTables::build(&table);
     let terminal_map =
         TerminalMap::build_names(grammar.terminals, package.terminal_specs, package.fallbacks)
@@ -556,7 +554,7 @@ pub(crate) fn build_package_artifacts(
 
 pub(crate) fn build_package_spec(
     base: &'static LanguageSpec,
-    package: &'static PackageData,
+    package: &PackageData,
 ) -> &'static LanguageSpec {
     let mut node_kinds = base.node_kinds.to_vec();
     node_kinds.extend_from_slice(package.extra_node_kinds);

@@ -7,6 +7,7 @@
 
 use super::IncrementalSession;
 use crate::engine::lex::LosslessToken;
+use crate::engine::tree::TreeStats;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SessionMemoryStats {
@@ -21,7 +22,17 @@ pub struct SessionMemoryStats {
     pub estimated_retained_bytes: usize,
 }
 
-impl IncrementalSession {
+impl IncrementalSession<'_> {
+    #[must_use]
+    pub fn tree_stats(&self) -> TreeStats {
+        self.tree.stats()
+    }
+
+    #[must_use]
+    pub fn lex_checkpoint_storage_bytes(&self) -> usize {
+        self.lex_document.checkpoint_storage_bytes()
+    }
+
     #[must_use]
     pub fn memory_stats(&self) -> SessionMemoryStats {
         let tree = self.tree.stats();

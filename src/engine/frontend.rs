@@ -259,6 +259,19 @@ pub trait Frontend: Send + Sync {
         None
     }
 
+    /// Cheap pre-lex gate for fronts that normally lex in place: return true
+    /// only when an out-of-place lex document is needed to verify a possible
+    /// parse-invariant token edit.
+    fn prefer_out_of_place_lex(
+        &self,
+        _old_source: &str,
+        _old_tokens: &[LosslessToken],
+        _edit: &Edit,
+        _new_source: &str,
+    ) -> bool {
+        false
+    }
+
     /// True when reparsing a contiguous top-level region through item parsing
     /// (plus per-item validation/lex diagnostics) regenerates every diagnostic
     /// owned inside that region, so localized reconstruction may drop old

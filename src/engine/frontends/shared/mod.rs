@@ -21,7 +21,6 @@ pub(crate) mod generated;
 #[cfg(feature = "grammar-dev")]
 pub(crate) mod member_reuse;
 pub(crate) mod outline_stream;
-#[cfg(feature = "grammar-dev")]
 pub(crate) mod parse_invariance;
 #[cfg(feature = "grammar-dev")]
 pub mod recovery_tokens;

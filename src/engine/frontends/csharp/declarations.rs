@@ -1,6 +1,7 @@
 //! C# declaration-fact lowering over the generated declaration subset.
 
 use super::lexer::MODIFIERS;
+use crate::engine::budget::ParseBudget;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::shared::decl_header::syntax_header_tokens;
 use crate::engine::frontends::shared::decl_tokens::modifier_start;
@@ -283,6 +284,7 @@ impl DeclarationLowering for CSharpDeclarationLowering {
         node: &GreenNode,
         base: u32,
         _leading_documentation: Option<Span>,
+        _budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
         let mut out = Vec::new();
         walk(spec, source, node, base, None, &mut out)?;

@@ -17,7 +17,7 @@ use crate::engine::reuse::ReuseCandidates;
 use crate::engine::schema::NodeFlags;
 use crate::engine::session_state::{SessionParseState, SessionParseStats};
 use crate::engine::source::Edit;
-use crate::engine::tree::{AmbiguityForest, CoreTree, TreeStats};
+use crate::engine::tree::{AmbiguityForest, CoreTree};
 use std::sync::Arc;
 
 mod diagnostic;
@@ -37,8 +37,8 @@ pub use diagnostic::{DiagnosticMemoryStats, DiagnosticSession, DiagnosticSnapsho
 pub use memory::SessionMemoryStats;
 pub use snapshot::DocumentSnapshot;
 
-pub struct IncrementalSession {
-    frontend: &'static dyn Frontend,
+pub struct IncrementalSession<'frontend> {
+    frontend: &'frontend dyn Frontend,
     plan: ParsePlan,
     limits: ParseLimits,
     source: Arc<str>,
@@ -57,7 +57,7 @@ pub struct IncrementalSession {
     structural_cache: Arc<std::sync::Mutex<StructuralBlockCache>>,
 }
 
-impl Clone for IncrementalSession {
+impl Clone for IncrementalSession<'_> {
     fn clone(&self) -> Self {
         Self {
             frontend: self.frontend,
@@ -81,9 +81,9 @@ impl Clone for IncrementalSession {
     }
 }
 
-impl IncrementalSession {
+impl<'frontend> IncrementalSession<'frontend> {
     pub fn open(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: impl Into<String>,
         limits: ParseLimits,
@@ -94,7 +94,7 @@ impl IncrementalSession {
 
     /// Open while sharing the caller's immutable source allocation.
     pub fn open_shared(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: Arc<str>,
         limits: ParseLimits,
@@ -103,7 +103,7 @@ impl IncrementalSession {
     }
 
     fn open_arc(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: Arc<str>,
         limits: ParseLimits,
@@ -221,30 +221,6 @@ impl IncrementalSession {
         }
     }
 
-    #[must_use]
-    pub fn lex_checkpoint_storage_bytes(&self) -> usize {
-        self.lex_document.checkpoint_storage_bytes()
-    }
-
-    #[must_use]
-    pub fn snapshot(&self) -> DocumentSnapshot {
-        DocumentSnapshot {
-            revision: self.revision,
-            source: Arc::clone(&self.source),
-            tree: self.tree.clone(),
-            diagnostics: self.diagnostics.clone(),
-            opaque_regions: self.opaque_regions.clone(),
-            source_map: self.source_map.clone(),
-            status: self.status,
-            work: self.work.clone(),
-        }
-    }
-
-    #[must_use]
-    pub fn tree_stats(&self) -> TreeStats {
-        self.tree.stats()
-    }
-
     fn apply_edit_inner(
         &mut self,
         edit: Edit,
@@ -278,10 +254,23 @@ impl IncrementalSession {
         let mut replacement_lex_document = None;
         let mut reused_old_prefix = None;
         let mut lex_document_touched = false;
-        let (bytes_scanned, segments, mut fallback_reason, converged) = match self
-            .frontend
-            .lex_prefix_in_place(&self.source, &mut self.lex_document, &edit, &new_source)
-        {
+        let prefer_out_of_place_lex = self.frontend.prefer_out_of_place_lex(
+            &self.source,
+            &self.lex_document.lexed.tokens,
+            &edit,
+            &new_source,
+        );
+        let prefix_in_place = if prefer_out_of_place_lex {
+            Ok(None)
+        } else {
+            self.frontend.lex_prefix_in_place(
+                &self.source,
+                &mut self.lex_document,
+                &edit,
+                &new_source,
+            )
+        };
+        let (bytes_scanned, segments, mut fallback_reason, converged) = match prefix_in_place {
             Ok(Some(appended)) => {
                 reused_old_prefix = Some(appended.old_token_count);
                 lex_document_touched = true;
@@ -293,7 +282,8 @@ impl IncrementalSession {
                 )
             }
             Ok(None) | Err(_) => {
-                let in_place = if self.parser_state.is_none() {
+                let allow_in_place = self.parser_state.is_none() && !prefer_out_of_place_lex;
+                let in_place = if allow_in_place {
                     self.frontend.lex_incremental_in_place(
                         &self.source,
                         &mut self.lex_document,
@@ -420,7 +410,12 @@ impl IncrementalSession {
             let loc_state = (!conservative_reparse)
                 .then_some(local_state.as_mut())
                 .flatten();
-            let localized = if fallback_reason.is_none() && !force_fresh {
+            // Recovered trees can localize only when the frontend owns
+            // diagnostics by region.
+            let localized = if fallback_reason.is_none()
+                && !force_fresh
+                && (!conservative_reparse || self.frontend.localized_region_owns_diagnostics())
+            {
                 self.try_apply_localized(
                     &edit,
                     old_token_count,
@@ -457,7 +452,6 @@ impl IncrementalSession {
                         &mut candidates,
                     );
                 }
-
                 if conservative_reparse || force_fresh {
                     // Recovered/diagnostic stateful checkpoints or whole-document
                     // validation findings require the canonical fresh parse path
@@ -517,11 +511,10 @@ impl IncrementalSession {
             };
             (result, localized_used)
         };
-
         if (result.status != ParseStatus::Complete || !result.diagnostics.is_empty())
             && !force_fresh
             && !conservative_reparse
-            && !(localized_used && self.frontend.localized_region_owns_diagnostics())
+            && !localized_used
         {
             if let Some(state) = self.parser_state.as_mut() {
                 state.reset();
@@ -577,12 +570,10 @@ impl IncrementalSession {
         self.last_lex_converged = converged;
         Ok(result)
     }
-
     #[must_use]
     pub fn query(&self, syntax: &SyntaxQuery) -> Vec<Capture> {
         query(&self.tree, syntax)
     }
-
     /// Execute a compiled textual structural query over this snapshot.
     pub fn query_text(
         &self,
@@ -593,6 +584,5 @@ impl IncrementalSession {
         query.execute(&self.tree, &self.source, range, limits)
     }
 }
-
 #[cfg(test)]
 mod tests;

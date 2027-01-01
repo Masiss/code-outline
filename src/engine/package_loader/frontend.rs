@@ -22,24 +22,21 @@ use crate::engine::tree::GreenChild;
 use std::sync::Arc;
 
 pub(super) struct PackageFrontend {
-    artifacts: &'static GeneratedArtifacts,
+    artifacts: GeneratedArtifacts,
     base: &'static dyn Frontend,
 }
 
 impl PackageFrontend {
-    pub(super) const fn new(
-        artifacts: &'static GeneratedArtifacts,
-        base: &'static dyn Frontend,
-    ) -> Self {
+    pub(super) fn new(artifacts: GeneratedArtifacts, base: &'static dyn Frontend) -> Self {
         Self { artifacts, base }
     }
 }
 
-struct PackageDocument {
-    artifacts: &'static GeneratedArtifacts,
+struct PackageDocument<'a> {
+    artifacts: &'a GeneratedArtifacts,
 }
 
-impl GeneratedDocumentLanguage for PackageDocument {
+impl GeneratedDocumentLanguage for PackageDocument<'_> {
     fn context(&self) -> GeneratedDocumentContext<'_> {
         GeneratedDocumentContext {
             entry: self.artifacts.validated_entry(),
@@ -153,7 +150,7 @@ impl Frontend for PackageFrontend {
             return Err("package_item_boundary");
         }
         let raw = &tokens[start..end];
-        let mut outcome = match map_tokens_with(self.artifacts, source, raw, |_, _| None) {
+        let mut outcome = match map_tokens_with(&self.artifacts, source, raw, |_, _| None) {
             Ok(mapped) => parse_bound_entry_fused_validated(
                 self.artifacts.validated_entry(),
                 source,
@@ -178,7 +175,7 @@ impl Frontend for PackageFrontend {
                 )?
             }
         };
-        outcome = unwrap_item(self.artifacts, outcome);
+        outcome = unwrap_item(&self.artifacts, outcome);
         Ok(ItemParse {
             node: outcome.node,
             next_token: end,
@@ -199,7 +196,7 @@ impl Frontend for PackageFrontend {
             return None;
         }
         let document = PackageDocument {
-            artifacts: self.artifacts,
+            artifacts: &self.artifacts,
         };
         parse_generated_document_with(&document, source, tokens, plan, budget)
     }

@@ -51,6 +51,7 @@ impl DeclLexerLanguage for CPPLexerLanguage {
         "__extension__",
     ];
     const PREPROCESSOR: bool = true;
+    const SKIP_PREPROCESSOR_ALTERNATE_BRANCH: bool = false;
     const ANNOTATIONS: bool = false;
     const CPP_RAW_STRINGS: bool = true;
     const JAVA_TEXT_BLOCKS: bool = false;

@@ -201,15 +201,19 @@ fn typescript_l2_declaration_facts_match_expected_inventory_and_spans() {
             (K::Value, "name", Some(0)),
             (K::Value, "roles", Some(0)),
             (K::Alias, "Result", None),
+            (K::Value, "ok", Some(4)),
+            (K::Value, "value", Some(4)),
+            (K::Value, "ok", Some(4)),
+            (K::Value, "error", Some(4)),
             (K::Enum, "State", None),
-            (K::Value, "Idle", Some(5)),
-            (K::Value, "Loading", Some(5)),
-            (K::Value, "Ready", Some(5)),
+            (K::Value, "Idle", Some(9)),
+            (K::Value, "Loading", Some(9)),
+            (K::Value, "Ready", Some(9)),
             (K::Class, "Repository", None),
-            (K::Value, "items", Some(9)),
-            (K::Function, "constructor", Some(9)),
-            (K::Function, "load", Some(9)),
-            (K::Function, "[Symbol.iterator]", Some(9)),
+            (K::Value, "items", Some(13)),
+            (K::Function, "constructor", Some(13)),
+            (K::Function, "load", Some(13)),
+            (K::Function, "[Symbol.iterator]", Some(13)),
             (K::Function, "run", None),
         ],
     );
@@ -221,13 +225,13 @@ fn typescript_l2_declaration_facts_match_expected_inventory_and_spans() {
     );
     assert_exact_span(
         &parsed,
-        10,
+        14,
         "protected readonly items = new Map<string, T>();",
         "protected readonly items",
     );
     assert_exact_span(
         &parsed,
-        14,
+        18,
         "export async function run<T extends { id: string }>(repo: Repository<T>, id: string): Promise<Result<T>> {\n  const item = await repo.load(id);\n  if (item === undefined) {\n    return { ok: false, error: new Error(`missing ${id}`) };\n  }\n  return { ok: true, value: item };\n}",
         "export async function run<T extends { id: string }>(repo: Repository<T>, id: string): Promise<Result<T>>",
     );
@@ -349,6 +353,60 @@ fn rust_l2_declaration_facts_match_expected_inventory_and_spans() {
         slice(&parsed.source, parsed.facts[13].signature),
         "pub fn visible() -> bool"
     );
+}
+
+#[test]
+fn c_preprocessor_alternatives_keep_both_top_level_declarations() {
+    let source = "#if defined(ENABLE_A)\nint enabled(void) { return 1; }\n#else\nint disabled(void) { return 0; }\n#endif\n";
+    let frontend = find("c-generated").expect("C frontend");
+    let parsed = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("parse");
+    assert_eq!(
+        parsed.status,
+        ParseStatus::Complete,
+        "{:?}",
+        parsed.diagnostics
+    );
+    let facts = declaration_facts_from_tree(frontend, source, &parsed.tree)
+        .expect("C declaration lowering");
+    let names: Vec<&str> = facts
+        .iter()
+        .filter(|fact| fact.kind == DeclarationFactKind::Function)
+        .map(|fact| slice(source, fact.name))
+        .collect();
+    assert_eq!(names, ["enabled", "disabled"]);
+}
+
+#[test]
+fn cpp_preprocessor_alternatives_keep_both_top_level_declarations() {
+    let source = "#if defined(ENABLE_A)\nint first;\n#else\nint second;\n#endif\n";
+    let frontend = find("cpp-generated").expect("C++ frontend");
+    let parsed = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("parse");
+    assert_eq!(
+        parsed.status,
+        ParseStatus::Complete,
+        "{:?}",
+        parsed.diagnostics
+    );
+    let facts = declaration_facts_from_tree(frontend, source, &parsed.tree)
+        .expect("C++ declaration lowering");
+    let names: Vec<&str> = facts
+        .iter()
+        .filter(|fact| fact.kind == DeclarationFactKind::Value)
+        .map(|fact| slice(source, fact.name))
+        .collect();
+    assert_eq!(names, ["first", "second"]);
 }
 
 #[test]
@@ -569,15 +627,19 @@ fn expected_component_facts() -> Vec<(K, String, Option<u32>)> {
         (K::Value, "name".into(), Some(0)),
         (K::Value, "roles".into(), Some(0)),
         (K::Alias, "Result".into(), None),
+        (K::Value, "ok".into(), Some(4)),
+        (K::Value, "value".into(), Some(4)),
+        (K::Value, "ok".into(), Some(4)),
+        (K::Value, "error".into(), Some(4)),
         (K::Enum, "State".into(), None),
-        (K::Value, "Idle".into(), Some(5)),
-        (K::Value, "Loading".into(), Some(5)),
-        (K::Value, "Ready".into(), Some(5)),
+        (K::Value, "Idle".into(), Some(9)),
+        (K::Value, "Loading".into(), Some(9)),
+        (K::Value, "Ready".into(), Some(9)),
         (K::Class, "Repository".into(), None),
-        (K::Value, "items".into(), Some(9)),
-        (K::Function, "constructor".into(), Some(9)),
-        (K::Function, "load".into(), Some(9)),
-        (K::Function, "[Symbol.iterator]".into(), Some(9)),
+        (K::Value, "items".into(), Some(13)),
+        (K::Function, "constructor".into(), Some(13)),
+        (K::Function, "load".into(), Some(13)),
+        (K::Function, "[Symbol.iterator]".into(), Some(13)),
         (K::Function, "run".into(), None),
     ]
 }
@@ -621,9 +683,9 @@ fn vue_and_svelte_l2_declaration_facts_delegate_to_script_region_with_offsets() 
             .find("export async function run")
             .unwrap()
             + content_start;
-        assert_eq!(parsed.facts[14].range.start as usize, run_at);
+        assert_eq!(parsed.facts[18].range.start as usize, run_at);
         assert_eq!(
-            slice(&parsed.source, parsed.facts[14].signature),
+            slice(&parsed.source, parsed.facts[18].signature),
             "export async function run<T extends { id: string }>(repo: Repository<T>, id: string): Promise<Result<T>>"
         );
     }

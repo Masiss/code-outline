@@ -67,6 +67,92 @@ def role_family(role: str) -> str:
     return kind_family(role)
 
 
+OWNER_FAMILIES = frozenset(("callable", "type", "interface", "enum", "namespace"))
+
+
+def declaration_family(item: dict) -> str:
+    return role_family(str(item.get("role") or item.get("kind") or ""))
+
+
+def declaration_start(item: dict) -> int:
+    return int(item.get("start", item.get("malformed_start", 0)))
+
+
+def declaration_end(item: dict) -> int:
+    return int(item.get("end", item.get("malformed_end", declaration_start(item))))
+
+
+def declaration_owner_chains(declarations: list[dict]) -> list[tuple[tuple[str, str], ...]]:
+    """Derive nested declaration owners from the independently visible spans."""
+    ordered = sorted(
+        enumerate(declarations),
+        key=lambda pair: (
+            declaration_start(pair[1]),
+            -declaration_end(pair[1]),
+            pair[0],
+        ),
+    )
+    active: list[tuple[int, dict]] = []
+    owners: list[tuple[tuple[str, str], ...]] = [() for _ in declarations]
+    for index, item in ordered:
+        start = declaration_start(item)
+        end = declaration_end(item)
+        while active and declaration_end(active[-1][1]) <= start:
+            active.pop()
+        chain = []
+        for _, owner in active:
+            owner_start = declaration_start(owner)
+            owner_end = declaration_end(owner)
+            name = owner.get("name")
+            family = declaration_family(owner)
+            if (
+                name
+                and family in OWNER_FAMILIES
+                and owner_start <= start
+                and owner_end >= end
+                and (owner_start < start or owner_end > end)
+            ):
+                chain.append((family, str(name)))
+        owners[index] = tuple(chain)
+        if item.get("name") and declaration_family(item) in OWNER_FAMILIES:
+            active.append((index, item))
+    return owners
+
+
+def declaration_precision(matched: int, actual_intact: int) -> float | None:
+    return matched / actual_intact if actual_intact else None
+
+
+def index_receipt_cases_by_path(
+    cases: list[dict], expected_paths: list[str], scope: str
+) -> dict[str, dict]:
+    if not isinstance(cases, list):
+        raise RuntimeError(f"{scope} receipt cases are missing or malformed")
+    if any(not isinstance(path, str) or not path for path in expected_paths):
+        raise RuntimeError(f"{scope} labels contain an invalid sample path")
+    if len(set(expected_paths)) != len(expected_paths):
+        raise RuntimeError(f"{scope} labels contain duplicate sample paths")
+    by_path: dict[str, dict] = {}
+    for case in cases:
+        if not isinstance(case, dict):
+            raise RuntimeError(f"{scope} receipt case is malformed")
+        path = case.get("path")
+        if not isinstance(path, str) or not path:
+            raise RuntimeError(f"{scope} receipt case has no path")
+        if path in by_path:
+            raise RuntimeError(f"{scope} receipt contains duplicate path {path}")
+        by_path[path] = case
+    expected = set(expected_paths)
+    actual = set(by_path)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        raise RuntimeError(
+            f"{scope} receipt path set mismatch: missing={missing}, extra={extra}"
+        )
+    return by_path
+
+
 def line_window(data: bytes, start: int, end: int) -> tuple[int, int]:
     start = max(0, min(start, len(data)))
     end = max(start, min(end, len(data)))
@@ -162,12 +248,33 @@ def match_declarations(
     actual: list[dict],
     prefix_end: int,
     suffix_start: int,
+    expected_owner_context: list[dict] | None = None,
 ) -> dict:
-    # 1-1 matching by declaration name and overlapping/equivalent source span.
-    # Tree-sitter node families (e.g. variable_declarator for an arrow/function
-    # initializer) and neutral DeclarationFactKind are normalized through the
-    # independent kind-family mapping where possible; name+span remains the
-    # authoritative identity and prevents cross-symbol matches.
+    # 1-1 matching by kind, name, source span and containing declaration owners.
+    # Tree-sitter node families and neutral declaration roles are normalized to
+    # the same family before comparison.
+    context = expected if expected_owner_context is None else expected_owner_context
+    context_owners = declaration_owner_chains(context)
+    expected_owner_by_key = {
+        (
+            declaration_start(item),
+            declaration_end(item),
+            str(item.get("name", "")),
+        ): context_owners[index]
+        for index, item in enumerate(context)
+    }
+    expected_owners = [
+        expected_owner_by_key.get(
+            (
+                declaration_start(item),
+                declaration_end(item),
+                str(item.get("name", "")),
+            ),
+            (),
+        )
+        for item in expected
+    ]
+    actual_owners = declaration_owner_chains(actual)
     by_exact: dict[str, list[int]] = defaultdict(list)
     by_leaf: dict[str, list[int]] = defaultdict(list)
     for index, item in enumerate(actual):
@@ -190,6 +297,10 @@ def match_declarations(
                 continue
             actual_item = actual[actual_index]
             actual_name = str(actual_item["name"])
+            if kind_family(str(item.get("kind", ""))) != declaration_family(actual_item):
+                continue
+            if expected_owners[index] != actual_owners[actual_index]:
+                continue
             if not names_match(expected_name, actual_name):
                 continue
             e_start = int(item["malformed_start"])
@@ -216,6 +327,8 @@ def match_declarations(
         for index, item in enumerate(actual)
         if int(item["end"]) <= prefix_end or int(item["start"]) >= suffix_start
     ]
+    actual_intact_set = set(actual_intact)
+    matched_actual_intact = len(matched_actual & actual_intact_set)
     expected_total = len(expected)
     return {
         "expected": expected_total,
@@ -223,7 +336,7 @@ def match_declarations(
         "recall": (len(matched_expected) / expected_total) if expected_total else None,
         "actual": len(actual),
         "actual_named": sum(1 for item in actual if item.get("name")),
-        "precision": (len(matched_actual) / len(actual_intact)) if actual_intact else None,
+        "precision": declaration_precision(matched_actual_intact, len(actual_intact)),
         "expected_prefix": sum(1 for item in expected if item.get("side") == "prefix"),
         "matched_prefix": sum(
             1 for index in matched_expected if expected[index].get("side") == "prefix"
@@ -233,6 +346,7 @@ def match_declarations(
             1 for index in matched_expected if expected[index].get("side") == "suffix"
         ),
         "actual_intact": len(actual_intact),
+        "matched_actual_intact": matched_actual_intact,
         "unmatched_actual_in_intact": len(set(actual_intact) - matched_actual),
     }
 
@@ -253,6 +367,9 @@ def evaluate(
         v = valid["languages"][language]
         clean_paths = set(v.get("clean_paths", []))
         inventory_files = labels["valid_construct_inventory"][language]["files"]
+        valid_declarations_by_path = {
+            row["path"]: row.get("declarations", []) for row in inventory_files
+        }
         construct_total: dict[str, int] = {}
         construct_covered: dict[str, int] = {}
         for row in inventory_files:
@@ -262,20 +379,25 @@ def evaluate(
                 if is_clean:
                     construct_covered[construct] = construct_covered.get(construct, 0) + 1
         m = malformed["languages"][language]
-        cases_by_path = {case["path"]: case for case in m.get("cases", [])}
         label_entries = labels["recovery_labels"][language]
+        cases = m.get("cases", [])
+        if not isinstance(cases, list) or int(m.get("total", -1)) != len(cases):
+            raise RuntimeError(f"malformed receipt count mismatch for {language}")
+        cases_by_path = index_receipt_cases_by_path(
+            cases,
+            [entry["path"] for entry in label_entries],
+            f"Gate B malformed {language}",
+        )
         localized = 0
         expected_total = matched_total = 0
         expected_prefix = matched_prefix = 0
         expected_suffix = matched_suffix = 0
-        actual_total = actual_named = matched_actual = intact_actual_total = 0
+        actual_total = actual_named = 0
+        intact_actual_total = matched_actual_intact_total = 0
         per_entry = []
         for entry in label_entries:
             path = entry["path"]
-            case = cases_by_path.get(path)
-            if case is None:
-                per_entry.append({"path": path, "missing": True})
-                continue
+            case = cases_by_path[path]
             data = (manifest_dir / path).read_bytes()
             windows = allowed_localization_windows(data, entry, manifest_dir)
             diagnostics = case.get("diagnostics", [])
@@ -294,9 +416,21 @@ def evaluate(
                 localized += 1
             expected = entry["intact_declaration_labels"]["declarations"]
             actual = case.get("declarations", [])
+            counterpart_path = entry.get("valid_counterpart", {}).get("path")
+            expected_owner_context = valid_declarations_by_path.get(counterpart_path)
+            if expected_owner_context is None:
+                raise RuntimeError(
+                    f"recovery label {path} has no full valid declaration context"
+                )
             prefix = int(entry["mutation_diff"]["common_prefix_bytes"])
             suffix = int(entry["mutation_diff"]["common_suffix_bytes"])
-            match = match_declarations(expected, actual, prefix, len(data) - suffix)
+            match = match_declarations(
+                expected,
+                actual,
+                prefix,
+                len(data) - suffix,
+                expected_owner_context,
+            )
             expected_total += match["expected"]
             matched_total += match["matched"]
             expected_prefix += match["expected_prefix"]
@@ -305,8 +439,8 @@ def evaluate(
             matched_suffix += match["matched_suffix"]
             actual_total += match["actual"]
             actual_named += match["actual_named"]
-            matched_actual += match["matched"]
             intact_actual_total += match["actual_intact"]
+            matched_actual_intact_total += match["matched_actual_intact"]
             per_entry.append(
                 {
                     "path": path,
@@ -316,6 +450,15 @@ def evaluate(
                 }
             )
         inc = incremental["languages"][language]
+        for field in ("token_inventory_ok", "changed_ranges_ok"):
+            if field not in inc:
+                raise RuntimeError(
+                    f"incremental receipt for {language} omits frozen dimension {field}"
+                )
+            if not 0 <= int(inc[field]) <= int(inc["edits"]):
+                raise RuntimeError(
+                    f"incremental receipt for {language} has invalid {field} count"
+                )
         report[language] = {
             "valid": {
                 "total": v["total"],
@@ -344,7 +487,9 @@ def evaluate(
                     "expected": expected_total,
                     "matched": matched_total,
                     "recall": matched_total / expected_total if expected_total else None,
-                    "precision": matched_actual / actual_total if actual_total else None,
+                    "precision": declaration_precision(
+                        matched_actual_intact_total, intact_actual_total
+                    ),
                     "expected_prefix": expected_prefix,
                     "matched_prefix": matched_prefix,
                     "expected_suffix": expected_suffix,
@@ -352,6 +497,7 @@ def evaluate(
                     "actual": actual_total,
                     "actual_named": actual_named,
                     "actual_intact": intact_actual_total,
+                    "matched_actual_intact": matched_actual_intact_total,
                 },
             },
             "incremental": {
@@ -360,6 +506,14 @@ def evaluate(
                 "matched": inc["matched"],
                 "ratio": inc["matched"] / inc["edits"] if inc["edits"] else None,
                 "fallbacks": inc["fallbacks"],
+                "token_inventory": inc["token_inventory_ok"],
+                "token_inventory_ratio": (
+                    inc["token_inventory_ok"] / inc["edits"] if inc["edits"] else None
+                ),
+                "changed_ranges": inc["changed_ranges_ok"],
+                "changed_ranges_ratio": (
+                    inc["changed_ranges_ok"] / inc["edits"] if inc["edits"] else None
+                ),
                 "lossless": inc["lossless_ok"],
                 "schema": inc["schema_ok"],
                 "failure_count": inc["failure_count"],

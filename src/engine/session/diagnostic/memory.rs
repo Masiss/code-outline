@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl DiagnosticSession {
+impl DiagnosticSession<'_> {
     #[must_use]
     pub fn memory_stats(&self) -> DiagnosticMemoryStats {
         match &self.state {

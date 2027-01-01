@@ -124,6 +124,37 @@ fn in_place_lex_splice_matches_out_of_place_across_edit_matrix() {
 }
 
 #[test]
+fn lexical_state_can_converge_at_eof_without_a_reusable_tail() {
+    for (frontend, old_source) in [
+        (js_frontend(), "const value = 1;\n// tail 0"),
+        (py_frontend(), "value = 1\n# tail 0"),
+    ] {
+        let old = frontend.tokenize_document(old_source);
+        let edit_at = old_source.rfind('0').unwrap() as u32;
+        let edit = Edit::new(edit_at, edit_at + 1, "1");
+        let new_source = edit.apply(old_source).unwrap();
+
+        let out_of_place = frontend
+            .lex_incremental(old_source, &old, &edit, &new_source)
+            .expect("out-of-place incremental lex");
+        assert!(out_of_place.converged);
+        assert_eq!(out_of_place.reused_tail_tokens, 0);
+
+        let mut in_place = old.clone();
+        let in_place_result = frontend
+            .lex_incremental_in_place(old_source, &mut in_place, &edit, &new_source)
+            .unwrap()
+            .expect("in-place incremental lex");
+        assert!(in_place_result.converged);
+        assert_eq!(in_place_result.reused_tail_tokens, 0);
+        assert_documents_equal(&in_place, &out_of_place.document, "EOF convergence");
+
+        let fresh = frontend.tokenize_document(&new_source);
+        assert_documents_equal(&in_place, &fresh, "EOF convergence fresh");
+    }
+}
+
+#[test]
 fn session_in_place_lex_repeated_edits_match_fresh_parse() {
     for (label, frontend, base) in [
         (

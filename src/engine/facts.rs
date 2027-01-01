@@ -1,6 +1,7 @@
 //! Bounded syntactic declaration facts derived from a validated green tree.
 //! These are syntax-level facts, not a semantic binding/type/CFG engine.
 
+use crate::engine::budget::{ParseBudget, ParseLimits};
 use crate::engine::frontend::Frontend;
 use crate::engine::schema::{LanguageSpec, NodeFlags};
 use crate::engine::tree::{CoreTree, GreenChild, WalkItem};
@@ -45,6 +46,7 @@ pub trait DeclarationLowering: Send + Sync {
         node: &crate::engine::tree::GreenNode,
         base: u32,
         leading_documentation: Option<Span>,
+        budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>>;
 
     /// Optional language-owned cross-item finalization over the complete
@@ -66,9 +68,19 @@ pub trait DeclarationLowering: Send + Sync {
 /// dirty/opaque trees or any top-level item whose frontend lowering requires
 /// fallback.
 pub fn declaration_facts_from_tree(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: &str,
     tree: &CoreTree,
+) -> Option<Vec<DeclarationFact>> {
+    let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
+    declaration_facts_from_tree_with_budget(frontend, source, tree, &mut budget)
+}
+
+pub(crate) fn declaration_facts_from_tree_with_budget(
+    frontend: &dyn Frontend,
+    source: &str,
+    tree: &CoreTree,
+    budget: &mut ParseBudget,
 ) -> Option<Vec<DeclarationFact>> {
     const DIRTY: NodeFlags = NodeFlags::ERROR
         .union(NodeFlags::RECOVERED)
@@ -77,7 +89,7 @@ pub fn declaration_facts_from_tree(
         .union(NodeFlags::CONTEXT_SENSITIVE);
     let spec = frontend.spec();
     let lowering = frontend.declaration_lowering()?;
-    if tree.root.flags.intersects(DIRTY) {
+    if budget.is_halted() || tree.root.flags.intersects(DIRTY) {
         return None;
     }
     let mut out = Vec::new();
@@ -111,8 +123,17 @@ pub fn declaration_facts_from_tree(
                 if node.flags.intersects(DIRTY) {
                     return None;
                 }
-                let facts =
-                    lowering.item_declaration_facts(spec, source, node, offset, pending_doc)?;
+                let facts = lowering.item_declaration_facts(
+                    spec,
+                    source,
+                    node,
+                    offset,
+                    pending_doc,
+                    budget,
+                )?;
+                if budget.is_halted() {
+                    return None;
+                }
                 let emitted = !facts.is_empty();
                 let base = u32::try_from(out.len()).ok()?;
                 for mut fact in facts {
@@ -140,10 +161,11 @@ pub fn declaration_facts_from_tree(
 /// evidence and never fabricates spans.
 #[must_use]
 pub fn declaration_facts_from_recovered_tree(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: &str,
     tree: &CoreTree,
 ) -> Vec<DeclarationFact> {
+    let mut budget = ParseBudget::new(ParseLimits::default(), source.len());
     let spec = frontend.spec();
     let Some(lowering) = frontend.declaration_lowering() else {
         return Vec::new();
@@ -178,9 +200,14 @@ pub fn declaration_facts_from_recovered_tree(
                 }
             }
             GreenChild::Node { node, .. } => {
-                if let Some(facts) =
-                    lowering.item_declaration_facts(spec, source, node, offset, pending_doc)
-                {
+                if let Some(facts) = lowering.item_declaration_facts(
+                    spec,
+                    source,
+                    node,
+                    offset,
+                    pending_doc,
+                    &mut budget,
+                ) {
                     let emitted = !facts.is_empty();
                     let base = u32::try_from(out.len()).ok();
                     for mut fact in facts {
@@ -198,6 +225,9 @@ pub fn declaration_facts_from_recovered_tree(
                     if emitted {
                         pending_doc = None;
                     }
+                }
+                if budget.is_halted() {
+                    break;
                 }
                 offset = offset.saturating_add(node.width);
             }

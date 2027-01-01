@@ -168,7 +168,7 @@ struct Outer {
 #if defined(A)
 int first_branch;
 #else
-int skipped_alternate_branch;
+int alternate_branch;
 #endif
 "#;
     let facts = facts_for("c-generated", source);
@@ -187,6 +187,7 @@ int skipped_alternate_branch;
         "y",
         "nested",
         "first_branch",
+        "alternate_branch",
     ] {
         assert!(names.contains(&expected), "missing {expected}: {facts:?}");
     }

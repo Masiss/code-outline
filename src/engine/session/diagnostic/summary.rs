@@ -41,7 +41,7 @@ type CleanItems = (
 );
 
 fn note_documentation_trivia(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     token: crate::engine::lex::LosslessToken,
     pending: &mut Option<crate::span::Span>,
 ) {
@@ -57,7 +57,7 @@ fn note_documentation_trivia(
 
 #[allow(clippy::too_many_arguments)]
 fn clean_item(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],
     index: usize,
@@ -106,6 +106,7 @@ fn clean_item(
             &parsed.node,
             previous_end,
             leading_documentation,
+            budget,
         )
     });
     let item_tokens = (next - index) as u64;
@@ -124,7 +125,7 @@ fn clean_item(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn parse_clean_items(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: &str,
     tokens: &[crate::engine::lex::LosslessToken],
     start_index: usize,
@@ -241,7 +242,7 @@ pub(super) fn parse_clean_items(
 }
 
 pub(super) fn build_summary(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: Arc<str>,
     plan: ParsePlan,
     limits: ParseLimits,

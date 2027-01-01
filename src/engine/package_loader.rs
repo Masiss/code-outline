@@ -15,7 +15,6 @@ use std::sync::OnceLock;
 
 use crate::engine::frontend::Frontend;
 use crate::engine::grammar::Grammar;
-use crate::engine::grammar::GrammarMetadata;
 use crate::engine::grammar::codegen::resolve_package;
 use crate::engine::grammar::lr::{TableAlgorithm, build_table};
 use crate::engine::grammar::package::{AutomaticSemicolonSpec, PackageData};
@@ -31,7 +30,7 @@ mod static_data;
 pub use format::validate_package_metadata;
 use format::{PackageMeta, parse_meta, valid_identifier};
 use frontend::PackageFrontend;
-use static_data::{leak_dense_table, leak_grammar_metadata, leak_package_data};
+use static_data::{leak_grammar_metadata, package_data};
 
 pub const PACKAGE_FORMAT_VERSION: u32 = 1;
 pub const PACKAGE_META_FILE: &str = "package.meta";
@@ -43,6 +42,9 @@ pub const PACKAGE_QUERIES_FILE: &str = "queries.txt";
 /// deterministically without affecting sibling packages.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PackageLoadLimits {
+    /// Maximum number of package directories validated. If more candidates
+    /// exist, the first paths in sorted order are validated and one overflow
+    /// error is returned.
     pub max_packages: usize,
     pub max_metadata_bytes: usize,
     pub max_grammar_bytes: usize,
@@ -116,39 +118,33 @@ struct ValidatedPackage {
     base: &'static dyn Frontend,
     spec: &'static LanguageSpec,
     grammar: Grammar,
-    grammar_meta: &'static GrammarMetadata<'static>,
-    package: &'static PackageData,
+    grammar_meta: &'static crate::engine::grammar::GrammarMetadata<'static>,
+    package: PackageData,
     automatic_semicolon: Option<AutomaticSemicolonSpec>,
     algorithm: TableAlgorithm,
     queries: Vec<PackageQuery>,
-    compiled: OnceLock<Result<&'static dyn Frontend, String>>,
+    compiled: OnceLock<Result<PackageFrontend, String>>,
 }
 
 impl ValidatedPackage {
-    fn compile(&self) -> Result<&'static dyn Frontend, String> {
-        if let Some(cached) = self.compiled.get() {
-            return cached.clone();
-        }
-        let result = self.compile_once();
-        let _ = self.compiled.set(result.clone());
-        result
+    fn compile(&self) -> Result<&PackageFrontend, String> {
+        self.compiled
+            .get_or_init(|| self.compile_once())
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
-    fn compile_once(&self) -> Result<&'static dyn Frontend, String> {
+    fn compile_once(&self) -> Result<PackageFrontend, String> {
         let table = build_table(&self.grammar, self.algorithm)
             .map_err(|diagnostics| format_package_diagnostics(&diagnostics))?;
-        let dense = leak_dense_table(&table, self.algorithm);
         let artifacts = build_package_artifacts(
             self.base.spec(),
             self.grammar_meta,
-            dense,
-            self.package,
+            table,
+            &self.package,
             self.automatic_semicolon,
         );
-        let artifacts: &'static _ = Box::leak(Box::new(artifacts));
-        let frontend: &'static dyn Frontend =
-            Box::leak(Box::new(PackageFrontend::new(artifacts, self.base)));
-        Ok(frontend)
+        Ok(PackageFrontend::new(artifacts, self.base))
     }
 }
 
@@ -198,9 +194,10 @@ impl PackageEntry {
     }
 
     /// Build (once) and return the immutable package frontend.
-    pub fn frontend(&self) -> Result<&'static dyn Frontend, PackageLoadError> {
+    pub fn frontend(&self) -> Result<&dyn Frontend, PackageLoadError> {
         self.inner
             .compile()
+            .map(|frontend| frontend as &dyn Frontend)
             .map_err(|message| PackageLoadError::new(self.id().to_owned(), message))
     }
 }
@@ -231,28 +228,24 @@ impl PackageRegistry {
                 return Self { packages, errors };
             }
         };
-        let mut directories = entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .map(|entry| entry.path())
-            .collect::<Vec<_>>();
-        directories.sort();
-        let mut seen_ids = BTreeSet::new();
-        for directory in directories {
-            let label = directory
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| directory.display().to_string());
-            if packages.len() >= limits.max_packages {
-                errors.push(PackageLoadError::new(
-                    label,
-                    format!("package limit {} exceeded", limits.max_packages),
-                ));
+        let mut directories = BTreeSet::new();
+        let mut package_limit_exceeded = false;
+        for entry in entries.filter_map(Result::ok) {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
+            let directory = entry.path();
             if !directory.join(PACKAGE_META_FILE).is_file() {
                 continue;
             }
+            directories.insert(directory);
+            if directories.len() > limits.max_packages {
+                directories.pop_last();
+                package_limit_exceeded = true;
+            }
+        }
+        let mut seen_ids = BTreeSet::new();
+        for directory in directories {
             match load_package(&directory, &limits) {
                 Ok(entry) => {
                     let id = entry.id().to_owned();
@@ -272,6 +265,12 @@ impl PackageRegistry {
                 }
                 Err(error) => errors.push(error),
             }
+        }
+        if package_limit_exceeded {
+            errors.push(PackageLoadError::new(
+                root.display().to_string(),
+                format!("package limit {} exceeded", limits.max_packages),
+            ));
         }
         packages.sort_by(|left, right| left.id().cmp(right.id()));
         Self { packages, errors }
@@ -346,8 +345,8 @@ fn load_package(
             ),
         ));
     }
-    let (package, automatic_semicolon) = leak_package_data(resolved);
-    let spec = build_package_spec(base_spec, package);
+    let (package, automatic_semicolon) = package_data(resolved);
+    let spec = build_package_spec(base_spec, &package);
     validate_spec(spec)
         .into_result()
         .map_err(|errors| PackageLoadError::new(label.clone(), format!("schema: {errors:?}")))?;

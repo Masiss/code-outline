@@ -1,82 +1,76 @@
-# Documentation Map
+# Documentation map
 
-The repository has exactly **four living guidance sources** at the repository
-root. Everything else is a record or an entry map; records do not override the
-four sources and must not become parallel guidance.
+This file is navigation only. Follow the owning document for requirements,
+contracts, current progress, decisions or qualification evidence.
 
-## Canonical guidance (single source per concern)
+## Protected foundations
 
 | Document | Owns |
 |---|---|
-| [PRODUCT.md](../PRODUCT.md) | Goals, users, scope, capabilities, product gates, pending/decision boundaries |
-| [DESIGN.md](../DESIGN.md) | Behavior, input/output, interfaces, interaction and UX |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Actual architecture, owner-approved technical directions/vision, modules, ownership, data flow, dependency boundaries, technical contracts/invariants |
-| [AGENTS.md](../AGENTS.md) | Execution rules, research process, build/test commands, qualification process, navigation |
+| [PRODUCT.md](../PRODUCT.md) | Product goals, scope, capabilities and product gates |
+| [DESIGN.md](../DESIGN.md) | Product-facing behavior, interfaces and interaction |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | Architecture, module ownership and technical contracts |
+| [AGENTS.md](../AGENTS.md) | Execution rules and documentation change authority |
 
-Entry maps: [../README.md](../README.md) (project entry) and `MEMORY.md`
-(short agent pointer). Neither is a separate source of product/architecture
-claims.
+## Current development
 
-## Research records
+| Document | Owns |
+|---|---|
+| [ROADMAP.md](../ROADMAP.md) | Development horizons and active plan links |
+| [HANDOFF.md](../HANDOFF.md) | Single current checkpoint and resume context |
+| [plans/](plans/README.md) | Detailed implementation state and completion evidence |
 
-- [research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md](research/ASTRA-INDEPENDENT-ARCHITECTURE-REVIEW-20261226.md)
-  — saved independent architecture review; research input, non-normative.
-- [research/LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md](research/LUNA-CODE-OUTLINE-AUDIT-EVIDENCE.md)
-  — owner-supplied consolidated Luna audit evidence handoff; non-normative,
-  provenance/limits preserved.
-- [research/LUNA-FINDINGS-REVERIFICATION-20261227.md](research/LUNA-FINDINGS-REVERIFICATION-20261227.md)
-  — current-source re-verification of Luna findings, non-normative.
-- [research/SYSTEM-WIDE-CORE-LOG.md](research/SYSTEM-WIDE-CORE-LOG.md) — live
-  research log/checkpoints for branch `research/system-wide-core`.
+## Research and audit records
 
-## Audit record
+[`research/`](research/) contains dated investigations, independent reviews,
+experiment records and checkpoint logs. Records preserve their original source
+identity and claims. The [2026-12-26 architecture audit](ARCHITECTURE-AUDIT-20261226.md)
+is a research record, not a contract or current progress summary.
 
-- [ARCHITECTURE-AUDIT-20261226.md](ARCHITECTURE-AUDIT-20261226.md) — dated
-  vision reconciliation, global source audit (implementation facts, measured
-  evidence, limitations, hypotheses) and system-wide research directions;
-  non-normative, M32 remains OPEN.
-- [PRODUCT-0.1-GAP-MATRIX.md](PRODUCT-0.1-GAP-MATRIX.md) — updated PRODUCT
-  0.1 gap audit with M30/M31 evidence, PASS/FAIL/NOT MEASURED statuses,
-  conflicts and owner decisions. Non-normative record; PRODUCT remains the gate
-  authority.
-- [M30-SCOPE.md](M30-SCOPE.md) — frozen M30 measurement contracts, effective
-  configurations, corpora/oracles/denominators and execution order.
-- [M30-REPORT.md](M30-REPORT.md) — M30 baseline qualification report: L1–L4,
-  L5a ON/OFF, parser comparative, resource boundary attribution, adaptive/Pi
-  baseline, root causes and ranked remediation proposals.
-- [M31-SCOPE.md](M31-SCOPE.md) — frozen M31 scalability measurement contracts,
-  effective configurations and mandatory/stretch gates.
-- [M31-GATE-MATRIX.md](M31-GATE-MATRIX.md) — living M31 gate matrix and current
-  source evidence (mandatory gates PASS/COMPLETE at 2026-12-26 checkpoint;
-  stretch disposition and historical audit preserved).
-- [M32-SCOPE.md](M32-SCOPE.md) — frozen M32 core completeness, intelligence
-  qualification and consolidation contracts (Gate B–G).
-- [M32-GATE-MATRIX.md](M32-GATE-MATRIX.md) — living M32 gate matrix
-  (IN PROGRESS / NOT MEASURED; independent corpora/oracles not yet frozen).
+## Decisions
 
-## Historical records and evidence (non-normative)
+[`adr/`](adr/README.md) defines the current ADR location and indexes the accepted
+historical [decision collection](DECISIONS.md). Decision-request packets are not
+accepted decisions. Existing decision files remain at their original paths to
+preserve citations and provenance.
+
+## Qualification and history
+
+[`qualification/`](qualification/README.md) routes to qualification contracts,
+status records and evidence registers. Existing `QUALIFICATION.md`,
+`EVIDENCE.md`, frozen milestone scopes/reports and dated research contracts stay
+at their current paths; their original verdicts are not rewritten to follow
+current source.
+
+[`archive/`](archive/README.md) contains preserved reports, reviews, handoffs
+and experiments. The pre-stabilization memory pointer is preserved as
+[`archive/MEMORY-LEGACY-20261231.md`](archive/MEMORY-LEGACY-20261231.md); root
+`MEMORY.md` only points to the current `HANDOFF.md`. `docs/ROADMAP.md` is the
+historical milestone backlog and is not the current roadmap.
+`PRODUCT-0.1-GAP-MATRIX.md` is a dated M30/M31 audit, not the current readiness
+view. Current implementation state is summarized in the plans.
+
+The [Wave 8 frozen qualification contract](research/WAVE8-QUALIFICATION-CONTRACT-20261228.md)
+has a direct tooling dependency on its current path. Its bytes and path are
+preserved; the qualification index links to it instead of moving it.
+
+## Record types at their existing paths
 
 | Record | Purpose |
 |---|---|
-| [QUALIFICATION.md](QUALIFICATION.md) | Historical verification ledger through M31; gate dispositions and non-claims |
-| [EVIDENCE.md](EVIDENCE.md) | Source checkpoints, report/receipt hashes, manifests and evidence register (through M31) |
-| [DECISIONS.md](DECISIONS.md) | Accepted ADR rationales (why choices were made) |
-| [EXPERIMENTS.md](EXPERIMENTS.md) | Rejected/superseded/inconclusive/deferred experiment ledger |
-| [ROADMAP.md](ROADMAP.md) | Backlog, entry conditions and milestone history |
-| [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Measurement protocol and caveats (used by qualification; not a product gate source) |
+| [QUALIFICATION.md](QUALIFICATION.md) | Historical verification ledger |
+| [EVIDENCE.md](EVIDENCE.md) | Source, report, manifest and receipt register |
+| [EXPERIMENTS.md](EXPERIMENTS.md) | Rejected, superseded, inconclusive and deferred trials |
+| [PERFORMANCE-METHODOLOGY.md](PERFORMANCE-METHODOLOGY.md) | Measurement protocol and historical method context |
 | [CHANGELOG.md](CHANGELOG.md) | Historical change log |
-| `M*-SCOPE.md`, `M*-REPORT.md`, milestone notes | Frozen or append-only milestone scopes/results/evidence |
-| [archive/](archive/README.md) | Frozen dated reports, reviews, handoffs and research results; never rewritten to match current source |
+| `M*-SCOPE.md`, `M*-REPORT.md`, gate matrices | Frozen scopes and dated results |
 
-## Rules
+## Navigation rules
 
-- Put new durable guidance in the owning root document; do not append a new
-  parallel guide. Link records instead of repeating their claims.
-- Preserve frozen scopes, archived reports and historical receipts. Record new
-  verification/evidence by adding to the owning record and linking it.
-- If documents conflict, surface the conflict to the owner; do not lower a gate,
-  rewrite history, or pick the convenient source.
-- Superseded paths (`docs/ARCHITECTURE.md`, `docs/CORE-CONTRACTS.md`,
-  `docs/APPLICATION-INTEGRATION.md`, `docs/PI-INTEGRATION.md`,
-  `docs/DEVELOPER-GUIDE.md`) are redirects only; their content lives in the
-  four root documents and git history.
+- Add detailed work state to its owning plan; link instead of copying it.
+- Record an accepted decision in `docs/adr/`; keep research alternatives in
+  `docs/research/`.
+- Preserve historical content and qualification provenance. Add new evidence
+  under a new dated/checkpoint record with immutable receipt path and hash.
+- Surface conflicts between a protected contract and source; do not resolve
+  them by silently changing the contract, gate or historical verdict.

@@ -6,26 +6,21 @@ goals/gates are in [PRODUCT.md](PRODUCT.md); behavior/interfaces/UX are in
 [DESIGN.md](DESIGN.md); execution rules and commands are in [AGENTS.md](AGENTS.md).
 Evidence, decisions and dated reports are records, not parallel guidance.
 
-**Current checkpoint:** implementation through M32 (`a5cb006`), docs close
-`f9f7551`, plus post-checkpoint-96 language-breadth development campaign
-(2026-12-28; see [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md))
-and Wave 1 Core L1/L2 foundation
-(2026-12-28; see [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md));
-default feature `outline`. This document describes current source,
-not the 0.1 target. M31 mandatory gates passed on their audited checkpoint;
-M32 remains OPEN/NOT PASS and historical campaign verdicts are unchanged. The
-gap audit against PRODUCT 0.1 is recorded in
-[docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md); the
-2026-12-26 vision audit and research direction are in
-[docs/ARCHITECTURE-AUDIT-20261226.md](docs/ARCHITECTURE-AUDIT-20261226.md).
+This document owns the approved architecture directions, module ownership,
+dependency boundaries, data flow and technical contracts. It records the
+architecture to preserve across implementation changes; it is not a checkpoint
+report. Current implementation progress belongs in [ROADMAP.md](ROADMAP.md) and
+the [development plans](docs/plans/README.md). Qualification results remain in
+their dated records and are indexed by [docs/qualification/README.md](docs/qualification/README.md).
 
 ## 0. Owner-approved architecture vision and technical directions
 
 These directions were approved by the owner on 2026-12-26. They are technical
 directions, not numerical gates or a fixed subsystem inventory. Representation,
-algorithms, materialization and grammar specialization remain open research
-frontiers. The overarching principle is **minimal machinery, maximal useful
-capability**.
+algorithms, caching, execution strategies, implementation organization,
+materialization and grammar specialization remain open research frontiers
+within the approved obligations and ownership boundaries. The overarching
+principle is **minimal machinery, maximal useful capability**.
 
 1. **Canonical language foundation with selective execution**, not mandatory
    full-tree materialization.
@@ -80,12 +75,12 @@ capability**.
 22. **System-wide, problem-driven research**: investigate globally, identify root
     causes, evaluate alternatives across layers and simplify continuously.
 
-Current code implements a subset of these directions and also contains legacy
-and research paths. This document distinguishes actual current architecture
-from target direction; the dated audit records implementation facts, measured
-evidence, limitations, hypotheses and proposed research directions. These
-directions do not alter PRODUCT scope, numerical gates, correctness contracts,
-historical evidence or qualification verdicts; M32 remains OPEN.
+Implementation may follow these directions through different representations
+and algorithms while preserving the contracts below. Current progress and
+measured limitations are maintained in the development plans and dated
+qualification or research records. These directions do not alter PRODUCT scope,
+numerical gates, correctness contracts, historical evidence or qualification
+verdicts.
 
 ## 1. System identity and build profiles
 
@@ -93,7 +88,8 @@ historical evidence or qualification verdicts; M32 remains OPEN.
 
 1. **Legacy range-only outline/facts API** (default `outline`, optional
    `analysis`): declaration ranges/facts, not a persistent lossless tree.
-   Existing public types and behavior are compatibility surfaces.
+   This remains a distinct API surface; compatibility guarantees are only those
+   stated for the applicable release by PRODUCT.
 2. **Core engine** (`src/engine/`): lossless lexing/parsing, immutable
    persistent trees, schema/request/plan validation, queries/facts, incremental
    sessions, recovery, projection, mixed-region routing and grammar tooling.
@@ -111,156 +107,104 @@ Feature profiles (declared in `Cargo.toml`, never changed by docs):
 | `--no-default-features` | Featureless engine/frontend/shared scan/span leaves; legacy/analysis facades absent. |
 
 Runtime dependencies are `memchr`, `unicode-ident`, and optional `serde` for
-`analysis`/`application-serde`; `serde_json` is dev-only. No `unsafe` exists in
-library source.
+`analysis`/`application-serde`; `serde_json` is dev-only. Library source must
+remain free of `unsafe`; enforcement and verification are owned by
+[AGENTS.md](AGENTS.md).
 
-### Current language routing
+### Frontend and profile boundaries
 
-| Language | Default `outline` | `application` runtime | `grammar-dev` engine |
-|---|---|---|---|
-| JavaScript, TypeScript, Python | Legacy outline + procedural engine frontend (`javascript`, `typescript`, `python`) | Incremental Core | Procedural + opt-in generated JS/Python frontends |
-| Rust, C, C++, Java, C#, Go | Legacy outline only | `ApplicationRuntime` Core backend for all six under `grammar-dev`; legacy outline (`OutlineOnly`) when `grammar-dev` is not built | Opt-in generated frontends (`c-generated`, `cpp-generated`, `java-generated`, `csharp-generated`, `rust-generated`, `go-generated`) with declaration lowering on every primary frontend (shared schema-field lowerer for Go/Rust; language-owned token-header lowerer for C/C++/Java/C#) |
-| Vue, Svelte | Legacy component outline | Legacy outline backend when `grammar-dev` is not built; Core component backend with script-delegated declaration lowering under `grammar-dev` | Component frontends with shared structured template markup, structured CSS-family style parsing, embedded JS/TS/TSX routing and script-region declaration lowering |
+Feature profiles define which frontend families and application surfaces are
+available. Language registration does not imply full syntax coverage or
+qualification. Frontend ownership belongs to the registry and the modules
+listed below; current per-language implementation and qualification state is
+tracked in [parser-and-grammar.md](docs/plans/parser-and-grammar.md) and the
+qualification records. Do not infer product capability from feature presence.
 
-Generated frontends are bounded subsets, not full-language or Tree-sitter
-parity; Go now uses structured canonical LR(1) tables with contextual brace
-terminals (M32 Gate F audit), while style embedding and other subsets remain
-explicitly bounded. `legacy_language_support()` advertises full-syntax capability only for
-JS/TS/Python by default. The engine registry is deterministic and sorted by id;
-custom frontends validate their `LanguageSpec` on registration.
+## 2. Ownership boundaries
 
-## 2. Ownership and module map
+The following responsibilities are architectural boundaries. Internal modules,
+files and representation may move or be reorganized while these ownership and
+dependency obligations remain satisfied.
 
-| Path | Responsibility |
+| Conceptual owner | Responsibility and boundary |
 |---|---|
-| `src/lib.rs` | Crate root; feature-gated facades and always-compiled leaves/engine. |
-| `src/outline.rs`, `src/language.rs`, `src/span.rs`, `src/scan.rs`, `src/component/` | Legacy public values and shared leaf types; `outline.rs` is a leaf module. |
-| `src/frontends/`; `src/c/`, `src/cpp/`, `src/csharp/`, `src/go/`, `src/java/`, `src/python/`, `src/rust.rs`, `src/lexer/` | Legacy outline scanners and compatibility dispatch; never imported by `engine`. |
-| `src/analysis/`, `src/unified.rs` | Optional analysis facts, deep JS/TS fact grammar and unified profiles (`analysis` only). |
-| `src/application/` | Opt-in document runtime, workspace/relationship indexes, deltas and conservative live checks (`application` only). |
-| `src/engine/source.rs` | Source revisions, edit validation and UTF-8 byte coordinates. |
-| `src/engine/schema.rs`, `parse_plan.rs`, `budget.rs`, `diagnostics.rs` | Language schemas/capabilities, request/plan contracts, budgets/limits, statuses/diagnostics. |
-| `src/engine/lex.rs`, `lex_incremental.rs`, `parser_cursor.rs`, `parser_support.rs`, `events.rs` | Lossless tokenization, incremental lex convergence, parser cursors/event buffers. |
-| `src/engine/tree/` (`mod`, `forest`, `inspect`, `leading`, `validate`, `walk`) | Immutable `GreenNode`/`CoreTree`, traversal, validation and queries. |
-| `src/engine/query.rs`, `query_text/`, `facts.rs` | Typed structural queries, bounded textual S-expression queries and extracted syntax facts. |
-| `src/engine/frontend.rs`, `registry.rs` | Frontend trait, one-shot entry points, built-in sorted registry and language mapping. |
-| `src/engine/document.rs`, `document/generated.rs` | Shared whole-document/projection orchestration, speculative fallback, recovery/prefix mapping and top-item flags. |
-| `src/engine/projection.rs`, `grammar/semantics/coretree_*` | Cut-driven keyed field projection; CoreTree semantic parsing/recovery/checkpoint dispatch. |
-| `src/engine/session.rs`, `session_state.rs`, `reuse.rs`, `session/` | Persistent `IncrementalSession`, snapshots, reuse candidates/descriptors, validated local replacement and compact diagnostic-summary `DiagnosticSession`. |
-| `src/engine/grammar/` | Grammar parsing/validation, LR(1)/LALR(1) construction, codegen, static tables, runtime/GLR and qualification helpers. |
-| `src/engine/package_loader.rs` (`package_loader/*`) | Bounded versioned out-of-tree data-package discovery/validation and lazy dynamic generated frontends over built-in base tokenizers (grammar-dev only). |
-| `src/engine/grammar/semantics/` | Canonical CoreTree semantic path plus the non-production `SemanticTree`/`parse_semantic*` qualification spike. |
-| `src/engine/js_lex/` | Shared dependency-free JS/TS scanner; legacy `frontends/js_ts/lex/engine.rs` is a compatibility re-export. |
-| `src/engine/frontends/javascript/outline_projection/`, `src/engine/frontends/python/outline_projection/` | Frontend-owned streaming JS/TS and Python declaration projections over shared token/cursor ABI (`engine::frontends::shared::outline_stream`) emitting neutral `DeclarationFact`s and spans; legacy `frontends/js_ts/outline/` and `src/python/` are thin compatibility adapters to legacy outline result types. |
-| `src/engine/frontends/` | Procedural JS/TS/Python frontends; generated JS/Python/Go/Rust/C#/C/C++/Java subsets; Vue/Svelte/component frontends; shared generated/declaration helpers (`shared/decl_lowering.rs` schema-field lowering, `shared/decl_tokens.rs` token-header helper, `component/declarations.rs` script-region delegation). |
-| `src/engine/regions.rs` (`regions/component.rs`), `mixed.rs` | Shared byte-safe component region/dialect descriptors, embedded-language parse routing, source maps and mapped queries. |
-| `src/engine/e1_tooling.rs`, `grammar/runtime/compact*`, `kernel.rs`, `closure.rs`, `e1_*` | Qualification/research support; non-canonical variants only through `grammar::research`. |
-| `integrations/pi/`, `integrations/pi-helper/` | Separate opt-in Pi extension and Rust JSONL sidecar; no Pi dependency in the library. Helper context/outline responses reuse the live document's cached parsed outline and materialize only focus/first declarations. |
-| `tests/`, `examples/`, `tools/`, `grammars/`, `experiments/` | Contract/qualification suites, probes, declarative grammars and frozen experiment assets. |
+| Legacy public facades | Preserve the range/fact API surfaces specified by PRODUCT/DESIGN. The legacy outline value layer remains a leaf and is not imported by Core. |
+| Core engine | Own source coordinates, language schemas, requests/plans, parsing, lossless syntax, recovery, projections, facts, queries, incremental sessions, budgets and fallback semantics. It does not depend on application or legacy analysis/frontend layers. |
+| Language frontends | Own language syntax, scanner/parser mapping, schema roles, recovery details and language-specific declaration/fact policy; shared engine code owns common mechanics, not language meaning. |
+| Optional analysis layer | Own its analysis facts and adapters without changing default Serde behavior or importing that layer into the Core engine. |
+| Application layer | Own revisioned document lifecycle, explicit bounded indexes, deltas and conservative checks. It composes engine/frontends and does not create a competing parser/resolver. |
+| Integrations | Compose the library through explicit protocols. Pi helper/extension code remains outside the library dependency graph. |
+| Grammar and research tooling | Own opt-in grammar validation/code generation and qualification-only experiments; generated/research paths are not silently promoted to production surfaces. |
+
+The source tree is free to change within these boundaries. Current file-level
+navigation is an execution aid, not an additional ownership or compatibility
+contract.
 
 ## 3. Data flow and execution paths
 
 ### 3.1 One-shot parse and document path
 
-`frontend::parse` validates the request, checks frontend support before lexing,
-tokenizes losslessly and selects a `ParsePlan`. For clean whole-document work,
-`document::try_fast_document` may run an optional frontend document hook on a
-cloned speculative budget; unsupported/dirty/ambiguous/partial/mismatched
-results discard it and leave the caller budget untouched. The module driver
-owns top-item flags, fallback accounting and per-item parsing.
+The engine validates a parse request and frontend capability before processing
+source. Lexical analysis, recognition, recovery, projection and requested output
+construction are coordinated under one declared budget. Frontends own language
+mapping and syntax policy; shared engine machinery owns common orchestration,
+accounting and fallback contracts. Speculative or unsupported paths must leave
+caller-visible state and budgets consistent with the request contract.
 
-The generated document protocol lives in `document/generated.rs`: a frontend
-supplies terminal mapping, structure cuts and projection rewrite hooks; shared
-code owns clean/recovered/prefix decisions, width/diagnostic accounting, resume
-validation and fallback. On an unrecoverable program error a validated
-completed top-level prefix may be salvaged and the suffix resumed through the
-canonical item path; ambiguous/invalid/session cases stay canonical.
+### 3.2 Parser semantics and execution strategy
 
-### 3.2 Canonical semantics and derived acceleration
-
-Correctness truth is the scalar LR/GLR reference runtime and canonical CoreTree
-semantic construction path: scalar stateful reference (with resume), explicit
-stack strategies, conflict-triggered bounded GLR, deterministic error
-accounting, semantic input preparation, in-place transparent reduction
-specialization, bounded transparent-tail recipe cache, recovery/prefix salvage
-and checkpoint snapshot/resume. Compact/fused tables and recognition kernels
-are derived accelerations; fused tables carry the source `ParseTable` digest
-and fall back to the reference on mismatch or error/conflict/unsupported cells.
-`grammar::runtime` exposes canonical types; non-canonical compact/kernel/contract
-and E1/closure helpers are only through the hidden `grammar::research` facade.
-`grammar::semantics::SemanticTree` / `parse_semantic*` are a qualification spike,
-not used by built-in frontends.
+Owner-approved directions ARCH-02 and ARCH-11 allow empirical competition
+among parser algorithms and execution strategies. No particular LR/GLR runtime,
+table layout, reducer, cache or acceleration is the protected correctness
+truth. The observable parse contract is authoritative: alternative strategies
+must preserve accepted syntax, losslessness, diagnostics, status, coverage and
+logical accounting, and must fall back explicitly when they cannot establish
+those results. Derived accelerations preserve equivalence with their applicable
+reference. Acceleration artifacts are checked against their applicable
+reference/schema identity and rejected or fall back when incompatible. Replacing
+an applicable correctness reference requires evidence supporting the new basis.
+`grammar::research` remains hidden/non-canonical; the
+`SemanticTree`/`parse_semantic*` spike remains qualification-only and is not a
+built-in frontend surface.
 
 ### 3.3 Incremental path
 
-`IncrementalSession` validates edits against source/revision, updates the source
-snapshot, relexes locally where convergence is proven and reparses only
-certified changed regions/items. `ReuseCandidate`/`ReuseDescriptor` and
-`session/reuse_collector.rs` capture structural/state evidence; reuse requires
-matching lexical/parser context and clean boundaries, otherwise widen or fall
-back to fresh parsing. Incremental results must match fresh parsing
-structurally, diagnostically and in status. Frontends declare synthetic layout
-tokens valid at module/item boundaries (for example Python `INDENT`/`DEDENT`)
-and reject reuse when the following boundary is such a layout token, so
-trailing layout/trivia ownership matches fresh item parsing. Python reuse
-boundary checks also reject line-leading punctuation other than decorators,
-which may continue/repair a malformed preceding statement. Recovered/error tree
-nodes are never partially salvaged into reuse candidates (their diagnostics are
-not encoded in clean descendants); while the previous session state is not
-`Complete` or contains diagnostics/recovered/partial flags, non-trivial edits
-use a conservative fresh parse of the lexed token stream, report an explicit
-fallback reason, and resume local reuse once the document is clean. Checkpoints live in `grammar/semantics/coretree_checkpoint*`;
-retained-byte accounting counts shared nodes once across session checkpoints
-with one reusable traversal scratch bounded by retention limits. Incremental
-lexing reserves bounded edit-derived headroom and projection collapse
-precomputes synthetic-span output length. Current optimizations include
-prefix-preserving in-place lex for eligible JS/TS appends/unchanged-suffix edits
-and direct immutable-tree reuse for document-invariant trivia/literal edits
-(JS/TS); all other cases use the general incremental/fresh path. For small
-clean documents with fewer than `CHECKPOINT_STRIDE` tokens (no interior sparse
-checkpoint), tail convergence at an old token boundary is validated by replaying
-the old lexer from token 0 for at most one stride and comparing the
-reconstructed normalized state/horizon; checkpoint layout stays sparse and the
-larger-document in-place prefix path is unchanged.
+An edit is validated against the session source and revision. The session may
+reuse lexical or structural work only when it can establish compatible state,
+boundaries and source mapping; otherwise it widens the reparsed region or falls
+back to a canonical parse. Recovered state does not categorically prohibit
+reuse: localized reconstruction is permitted when the changed region and all
+carried diagnostics and structure can be attributed safely. Reuse must preserve
+the same observable result as a fresh parse, including tree structure, token
+inventory, diagnostics and status. Fallback reasons and work accounting remain
+observable. The binding correctness and accounting requirements are in
+[C6](#c6-incremental-parsing); algorithm and cache choices remain implementation
+details unless separately approved as an architecture contract.
 
 ### 3.4 Recovery, projection and mixed regions
 
-Recovery is bounded, progress-guaranteed and schema-driven through sync sets;
-invalid input yields lossless covered `ERROR`/`MISSING` structure, diagnostics
-and `Recovered`/`Partial` status, and later declarations remain reachable.
+Recovery is bounded and progress-guaranteed. Invalid input retains covered
+source, emits diagnostics and `Recovered`/`Partial` status, and preserves later
+declaration reachability where synchronization permits. Unsupported or opaque
+regions remain explicit coverage uncertainty.
 
-Projection (`Surface`, `Outline`) removes selected spans/bodies while preserving
-lossless coverage and schema-valid structure. Language scanners compute cuts
-once; layout/projection hooks own language-specific cut/rewrite decisions and
-zero-width token boundaries; `projection.rs` performs shared collapse/pruned
-rewrite. Clean projected parses use borrowed prepared views; fallback/sessions
-use validated item paths. Nested JS template and Python f-string interpolation
-emit segments and non-restartable inner contexts preserving outer checkpoints.
+Projection and included-range processing preserve source-coordinate and schema
+contracts. Mixed-language processing identifies regions, routes supported
+embedded languages and maps diagnostics/queries back to source coordinates.
+Spans crossing a mapping boundary are explicitly unmappable; unsupported
+regions are never silently presented as parsed source.
 
-`engine::mixed` extracts component regions, routes embedded JS/TS parsing,
-maps embedded spans to original source and routes queries. Vue/Svelte template
-markup is parsed into structured component elements by the shared component
-parser; CSS-family style regions parse into structured rules/selectors/declarations
-(basic recovery; unsupported dialects stay explicit), and embedded JS/TS/TSX
-regions route through their frontends without a silent full-language claim. Source-map mapping only maps
-spans contained in one segment.
+## 4. Dependency boundaries
 
-## 4. Dependency boundaries and enforced guardrails
-
-Enforced by `tests/architecture_rules.rs` and `tools/check.sh`:
-
-- No `unsafe` in library source.
-- Production `.rs` files ≤800 lines; >600 lines require explicit reviewed
-  allowlist entry; only `@generated src/engine/grammar/generated_tables.rs` is
-  exempt from the hard limit (and must retain its provenance header).
-- `src/engine/**` must not import legacy `analysis`, `frontends`, `component`,
-  `lexer` or `outline`, and must not depend on `application`.
-- Frontends must not import `analysis` or `component` (legacy frontends);
-  `src/outline.rs` is a leaf.
-- `src/application/**` may compose engine, legacy outline and (under
-  `analysis`) existing JS/TS analysis; it introduces no second parser/resolver.
-- Generated tables are produced by `grammar_codegen`; never hand-edited.
-- Package list excludes `.cache/` and stale `frontends/**` paths.
+The engine is independent of the application layer and legacy frontends. Engine
+code must not import `application`, `analysis`, legacy `frontends`,
+`component`, `lexer` or `outline`. Legacy frontends must not import `analysis`
+or `component`; `src/outline.rs` remains a leaf. The application layer may
+compose the engine, legacy outline and optional JS/TS analysis, but must not
+introduce a second parser or resolver. Generated tables are outputs of
+`grammar_codegen` and are never hand-edited. These are architecture
+requirements; execution and automated-enforcement coverage are owned by
+[AGENTS.md](AGENTS.md).
 
 Ownership direction: canonical core owns immutable trees, schemas, requests,
 budgets, source maps and execution contracts; frontends supply language mapping
@@ -331,10 +275,11 @@ contracts below and in tests are their current enforcement points.
   is separate from content fingerprints (`SourceId`/hash is not proof of source
   equality for reuse).
 - Observed source revision and successful analysis revision are separate
-  identities where a runtime/workflow observes source that failed analysis
-  (budget/cancellation/rejection). Transactional APIs retain rollback semantics;
-  source-integrity tracking must survive parser-cache eviction and analysis
-  failure (ARCH-13).
+  identities where a runtime/workflow accepts a source attempt for observation
+  but analysis does not commit. Invalid/stale preconditions and cancellation
+  rejected before source observation do not create a new observed revision.
+  Transactional APIs retain rollback semantics; source-integrity evidence must
+  survive parser-cache eviction and analysis failure (ARCH-13).
 
 ### C2. Lexical contract
 
@@ -342,39 +287,15 @@ contracts below and in tests are their current enforcement points.
   error/gap under the declared included-source contract; trivia ownership is
   deterministic.
 - Incremental lexing must converge to the same token/state/document as a fresh
-  lex; ambiguous/unsupported scan state widens or falls back. Prefix-preserving
-  same-length edits must check the suffix invariant in O(1) and abort as soon
-  as emitted tokens diverge from the old sequence, never rescanning suffixes
-  per token.
-- Lexical checkpoints are **sparse** entries `{ token_index: u32, horizon: u32,
-  state_id: u16, diagnostic_marker: u16 }` persisted at token 0, every 16th
-  token boundary and EOF, plus edit convergence/restart boundaries; byte
-  offsets derive from lossless token starts (EOF boundary = source/token end)
-  via checked `LexDocument::checkpoint_byte_offset(token_index)` (`None` for
-  out-of-range boundaries) with no parallel offset vector. `LexCheckpoint`
-  remains 8 bytes; `CheckpointEntry` stores the token index. Restart scans use
-  `checkpoint_at_token`/`checkpoint_at_or_before_token`; bounded relex work
-  from the nearest sparse checkpoint (at most the stride plus lookahead)
-  replaces per-token checkpoint state. Checked index/id/marker conversion
-  overflows fall back to checkpoint-free documents (fresh lex) rather than
-  silently truncating. Normalized state bytes live once in a refcounted
-  interned state table and `LexDocument::state_bytes(entry_index)` resolves
-  them; incremental splice/prefix paths preserve sparse ordering, token-0 and
-  EOF entries and refcounted state release. Restart states use bounded
-  variable-length encoding; decoders reject truncated/overflowing/invalid
-  states and never trust persisted bytes. Small clean documents without an
-  interior stride checkpoint may reconstruct an old token-boundary state by
-  replaying at most one stride from token 0 to validate tail convergence; this
-  does not add persisted checkpoints or relax state/horizon comparison.
-- Lexical lookahead that fails and backtracks to a shorter token (for example
-  JavaScript regex-start `/` falling back to division, or `<` falling back from
-  a failed JSX element scan) records the examined horizon in scanner
-  state/checkpoints; edits inside that range invalidate prefix reuse rather than
-  freezing the stale shorter token. Lookahead horizon is encoded only when
-  active, preserving compact common-state size.
-- Outline/facts paths must not require whole-source hashing, a token vector or
-  a tree; event/sink contracts require balanced open/close, valid field IDs,
-  source-ordered monotonic spans and determinism.
+  lex. If scanner state or convergence cannot be proven, widen the relex region
+  or fall back. The checkpoint and state representation are implementation
+  choices.
+- When lookahead examines source and later backs up to a shorter token, edits
+  overlapping that examined input must invalidate or revalidate the token; stale
+  lookahead cannot be reused as if it were independent of the edit.
+- Outline/facts APIs need not materialize a full syntax tree. Event/sink
+  contracts require balanced open/close, valid field IDs, source-ordered
+  monotonic spans and deterministic output.
 
 ### C3. Language specification, schema, grammar, projections and policy
 
@@ -386,27 +307,27 @@ contracts below and in tests are their current enforcement points.
   requested outputs, recognition depth/included regions, representation/
   retention, recovery policy, resource limits and optional prior snapshot+edits.
   The planner validates support, expands recognition dependencies and reports
-  unsupported/capabilities explicitly; legacy `parse_outline` does not pay for a
-  heap-heavy general planner.
+  unsupported/capabilities explicitly; the legacy outline surface remains a
+  separate API rather than an implicit overload of the general request model.
 - Grammar/package manifests own schema extensions, terminal bindings/fallbacks,
   recovery policy, flattened wrappers, package identity and optional
   parser-state automatic-semicolon policy. Validation rejects unbound syntax
   token kinds unless fallback binds them, and rejects malformed ASI metadata.
-- Generated artifacts (`GeneratedArtifacts`) assemble immutable table/binding/
-  spec/recovery bundles once and validate binding/schema/recovery invariants;
-  debug/external traversal validates tree invariants while release built-ins may
-  rely on constructor invariants.
+- Generated grammar/package artifacts validate binding, schema and recovery
+  invariants before use. External metadata and untrusted tree boundaries are
+  validated; implementation and artifact assembly may evolve while preserving
+  those checks.
 
 ### C4. Parser execution, events, ambiguity and accounting
 
-- Canonical reference LR/GLR is the semantic truth; optimizations preserve
-  observable semantics and logical accounting. `grammar::research` variants are
-  hidden/non-canonical.
+- Observable parse semantics and logical accounting are the contract across
+  parser algorithms and execution strategies. Hidden research variants remain
+  non-canonical until owner-approved and qualified.
 - Parser output statuses `Complete`, `Recovered`, `Partial`, `Cancelled`,
   `Unsupported`, `ResourceExceeded` are distinct; resource/ambiguity/recovery
   failures never masquerade as `Complete`.
 - `ParseBudget`/`ParseLimits` bound tokens, nodes, parser steps, stack/depth,
-  GLR branches, diagnostics, speculative work, recovery attempts and related
+  branching/speculative work, diagnostics, recovery attempts and related
   work. Exhaustion returns explicit status/diagnostic, never silent truncation;
   zero-width insertions are guarded against repeating at the same state/position.
   Physical/virtual multi-range dispatch shares remaining additive request limits
@@ -423,57 +344,41 @@ contracts below and in tests are their current enforcement points.
 
 ### C5. Persistent lossless syntax tree
 
-- The universal lossless representation is for full-syntax results; it is not
-  mandatory for outline/facts/selective requests. `GreenNode` is immutable,
-  parent-free, position-free width-based storage with kind, flags, children and
-  compact field map; leaves are tokens/trivia/error/missing. A snapshot binds a
-  tree to its exact source revision.
-- Single-token leaf nodes may be structurally shared within one parse via a
-  bounded parse-scoped `LeafCache` keyed by node/token kind/width/flags;
-  sharing changes allocation identity only (never spans/source ownership), is
-  dropped with the parse budget/request, and reports `reused_leaves` in work
-  counters. Speculative budget clones start with an empty cache.
+- Full-syntax results provide a lossless syntax representation bound to their
+  exact source revision. Outline/facts/selective requests are not required to
+  materialize that representation.
 - Invariants: non-missing leaves plus explicit gaps/error spans reproduce the
   declared included source byte-for-byte; every byte belongs to one leaf/error/
-  gap; sibling extents are ordered/non-overlapping; parent width equals sum of
-  child widths; missing tokens are zero-width and distinguished; full supported
-  parses have no unexplained opaque regions; opaque regions carry explicit
-  flag/span/reason/deferred descriptor; partial syntax never masquerades as
-  complete.
-- Node identity is revision-relative, not occurrence identity; do not redefine
-  legacy positional `ScopeId`/declaration identities as stable syntax IDs.
-- Representation layout is intentionally not frozen: immutable nodes and
-  packed/arena variants must preserve traversal, reclamation, edit retention,
-  deep trees and declared physical-to-live memory bounds; stale adjusted-width
-  trees are never exposed. Cursors compute offsets/parent/fields lazily; typed
-  views wrap cursors; queries are read-only, deterministic, bounded and expose
-  missing/error/opaque nodes.
+  gap; sibling extents are ordered/non-overlapping; parent width equals the sum
+  of child widths; missing tokens are zero-width and distinguished; opaque
+  regions carry explicit flag/span/reason/deferred descriptor; partial syntax
+  never masquerades as complete.
+- Node identity is revision-relative, not occurrence identity; legacy
+  positional `ScopeId`/declaration identities are not stable syntax IDs.
+- Storage representation may evolve if traversal, source binding, reclamation,
+  edit retention, deep-tree safety and declared physical-to-live memory bounds
+  remain valid. Stale adjusted-width trees are never exposed. Queries remain
+  read-only, deterministic, bounded and able to expose missing/error/opaque
+  structure.
 
 ### C6. Incremental parsing
 
-- Policy is conservative validated regional reparsing, not arbitrary subtree
-  reuse. Surface edit validation, lexical damage expansion (token adjacency,
-  line-break/ASI, scanner/regex/JSX/template/indentation/preprocessor/embedded
-  boundaries), trusted restart checkpoints (full lexical+parser state), relex
-  until convergence, smallest certified reparse unit, verified exit conditions
-  and path-copy sharing of unchanged compatible subtrees; widen/full-parse on
-  uncertainty.
-- Reuse safety must not rely only on unchanged bytes/hash/top state/FOLLOW
-  sets. A reuse descriptor records language/grammar/dialect/execution-policy
-  version, old/new interval, full entry parser continuation, lexical mode and
-  scanner state, included-range/embedding context, examined lookahead/dependencies,
-  exit state/accepted nonterminal, boundary fragility and error/ambiguity/recovery
-  flags; all relevant dependencies must match.
-- Incremental results must equal fresh full parse under defined equivalence
-  (lossless yield, kinds/fields/spans, trivia/missing/error structure,
-  diagnostics modulo documented ordering/ID normalization, requested
-  projections); zero unexplained mismatches. Syntax equivalence does not imply
-  semantic/CFG incremental correctness; whole-file semantic recomputation is
-  valid until a separate equivalence gate exists.
-- Included-range edits are validated; old trees remain valid; sessions are
-  single-writer per revision; no hidden global caches; old generations retained
-  only by explicit snapshots and included in memory accounting. Fallback rates/
-  causes and long-history retained/physical/dead memory must be reported.
+- An edit is validated against its source revision. Reuse is allowed only when
+  the implementation can prove that relevant source, lexical/parser state,
+  included ranges, embedding context, examined lookahead and recovery/boundary
+  dependencies remain compatible. Widen or fully reparse when proof is
+  incomplete; no particular reuse descriptor, checkpoint, cache or reparse-unit
+  representation is required.
+- Incremental results must equal a fresh parse for the requested contract:
+  lossless yield, kinds/fields/spans, trivia/missing/error structure,
+  diagnostics under documented normalization, requested projections, status
+  and coverage. Syntax equivalence does not imply semantic/CFG incremental
+  correctness; whole-file semantic recomputation is valid until separately
+  proven.
+- Included-range edits are validated and old snapshots remain valid. Sessions
+  are single-writer per revision; any shared state has explicit ownership,
+  invalidation and retention semantics. Reuse/fallback and retained/physical
+  memory costs remain observable.
 
 ### C7. Error recovery, diagnostics and partial results
 
@@ -490,156 +395,74 @@ contracts below and in tests are their current enforcement points.
 - Budgets/limits are explicit and configurable in API types (`ParseLimits`,
   `RuntimeLimits`, `IndexLimits`, `RelationshipLimits`, `CheckLimits`); limit
   hits are observable, not silent.
-- Retained logical accounting is not physical RSS; measurements must state the
-  metric and process boundary. Immutable artifacts are shared process-wide;
-  snapshots/caches are bounded by revision/reuse/retention contracts.
-- `IncrementalSession::memory_stats` reports a deterministic logical breakdown
-  (source, unique tree nodes/tokens/retained tree bytes, lex token capacity,
-  sparse checkpoint entries, interned state table and estimated total);
-  `DiagnosticSession::memory_stats` additionally reports item-range capacity and
-  zero tree bytes for summary mode while keeping the same lex/source fields.
-  `RuntimeStats` and Pi helper `stats` aggregate the open-document tree/lex estimates. These estimates
-  guide bounded comparisons and diagnostics but remain distinct from measured
-  RSS/physical reclamation. Full lexical-document construction trims geometric
-  Vec spare capacity once (`tokens`, `diagnostics`, `checkpoints`, `states`) so
-  retained session storage tracks counts without extra doubling slack.
-- Feature defaults are stable; default `outline` has no Serde; `application`
-  must not pull Pi/extension code into the library; generated/research code is
-  gated. Library source has no `unsafe` and no non-local/uncontrolled hidden
-  state.
+- Logical accounting is distinct from physical RSS/reclamation. Resource claims
+  identify the metric and process boundary; snapshot/cache retention respects
+  the applicable bounds. Accounting representation may evolve while preserving
+  observable limits and truthful measurement.
+- Default `outline` remains Serde-free; `application` does not pull Pi or
+  extension code into the library; generated/research code remains gated.
+  Library source remains free of `unsafe` and uncontrolled hidden state.
 
 ### C9. Public compatibility contracts
 
-- Existing `outline` and `analysis` public surfaces stay source-compatible until
-  an explicit versioned migration is approved; new core APIs are separate and
-  never lossy overloads of legacy types.
-- Legacy adapters preserve exact outputs/status vocabulary; new statuses live in
-  new API. `src/outline.rs` remains a leaf value module.
-- Grammar/runtime research and qualification spikes are not supported public
-  integration surfaces.
+- Existing legacy `outline` and `analysis` public surfaces remain
+  source-compatible until an explicit versioned migration is approved. Legacy
+  adapters preserve their established outputs and status contracts; new Core
+  statuses remain in the Core API.
+- Legacy surfaces remain distinct from Core APIs; new Core APIs are not lossy
+  overloads of legacy types. Core 0.1 carries no blanket public API
+  backward-compatibility commitment.
+- `src/outline.rs` remains a leaf value module. Grammar/runtime research and
+  qualification spikes are not supported public integration surfaces unless
+  explicitly promoted by owner direction.
 
-### C10. Frontend packages and multi-agent ownership
+### C10. Frontend packages and ownership
 
-- In-tree grammars/manifests are the authoritative language-package source;
-  adding a language must reuse shared orchestration rather than fork generic
-  core. Generated frontends share token mapping, document protocol, recovery,
-  projection, checkpoint and session paths. Shared schema-driven declaration
-  lowering (`shared/decl_lowering.rs`) extracts names only from schema `name`
-  field nodes, derives signatures/ranges/parents and refuses to descend into
-  function bodies; language modules supply only classification (Go/Rust).
-  C/C++/Java/C# use language-owned lowering over their token-header subset
-  grammars with shared `shared/decl_tokens.rs` helpers (validated across the
-  four declaration-header grammar families), widening ranges over same-line
-  modifier trivia and preserving template/annotation boundaries without forcing
-  a uniform grammar representation. Language-owned lowering may emit member
-  facts from flattened bodies in source order (Rust struct fields/enum variants
-  and named variant fields; C/C++/Java/C# enum constants; Java/C# record
-  components) and finalize cross-item fact ownership over the flattened fact
-  list (Go receiver methods link to declared receiver types; Rust `impl`
-  methods link to their declared target type; C# file-scoped namespace members
-  attach to the namespace module) without moving language policy into
-  application layers. Java enum grammar separates constants from a trailing
-  member list; Python lowering promotes direct module/class assignments to
-  value facts while keeping function locals as L3 bindings. Vue/Svelte document
-  lowering delegates embedded `<script>` regions to the existing JS/TS Core
-  frontends and remaps spans into document coordinates.
-  `javascript-generated`/`python-generated`
-  remain opt-in grammar-dev alternatives (no runtime selection and no
-  declaration-lowering parity investment in Wave 1). The Go generated grammar
-  exposes declaration names as identifier field nodes and uses a
-  frontend-owned deterministic ambiguity resolver for `(*T)(args)`
-  conversion/call syntax.
-- Two real independent frontend pilots and conformance/oracle harnesses exist;
-  multi-agent package isolation and a public plugin ABI are not implemented and
-  must not be claimed. Frontend onboarding evidence cannot rely on toy adapters.
+- Language frontends own syntax, schema-role and declaration/fact policy.
+  Shared engine machinery owns common orchestration and may not invent
+  language-specific syntax or semantic meanings. Application/integration layers
+  consume declared frontend capabilities and do not maintain copied keyword or
+  syntax-policy lists or a competing parser/resolver.
+- Shared machinery is preferred where semantics align, but language-owned
+  representations and specialization remain valid when evidence supports them;
+  do not force a uniform grammar or fact representation.
+- Grammar packages are bounded data inputs under the opt-in grammar tooling.
+  This does not establish an arbitrary native-code plugin ABI, automatic
+  downloads or isolation guarantee.
 
 ### C11. Selective parsing, requests, projections and facts
 
 Distinguish four operations: (1) **included ranges** define parsed source
-regions; (2) **recognition selection** avoids grammar work (certified
-projection/cuts); (3) **materialization selection** avoids constructing rows;
-(4) **query selection** filters an already-built representation and is not
-selective parsing. Report recognition/materialization/retention selectivity
-independently and do not claim selective parsing from materialization/query
-reductions alone.
+regions; (2) **recognition selection** avoids grammar work; (3) **materialization
+selection** avoids constructing representations; (4) **query selection** filters
+an already-built representation and is not selective parsing. Report
+recognition/materialization/retention selectivity independently and do not claim
+selective parsing from materialization/query reductions alone.
 
-Implemented status: `ParsePlan` supports `FullSyntax`, `Surface`, `Outline`;
-included ranges are validated with explicit unsupported handling; `engine::mixed`
-provides regions/embedded parse/source maps/routed queries; Vue/Svelte
-template markup is structured component markup (not an opaque region), and
-CSS-family style bodies parse into structured style nodes while unsupported
-dialects remain explicit descriptors.
-`DiagnosticSession` separates full-syntax
-diagnostic recognition from persistent tree materialization: for clean
-whole-document `FullSyntax` inputs it retains lossless lex checkpoints plus
-top-level item token ranges, incrementally reuses unaffected item ranges on
-edits, and returns status/diagnostics/work without retaining a `CoreTree`.
-Opaque-region possibility is a frontend-owned contract; frontends whose
-full-syntax parser can only expose opaque regions through opaque lexer tokens
-(template/JSX) certify absence from the item token range, letting the summary
-path skip the full-tree opaque walk while preserving diagnostics and explicit
-opaque fallback, and summary item parsing reuses the scoped event-buffer pool.
-`Frontend::parse_top_item_summary` defaults to `parse_top_item`; the procedural
-JS summary path keeps leaf-ordered trivia tokens, declaration-relevant
-expression nodes (arrow/function/class expressions and destructuring patterns)
-and top-level expression statements intact while omitting child storage from
-other multi-child direct expression nodes, so diagnostics, item ranges and
-Core-tree declaration lowering remain exact with less transient tree memory.
-The summary event-tree builder additionally collapses function/method body
-`statement_block` subtrees: the body node keeps its kind/width/token-count/
-flags for declaration spans, while descendant event nodes/tokens are dropped
-and nested collapsed frames allocate no GreenNodes. JS/TS both use summary body
-subtree collapse; TypeScript keeps full direct-node child storage because
-type-annotation lowering reads those children. JS/TS summary parsing also runs
-function/method bodies in a validation-only discard mode: the same statement/
-expression grammar and diagnostics execute with event emission suppressed and
-direct expression-node construction returning discard placeholders instead of
-GreenNode/Arc allocations, then emits one collapsed `SyntaxEvent::CollapsedNode`
-with the body's width/token count; malformed bodies still report the same
-diagnostics and fall back to full parsing while clean body facts keep the same
-spans.
-Recovered/diagnostic/opaque/request-unsupported documents fall back to full
-`IncrementalSession`; `DiagnosticSession::query` materializes a temporary full
-session from committed source and releases it after the query. Declaration
-facts captured by a collecting summary are exposed verbatim via
-`declaration_facts_snapshot` (and the compatibility `take_declaration_facts`
-still consumes them); runtime artifact lowering snapshots facts so summary
-edits retain them incrementally: prefix facts are reused, changed middle items
-are lowered during the existing incremental reparse, and suffix facts are
-shifted only when all spans are provably after the edit; otherwise facts are
-invalidated conservatively. Failed/cancelled/resource-exhausted summary edits
-preserve committed source/revision/diagnostics. Active Pi-helper document
-updates now derive their outline/relationship artifact from the runtime's
-Core-cached/lowered artifact before falling back to legacy parsing, reusing
-the same summary fact pipeline rather than reparsing the edited source with
-legacy outline scanners.
-`ApplicationRuntime::diagnostics_only` selects this storage mode; structural
-query/fallback behavior remains explicit. The full future request/facts taxonomy
-remains roadmap/research. Partial syntax never masquerades as full; capability
-manifests list unsupported/dialect constructs; structural oracles do not claim
-semantic/CFG correctness.
+Requests validate language, entry point, outputs, included regions, plan,
+retention, recovery and resource limits. Unsupported capability, partial status
+and opaque coverage remain explicit. A diagnostic-oriented API may omit
+persistent tree retention, but snapshots, facts and any temporary query path
+remain tied to the committed source revision and the same observable parse
+contract. Language-owned facts are produced by frontends; application code does
+not duplicate syntax policy.
 
 ### C12. Automated verification contract
 
-Every change must pass formatting, architecture rules, Clippy `-D warnings` in
-all real feature combinations, unit/contract tests, grammar/schema validation and
-freshness, package/dependency audit and language conformance where affected.
-Baseline reproducibility requires frozen corpora/manifests/digests/oracles/
-toolchains; unconfigured/ignored tests are reported skipped, never counted
-successful; no private path dependency. Lossless/incremental/recovery/invariant/
-property/fuzz gates require zero unexplained mismatches, deterministic seeds and
-adversarial complexity checks. Contract migrations require legacy parity + oracle
-+ separate workload scorecards with controlled host state and paired measurement;
-no best-pass-only claims. Discovery and status statements distinguish verified
-from unverified claims/non-claims.
+Architecture invariants require regression evidence at the boundaries they
+protect. Verification reports identify source, feature profile, tests actually
+run and any skipped or unmeasured dimensions; an unselected test or an
+improvement alone is not evidence of a gate result. Exact commands, gate
+process, qualification independence and enforcement coverage are owned by
+[AGENTS.md](AGENTS.md) and the qualification records.
 
 ### C13–C15. Shared execution state, bindings and reuse identity
 
-- `grammar-dev` shared logical execution state/exactness harness and
-  `GrammarSchemaBinding` parity split remain qualification infrastructure; the
-  packed action table is an experimental internal representation, not a frozen
-  contract. Observable semantics and logical accounting are preserved across
-  optimization levels; digest compatibility and round-trip tests stay valid.
+- Grammar execution parity and exactness checks remain qualification
+  infrastructure under `grammar-dev`, not a default production surface.
+  Algorithm-specific tables, binding structures and packed representations are
+  not frozen architecture contracts; observable semantics and logical
+  accounting remain invariant across implementation strategies.
 - `SemanticTree`/F3 spike APIs remain qualification-only; representation changes
   require identity separation, source-revision validation, reusable evidence
   outside syntax-node layout and full-reparse equivalence.
@@ -667,416 +490,89 @@ match kind/text/predicates).
 ### C17. Package-declared automatic semicolon insertion (ASI)
 
 Generated packages may bind a terminator terminal and restricted/forbidden/
-non-terminating line boundaries. Immutable validated metadata drives insertion:
-restricted-after/before inserts zero-width synthetic terminator only when the
-current LR state has a non-error action; forbidden rejects raw action and enters
-bounded recovery (never bypassed by fused dispatch); otherwise insert only when
-raw lookahead has no action, terminator does, and position is line break/`}`/EOF;
-`non_terminating_after` suppresses fallback when raw token cannot continue;
-accepted raw token never triggers redundant insertion; explicit terminators
-never trigger. Synthetic terminators consume no source bytes, trivia stays with
-the next raw token, losslessness/byte ranges hold, checkpoints include previous
-shifted terminal and pending/attempted state, resumed parses equal fresh.
+non-terminating line boundaries. Validated metadata defines insertion and
+recovery behavior: restricted boundaries permit a zero-width terminator only
+when the parser can accept it; forbidden boundaries reject continuation and
+enter bounded recovery; default insertion applies at a line break, `}` or EOF
+only when the raw token cannot continue and the terminator can. A declared
+`non_terminating_after` boundary suppresses fallback when the raw token cannot
+continue. Accepted raw tokens and explicit terminators are not followed by a
+redundant insertion. Synthetic terminators consume no source bytes, trivia
+ownership stays deterministic, losslessness/byte ranges hold, and resumed
+parses equal fresh parses.
 Manifest validation rejects undeclared terminals, boundary metadata without a
 terminator, self-restrictions, duplicates and overlapping restricted/forbidden/
-non-terminating entries. JS uses this for its bounded subset; not complete
-ECMAScript ASI.
+non-terminating entries. Language-specific application and coverage are tracked
+in the [parser and grammar plan](docs/plans/parser-and-grammar.md).
 
 ### C18. Application runtime and workspace intelligence
 
 `application` is opt-in and implies `outline`; `application-serde` adds
-serialization and must not introduce Serde into default. The layer composes
-existing frontends/sessions/outline/JS-analysis and must not create a competing
-parser/resolver.
+serialization without introducing Serde into the default profile. The layer
+composes existing engine/frontends and does not create a competing
+parser/resolver or pull Pi integration code into the library.
 
-`ApplicationRuntime` owns document ids, monotonic per-document revisions, parser
-sessions and live-source accounting. Every edit/replace/query/close names the
-current revision; stale requests fail before mutating source/revision; rejected
-edits/replacements leave content/revision unchanged; successful ones advance
-once, including explicit rollback/preservation on budget exhaustion and
-cancellation (T5/T6, ARCH-13). Returned `ApplicationSnapshot` is detached DTO (no tree/session/source
-ownership). Close releases accounting/session. Default caps: 8 open documents,
-4 MiB live source, 1 MiB per source plus core parse limits. Default incremental
-Core backend: JS/TS/Python. With `grammar-dev` built, all 11 languages route to
-their Core frontend (including C/C++/Java/C#/Vue/Svelte) and lower declaration
-facts from the clean Core tree; without `grammar-dev`, the other eight
-languages remain legacy outline (`OutlineOnly`), never synthetic `Complete`.
-Vue/Svelte Core declaration facts delegate embedded script regions to JS/TS
-lowering and remap spans to document coordinates (script payloads are parsed
-for lowering, a documented consolidation candidate with mixed-region parse
-reuse). `ApplicationRuntime::new` retains
-full Core trees for query/evidence; `ApplicationRuntime::diagnostics_only`
-uses `DiagnosticSession` summary state/fallback for clean documents while
-preserving same status/diagnostics/declarations and lazy query materialization;
-the Pi helper uses the diagnostics-only runtime mode so active clean documents
-do not retain full syntax trees solely for helper diagnostics. Outline/workspace declarations are
-`Candidate`; query captures are `ConfirmedSyntax` only for `Complete` parse,
-exact current revision and supported syntax; recovered/partial/resource-exceeded/
-unsupported/opaque coverage stays uncertain. No syntax fact claims type/module/
-compiler semantics; optional JS/TS analysis adapter returns existing analysis
-result without upgrading `Syntactic`/`Unresolved` references or inventing
-undefined-variable diagnostics.
+`ApplicationRuntime` owns document IDs, revisions and transactional publication.
+`open` creates a document without an expected revision; `snapshot` reads the
+current snapshot without one; edits, declarations, queries and close use the
+expected current revision. Rejected/stale operations do not mutate committed
+source/revision; a successful committed edit advances once. Observed source and
+successful analysis revisions remain distinct when source has been observed but
+analysis did not commit. A cancellation rejected before source observation does
+not create an observed revision. Snapshots are detached; results must identify
+the revision and coverage they describe.
 
-Core/application/helper source ownership can share one immutable `Arc<str>`:
-`IncrementalSession::open_shared` and `DiagnosticSession::open_shared` retain
-the caller's allocation, `ApplicationRuntime::open_shared`/
-`open_with_bound_outline_shared` and `ApplicationRuntime::source` expose the
-same allocation, and helper document state uses the runtime-owned source Arc
-after edits instead of duplicating persistent source bytes. Edit paths can also
-adopt a caller-owned replacement source (`IncrementalSession`/
-`DiagnosticSession::apply_edit_with_source*`, `ApplicationRuntime::
-apply_edit_with_source_shared`), accepting it only after allocation-free proof
-that it equals the edit applied to the committed source (`Edit::matches_result`;
-mismatch is `SourceError::SourceMismatch`); otherwise edits materialize their
-own source. Outline-only and bound Core parsed artifacts are shared as immutable
-`Arc<ParseResult>` between runtime and helper
-(`open_with_bound_parsed_shared`/`apply_edit_with_parsed_shared`); Core
-backends cache the caller-bound/shared artifact (including replacement edit
-artifacts) in their declaration cache and expose it through
-`cached_outline_artifact`, so `ApplicationRuntime::declarations` and helper
-declaration/relationship consumers reuse one artifact without reparsing or
-deep-cloning, and helper document state no longer owns a duplicate parsed
-pointer. When a retained Core session has no bound artifact, declarations lower
-frontend-owned facts directly from its already-materialized `CoreTree`
-(`declaration_facts_from_tree`/`IncrementalSession::declaration_facts`) into the
-same shared artifact cache; only dirty/opaque trees or items without lowering
-fall back to legacy `parse_outline`. Declaration-only workspace/relationship
-indexing still uses the lightweight legacy outline scanner for sources not
-already open in Core, because full or selective Core summary parsing costs
-several times more for declaration extraction alone.
-Source-integrity verification/tracking is independent of parser-cache eviction:
-evicting a cached analysis session must not be reported or used as evidence that
-the source changed. Observed-source identity can be revalidated from source
-while successful-analysis/derived-intelligence revisions remain separately
-reported (ARCH-13). `ApplicationSnapshot` exposes `revision`/`source_bytes`
-(latest committed) and `observed_revision`/`observed_source_bytes`/
-`observed_is_current` (latest source attempt, including failed/cancelled
-analysis); helper compact snapshots include the same fields.
+`SourceBoundOutline` binds a language and source identity, not a runtime
+revision. It checks those identity fields before publication but cannot prove
+that a supplied `ParseResult` was produced from the source; that correspondence
+remains a trusted-caller precondition. Runtime revision validation is separate.
+A source identity hash is integrity evidence, not adversarial equality proof.
 
-Application outline fast paths may reuse spans only with frontend/language-owned
-certification; application code must not maintain copied keyword/syntax lists.
-Line insertion/deletion reuse requires lexical certification that the edit
-boundary is not inside a comment/string/expression; uncertified insertion falls
-back to fresh parsing. Same-length identifier-byte edits inside one complete
-top-level declaration may be certified by reparsing only that declaration's
-source slice with the language's legacy `parse_outline` and accepting only when
-the reparsed block matches the previous declaration/kind/range/signature/scope
-structure; parser diagnostics, docs, nested/context mismatch or structural
-change fall back to fresh full parsing.
-Workspace/relationship incremental updates must validate reused declaration
-facts against the fresh frontend parse and recompute name-dependent semantic
-attributes (for example Python/Go visibility/export) before publishing.
-Caller-supplied parsed outlines are trusted-caller artifacts bound to the exact
-supplied source/revision; legacy-shaped APIs validate bounds/shape but not
-semantic binding, while `SourceBoundOutline` + bound runtime/workspace/
-relationship APIs verify source/language identity and reject mismatched
-artifacts before publication (integrity hint, not adversarial proof).
-Rejected index entries do not publish candidate `index_file_revision` through
-helper responses; helper `sync_paths` may partially apply earlier paths before a
-later error, and helper stats expose relationship-store file coverage separately
-from workspace-index coverage. Input freshness, index coverage and discovery completeness remain distinct:
-`WorkspaceIndex::registered_paths` exposes sorted bounded registered-path
-provenance; helper `search` verifies metadata freshness for the bounded profile
-by default (scale requires explicit `verify_freshness`) and reports
-`mode`/`basis`/`checked`/`refreshed`/`removed`/`truncated` rather than folding
-freshness into coverage. Metadata verification is a hint, not content identity.
-Bounded lookup constrains path/name before sorting and truncation, uses
-direct per-file symbol scans for exact path filters and bounded top-k selection
-without fully sorting common-name postings, and coverage counters are maintained
-incrementally rather than rescanning all files per lookup. Syntax facts take declaration names only from schema-declared `name`
-field roles (not first-descendant identifier heuristics) and preserve multiple
-declarators where the language exposes them. Helper workspace/relationship
-refresh paths that receive no pre-parsed artifact parse each changed source
-once and bind that shared outline to both the workspace index and relationship
-snapshot instead of reparsing independently. Helper context/outline/sync paths
-that already hold a runtime-owned `Arc<ParseResult>` and shared source seed the
-bounded lazy workspace source/parsed cache by verified source identity, so later
-lookup/search reuses the same allocations instead of reading and reparsing a
-second legacy artifact; transient standalone sync parses are not retained in
-that cache.
+The runtime owns artifact producer selection for an active document revision;
+consumers such as the Pi helper use the runtime-owned artifact for that revision
+when available. An unavailable or unsupported artifact may use an explicit
+fallback with uncertainty, but consumers must not silently switch producers by
+language or size. Frontends own lowering and language policy. The helper must
+not infer that parser-cache eviction means source changed.
 
-`WorkspaceIndex` is explicitly registered in-memory declaration index; no crawl/
-watch/global completeness claim. Its name index is a keyless open-addressed
-table with 64-bit overflow bitmap, hash resolved from the owning symbol entry
-(no parallel 32-bit key array/bloom), compact 8-byte duplicate nodes and wide
-fallbacks; per-file declaration records stay adaptive `Tiny`/`Compact`/`Wide`. `complete_for_registered_inputs` covers only
-explicitly registered inputs; rejected/oversized updates invalidate previous
-facts and mark coverage incomplete; known rejected paths/reasons are exposed by
-bounded `unindexed_files`/helper coverage fields rather than inferred from
-candidate absence. Lookup returns bounded path-sorted candidates,
-not a winner/resolution; candidate usable only for current file identity/revision
-and matching source; unrelated updates do not stale it; context compares
-caller-visible metadata with canonical record so mutated DTO cannot alter
-name/ranges/evidence. Source content identity is owned once by
-`SourceIdentity` (length + 64-bit mixing hash, not cryptographic) and
-`VerifiedSource` (`application::source_identity`) computes it exactly once for
-callers passing the same revision through workspace indexes, workspace
-`context_verified`, bounded/scale relationship caches and helper provenance
-(`verified` APIs reuse the identity instead of rehashing); the legacy packed
-`u128` identity form and public
-`RelationshipSnapshot` FNV-1a fingerprint remain compatibility values, not
-separate source-identity implementations. Index owns no source/trees/sessions;
-file discovery/symlink/root checks are caller
-responsibilities. Defaults: 256 files, 256-byte normalized paths, 1 MiB/source,
-50,000 declarations, 512-byte names, 16 MiB estimated logical bytes, 32
-candidates/lookup, 256-byte excerpts, 32 scope frames; rejected/truncated results
-observable.
+Source-integrity blocking is allowed only when source identity changed or source
+deletion invalidates the edit evidence. Revision mismatch alone triggers
+revalidation where possible and does not justify blocking if the source still
+matches. Stale analysis/candidates, cache eviction and helper unavailability do
+not independently justify blocking. Semantic feedback remains advisory.
 
-`SourceBackedWorkspaceIndex` is the source-backed continuation of that API for
-cold bulk workspaces: files retain front-coded declaration names, compact name
-refs, qualified-chain suffix hashes and source content identity; declaration
-ranges/signatures/scopes are materialized by parsing selected candidates
-through a caller-supplied `WorkspaceSourceProvider`. Warm hits require matching
-file stamps `(len, modified)` and content identity; reads/misses verify full
-content identity before parsing, and stale/mutated sources fail with
-`SourceMismatch`. A bounded caller-configured source+parsed cache is keyed by
-file; pending ref/qualified-ref deltas avoid whole-index rewrites for single-file
-updates and compact when bounded thresholds are reached. Incremental lazy-index
-updates accept an unchanged ordered declaration-name/parent-scope list and only
-advance source identity/revision (and invalidate the cached parse) instead of
-rebuilding front-coded names, hash refs and qualified refs. A single top-level
-declaration rename without parent scopes is also applied incrementally by
-streaming the existing sorted front-coded names into a replacement table while
-merging the one removed/inserted name in order, regenerating refs/wide refs in
-the same pass (including name-set-unchanged and length-changing renames);
-nested, multi-declaration or limit-crossing cases fall back to full
-replacement. Full lazy rebuilds sort borrowed declaration-name slices rather
-than allocating an owned string vector. The helper uses this source-backed
-index behind a validated filesystem provider (symlink/excluded-path/root
-checks) with a 16 MiB cache in both default and `--scale` modes, paired with
-the compact `RelationshipIndex` active/passive store, so the helper no longer
-maintains eager `WorkspaceIndex` or bounded `RelationshipWorkspace` state
-duplicates; those APIs remain available to library consumers. For newly
-opened large (>=512 KiB) JavaScript/TypeScript documents, helper open tokenizes
-once, then overlaps Core summary validation/lowering with a worker's streaming
-declaration parse and compact relationship snapshot preparation sharing that
-same `Arc<LexDocument>` token slice (bounded to the threshold so small-file
-opens avoid thread/duplicate-projection overhead); the worker parsed artifact
-is reused only if Core lowering falls back. Summary edits mutate the lex
-document copy-on-write only if another Arc reference outlives the open scope.
-Helper scale live-check target snapshots reuse that verified source+parsed cache
-when present and seed it on the first parse, so repeated checks avoid repeated
-legacy parsing while still reading/validating source identity and retaining no
-full target snapshots.
-Both expose the same `IndexOutcome`/rejection coverage/freshness and query
-semantics; scale-mode search still defaults to unverified freshness and
-context validates the supplied source identity. Vue/Svelte source-map helpers only with `application,grammar-dev`;
-one-shot mapping, explicit unmappable spans, no incremental embedded-session
-manager. No filesystem indexer/background worker/persistent DB/Pi adapter/LSP/
-general resolver/type inference/compiler fallback in the library.
+`WorkspaceIndex` is explicitly registered, bounded and in-memory; callers own
+file discovery and path/security checks. Registered-input completeness is not
+workspace-wide completeness. Rejected entries and coverage remain explicit.
 
 ### C19. Relationship intelligence and live checks (application)
 
-`relationship_snapshot`/`relationship_delta`/`RelationshipWorkspace` (and compact
-`RelationshipIndex` for the helper scale profile) expose shared, bounded lexical
-relationship facts and change-impact candidates over existing outline
-declarations/scopes plus conservative lexical scanning. They retain no source
-text/trees; labels are lexical candidates (`exact`/`suffix`/`qualified`/
-`ambiguous`/`unresolved`/`unsupported`, plus `local_binding`), never semantic
-binding. Workspace updates are revision/fingerprint-aware, bounded by
-`RelationshipLimits`, expose truncation/coverage, and keep cross-file links
-candidate evidence. Bounded workspace snapshots patch certified local edits
-incrementally even when other files are cached, sharing the same bounded
-cross-file affected-usage calculation as full replacement. Cached dependent
-check reports key dependencies by a file-level observable-interface fingerprint
-(declarations including ranges, imports/exports, semantics, coverage and
-language; excluding same-document usages/bindings), so interface-preserving
-dependency edits reuse reports while observable changes invalidate them.
-Compact scale name-index extraction skips binding/declaration/type/flow
-annotation stages and call-argument shape work that only full snapshots
-consume, while preserving imported/unresolved/local/qualified name selection;
-declaration parameter scope names use compact per-declaration vectors instead of
-per-declaration hash maps. Compact index retained-byte projection compares
-sorted integer name ids instead of scanning a hash map and binary-searching
-string names per removed name, keeping update accounting linear apart from
-inherent name lookup. Scale active updates use a lexical snapshot tier (no
-semantic side tables) for change deltas and accept conservative declaration-name
-edit patches only after fresh `declarations_match_parsed` and clean diagnostic
-parity validation; patched active snapshots refresh their source fingerprint.
-Same-length digit-only edits inside an unquoted numeric literal token (including
-partial multi-digit literal edits whose minimal diff covers one digit) are
-certified directly even when the edit does not span the whole literal; quoted
-and identifier-embedded digits stay on the conservative fallback. Analyzer
-parameter setup walks declaration signature token ranges with one monotonic
-cursor when signature starts are source-ordered (binary-search fallback
-otherwise), marks parameter-name tokens skipped during that same signature
-pass instead of rescanning the full token stream, and skips declarations whose
-signature has no `(` byte before forming token slices instead of
-binary-searching the full token stream per declaration. Nested JS/TS binding
-setup builds its enclosing-range index lazily on the first nested binding and
-uses a monotonic cursor over declaration name ranges for top-level function
-membership instead of binary-searching per function keyword. Import/export
-directive scanning dispatches only on identifier tokens through one
-language-selected scanner function pointer, and analyzer setup skips sorting
-declaration-name/range metadata that is already source-ordered. Borrowed
-runtime-token views precompute per-language token class/embedded-syntax
-tables once and pack kind/variant/line-break/runtime-index into one direct
-`u32` per relationship token, avoiding separate kind-map and line-break bitset
-storage; token-kind-only consumers such as import/export directive prefiltering
-use the packed kind without decoding spans/lossless tokens. Passive extraction
-keeps its single-pass application scanner.
-The scale index retains the active document snapshot in a compact columnar form
-(declarations/usages/bindings with source-span-derived names rather than
-per-fact strings and wide vertex structs); declaration/usage/binding name text
-is derived from the current source span, and the shared representation-neutral
-token-edit patcher preserves full-snapshot delta semantics. The active snapshot
-is included in `RelationshipIndex::retained_bytes` and `max_retained_bytes`
-accounting; passive replacement of the same path clears the cached snapshot and
-the active cache is dropped rather than violating the retained-byte limit. Initial/open active
-updates stream raw analyzer usages directly through the shared resolver into the
-compact snapshot without materializing either a full `RelationshipSnapshot` or a
-raw usage vector; site usages are injected in source order, the token stream is
-dropped before finalization, and full-snapshot extraction preallocates expected
-usage/token capacity to avoid reallocation/copy churn. The analyzer consumes a
-copyable `TokenSlice` abstraction over either owned scanner tokens or a borrowed
-canonical runtime `DiagnosticSession` lossless-token document (compact direct
-coarse-to-runtime index plus line-break bitset; no second owned token Vec);
-helper scale initial/open active extraction uses runtime tokens when the source
-is eligible and falls back to the lightweight scanner for template/JSX/regex,
-formatted/continued-string and related edge constructs so legacy snapshot
-semantics remain exact. Active extraction builds compact snapshots from source
-spans without owned fact-name strings or full declaration records: a shared
-`DeclarationRef` view over full and compact declarations lets the same lexical
-analyzer/usage resolver consume compact `ActiveDeclaration` facts directly
-(no `RelationshipDeclaration` vector allocated, no owned names, no callable
-signature shapes/digests, and the compact declaration vector is moved straight
-into the snapshot), binding facts validate lengths/sort without an owned name
-field, declaration-scope parameter ranges use one flat span arena with sparse
-runtime additions and reusable parameter-extraction scratch, the token-skip
-table is a bitset, the resolver stores unique candidate indices in a compact
-`u32` map (multiple sentinel) instead of per-name candidate vectors, and
-import/export ranges are collected directly instead of cloning full owned
-import/export records. Helper `context`/`outline` open and
-update the live
-runtime/revision first so this active path owns relationship state; workspace
-indexing and the passive relationship snapshot fallback run after it (passive
-refresh only when the active path did not match the source identity), avoiding
-redundant passive extraction and populating the active snapshot for the first
-edit. Open-path live checks computed by `update_document` are reused by
-`context`/`outline` when the relationship source matches (no duplicate check
-pass), and `SourceBackedWorkspaceIndex::cached_parsed_verified` lets helper
-document refresh reuse a source-identity-verified parsed `Arc` already cached
-by workspace lookup/search instead of parsing the same legacy outline again.
-For eligible clean Python Core documents (<=256 KiB), the engine summary item
-parse captures frontend-owned neutral declaration facts during the existing
-item parse; the runtime lowers them into its shared outline artifact cache
-(`lower_outline_artifact`) instead of running the legacy outline parser. The
-neutral lowering contract receives the pending leading-documentation span
-accumulated from preceding trivia tokens (doc-comment accumulation, ordinary
-comment reset) so declaration provenance is owned by the shared item driver
-without language knowledge in application code. Python lowering owns
-kind/name/range/signature/parent/own-scope/docstring and leading-comment
-documentation facts in the Python frontend (full legacy declaration-field
-parity, including docstring/leading-comment spans) and returns no artifact for
-same-line header-comment legacy quirks or non-clean summaries.
-JavaScript/TypeScript lowering owns the bounded clean top-level
-function/variable/class/interface/enum/type-alias/namespace declaration subset
-and export/declare wrappers, including multiple declarators, simple
-object/array destructuring bindings, arrow-function/function-expression/
-TypeScript-annotated variables, multiline class methods/fields with inline
-comment spans, interface members, enum members, simple module.exports/module
-assignment statements and legacy-compatible function/header scanning; it
-ignores non-declaration statements that legacy outline skips, and returns no
-artifact for module-block/arrow-body or chained semicolon-less module
-statements, cross-item legacy function headers, JSX/opaque regions or
-non-clean/ambiguous Core item parses; helper falls back to legacy
-`parse_outline` and caches that shared artifact
-(`cache_outline_artifact_shared`) for those shapes. Edits/larger files
-keep the legacy parse path (bounds: Python 256 KiB, JS/TS 6 MiB to bound
-fact-to-declaration transient memory). Unsupported edits fall back to full
-lexical extraction, and the compact snapshot is dropped if source-span name
-derivation or fresh parsed-declaration validation is uncertain.
+Relationship APIs expose bounded lexical facts and cross-file impact candidates
+from declarations, imports/exports and supported binding scopes. Candidates are
+not semantic bindings or compiler conclusions; ambiguous, unresolved,
+unsupported and incomplete coverage remain explicit. Cross-file updates are
+revision/source-identity aware; invalidated facts are not published as current.
 
-`application::check_file` and helper live checks are conservative bounded rules
-(imports/exports, duplicates, usages/typos, arity/types/nullability/heritage/
-return/flow/initializer). Each finding carries evidence level and optional
-structured `CheckFix`; uncertain/unsupported cases must be reported as
-uncertain/unknown, not confirmed. Checks are currently exposed through the
-application API and helper/Pi automatic feedback without a separate feature gate;
-they are **experimental/unqualified as L5a semantic intelligence** under PRODUCT
-until independent qualification (see gap matrix and owner decision).
+File-level observable-interface summaries and semantic differences are the
+approved baseline for dependency reasoning (ARCH-04). Recomputing a whole-file
+summary is valid when cheaper or safer; no globally stable syntax-node identity
+is required. Local declaration/binding changes may be incrementally applied only
+when validated against the fresh parse and current source identity.
 
-## 6. Known architecture limits and change map
+Live checks emit bounded findings with evidence and optional structured
+`CheckFix`. Unsupported or uncertain rules remain unknown, not confirmed.
+Product qualification state and release applicability are owned by PRODUCT and
+current development/qualification plans.
 
-- Generated frontends are bounded subsets; Python remaining gaps include
-  parenthesized context managers and some statement forms; JS/TS remaining gaps
-  include tagged templates and advanced TypeScript forms (labels and structured JSX are now covered); Go is complete on its frozen corpus
-  but channels/select/generics remain explicitly bounded. C/C++/Java/C#
-  headers/declarations retain language-owned token-header lowering; a shared
-  structural body post-pass upgrades clean common statements/expressions into
-  schema nodes for C/C++/Java/C#/Rust, and clean C/C++/Java/C# declaration
-  names are wrapped into schema `identifier` nodes carrying the `name` field
-  (including C/C++ function-pointer declarators, C/C++/Java/C# enum member names,
-  Java/C# record component names and C# delegate declarations) while token-header
-  lowering still owns fact classification/signatures. Each frontend owns its structural keyword
-  and schema-role policy; the shared parser owns statement/expression shape
-  (`if`/`while`/`for`/`do`/`switch`/`case`/`try`/`catch`/`return`/`break`/
-  `continue`, Rust `loop`/`match`/arms, local declarations, calls/members/
-  indexing, preserves C-family prefix casts, C++/Java/C#/Rust type-argument
-  groups, Java/C# arrow lambdas, C++ capture lambdas, Rust closures and
-  precedence expressions). Unparsed headers/expressions remain
-  lossless tokens inside structured statements, and blocks that cannot be
-  parsed retain their original grouped form. Structural single-token leaves use
-  the parse-scoped `LeafCache` with `reused_leaves` accounting. Member/body
-  syntax beyond that bounded structural subset remains grouped/not a full
-  compiler AST. Member facts exist for Rust fields/variants, C/C++/Java/C# enum
-  constants and Java/C# record components, and Python module/class assignments
-  including control-flow-nested, chained and tuple/list destructuring targets;
-  Python function-local assignments remain L3 bindings, and
-  attribute/subscript/augmented assignments do not declare new names. C/C++
-  preprocessor
-  lines are lossless trivia; C additionally treats bare uppercase macro lines
-  as trivia, and C/C++ trailing-operator validation allows arbitrary call-like
-  macro argument token sequences while keeping control headers/non-macro code
-  strict. Preprocessor `#ifdef` symbols are not evaluated, so conditional
-  branches remain tokenized and syntactically validated, but standalone `@`
-  invalid-token diagnostics apply only outside conditional directive regions
-  (macro-template spellings may occur in conditional branches). Vue/Svelte
-  template markup is structured shared component markup; CSS-family style
-  regions parse into structured style nodes, while unsupported dialects remain
-  explicit descriptors. This is not a structured declaration
-  source.
-  Language-breadth campaign evidence is in
-  [docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md](docs/research/CAMPAIGN-LANGUAGE-BREADTH-20261228.md);
-  Wave 1 Core L1/L2 conformance and remaining gaps are in
-  [docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md](docs/research/WAVE1-CORE-L1-L2-FOUNDATION-20261228.md);
-  Wave 2 vertical role validation and remaining representation gaps are in
-  [docs/research/WAVE2-VERTICAL-ROLES-20261228.md](docs/research/WAVE2-VERTICAL-ROLES-20261228.md);
-  Wave 3 member ownership, typed cross-file member resolution and Go incremental
-  ambiguity parity are in
-  [docs/research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md](docs/research/WAVE3-MEMBER-OWNERSHIP-AND-TYPED-L4-20261228.md).
-- Resolution is bounded lexical/import-candidate based: unbound identifiers,
-  implicit Go interface satisfaction, re-exports/star imports/full module graph,
-  full CFG/path-sensitive narrowing, generics/type inference/variance/macro
-  modeling are not implemented.
-- M31 mandatory gates were recorded **COMPLETE** on the audited checkpoint
-  (historical evidence includes 5 MiB end-to-end p95 47.69 ms and 50k HWM
-  122.63 MiB). The later M32 final-verification run on current source recorded
-  helper 5 MiB p95 52.05 ms on a noisy host; it is not treated as a clean current
-  PASS and does not rewrite M31's historical verdict. Live sync overlaps
-  disjoint runtime, structural-delta and relationship updates (runtime failure
-  restores relationship state); workspace index update stays ordered/
-  synchronous. Helper scale still skips >2 MiB semantic checks with explicit
-  coverage uncertainty. See [docs/M31-GATE-MATRIX.md](docs/M31-GATE-MATRIX.md)
-  and [docs/M32-FINAL-VERIFICATION-a5cb006.md](docs/M32-FINAL-VERIFICATION-a5cb006.md).
-  Stretch targets 50k≤64 MiB, 5 MiB≤15 ms and cross-file≤5 ms remain unmet. M32
-  (grammar/intelligence qualification and consolidation) remains open; see
-  [docs/M32-GATE-MATRIX.md](docs/M32-GATE-MATRIX.md).
-- No shared daemon across long-lived clients; no public plugin/package
-  isolation ABI; no persistent cache/CLI/Neovim implementation. M30 baseline
-  details: [docs/M30-REPORT.md](docs/M30-REPORT.md).
-- See [docs/ROADMAP.md](docs/ROADMAP.md) for backlog, [docs/DECISIONS.md](docs/DECISIONS.md)
-  for rationale, [docs/EVIDENCE.md](docs/EVIDENCE.md) for receipts and
-  [docs/QUALIFICATION.md](docs/QUALIFICATION.md) for historical qualification.
 
-| Concern | Start here | Verify with |
-|---|---|---|
-| Language schema/plan/capabilities | `src/engine/schema.rs`, `parse_plan.rs` | architecture rules, schema/query/core tests |
-| Tree/query/facts | `src/engine/tree/`, `query.rs`, `query_text/`, `facts.rs` | core engine, query, tree/schema tests |
-| Document/projection/recovery | `src/engine/document*`, `projection.rs`, `grammar/semantics/coretree_*` | generated/real-world coverage, recovery, checkpoint tests |
-| Incremental session/reuse | `src/engine/session*`, `reuse.rs`, `lex_incremental*` | session/checkpoint parity, randomized edit tests |
-| Grammar/codegen/frontends | `src/engine/grammar/`, `frontends/`, `grammars/*.{gr,pkg}` | grammar qualification, freshness, language oracles |
-| Mixed components | `src/engine/mixed.rs`, `frontends/{vue,svelte,component}/` | mixed/frontend qualification |
-| Application runtime/workspace/relations/checks | `src/application/` | application runtime/workspace/relation/live-check suites |
-| Pi integration | `integrations/pi*` | helper protocol/process tests, extension tests |
-| Guardrails/package | `tests/architecture_rules.rs`, `tools/check.sh`, `Cargo.toml` | `tools/check.sh`, package hygiene |
+## 6. Architecture evolution and implementation state
+
+The cross-cutting invariants T1–T10 and technical contracts C1–C19 define the
+architecture obligations. Implementation gaps, language coverage, performance,
+resource measurements and qualification readiness are mutable state and belong
+in the [development plans](docs/plans/README.md) and dated records linked by the
+[qualification index](docs/qualification/README.md). A source change that
+preserves these approved contracts does not require an architecture-document
+change solely because its internal algorithm, cache or module layout changed.
+Changes to approved direction, contract meaning, ownership boundaries or
+dependency rules require owner authorization and a recorded decision.

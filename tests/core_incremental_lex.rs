@@ -707,7 +707,12 @@ fn session_same_length_comment_edit_converges_and_reuses_nodes() {
         result.status,
         code_outline::engine::diagnostics::ParseStatus::Complete
     );
-    assert!(session.last_lex_converged());
+    assert!(
+        session.last_lex_converged(),
+        "fallback={:?} work={:?}",
+        session.last_fallback_reason(),
+        result.work
+    );
     assert_eq!(session.last_fallback_reason(), None);
     assert!(result.work.reused_nodes > 0);
     let fresh = parse(

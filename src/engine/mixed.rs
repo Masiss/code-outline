@@ -4,6 +4,7 @@
 
 use crate::engine::api::{Engine, ParseRequest};
 use crate::engine::budget::ParseLimits;
+use crate::engine::diagnostics::ParseStatus;
 use crate::engine::frontend::{CoreParseResult, EngineError, Frontend, ParsePlan, SourceSegment};
 use crate::engine::query::{Capture, SyntaxQuery, query};
 pub use crate::engine::regions::{DocumentRegion, EmbeddedRegionKind};
@@ -69,20 +70,34 @@ pub fn map_selected_span(source_map: &[SourceSegment], span: Span) -> Option<Spa
 /// Route the document and each embedded region through registered frontends.
 /// Region payloads are parsed with the existing included-range/SelectedRanges
 /// contract so their source maps remain the single precise mapping authority.
+/// Document and embedded parses share the request's work budgets; later regions
+/// are marked unsupported after any parse reports resource exhaustion.
 pub fn parse_mixed(
-    frontend: &'static dyn Frontend,
+    frontend: &dyn Frontend,
     source: &str,
     plan: ParsePlan,
     limits: ParseLimits,
 ) -> Result<MixedDocument, EngineError> {
     let document = crate::engine::frontend::parse(frontend, source, plan, limits)?;
+    let mut used_work = document.work.clone();
+    let mut diagnostic_count = u32::try_from(document.diagnostics.len()).unwrap_or(u32::MAX);
+    let mut resource_exhausted = matches!(&document.status, ParseStatus::ResourceExceeded(_));
     let mut regions = Vec::new();
     for region in frontend.document_regions(source) {
         let mut unsupported = region.unsupported;
         let mut result = None;
-        if let Some(language_id) = region.language_id
+        if resource_exhausted {
+            if region.language_id.is_some()
+                && region.content_span.start < region.content_span.end
+                && unsupported.is_none()
+            {
+                unsupported = Some("parse_resource_limit_exceeded");
+            }
+        } else if let Some(language_id) = region.language_id
             && region.content_span.start < region.content_span.end
         {
+            let region_limits =
+                crate::engine::api::remaining_limits(&limits, &used_work, diagnostic_count);
             if language_id == "css" {
                 #[cfg(feature = "grammar-dev")]
                 {
@@ -92,13 +107,19 @@ pub fn parse_mixed(
                         crate::engine::frontends::component::style::frontend(),
                         selected,
                         plan,
-                        limits,
+                        region_limits,
                     ) {
                         Ok(mut parsed) => {
                             parsed.source_map = vec![SourceSegment {
                                 document_span: Span::new(0, selected.len() as u32),
                                 original_span: region.content_span,
                             }];
+                            used_work.merge(&parsed.work);
+                            diagnostic_count = diagnostic_count.saturating_add(
+                                u32::try_from(parsed.diagnostics.len()).unwrap_or(u32::MAX),
+                            );
+                            resource_exhausted =
+                                matches!(&parsed.status, ParseStatus::ResourceExceeded(_));
                             result = Some(parsed);
                         }
                         Err(_) => unsupported = Some("embedded_frontend_parse_error"),
@@ -117,12 +138,20 @@ pub fn parse_mixed(
                     language_id,
                     source,
                     plan,
-                    limits,
+                    limits: region_limits,
                     included_ranges: &included,
                     yield_contract: YieldContract::SelectedRanges,
                 };
                 match Engine::new().parse(&request) {
-                    Ok(parsed) => result = Some(parsed),
+                    Ok(parsed) => {
+                        used_work.merge(&parsed.work);
+                        diagnostic_count = diagnostic_count.saturating_add(
+                            u32::try_from(parsed.diagnostics.len()).unwrap_or(u32::MAX),
+                        );
+                        resource_exhausted =
+                            matches!(&parsed.status, ParseStatus::ResourceExceeded(_));
+                        result = Some(parsed);
+                    }
                     Err(_) => unsupported = Some("embedded_frontend_parse_error"),
                 }
             }

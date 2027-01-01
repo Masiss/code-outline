@@ -15,6 +15,9 @@ to this directory by filename. The frozen report hashes recorded in
 
 ## Baseline design, architecture, and handoffs
 
+- `MEMORY-LEGACY-20261231.md` — preserved pre-stabilization agent pointer and
+  checkpoint notes; the root `MEMORY.md` is now only a compatibility pointer to
+  the single current `HANDOFF.md`.
 - `CORE-DESIGN.md` — Phase 12 core engine foundation design and alternatives.
 - `CORE-PLAN.md` — Phase 12 implementation plan and work breakdown.
 - `CORE-IMPLEMENTATION-20261216.md` — implementation checkpoint report.

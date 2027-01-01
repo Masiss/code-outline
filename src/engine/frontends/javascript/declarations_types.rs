@@ -2,6 +2,7 @@
 //! lowering over flattened Core token streams.
 
 use super::declarations::trim_end;
+use super::declarations_classes::lower_member;
 use super::declarations_stream::{
     BodyKind, body_stream, node_stream, note_doc_token, scan_js_header, skip_balanced_braces,
 };
@@ -53,6 +54,8 @@ fn try_lower_simple_function_declaration(
         );
         fact.parent = parent;
         out.push(fact);
+        let function_index = u32::try_from(out.len() - 1).ok()?;
+        lower_typed_child_members(spec, source, node, base, function_index, out)?;
     }
     Some(Some(()))
 }
@@ -97,6 +100,36 @@ pub(super) fn lower_function_declaration(
     );
     fact.parent = parent;
     out.push(fact);
+    let function_index = u32::try_from(out.len() - 1).ok()?;
+    lower_typed_child_members(spec, source, node, base, function_index, out)?;
+    Some(())
+}
+
+pub(super) fn lower_typed_child_members(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    parent: u32,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node {
+                node: typed_child, ..
+            } => {
+                if matches!(
+                    spec.node_name(typed_child.kind),
+                    Some("type_annotation" | "formal_parameters" | "type_parameters")
+                ) {
+                    lower_nested_type_literals(spec, source, typed_child, offset, parent, out)?;
+                }
+                offset = offset.saturating_add(typed_child.width);
+            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
+        }
+    }
     Some(())
 }
 
@@ -335,6 +368,7 @@ pub(super) fn lower_alias(
     let _ = source;
     let end = base.saturating_add(node.width);
     let range = Span::new(start, end);
+    let alias_index = u32::try_from(out.len()).ok()?;
     out.push(DeclarationFact {
         kind: DeclarationFactKind::Alias,
         name,
@@ -344,6 +378,80 @@ pub(super) fn lower_alias(
         opens_scope: false,
         documentation: None,
     });
+    lower_nested_type_literals(spec, source, node, base, alias_index, out)?;
+    Some(())
+}
+
+pub(super) fn lower_nested_type_literals(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    parent: u32,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    if spec.node_name(node.kind) == Some("type_literal") {
+        return lower_type_literal_members(spec, source, node, base, parent, out);
+    }
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node { node: nested, .. } => {
+                lower_nested_type_literals(spec, source, nested, offset, parent, out)?;
+                offset = offset.saturating_add(nested.width);
+            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
+        }
+    }
+    Some(())
+}
+
+fn lower_type_literal_members(
+    spec: &LanguageSpec,
+    source: &str,
+    body: &GreenNode,
+    base: u32,
+    parent: u32,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let mut offset = base;
+    let mut pending_doc = None;
+    for child in body.children.as_slice() {
+        match child {
+            GreenChild::Node { node: member, .. } => {
+                let member_start = offset;
+                let before = out.len();
+                let mut lowered_member = false;
+                if matches!(
+                    spec.node_name(member.kind),
+                    Some("field_definition" | "method_definition")
+                ) {
+                    lowered_member = lower_member(
+                        spec,
+                        source,
+                        member,
+                        member_start,
+                        Some(parent),
+                        pending_doc,
+                        out,
+                    )
+                    .is_some();
+                }
+                if !lowered_member && out.len() == before {
+                    lower_nested_type_literals(spec, source, member, member_start, parent, out)?;
+                }
+                if out.len() > before {
+                    pending_doc = None;
+                }
+                offset = offset.saturating_add(member.width);
+            }
+            GreenChild::Token(token) => {
+                let span = Span::new(offset, offset.saturating_add(token.width));
+                note_doc_token(spec, *token, span, &mut pending_doc);
+                offset = span.end;
+            }
+        }
+    }
     Some(())
 }
 

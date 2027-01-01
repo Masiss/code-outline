@@ -1,0 +1,46 @@
+# Consolidation and extensibility plan
+
+## Objective
+
+Meet PRODUCT consolidation/extensibility outcomes while preserving the
+ARCHITECTURE ownership boundaries, default feature profile and bounded failure
+behavior.
+
+## Current state
+
+**Partial; Gate F remains OPEN.** The source contains an explicit, bounded,
+versioned data-package loader under `grammar-dev` with per-package validation
+and error isolation; `PackageRegistry::discover` and package-loader tests are
+present. This is not a public native-code plugin ABI or evidence that the full
+11-language architecture has been consolidated. The M32 audit records residual
+legacy/generated JS/TS and Python parity boundaries, explicit unsupported style
+regions and remaining integrated regression work.
+
+Evidence: [M32 Gate F](../M32-GATE-MATRIX.md), [Gate F audit](../M32-GATE-F-AUDIT.md),
+[`package_loader.rs`](../../src/engine/package_loader.rs) and
+[`tests/package_loader.rs`](../../tests/package_loader.rs).
+
+## Remaining work
+
+| Work item | State | Evidence / completion condition |
+|---|---|---|
+| Frontend ownership and duplicate paths | Partial | `parse_mixed` shares document/prior-region work limits and skips later regions after exhaustion. `DeclarationLowering` now receives a caller `ParseBudget`; component lowering parses embedded JS/TS with the remaining limits and merges nested work, while `IncrementalSession::declaration_facts` seeds the fact-stage budget with current parse work. M11 and application regressions cover the multi-script boundary and Vue edit path. The facts API still does not return fact-stage work counters, and it cannot reuse an owned `parse_mixed` region result. Same-request per-region/revision/plan reuse and full work observability remain open; no global cache or resource-gate claim is added. |
+| Generated/legacy parity boundaries | Partial | Keep exposed differences and unsupported regions explicit; qualify each supported capability independently. |
+| Package loader lifetime and reclamation | Partial; schema metadata remains static | Discovery retains at most `max_packages` candidate directories and emits one overflow error. `OnceLock::get_or_init` shares one compilation across concurrent requests. Package entries own their `PackageData` wrapper, compiled frontends and parse tables; incremental and diagnostic sessions borrow frontend lifetimes, so dropping the registry releases those large artifacts. Runtime construction no longer leaks a dense-table copy and then reconstructs a second `ParseTable`. Package metadata string/slice payloads, grammar metadata and the extended `LanguageSpec` still use process-lifetime storage because `Frontend::spec()` requires `&'static LanguageSpec`; full metadata reclamation remains open, and no resource-gate PASS is claimed. See [ADR-20270101](../adr/ADR-20270101-package-artifact-lifetime.md). |
+| Architecture enforcement coverage | Improved; broader textual limits remain | `tests/architecture_rules.rs::engine_does_not_depend_on_legacy_or_frontends` now scans for `crate::application`; the full `architecture_rules` target passes. This remains a textual marker check, not proof against aliases or generated indirection. |
+| Canonical regression target coverage | Targets added and directly verified; full gate pending | `tools/check.sh` selects `review_20261228_regressions` and `review_vertical_consistency` under `application,grammar-dev`; current direct execution passed 48 and 10 tests respectively. The current combined grammar-dev selection passed 149 tests with one manual timing test ignored; architecture rules passed 5/5 and package loader 2/2. The production application/core selection passed 41 tests. All-target check and Clippy pass; full `tools/check.sh` remains unverified after prior ENOSPC failures. Current source and exposed Gate C development receipts are linked from the parser plan. |
+| Pi source-integrity blocking | Discrepancy with accepted D2 | The extension blocks on `stale_revision`, `stale_candidate` and `not_found`; helper `verify` can return `stale_revision` on revision mismatch before checking disk identity, and `verify_index` can return `stale_candidate` on index revision mismatch even if source identity matches. Revalidate source identity where possible; only a confirmed source change or deletion that invalidates edit evidence may block. |
+| Pi integration product gate | Not established; Pi 0.2 only | Existing implementation and integration tests do not meet the independent PRODUCT task/model/workspace gate by themselves. This gate is not a Core 0.1 or M32 blocker. |
+
+## Dependencies
+
+Consolidation follows evidence from parser, intelligence and performance plans.
+Package/API expansion requires the existing owner-approved bounded package
+decision; this plan does not open a plugin ABI or promote capability.
+
+## Completion evidence
+
+Close Gate F only with the approved ownership/consolidation contract and
+per-frontend evidence. Verify the actual architecture checks and canonical gate
+coverage without implying they prove unselected suites or formal qualification.
+Pi qualification is separately owned by PRODUCT and its qualification scope.

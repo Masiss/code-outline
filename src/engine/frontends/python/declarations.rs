@@ -4,6 +4,7 @@
 //! importing legacy modules. Rejects the rare same-line header-comment legacy
 //! quirk so callers can fall back to the legacy parser.
 
+use crate::engine::budget::ParseBudget;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::tree::{GreenChild, GreenNode};
 use crate::span::Span;
@@ -476,6 +477,7 @@ impl DeclarationLowering for PythonDeclarationLowering {
         node: &GreenNode,
         base: u32,
         _leading_documentation: Option<crate::span::Span>,
+        _budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
         item_declaration_facts(spec, source, node, base)
     }

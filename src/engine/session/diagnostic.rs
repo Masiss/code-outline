@@ -8,7 +8,7 @@
 use std::mem::size_of;
 use std::sync::Arc;
 
-use crate::engine::budget::{ParseLimits, WorkCounters};
+use crate::engine::budget::{ParseBudget, ParseLimits, WorkCounters};
 use crate::engine::cancel::CancelToken;
 use crate::engine::diagnostics::{CoreDiagnostic, ParseStatus};
 use crate::engine::facts::DeclarationFact;
@@ -25,9 +25,9 @@ mod memory;
 mod summary;
 use summary::{ItemRange, SummaryState, build_summary, parse_clean_items};
 
-enum State {
+enum State<'frontend> {
     Summary(Box<SummaryState>),
-    Full(Box<IncrementalSession>),
+    Full(Box<IncrementalSession<'frontend>>),
 }
 
 /// Detached diagnostics-focused snapshot bound to one wrapper revision.
@@ -64,17 +64,17 @@ pub struct DiagnosticMemoryStats {
 
 /// Bounded revisioned diagnostic session that prefers compact item summaries
 /// and falls back to full tree materialization for non-clean inputs/queries.
-pub struct DiagnosticSession {
-    frontend: &'static dyn Frontend,
+pub struct DiagnosticSession<'frontend> {
+    frontend: &'frontend dyn Frontend,
     plan: ParsePlan,
     limits: ParseLimits,
     revision: u64,
-    state: State,
+    state: State<'frontend>,
 }
 
-impl DiagnosticSession {
+impl<'frontend> DiagnosticSession<'frontend> {
     pub fn open(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: impl Into<String>,
         limits: ParseLimits,
@@ -83,7 +83,7 @@ impl DiagnosticSession {
     }
 
     pub fn open_with_cancel(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: impl Into<String>,
         limits: ParseLimits,
@@ -94,7 +94,7 @@ impl DiagnosticSession {
     }
 
     pub fn open_shared(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: Arc<str>,
         limits: ParseLimits,
@@ -103,7 +103,7 @@ impl DiagnosticSession {
     }
 
     fn open_shared_with_cancel_options(
-        frontend: &'static dyn Frontend,
+        frontend: &'frontend dyn Frontend,
         plan: ParsePlan,
         source: Arc<str>,
         limits: ParseLimits,
@@ -522,7 +522,7 @@ impl DiagnosticSession {
     }
 }
 
-impl IncrementalSession {
+impl IncrementalSession<'_> {
     /// Lower declaration facts from the already-retained Core tree without a
     /// second legacy outline parse. Returns `None` unless the session is a
     /// clean full-syntax tree whose frontend lowering covers every item.
@@ -536,6 +536,15 @@ impl IncrementalSession {
         {
             return None;
         }
-        crate::engine::facts::declaration_facts_from_tree(self.frontend, &self.source, &self.tree)
+        let mut budget = ParseBudget::new(self.limits, self.source.len());
+        if !budget.merge_work(&self.work) {
+            return None;
+        }
+        crate::engine::facts::declaration_facts_from_tree_with_budget(
+            self.frontend,
+            &self.source,
+            &self.tree,
+            &mut budget,
+        )
     }
 }

@@ -1,5 +1,6 @@
 //! Explicit parse-session resource accounting and limits.
 
+mod external_work;
 mod leaf_cache;
 mod structural_cache;
 

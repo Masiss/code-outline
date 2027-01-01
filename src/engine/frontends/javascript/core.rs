@@ -403,7 +403,7 @@ impl<'a> JsParser<'a> {
             }
         }
         if self.at("{") {
-            self.consume_balanced_raw(buffer, budget, "{", "}", CLASS_BODY, FIELD_BODY);
+            self.parse_member_body(buffer, budget, CLASS_BODY, FIELD_BODY);
         }
         self.close(buffer);
     }

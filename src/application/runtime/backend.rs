@@ -28,8 +28,8 @@ pub(super) struct DocumentEntry {
 }
 
 pub(super) enum Backend {
-    Core(Box<IncrementalSession>),
-    CoreDiagnostics(Box<DiagnosticSession>),
+    Core(Box<IncrementalSession<'static>>),
+    CoreDiagnostics(Box<DiagnosticSession<'static>>),
     Outline {
         source: Arc<str>,
         parsed: Arc<ParseResult>,

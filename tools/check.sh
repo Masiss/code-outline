@@ -74,6 +74,8 @@ cargo test --features application,grammar-dev \
     --test wave1_core_runtime \
     --test wave2_vertical_roles \
     --test application_research_regressions \
+    --test review_20261228_regressions \
+    --test review_vertical_consistency \
     -- --test-threads=1
 
 echo "== tests (grammar-dev qualification) =="

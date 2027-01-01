@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::IncrementalSession;
 
-impl IncrementalSession {
+impl IncrementalSession<'_> {
     /// Apply a validated edit and perform conservative incremental lexing and
     /// reparsing. The old snapshots remain immutable and valid for their source.
     pub fn apply_edit(&mut self, edit: Edit) -> Result<CoreParseResult, EngineError> {

@@ -1,6 +1,6 @@
 # Code-outline — Product Specification
 
-**Trạng thái:** Đặc tả sản phẩm tổng hợp từ 22 quyết định PRODUCT-01–22, đã được owner thống nhất; nguồn chính thức về mục tiêu, phạm vi, capabilities và product gates. Gap audit 0.1 hiện tại: [docs/PRODUCT-0.1-GAP-MATRIX.md](docs/PRODUCT-0.1-GAP-MATRIX.md).
+**Trạng thái:** Đặc tả sản phẩm tổng hợp từ 22 quyết định PRODUCT-01–22, đã được owner thống nhất; nguồn chính thức về mục tiêu, phạm vi, capabilities và product gates. Implementation progress được theo dõi trong [roadmap](ROADMAP.md) và [Core 0.1 plan](docs/plans/core-0.1.md); dated audits là historical records.
 
 ## 0. Vai trò của tài liệu
 
@@ -73,7 +73,7 @@ Code-outline dừng ở **Observe + Advise** đối với semantic intelligence:
 - Cảnh báo lỗi, affected locations, stale context/revision; có thể đưa ra structured repair suggestion để agent tự quyết định áp dụng.
 - Không chặn edit hoặc agent kết thúc task vì lý do semantic/intelligence; không tự ý sửa source. Trạng thái trung gian của refactor nhiều file không mặc nhiên là lý do can thiệp. Agent chịu trách nhiệm quyết định và thực thi.
 
-**Bảo vệ source integrity cho conflicting source edit:** khi source/file đã thay đổi so với revision mà edit dựa vào và việc tiếp tục edit có nguy cơ ghi đè/sai source, integration được phép bảo vệ concurrent edits bằng cách từ chối edit đó và yêu cầu refresh/verify lại (stale-edit blocking). Cơ chế này phân biệt rõ ba trường hợp: (a) **stale analysis/snapshot** — kết quả phân tích gắn revision cũ bị từ chối; (b) **stale result/candidate** — intelligence trả về không còn khớp source hiện hành và không được trình bày như dữ liệu hiện hành; (c) **conflicting source edit** — thao tác ghi dựa trên revision cũ bị chặn để bảo vệ source integrity. Stale result không được trình bày như dữ liệu hiện hành; việc từ chối trả một kết quả intelligence không hợp lệ khác với việc bảo vệ concurrent source edit. Semantic feedback vẫn advisory-only.
+**Bảo vệ source integrity cho conflicting source edit:** khi source identity hiện hành khác với source mà edit evidence dựa vào, hoặc source đã bị xóa nên evidence không còn hợp lệ, integration được phép chặn edit và yêu cầu refresh/verify lại. Revision mismatch đơn thuần chưa đủ bằng chứng: phải revalidate source identity khi có thể; nếu source không đổi thì không chặn. Stale analysis, stale result/candidate, cache eviction và helper unavailability không tự tạo căn cứ chặn source edit. Stale data không được trình bày như hiện hành. Semantic feedback vẫn advisory-only.
 
 ### 3.2. Evidence và feedback (PRODUCT-05)
 
@@ -278,11 +278,18 @@ Nghiên cứu là **system-wide, problem-driven**: điều tra globally, xác đ
 
 Áp dụng cho từng capability và language frontend; một capability có thể qualified trên một ngôn ngữ nhưng experimental trên ngôn ngữ khác. Implementation và seeded test success không đồng nghĩa qualified rộng. Regression phải được sửa hoặc hạ trạng thái minh bạch; không âm thầm bỏ gate.
 
-Owner chốt product goals, acceptance targets, phạm vi và giới hạn. Agent nghiên cứu problem-driven, system-wide: root causes, alternatives across layers, architecture, experiments và implementation; agent được đặt experiment-level hypotheses/gates nhưng không tự thay product/milestone gates. Gates xác nhận kết quả, không quyết định research strategy hay chấm dứt valuable research chỉ vì đã đạt target.
+Owner chốt product goals, acceptance targets, phạm vi và giới hạn. Agent chọn
+phương pháp nghiên cứu và implementation problem-driven trong phạm vi đã chốt;
+không tự thay product/milestone gates. Quy trình freeze corpus/oracle/method,
+giữ độc lập giữa development và qualification, cùng build/test commands thuộc
+[AGENTS.md](AGENTS.md).
 
-Trước qualification, phải freeze scope, baseline, corpus/workloads, oracle, denominator, sample size, phương pháp đo, điều kiện môi trường và cách xử lý exceptions. Bộ qualification độc lập với development. Báo kết quả per-language, per-capability, per-workload; không dùng aggregate để bù gate riêng thất bại. Evidence phải đủ để tái kiểm chứng. Các điểm chưa đủ detail phải được làm rõ trước khi chạy gate chính thức, không chọn lại sau khi thấy kết quả.
-
-Gate được theo dõi riêng: PASS khi có evidence đúng contract, OPEN/FAIL khi chưa đạt, không tự chuyển thành PASS vì đã cải thiện. Milestone chỉ COMPLETE khi đạt các mandatory gates đã giao; nếu kết thúc trước khi đạt thì PARTIAL và ghi rõ blocker/gap. Gates xác nhận kết quả; chúng không quyết định chiến lược implementation, không thay thế owner direction và không kết thúc valuable research chỉ vì một target đã đạt. Việc đóng campaign/milestone theo assigned gates và owner direction; research direction mới được ưu tiên theo problem/evidence, không theo checklist đóng gate. Quy trình chi tiết và lệnh kiểm thử thuộc AGENTS; số đo/receipts thuộc hồ sơ evidence.
+Gate được theo dõi riêng: PASS chỉ với evidence hợp lệ theo contract; OPEN/FAIL
+khi chưa đạt; NOT MEASURED khi chưa có evidence hợp lệ. Không tự chuyển thành
+PASS vì đã cải thiện. Milestone chỉ COMPLETE khi đạt mandatory gates đã giao;
+nếu kết thúc trước thì PARTIAL và ghi blocker/gap. Gates xác nhận kết quả;
+chúng không quy định implementation strategy hoặc chấm dứt research có giá trị
+chỉ vì một target đã đạt. Số đo và receipts thuộc hồ sơ qualification/evidence.
 
 ### 8.3. Release strategy (PRODUCT-11, PRODUCT-19)
 
@@ -321,4 +328,4 @@ Các điểm còn cần quyết định hoặc cụ thể hóa, không được 
 - Các ngưỡng adoption, multi-client và resource stretch đánh dấu Proposed. Mục tiêu hành vi tương ứng đã được chốt.
 - Cơ chế packaging/runtime discovery, isolation, API/package compatibility, cache/storage, editor interactions, provider ordering/fallback và timing cụ thể: DESIGN/ARCHITECTURE nghiên cứu dựa trên source, không khóa ở PRODUCT. Neovim coexistence vẫn mở. Thời điểm ổn định public API, mở plugin ecosystem và mở các platform phụ chưa chốt.
 
-Owner đã xác nhận hướng từ `80bf037`: giữ stale-edit blocking cho conflicting source edit/source integrity, semantic intelligence vẫn advisory-only; giữ L5a default ON để kiểm thử và qualification trên implementation hiện tại (chưa tự động coi là Qualified); giữ nguyên resource, language, grammar và intelligence reliability targets. Các implementation/gap còn lại phải được đối chiếu bằng evidence đúng contract; giữ nguyên evidence và trạng thái các gate lịch sử cho tới khi qualification đúng contract chứng minh khác đi.
+Owner đã xác nhận: bảo vệ source integrity chỉ được chặn khi source identity đổi hoặc source bị xóa làm edit evidence mất hiệu lực; revision mismatch cần revalidation và không đủ để chặn nếu source vẫn khớp. Stale analysis/candidate, cache eviction và helper unavailability không tự chặn edit. Observe + Advise vẫn giữ nguyên. L5a tiếp tục default ON cho development/qualification, chưa tự động Qualified. Giữ nguyên resource, language, grammar và intelligence reliability targets cùng trạng thái historical gates.

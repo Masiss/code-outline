@@ -20,6 +20,7 @@ sys.path.insert(0, str(HERE))
 from gate_b_evaluate import (  # noqa: E402
     allowed_localization_windows,
     diagnostic_hits_window,
+    index_receipt_cases_by_path,
     match_declarations,
 )
 from gate_e_compare import TreeSitterBench  # noqa: E402
@@ -100,10 +101,15 @@ def main(argv: list[str]) -> int:
     extractor_bench = TreeSitterBench()
     report_languages: dict[str, dict] = {}
     for language in sorted(labels["recovery_labels"]):
-        core_cases = {
-            case["path"]: case
-            for case in core["languages"].get(language, {}).get("cases", [])
+        valid_declarations_by_path = {
+            item["path"]: item.get("declarations", [])
+            for item in labels["valid_construct_inventory"][language]["files"]
         }
+        core_cases = index_receipt_cases_by_path(
+            core["languages"].get(language, {}).get("cases", []),
+            [entry["path"] for entry in labels["recovery_labels"][language]],
+            f"Gate E Core malformed {language}",
+        )
         counts = {
             "files": 0,
             "core_localized": 0,
@@ -133,21 +139,39 @@ def main(argv: list[str]) -> int:
             if localization_hit(data, entry, args.manifest_dir, ts_diagnostics):
                 counts["tree_sitter_localized"] += 1
             expected = entry["intact_declaration_labels"]["declarations"]
+            counterpart_path = entry.get("valid_counterpart", {}).get("path")
+            expected_owner_context = valid_declarations_by_path.get(counterpart_path)
+            if expected_owner_context is None:
+                raise RuntimeError(
+                    f"recovery label {path} has no full valid declaration context"
+                )
             prefix = int(entry["mutation_diff"]["common_prefix_bytes"])
             suffix = int(entry["mutation_diff"]["common_suffix_bytes"])
             core_match = match_declarations(
-                expected, case.get("declarations", []), prefix, len(data) - suffix
+                expected,
+                case.get("declarations", []),
+                prefix,
+                len(data) - suffix,
+                expected_owner_context,
             )
             ts_actual = extractor_bench.extractor.extract_declarations(language, data)
-            ts_match = match_declarations(expected, ts_actual, prefix, len(data) - suffix)
+            ts_match = match_declarations(
+                expected,
+                ts_actual,
+                prefix,
+                len(data) - suffix,
+                expected_owner_context,
+            )
             counts["core_expected_intact"] += core_match["expected"]
             counts["core_matched_intact"] += core_match["matched"]
             counts["core_actual_intact"] += core_match["actual_intact"]
-            counts["core_matched_actual"] += core_match["matched"]
+            counts["core_matched_actual"] += core_match["matched_actual_intact"]
             counts["tree_sitter_expected_intact"] += ts_match["expected"]
             counts["tree_sitter_matched_intact"] += ts_match["matched"]
             counts["tree_sitter_actual_intact"] += ts_match["actual_intact"]
-            counts["tree_sitter_matched_actual"] += ts_match["matched"]
+            counts["tree_sitter_matched_actual"] += ts_match[
+                "matched_actual_intact"
+            ]
         total = counts["files"]
         core_expected = counts["core_expected_intact"]
         ts_expected = counts["tree_sitter_expected_intact"]

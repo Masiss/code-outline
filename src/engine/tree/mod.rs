@@ -425,6 +425,7 @@ pub struct TreeStats {
     pub missing_tokens: usize,
 }
 
+mod changed_ranges;
 mod forest;
 mod leading;
 pub(crate) mod leaf_cache;

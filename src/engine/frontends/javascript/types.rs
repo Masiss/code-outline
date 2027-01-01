@@ -47,6 +47,39 @@ impl<'a> JsParser<'a> {
         self.consume_type_until_boundary(buffer, budget);
         self.close(buffer);
     }
+
+    pub(in crate::engine::frontends::javascript) fn parse_member_body(
+        &mut self,
+        buffer: &mut EventBuffer,
+        budget: &mut ParseBudget,
+        kind: NodeKindId,
+        field: FieldId,
+    ) {
+        self.open(buffer, budget, kind, field, NodeFlags::NONE);
+        if self.at("{") {
+            self.consume(buffer, budget);
+        } else {
+            self.recover_here(buffer, budget, DiagnosticKind::MissingToken);
+        }
+        while !budget.is_halted() && !self.cursor.at_eof() && !self.at("}") {
+            if self.at(";") || self.at(",") {
+                self.consume(buffer, budget);
+                continue;
+            }
+            let before = self.cursor.source_pos();
+            self.parse_class_member(buffer, budget);
+            if self.cursor.source_pos() == before {
+                self.consume_error_node(buffer, budget);
+            }
+        }
+        if self.at("}") {
+            self.consume(buffer, budget);
+        } else {
+            self.recover_here(buffer, budget, DiagnosticKind::UnclosedDelimiter);
+        }
+        self.close(buffer);
+    }
+
     pub(super) fn consume_type_until_boundary(
         &mut self,
         buffer: &mut EventBuffer,
@@ -93,6 +126,31 @@ impl<'a> JsParser<'a> {
             }
             if at_top && matches!(next, "extends" | "?") {
                 pending_conditional = next == "extends";
+            }
+            let type_literal_context = !at_top
+                || consumed == 0
+                || matches!(
+                    last,
+                    ":" | "="
+                        | "|"
+                        | "&"
+                        | "<"
+                        | ","
+                        | "("
+                        | "["
+                        | "?"
+                        | "extends"
+                        | "=>"
+                        | "keyof"
+                        | "typeof"
+                        | "infer"
+                        | "is"
+                );
+            if self.typescript && next == "{" && type_literal_context {
+                self.parse_member_body(buffer, budget, TYPE_LITERAL, 0);
+                consumed += 1;
+                last = "}";
+                continue;
             }
             if at_top
                 && next == "{"

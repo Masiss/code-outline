@@ -158,7 +158,7 @@ pub mod api {
             plan: ParsePlan,
             source: impl Into<String>,
             limits: ParseLimits,
-        ) -> Result<IncrementalSession, EngineError> {
+        ) -> Result<IncrementalSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             IncrementalSession::open(frontend, plan, source, limits)
@@ -170,7 +170,7 @@ pub mod api {
             plan: ParsePlan,
             source: impl Into<String>,
             limits: ParseLimits,
-        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+        ) -> Result<crate::engine::session::DiagnosticSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             crate::engine::session::DiagnosticSession::open(frontend, plan, source, limits)
@@ -182,7 +182,7 @@ pub mod api {
             plan: ParsePlan,
             source: std::sync::Arc<str>,
             limits: ParseLimits,
-        ) -> Result<IncrementalSession, EngineError> {
+        ) -> Result<IncrementalSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             IncrementalSession::open_shared(frontend, plan, source, limits)
@@ -194,7 +194,7 @@ pub mod api {
             plan: ParsePlan,
             source: std::sync::Arc<str>,
             limits: ParseLimits,
-        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+        ) -> Result<crate::engine::session::DiagnosticSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             crate::engine::session::DiagnosticSession::open_shared(frontend, plan, source, limits)
@@ -208,7 +208,7 @@ pub mod api {
             plan: ParsePlan,
             source: std::sync::Arc<str>,
             limits: ParseLimits,
-        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+        ) -> Result<crate::engine::session::DiagnosticSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             crate::engine::session::DiagnosticSession::open_shared_collecting_declarations(
@@ -223,7 +223,7 @@ pub mod api {
             source: std::sync::Arc<str>,
             limits: ParseLimits,
             lex: std::sync::Arc<crate::engine::lex_incremental::LexDocument>,
-        ) -> Result<crate::engine::session::DiagnosticSession, EngineError> {
+        ) -> Result<crate::engine::session::DiagnosticSession<'static>, EngineError> {
             let frontend = find(language_id)
                 .ok_or_else(|| EngineError::UnknownLanguage(language_id.to_owned()))?;
             crate::engine::session::DiagnosticSession::open_shared_collecting_declarations_with_lex(
@@ -368,7 +368,7 @@ pub mod api {
         }
     }
 
-    fn remaining_limits(
+    pub(crate) fn remaining_limits(
         limits: &ParseLimits,
         work: &crate::engine::budget::WorkCounters,
         diagnostics: u32,

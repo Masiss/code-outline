@@ -3,7 +3,7 @@
 
 use super::declarations::{significant_children, trim_end};
 use super::declarations_stream::{
-    BodyKind, body_stream, is_modifier_word, modifier_context, note_doc_token, parse_callable_tail,
+    BodyKind, is_modifier_word, modifier_context, node_stream, note_doc_token, parse_callable_tail,
     parse_field_tail, skip_angles, skip_balanced_braces, skip_member_statement,
 };
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind};
@@ -73,12 +73,12 @@ pub(super) fn lower_class(
                     continue;
                 }
                 let before = out.len();
-                lower_class_member(
+                lower_member(
                     spec,
                     source,
                     member,
                     member_start,
-                    class_index,
+                    Some(class_index),
                     pending_doc,
                     out,
                 )?;
@@ -120,12 +120,12 @@ fn extend_trailing_inline_comments(source: &str, mut end: u32) -> u32 {
     }
 }
 
-fn lower_class_member(
+pub(super) fn lower_member(
     spec: &LanguageSpec,
     source: &str,
     node: &GreenNode,
     base: u32,
-    class_index: u32,
+    parent: Option<u32>,
     documentation: Option<Span>,
     out: &mut Vec<DeclarationFact>,
 ) -> Option<()> {
@@ -154,8 +154,8 @@ fn lower_class_member(
                 let span = Span::new(offset, offset.saturating_add(child_node.width));
                 match kind_name {
                     "method_definition" => {
-                        if field_name == "name" {
-                            if child_name != "identifier" && child_name != "array" {
+                        if field_name == "name" || field_name == "key" {
+                            if !matches!(child_name, "identifier" | "array" | "string" | "number") {
                                 return None;
                             }
                             name = Some(span);
@@ -223,10 +223,19 @@ fn lower_class_member(
             name,
             range,
             signature: Span::new(base, signature_end.max(name.end)),
-            parent: Some(class_index),
+            parent,
             opens_scope: false,
             documentation,
         });
+        let member_index = u32::try_from(out.len() - 1).ok()?;
+        super::declarations_types::lower_typed_child_members(
+            spec,
+            source,
+            node,
+            base,
+            member_index,
+            out,
+        )?;
         return Some(());
     }
     match kind_name {
@@ -248,10 +257,19 @@ fn lower_class_member(
                 name,
                 range,
                 signature: Span::new(base, signature_end),
-                parent: Some(class_index),
+                parent,
                 opens_scope: false,
                 documentation,
             });
+            let member_index = u32::try_from(out.len() - 1).ok()?;
+            super::declarations_types::lower_typed_child_members(
+                spec,
+                source,
+                node,
+                base,
+                member_index,
+                out,
+            )?;
             Some(())
         }
         "field_definition" => {
@@ -282,14 +300,66 @@ fn lower_class_member(
                 name,
                 range,
                 signature: Span::new(base, signature_end.max(name.end)),
-                parent: Some(class_index),
+                parent,
                 opens_scope: false,
                 documentation,
             });
+            let member_index = u32::try_from(out.len() - 1).ok()?;
+            super::declarations_types::lower_typed_child_members(
+                spec,
+                source,
+                node,
+                base,
+                member_index,
+                out,
+            )?;
             Some(())
         }
         _ => None,
     }
+}
+
+pub(super) fn lower_object_methods(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    lower_nested_object_methods(spec, source, node, base, out)
+}
+
+fn lower_nested_object_methods(
+    spec: &LanguageSpec,
+    source: &str,
+    node: &GreenNode,
+    base: u32,
+    out: &mut Vec<DeclarationFact>,
+) -> Option<()> {
+    let node_kind = spec.node_name(node.kind)?;
+    let mut offset = base;
+    for child in node.children.as_slice() {
+        match child {
+            GreenChild::Node { node: nested, .. } => {
+                let start = offset;
+                let end = start.saturating_add(nested.width);
+                if node_kind == "object" && spec.node_name(nested.kind) == Some("method_definition")
+                {
+                    let parent = out
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, fact)| fact.range.start <= start && fact.range.end >= end)
+                        .min_by_key(|(_, fact)| fact.range.end.saturating_sub(fact.range.start))
+                        .and_then(|(index, _)| u32::try_from(index).ok());
+                    let _ = lower_member(spec, source, nested, start, parent, None, out);
+                }
+                lower_nested_object_methods(spec, source, nested, start, out)?;
+                offset = end;
+            }
+            GreenChild::Token(token) => offset = offset.saturating_add(token.width),
+        }
+    }
+    Some(())
 }
 
 pub(super) fn lower_interface(
@@ -342,7 +412,7 @@ pub(super) fn lower_interface(
         opens_scope: true,
         documentation: None,
     });
-    let mut stream = body_stream(spec, source, body_node, body_start)?;
+    let mut stream = node_stream(spec, source, body_node, body_start)?;
     let open = stream.bump()?;
     if stream.text(open) != "{" {
         return None;

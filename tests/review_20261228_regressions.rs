@@ -57,6 +57,35 @@ fn assert_session_matches_fresh(id: &str, before: &str, old: &str, new: &str) {
 }
 
 #[test]
+fn typescript_localized_recovery_keeps_fresh_diagnostics() {
+    let frontend = find("typescript").expect("TypeScript frontend");
+    let source = "function f():n{{}c=)}";
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .expect("open");
+    let edit = Edit::new(14, 14, "");
+    let incremental = session.apply_edit(edit).expect("no-op edit");
+    let fresh = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh parse");
+
+    assert_eq!(incremental.status, fresh.status);
+    assert_eq!(
+        incremental.tree.structural_dump(),
+        fresh.tree.structural_dump()
+    );
+    assert_eq!(incremental.diagnostics, fresh.diagnostics);
+}
+
+#[test]
 fn comment_and_line_break_edits_never_reuse_stale_trees() {
     for (id, source) in [
         ("javascript", "/*x*/ function f() {}\n"),
@@ -2264,6 +2293,38 @@ declare global {\n  interface Window {\n    custom: string;\n  }\n}\n";
 
 #[cfg(feature = "grammar-dev")]
 #[test]
+fn vue_options_api_methods_lower_from_embedded_script_regions() {
+    use code_outline::engine::diagnostics::ParseStatus;
+    use code_outline::engine::facts::declaration_facts_from_tree;
+
+    let source =
+        "<script>\nexport default { methods: { refresh() {}, async save() {} } };\n</script>\n";
+    let frontend = find("vue").expect("Vue frontend");
+    let parsed = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("parse");
+    assert_eq!(
+        parsed.status,
+        ParseStatus::Complete,
+        "{:?}",
+        parsed.diagnostics
+    );
+    let facts = declaration_facts_from_tree(frontend, source, &parsed.tree)
+        .expect("Vue script declaration lowering");
+    let names: Vec<&str> = facts
+        .iter()
+        .filter(|fact| fact.kind == code_outline::engine::facts::DeclarationFactKind::Function)
+        .filter_map(|fact| source.get(fact.name.start as usize..fact.name.end as usize))
+        .collect();
+    assert_eq!(names, ["refresh", "save"]);
+}
+
+#[cfg(feature = "grammar-dev")]
+#[test]
 fn parse_invariant_token_edits_reuse_tree_but_structural_keywords_reparse() {
     let frontend = find("go-generated").expect("go frontend");
     let source = "package p\n\nfunc f() int { return 1 }\n";
@@ -2289,6 +2350,39 @@ fn parse_invariant_token_edits_reuse_tree_but_structural_keywords_reparse() {
     assert_eq!(updated.diagnostics, fresh.diagnostics);
     assert_eq!(updated.work.bytes_reparsed, 0);
     assert_eq!(updated.work.reused_bytes, source.len() as u64);
+
+    let literal_at = session.source().find("return 1").expect("literal") as u32 + 7;
+    let literal = session
+        .apply_edit(Edit::new(literal_at, literal_at + 1, "2"))
+        .expect("second parse-invariant edit");
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh after second edit");
+    assert_eq!(literal.work.bytes_reparsed, 0);
+    assert_eq!(literal.tree.structural_dump(), fresh.tree.structural_dump());
+    assert_eq!(literal.diagnostics, fresh.diagnostics);
+
+    let expanded = session
+        .apply_edit(Edit::new(literal_at, literal_at + 1, "2 + 3"))
+        .expect("edit after parser-state update");
+    assert!(expanded.work.bytes_reparsed > 0);
+    let fresh = parse(
+        frontend,
+        session.source().as_ref(),
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .expect("fresh after structural edit");
+    assert_eq!(expanded.status, fresh.status);
+    assert_eq!(
+        expanded.tree.structural_dump(),
+        fresh.tree.structural_dump()
+    );
+    assert_eq!(expanded.diagnostics, fresh.diagnostics);
 
     assert_session_matches_fresh(
         "java-generated",

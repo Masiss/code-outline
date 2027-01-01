@@ -12,7 +12,9 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   under ignored `.cache/wave8/holdout/`.
 - `pin_oracles.py` captures external compiler/parser command paths, versions and
   hashes, pinned grammar libraries and repository oracle implementation hashes
-  (`ORACLE-PINS.json`).
+  (`ORACLE-PINS.json`). Running it without `--write` now checks that every
+  pinned executable, external file and grammar library is available with the
+  recorded hash; metadata validity alone is not a runtime pin preflight.
 - `oracles.py` provides independent syntax-oracle adapters; C# requires pinned
   project references and currently returns explicit `abstain`.
 - `gate_b_labels.py freeze --manifest-dir <dir> --out <file>` freezes

@@ -129,6 +129,7 @@ fn engine_does_not_depend_on_legacy_or_frontends() {
         "crate::component",
         "crate::lexer",
         "crate::outline",
+        "crate::application",
     ];
     let mut violations = Vec::new();
     for path in rust_files(&root.join("src/engine")) {

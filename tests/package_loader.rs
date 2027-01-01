@@ -95,6 +95,26 @@ fn bounded_package_loader_parses_recovers_edits_queries_and_facts() {
     assert_eq!(entry.queries().len(), 1);
     assert_eq!(entry.queries()[0].name(), "functions");
     assert!(!entry.is_compiled(), "unused package must not build tables");
+    let frontend_addresses = std::thread::scope(|scope| {
+        let handles = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    let frontend = entry.frontend().expect("compile package frontend");
+                    std::ptr::from_ref(frontend) as *const () as usize
+                })
+            })
+            .collect::<Vec<_>>();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("frontend compilation thread"))
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        frontend_addresses
+            .iter()
+            .all(|address| *address == frontend_addresses[0]),
+        "concurrent frontend requests must share one compiled package"
+    );
     let frontend = entry.frontend().expect("compile package frontend");
     assert!(entry.is_compiled());
     assert_eq!(frontend.spec().id, "out-of-tree-rust");
@@ -369,6 +389,24 @@ fn package_loader_fault_isolation_budgets_reload_and_policy_packages() {
             .errors()
             .iter()
             .any(|error| error.message.contains("exceeds limit 32"))
+    );
+    let package_limited = PackageRegistry::discover_with_limits(
+        &root,
+        PackageLoadLimits {
+            max_packages: 1,
+            ..PackageLoadLimits::default()
+        },
+    );
+    assert!(
+        package_limited
+            .errors()
+            .iter()
+            .any(|error| error.message == "package limit 1 exceeded"),
+        "overflow must be reported after a bounded number of packages"
+    );
+    assert!(
+        package_limited.errors().len() <= 2,
+        "package validation errors and overflow must stay bounded"
     );
 
     // Accept updated package data in the same engine binary (new discovery).

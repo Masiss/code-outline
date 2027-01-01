@@ -1,6 +1,7 @@
 //! C++ declaration-fact lowering over the generated declaration subset.
 
 use super::lexer::CPPLexerLanguage;
+use crate::engine::budget::ParseBudget;
 use crate::engine::facts::{DeclarationFact, DeclarationFactKind, DeclarationLowering};
 use crate::engine::frontends::decl_common::DeclLexerLanguage;
 use crate::engine::frontends::shared::decl_header::syntax_header_tokens;
@@ -271,6 +272,7 @@ impl DeclarationLowering for CppDeclarationLowering {
         node: &GreenNode,
         base: u32,
         _leading_documentation: Option<Span>,
+        _budget: &mut ParseBudget,
     ) -> Option<Vec<DeclarationFact>> {
         let mut out = Vec::new();
         walk(spec, source, node, base, None, None, &mut out)?;

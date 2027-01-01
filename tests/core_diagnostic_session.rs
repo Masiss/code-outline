@@ -352,6 +352,7 @@ fn randomized_edits_on_clean_and_recovered_sources_match_fresh() {
         if edit.validate(&source).is_err() {
             continue;
         }
+        let edit_debug = format!("{edit:?}");
         source = edit.apply(&source).unwrap();
         session.apply_edit(edit).unwrap();
         let snapshot = session.snapshot();
@@ -362,15 +363,21 @@ fn randomized_edits_on_clean_and_recovered_sources_match_fresh() {
             ParseLimits::default(),
         )
         .unwrap();
+        assert_eq!(snapshot.source.as_ref(), source);
         assert_eq!(
             snapshot.status,
             fresh.status(),
             "status mismatch at step {step} source={source:?}"
         );
         assert_eq!(
+            session.lexed_tokens(),
+            fresh.lexed_tokens(),
+            "tokens mismatch at step {step} edit={edit_debug} source={source:?}"
+        );
+        assert_eq!(
             snapshot.diagnostics,
             fresh.diagnostics(),
-            "diagnostics mismatch at step {step} source={source:?}"
+            "diagnostics mismatch at step {step} edit={edit_debug} source={source:?}"
         );
         assert_eq!(
             snapshot.opaque_regions,

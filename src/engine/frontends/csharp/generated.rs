@@ -14,7 +14,7 @@ pub(super) fn artifacts() -> &'static GeneratedArtifacts {
         build_package_artifacts(
             super::spec(),
             &generated_tables::csharp_subset_lalr::GRAMMAR_META,
-            generated_tables::csharp_subset_lalr::DENSE,
+            generated_tables::csharp_subset_lalr::DENSE.to_parse_table(),
             &generated_tables::csharp_subset_lalr::PACKAGE,
             None,
         )

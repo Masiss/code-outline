@@ -35,6 +35,7 @@ impl DeclLexerLanguage for CLexerLanguage {
         "__volatile__",
     ];
     const PREPROCESSOR: bool = true;
+    const SKIP_PREPROCESSOR_ALTERNATE_BRANCH: bool = false;
     const ANNOTATIONS: bool = false;
     const CPP_RAW_STRINGS: bool = false;
     const JAVA_TEXT_BLOCKS: bool = false;

@@ -36,9 +36,11 @@ pub struct DocumentRegion {
 
 mod component;
 
+pub use component::component_regions;
+#[cfg(feature = "outline")]
+pub use component::unsupported_region_reason;
 #[cfg(feature = "grammar-dev")]
 pub(crate) use component::{
     TagKind, close_tag_at, find_close_tag, find_comment_end, find_marker, find_template_close,
     script_language, tag_at,
 };
-pub use component::{component_regions, unsupported_region_reason};

@@ -97,8 +97,25 @@ impl<'a> JsParser<'a> {
         }
         Some(self.make_node(budget, kind, NodeFlags::NONE, children))
     }
-    pub(super) fn brace_opens_return_type(&self) -> bool {
+    pub(super) fn brace_opens_return_type(&self, previous: &str) -> bool {
         if !self.at("{") {
+            return false;
+        }
+        if !matches!(
+            previous,
+            ":" | "|"
+                | "&"
+                | "="
+                | "<"
+                | ","
+                | "?"
+                | "extends"
+                | "keyof"
+                | "typeof"
+                | "infer"
+                | "is"
+                | "=>"
+        ) {
             return false;
         }
         let mut depth = 1i32;
