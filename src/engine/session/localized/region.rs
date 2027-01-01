@@ -8,7 +8,10 @@ use crate::engine::frontend::{Frontend, ParsePlan};
 use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::ReusedTokenSegment;
 use crate::engine::reuse::{ReuseCandidates, ReuseUnitKind};
-use crate::engine::session::raw_tokens::consumed_width;
+use crate::engine::schema::NodeFlags;
+use crate::engine::session::raw_tokens::{
+    child_raw_token_count, child_token_count, consumed_width, raw_token_boundary_index,
+};
 use crate::engine::session_state::SessionParseState;
 use crate::engine::tree::{
     AmbiguityForest, GreenChild, GreenToken, hoist_node, split_root_leading,
@@ -20,6 +23,59 @@ pub(super) struct RegionOutcome {
     pub(super) ambiguity_forests: Vec<AmbiguityForest>,
     pub(super) status: ParseStatus,
     pub(super) work: WorkCounters,
+}
+
+pub(super) fn child_position(
+    children: &[GreenChild],
+    old_tokens: &[LosslessToken],
+    raw_indices: Option<&[usize]>,
+    byte_map_raw_tokens: bool,
+    raw_token_mode: bool,
+    target: usize,
+) -> Option<(u32, usize)> {
+    let mut offset = 0u32;
+    let mut tokens = 0usize;
+    for child in &children[..target] {
+        offset = offset.checked_add(child.width())?;
+        if raw_indices.is_none() && !byte_map_raw_tokens {
+            let count = if raw_token_mode {
+                child_raw_token_count(child)
+            } else {
+                child_token_count(child)
+            };
+            tokens = tokens.checked_add(count)?;
+        }
+    }
+    let tokens = if let Some(indices) = raw_indices {
+        *indices.get(target)?
+    } else if byte_map_raw_tokens {
+        raw_token_boundary_index(old_tokens, offset)?
+    } else {
+        tokens
+    };
+    Some((offset, tokens))
+}
+
+pub(super) fn previous_node_index(children: &[GreenChild], before: usize) -> Option<usize> {
+    children[..before.min(children.len())]
+        .iter()
+        .rposition(|child| matches!(child, GreenChild::Node { .. }))
+}
+
+pub(super) fn next_node_index(children: &[GreenChild], after: usize) -> Option<usize> {
+    children[after.min(children.len())..]
+        .iter()
+        .position(|child| matches!(child, GreenChild::Node { .. }))
+        .map(|offset| after + offset)
+}
+
+pub(super) fn node_is_dirty(child: &GreenChild) -> bool {
+    let GreenChild::Node { node, .. } = child else {
+        return false;
+    };
+    node.flags.intersects(
+        NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL | NodeFlags::CONTEXT_SENSITIVE,
+    )
 }
 
 pub(super) fn map_token_point(segments: &[ReusedTokenSegment], old_index: usize) -> Option<usize> {

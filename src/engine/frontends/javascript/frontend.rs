@@ -32,6 +32,10 @@ impl Frontend for JsFrontend {
         true
     }
 
+    fn localized_region_can_trim_prefix_boundary(&self) -> bool {
+        true
+    }
+
     fn prefer_out_of_place_lex(
         &self,
         _old_source: &str,

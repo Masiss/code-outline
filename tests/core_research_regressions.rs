@@ -729,3 +729,43 @@ fn recovered_python_zero_width_synthetic_tree_maps_raw_tokens() {
     assert_eq!(session.last_fallback_reason(), None);
     assert_eq!(repaired.work.incremental_fallbacks, 0);
 }
+
+#[test]
+fn recovered_typescript_boundary_shrink_localizes_error_fix_edits() {
+    let frontend = find("typescript").unwrap();
+    let source = "// @target: es2015\ninterface IOption<A> {\n    get(): A;\n\n    flatten<B>(): IOption<B>;\n}\n\nclass None<T> implements IOption<T>{\n    get(): T {\n        throw null;\n    }\n\n    flatten<U>() : IOption<U> {\n        return new None<U>();\n    }\n}\n";
+    let edits = [
+        (216usize, 219usize, "zzz"),
+        (216, 219, "new"),
+        (19, 28, "qqqqqqqqq"),
+        (127, 127, "\n@@@\n"),
+        (127, 132, ""),
+    ];
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let mut current = source.to_owned();
+    for (start, end, replacement) in edits {
+        let edit = Edit::new(start as u32, end as u32, replacement.to_owned());
+        let expected = edit.apply(&current).unwrap();
+        let result = session.apply_edit(edit).unwrap();
+        let fresh = parse(
+            frontend,
+            &expected,
+            ParsePlan::FullSyntax,
+            ParseLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(result.status, fresh.status);
+        assert_eq!(result.diagnostics, fresh.diagnostics);
+        assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+        result.tree.validate_lossless(&expected).unwrap();
+        assert_eq!(session.last_fallback_reason(), None);
+        assert_eq!(result.work.incremental_fallbacks, 0);
+        current = expected;
+    }
+}

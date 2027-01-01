@@ -28,60 +28,10 @@ use crate::span::Span;
 
 #[path = "localized/region.rs"]
 mod region;
-use region::{RegionInput, map_token_point, parse_region};
-
-fn child_position(
-    children: &[GreenChild],
-    old_tokens: &[LosslessToken],
-    raw_indices: Option<&[usize]>,
-    byte_map_raw_tokens: bool,
-    raw_token_mode: bool,
-    target: usize,
-) -> Option<(u32, usize)> {
-    let mut offset = 0u32;
-    let mut tokens = 0usize;
-    for child in &children[..target] {
-        offset = offset.checked_add(child.width())?;
-        if raw_indices.is_none() && !byte_map_raw_tokens {
-            let count = if raw_token_mode {
-                child_raw_token_count(child)
-            } else {
-                child_token_count(child)
-            };
-            tokens = tokens.checked_add(count)?;
-        }
-    }
-    let tokens = if let Some(indices) = raw_indices {
-        *indices.get(target)?
-    } else if byte_map_raw_tokens {
-        raw_token_boundary_index(old_tokens, offset)?
-    } else {
-        tokens
-    };
-    Some((offset, tokens))
-}
-
-fn previous_node_index(children: &[GreenChild], before: usize) -> Option<usize> {
-    children[..before.min(children.len())]
-        .iter()
-        .rposition(|child| matches!(child, GreenChild::Node { .. }))
-}
-
-fn next_node_index(children: &[GreenChild], after: usize) -> Option<usize> {
-    children[after.min(children.len())..]
-        .iter()
-        .position(|child| matches!(child, GreenChild::Node { .. }))
-        .map(|offset| after + offset)
-}
-
-fn node_is_dirty(child: &GreenChild) -> bool {
-    let GreenChild::Node { node, .. } = child else {
-        return false;
-    };
-    node.flags.intersects(
-        NodeFlags::ERROR | NodeFlags::RECOVERED | NodeFlags::PARTIAL | NodeFlags::CONTEXT_SENSITIVE,
-    )
-}
+use region::{
+    RegionInput, child_position, map_token_point, next_node_index, node_is_dirty, parse_region,
+    previous_node_index,
+};
 
 impl IncrementalSession<'_> {
     /// Attempt localized root reconstruction for the current edit. Returns
@@ -339,6 +289,45 @@ impl IncrementalSession<'_> {
             }
         }
 
+        if frontend.localized_region_owns_diagnostics()
+            && frontend.localized_region_can_trim_prefix_boundary()
+        {
+            while prefix_end > 0 {
+                let last = prefix_end - 1;
+                let boundary_safe = match &children[last] {
+                    GreenChild::Node { node, .. } => {
+                        !node_is_dirty(&children[last])
+                            && frontend.reuse_boundary_safe(
+                                new_source,
+                                new_tokens,
+                                old_region_start_token,
+                                node,
+                            )
+                    }
+                    GreenChild::Token(_) => true,
+                };
+                if boundary_safe {
+                    break;
+                }
+                let Some(previous) = previous_node_index(children, last) else {
+                    prefix_end = 0;
+                    break;
+                };
+                prefix_end = previous;
+                (old_region_start_byte, old_region_start_token) = if prefix_end == 0 {
+                    (0, 0)
+                } else {
+                    child_position(
+                        children,
+                        old_tokens,
+                        aligned_raw_indices.as_deref(),
+                        byte_map_raw_tokens,
+                        raw_token_mode,
+                        prefix_end,
+                    )?
+                };
+            }
+        }
         let mut state = state;
         loop {
             let mut candidates = ReuseCandidates::new();

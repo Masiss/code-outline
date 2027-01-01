@@ -287,6 +287,12 @@ pub trait Frontend: Send + Sync {
         false
     }
 
+    /// True when localized reconstruction may absorb additional leading items
+    /// to move an unsafe prefix reuse boundary to a frontend-safe point.
+    fn localized_region_can_trim_prefix_boundary(&self) -> bool {
+        false
+    }
+
     /// Parse one top-level item while allowing a frontend to consume validated
     /// interior statement candidates from `reuse` at statement boundaries.
     /// Default ignores reuse and calls `parse_top_item`.
