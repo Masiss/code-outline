@@ -33,14 +33,14 @@ checkpoint state updated before publication. Focused tests verify zero
 measurement has been run for this change.
 
 A development preflight re-run on the exposed B holdout manifests at source
-`6a77a85` records `recovered_state_conservative` fallback counts reduced from
-the prior exposed baseline for Vue (120 -> 2), Svelte (108 -> 1), JavaScript
+`dd53fd7` records `recovered_state_conservative` fallback counts reduced from
+the prior exposed baseline for Vue (120 -> 0), Svelte (108 -> 0), JavaScript
 (109 -> 0), TypeScript (123 -> 1) and Python (106 -> 0), with Python error-fix
-removals and JS/TS validation-finding edits staying localized. C retains 4
-recovered fallbacks; C++ retains 7 plus 15 rolled-back resource-limit results
-reported as unclassified by the probe. Receipt:
-[`.cache/review-gate-e-core-b-r19.json`](../../.cache/review-gate-e-core-b-r19.json),
-SHA-256 `1d4d44e2e62758ab04047a11944d3df1921c8d3c0b110aa2990d7ac750b4ec95`.
+removals, JS/TS validation-finding edits and component repairs staying
+localized. C retains 4 recovered fallbacks; C++ retains 7 plus 15 rolled-back
+resource-limit results reported as unclassified by the probe. Receipt:
+[`.cache/review-gate-e-core-b-r20.json`](../../.cache/review-gate-e-core-b-r20.json),
+SHA-256 `1d660c64bf577cdd6356b0a0b54beab94eb0f13b499272f17603e24e09aa66ee`.
 This is development fallback/work evidence only, not a formal Gate E latency or
 comparative verdict; no reserve artifact was consumed.
 
