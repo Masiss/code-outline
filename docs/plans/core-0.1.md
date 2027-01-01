@@ -9,7 +9,7 @@ it does not repeat their detailed work items.
 ## Current state
 
 **In progress; no overall Core 0.1 qualification.** The tracked code checkpoint is
-`9596ba5` (`perf: own language specs and automatic-semicolon metadata`). Source and tests contain a broad
+`8a1ff46` (`fix: restrict localized root-wrapper flattening to generated validation`). Source and tests contain a broad
 engine, application and integration implementation, and the `grammar-dev`
 profile routes Core frontends across the current 11-language product scope.
 Implementation availability is uneven and does not establish equal language
@@ -91,13 +91,13 @@ their evidence and build resources do not conflict. Gate F consolidation may
 depend on fixes in those plans. Current completion evidence is owned by each
 plan and by the qualification records; this overview adds no PASS claim.
 
-The canonical `tools/check.sh` gate exits 0 on source checkpoint `9596ba5`
-(run `r25`), including rustfmt, architecture rules, all seven Clippy profiles,
+The canonical `tools/check.sh` gate exits 0 on source checkpoint `8a1ff46`
+(run `r26`), including rustfmt, architecture rules, all seven Clippy profiles,
 default/analysis/application/application-serde suites, grammar-dev
 conformance, application+grammar-dev conformance, the 7-test release grammar
 qualification and package-list hygiene. Log receipt:
-[`.cache/core01-gate-20270101-r25.log`](../../.cache/core01-gate-20270101-r25.log),
-SHA-256 `307757ba2e252647947905212de4ea147b17cd3f96801d7a00f7c193eb526571`.
+[`.cache/core01-gate-20270101-r26.log`](../../.cache/core01-gate-20270101-r26.log),
+SHA-256 `2cdee168ae720769a22f198ed906cfb4ee5f1b1459e8ac1b861098db4c1cfe2e`.
 This receipt covers `a89d33a` (fact-stage work and mixed region reuse),
 `0f39da1` (localized recovered reconstruction and lexer/component recovery),
 `7dc4d41` (component localized-region raw token boundary mapping), `2dcc001`
@@ -110,10 +110,10 @@ prefix reuse boundaries), `d1f3f1a` (carried region-external lexer recovery
 diagnostics), `1ac51ad` (bounded C++ GLR pending branches and control header
 exclusion), `e143b49` (package grammar metadata reclamation), `b6408b1`
 (generated validation-finding localization), `4d9347d` (owned package runtime
-metadata) and `9596ba5` (owned language specs and automatic-semicolon
-metadata); earlier passing receipts remain under
-`.cache/core01-gate-20270101-r9.log` through `r24` (where `r24` was an
-intermediate failed Clippy run superseded by `r25`).
+metadata), `9596ba5` (owned language specs and automatic-semicolon metadata)
+and `8a1ff46` (generated-only localized root-wrapper flattening); earlier
+passing receipts remain under `.cache/core01-gate-20270101-r9.log` through
+`r25` (`r24` was an intermediate failed Clippy run superseded by `r25`).
 The bounded Pi source-integrity change `b8a9785` remains verified by its
 helper/extension suites and helper Clippy outside the canonical crate graph.
 These receipts do not establish a formal qualification PASS or change the

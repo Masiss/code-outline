@@ -3,7 +3,8 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `9596ba5` (`perf: own language specs and automatic-semicolon metadata`).
+  `8a1ff46` (`fix: restrict localized root-wrapper flattening to generated
+  validation`).
 - Local commits since `b8a9785`: `a89d33a` (fact-stage work counters and
   same-request mixed region reuse), `0f39da1` (localized recovered
   reconstruction plus lexer/component recovery hardening), `7dc4d41`
@@ -18,9 +19,10 @@
   control headers), `e143b49` (package grammar metadata reclamation),
   `b6408b1` (generated validation-finding localization), `4d9347d` (owned
   package runtime metadata), `9596ba5` (owned language specs and
-  automatic-semicolon metadata) and plan/ADR records `8983cce`, `4687ffb`,
+  automatic-semicolon metadata), `8a1ff46` (generated-only localized
+  root-wrapper flattening) and plan/ADR records `8983cce`, `4687ffb`,
   `70e4f41`, `6bbce8c`, `b20a29b`, `4e8692d`, `a6fc33e`, `1f01a9a`, `cdb2837`,
-  `66c2c3c`, `19bdec5`, `892f235` and `f935693`.
+  `66c2c3c`, `19bdec5`, `892f235`, `f935693` and `b5cc3a1`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`. No push or
   merge was performed.
@@ -103,20 +105,22 @@
 
 ## Verification
 
-- Canonical `tools/check.sh` on `9596ba5` exited 0 (run `r25`): rustfmt,
+- Canonical `tools/check.sh` on `8a1ff46` exited 0 (run `r26`): rustfmt,
   architecture rules, all seven Clippy profiles, default/analysis/application/
   application-serde suites, grammar-dev frontend/declaration conformance,
   application+grammar-dev Core/vertical-role conformance, release grammar
   qualification (7/7) and package-list hygiene passed. Log:
-  `.cache/core01-gate-20270101-r25.log`, SHA-256
-  `307757ba2e252647947905212de4ea147b17cd3f96801d7a00f7c193eb526571`.
-  The intermediate `r24` run failed Clippy on two needless borrows and was
-  superseded by `r25`; earlier `r23` on `4d9347d` passed with SHA-256
+  `.cache/core01-gate-20270101-r26.log`, SHA-256
+  `2cdee168ae720769a22f198ed906cfb4ee5f1b1459e8ac1b861098db4c1cfe2e`.
+  Earlier `r25` on `9596ba5` passed with SHA-256
+  `307757ba2e252647947905212de4ea147b17cd3f96801d7a00f7c193eb526571`, `r23`
+  on `4d9347d` with
   `193a98e257258e5a62dfbd97334e8b7943e0e8f7bed58e6e44f794086768e7ad`, `r22`
-  on `b6408b1` passed with
+  on `b6408b1` with
   `9d22a1b58cab277e058cb48ea4c188e626169c8fbfe03b91473e64cb03522e1e`, and
   `r21` on `e143b49` with
-  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`.
+  `bb1031277145d5ee0bd6ac9aff547f0a585bc8ced3b924c8baeb601b3f04e3a6`;
+  intermediate `r24` failed Clippy and was superseded by `r25`.
 - Targeted metadata checks passed on `9596ba5`: `package_loader` (3 tests,
   including owned schema/policy discovery assertions), `package_validation`
   (5), `generated_frontend_coverage` (11 passed, 1 ignored),
@@ -125,6 +129,11 @@
   `core_grammar_coretree_frontend` (9), `core_grammar_stage6_qualification`,
   `core_grammar_session_checkpoint`, and `architecture_rules` (5). Clippy
   `grammar-dev` and `application,grammar-dev` all-target profiles passed.
+- The non-canonical `core_grammar_coretree_stress` suite passes on `8a1ff46`
+  (8/8, including language-neutral recovery/reuse and real-JS incremental
+  reuse); the prior wrapper-flattening shape mismatch was fixed in
+  `localized/region.rs` by limiting flattening to validation-synthesizing
+  generated frontends.
 - Earlier receipts: `r5` for `d00330d` (SHA-256
   `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`), `r6`
   for `a89d33a` (SHA-256
@@ -142,12 +151,6 @@
   parser and coverage residuals, broader Core L2–L4 and
   performance/qualification evidence, and externally blocked formal
   qualification pins/references.
-- A targeted non-canonical stress suite (`core_grammar_coretree_stress`)
-  exposed a pre-existing localized reconstruction shape mismatch: the
-  validation-localized wrapper flattening in `localized/region.rs` also
-  flattens custom frontends whose fresh module path preserves a root-kind item
-  wrapper. The failure reproduces on pre-metadata `f935693`; fix the flattening
-  condition before treating custom stress frontends as localized-parity clean.
 - Resolve or explicitly retain parser recovery/coverage residuals under the
   frozen denominator; exposed C++ Catch2 macro-body and JavaScript UMD function
   expression seed misses need label-scope review before parser changes. Do not

@@ -42,8 +42,10 @@ item diagnostics; parser state is reset whenever force-fresh applies.
 Generated frontends with brace/semicolon documents synthesize whole-document
 validation findings during localized reconstruction: items containing a
 finding skip structural rewriting so fresh fast-document tree shape is
-preserved, wrapper nodes flatten into canonical top-level children, and
-region-external findings must match carried shifted diagnostics.
+preserved, wrapper nodes flatten into canonical top-level children only for
+those validation-synthesizing generated frontends (custom per-item frontends
+retain their canonical top-item wrapper), and region-external findings must
+match carried shifted diagnostics.
 
 Lexer checkpoint correctness supports the same fresh-equivalence contract:
 component lexer checkpoints include marker/tag lookahead examined while
