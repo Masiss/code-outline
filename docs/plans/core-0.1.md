@@ -8,18 +8,16 @@ it does not repeat their detailed work items.
 
 ## Current state
 
-**In progress; no overall Core 0.1 qualification.** The tracked checkpoint is
-`c023beaffc45884886ec183b752d07d1c06f2316`. Source and tests contain a broad
+**In progress; no overall Core 0.1 qualification.** The tracked code checkpoint is
+`b8a9785125516ed228363c4a9a0046ad75c18a07`. Source and tests contain a broad
 engine, application and integration implementation, and the `grammar-dev`
 profile routes Core frontends across the current 11-language product scope.
 Implementation availability is uneven and does not establish equal language
 quality.
 
 These assessments use the tracked baseline and dated records. The working tree
-also contains pre-existing source, test, tooling and documentation changes,
-including dirty protected foundations. The current handoff records the scoped
-verification and ownership boundary. Uncommitted implementation work does not
-change qualification status without evidence under the applicable contract.
+contains only watcher-generated `.zvec-grep` index churn left uncommitted. The
+current handoff records the scoped verification and ownership boundary.
 
 The qualification records keep M31 and Wave 7 verdicts scoped to their recorded
 sources. M32 and Core 0.1 are reported separately under the approved Wave 8
@@ -93,15 +91,17 @@ their evidence and build resources do not conflict. Gate F consolidation may
 depend on fixes in those plans. Current completion evidence is owned by each
 plan and by the qualification records; this overview adds no PASS claim.
 
-The canonical `tools/check.sh` gate now runs with its target and temporary
-files on the root filesystem. The latest run passed rustfmt, architecture
-rules, all seven Clippy profiles, default/analysis/application/application-
-serde tests and the Go grammar-dev suite, then failed in
-`language_grammar_expansion::frozen_generated_corpora_parse_completely_losslessly`
-on `libopenmpt-example-cxx.cpp` (`MissingToken` at EOF). The remaining
-grammar-dev conformance, application+grammar-dev, release grammar qualification
-and package-list checks were not reached. Receipt and handoff record the exact
-log identity; no repository-wide PASS is established.
+The canonical `tools/check.sh` gate now exits 0 on source checkpoint `d00330d`
+(run `r5`), including rustfmt, architecture rules, all seven Clippy profiles,
+default/analysis/application/application-serde suites, grammar-dev
+conformance, application+grammar-dev conformance, the 7-test release grammar
+qualification and package-list hygiene. Log receipt:
+[`.cache/core01-gate-20270101-r5.log`](../../.cache/core01-gate-20270101-r5.log),
+SHA-256 `4d7b6bc3a9f6bfbbb8aa83d9fdd6e2ab96d9655fd9c80d938762b7f458c999b3`.
+The subsequent bounded Pi source-integrity change `b8a9785` is outside the
+canonical crate graph and is verified by its helper/extension suites and
+helper Clippy. These receipts do not establish a formal qualification PASS or
+change the untouched Wave 8 reserve status.
 
 ## Review triggers
 
