@@ -769,3 +769,43 @@ fn recovered_typescript_boundary_shrink_localizes_error_fix_edits() {
         current = expected;
     }
 }
+
+#[test]
+fn recovered_suffix_lex_diagnostic_is_carried_outside_region() {
+    let frontend = find("typescript").unwrap();
+    let source = "export const alpha = 1;\nexport const beta = 2;\n/* unterminated";
+    let before = parse(
+        frontend,
+        source,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(before.status, ParseStatus::Recovered);
+    assert!(!before.diagnostics.is_empty());
+    let mut session = IncrementalSession::open(
+        frontend,
+        ParsePlan::FullSyntax,
+        source,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    let at = source.find("alpha").unwrap() as u32;
+    let edit = Edit::new(at, at + 5, "gamma");
+    let after = edit.apply(source).unwrap();
+    let result = session.apply_edit(edit).unwrap();
+    let fresh = parse(
+        frontend,
+        &after,
+        ParsePlan::FullSyntax,
+        ParseLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(result.status, fresh.status);
+    assert_eq!(result.diagnostics, fresh.diagnostics);
+    assert_eq!(result.tree.structural_dump(), fresh.tree.structural_dump());
+    result.tree.validate_lossless(&after).unwrap();
+    assert_eq!(session.last_fallback_reason(), None);
+    assert_eq!(result.work.incremental_fallbacks, 0);
+    assert!(result.work.reused_bytes > 0, "{:?}", result.work);
+}

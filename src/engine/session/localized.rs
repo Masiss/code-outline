@@ -17,8 +17,9 @@ use crate::engine::reuse::ReuseCandidates;
 use crate::engine::schema::NodeFlags;
 use crate::engine::session::IncrementalSession;
 use crate::engine::session::raw_tokens::{
-    child_raw_token_count, child_token_count, consumed_width, filter_region_lexed_diagnostics,
-    raw_child_token_indices, raw_token_boundary_index, raw_token_count_node, shift_span,
+    carried_outside_lexed_diagnostics_match, child_raw_token_count, child_token_count,
+    consumed_width, raw_child_token_indices, raw_token_boundary_index, raw_token_count_node,
+    shift_span, split_region_lexed_diagnostics,
 };
 use crate::engine::session::reuse_collector::ReuseCollector;
 use crate::engine::session_state::SessionParseState;
@@ -416,11 +417,12 @@ impl IncrementalSession<'_> {
             }
             let new_region_start_byte = consumed_width(new_tokens, new_parse_start);
             let new_region_end_byte = consumed_width(new_tokens, new_parse_end);
-            let region_lexed_diagnostics = filter_region_lexed_diagnostics(
-                lexed_diagnostics,
-                new_region_start_byte,
-                new_region_end_byte,
-            )?;
+            let (region_lexed_diagnostics, outside_lexed_diagnostics) =
+                split_region_lexed_diagnostics(
+                    lexed_diagnostics,
+                    new_region_start_byte,
+                    new_region_end_byte,
+                );
 
             let mut diagnostics: Vec<CoreDiagnostic> = Vec::new();
             let mut opaque_regions: Vec<OpaqueRegion> = Vec::new();
@@ -456,6 +458,15 @@ impl IncrementalSession<'_> {
                     shifted.span = shift_span(region.span, delta)?;
                     opaque_regions.push(shifted);
                 }
+            }
+            if !carried_outside_lexed_diagnostics_match(
+                &outside_lexed_diagnostics,
+                &diagnostics,
+                old_region_start_byte,
+                old_region_end_byte,
+                delta,
+            ) {
+                return None;
             }
 
             let mut boundary_overrun = false;

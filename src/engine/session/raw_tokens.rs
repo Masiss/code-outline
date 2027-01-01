@@ -5,7 +5,7 @@
 //! lossless token stream. Localized reconstruction needs raw token ranges; these
 //! helpers recover positive-width leaf counts when the tree is raw-incompatible.
 
-use crate::engine::diagnostics::CoreDiagnostic;
+use crate::engine::diagnostics::{CoreDiagnostic, DiagnosticKind};
 use crate::engine::frontend::EngineError;
 use crate::engine::lex::LosslessToken;
 use crate::engine::lex_incremental::LexDocument;
@@ -150,22 +150,52 @@ pub(super) fn shift_span(span: Span, delta: i64) -> Option<Span> {
     Some(Span::new(start as u32, end as u32))
 }
 
-pub(super) fn filter_region_lexed_diagnostics(
+pub(super) fn split_region_lexed_diagnostics(
     diagnostics: &[CoreDiagnostic],
     start: u32,
     end: u32,
-) -> Option<Vec<CoreDiagnostic>> {
-    let mut out = Vec::with_capacity(diagnostics.len());
+) -> (Vec<CoreDiagnostic>, Vec<CoreDiagnostic>) {
+    let mut region = Vec::new();
+    let mut outside = Vec::new();
     for diagnostic in diagnostics {
-        if diagnostic.span.start < start
-            || diagnostic.span.end > end
-            || diagnostic.span.start >= end
+        if diagnostic.span.start >= start
+            && diagnostic.span.end <= end
+            && diagnostic.span.start < end
         {
-            return None;
+            region.push(*diagnostic);
+        } else {
+            outside.push(*diagnostic);
         }
-        out.push(*diagnostic);
     }
-    Some(out)
+    (region, outside)
+}
+
+pub(super) fn carried_outside_lexed_diagnostics_match(
+    outside: &[CoreDiagnostic],
+    carried: &[CoreDiagnostic],
+    old_region_start: u32,
+    old_region_end: u32,
+    delta: i64,
+) -> bool {
+    for diagnostic in outside {
+        if !matches!(diagnostic.kind, DiagnosticKind::Recovery) {
+            return false;
+        }
+        let expected = if diagnostic.span.end <= old_region_start {
+            *diagnostic
+        } else if diagnostic.span.start >= old_region_end {
+            let Some(span) = shift_span(diagnostic.span, delta) else {
+                return false;
+            };
+            CoreDiagnostic::new(diagnostic.kind, span)
+        } else {
+            return false;
+        };
+        if !carried.contains(&expected) {
+            return false;
+        }
+    }
+    true
 }
 
 pub(super) fn old_tokens_for_edit<'a>(
