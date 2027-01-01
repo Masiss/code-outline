@@ -111,7 +111,9 @@ def resolve_pinned_command(
         if not resolved.is_file() or not os.access(resolved, os.X_OK):
             continue
         if _matches_pinned_hash(str(resolved), expected_hash):
-            return str(resolved)
+            # Verify the target bytes but invoke through the candidate path so
+            # symlink shims (for example rustup's rustfmt) retain their tool name.
+            return str(candidate)
         if candidate == recorded:
             try:
                 recorded_mismatch = sha256(resolved)

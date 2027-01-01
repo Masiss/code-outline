@@ -15,6 +15,9 @@ Contract authority: `docs/research/WAVE8-QUALIFICATION-CONTRACT-20261228.md`.
   (`ORACLE-PINS.json`). Running it without `--write` now checks that every
   pinned executable, external file and grammar library is available with the
   recorded hash; metadata validity alone is not a runtime pin preflight.
+  Command bytes are checked through their resolved target, while invocation
+  uses the verified candidate path so symlink wrappers such as rustup retain
+  the requested tool name.
 - `oracles.py` provides independent syntax-oracle adapters; C# requires pinned
   project references and currently returns explicit `abstain`.
 - `gate_b_labels.py freeze --manifest-dir <dir> --out <file>` freezes

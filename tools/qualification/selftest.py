@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -443,7 +445,16 @@ def test_oracle_distinguishes_valid_and_invalid_rust(tmp_path: pathlib.Path) -> 
     bad = tmp_path / "bad.rs"
     good.write_text("fn main() {\n    let value = 1;\n    let _ = value;\n}\n", encoding="utf-8")
     bad.write_text("fn main( {\n", encoding="utf-8")
-    result = oracles.check("rust", [str(good), str(bad)])
+    # Exercise oracle behavior with the locally available rustfmt. Formal
+    # environment pin readiness is checked separately by pin_oracles.validate.
+    pins = oracles.load_pins()
+    command = pins["commands"]["rustfmt"].copy()
+    executable = shutil.which(pathlib.Path(command["path"]).name)
+    assert executable is not None, "rustfmt is required for the local oracle self-test"
+    command["path"] = executable
+    command["sha256"] = oracles.sha256(pathlib.Path(executable).resolve())
+    pins["commands"]["rustfmt"] = command
+    result = oracles.oracle_rust([str(good), str(bad)], pins)
     assert result[str(good)]["status"] == "valid", result[str(good)]
     assert result[str(bad)]["status"] == "invalid", result[str(bad)]
 
@@ -521,6 +532,23 @@ def test_pinned_file_resolution_rejects_changed_bytes(tmp_path: pathlib.Path) ->
         assert "hash mismatch" in str(error)
     else:
         raise AssertionError("an oracle file changed after verification must reject")
+
+
+def test_pinned_command_resolution_preserves_symlink_invocation_name(
+    tmp_path: pathlib.Path,
+) -> None:
+    shim = tmp_path / "rustup-shim"
+    shim.write_text("#!/bin/sh\nprintf '%s\\n' \"${0##*/}\"\n", encoding="utf-8")
+    shim.chmod(0o755)
+    rustfmt = tmp_path / "rustfmt"
+    rustfmt.symlink_to(shim)
+    entry = {"path": str(rustfmt), "sha256": oracles.sha256(shim)}
+
+    resolved = oracles.resolve_pinned_command("rustfmt", entry, which=lambda _: None)
+    assert resolved == str(rustfmt)
+    result = subprocess.run([resolved, "--version"], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert result.stdout.strip() == "rustfmt"
 
 
 

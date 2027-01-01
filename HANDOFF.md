@@ -3,15 +3,15 @@
 ## Checkpoint
 
 - Date: 2027-01-01; branch: `research/system-wide-core`; source baseline:
-  `c023beaffc45884886ec183b752d07d1c06f2316`.
+  `581ea42b14ffd78471b209a47faee9020d7f1b63`.
 - Core 0.1 remains in progress with no overall qualification. The formal Wave 8
   reserve remains untouched and `formal_status` is `NOT_MEASURED`.
 - The user explicitly authorized a local commit of all current tracked and
   untracked changes, including protected-document contents and `GOAL.md`.
   The consolidated scope is committed locally, including protected-document
   contents that were not edited during this checkpoint and the 146 MiB
-  `.zvec-grep` index. The branch is one local commit ahead; no push or merge was
-  performed.
+  `.zvec-grep` index. The current branch also contains the qualification-tooling
+  follow-up described below. No push or merge was performed.
 
 ## Development state
 
@@ -45,10 +45,13 @@
   returns a static spec. Only JavaScript, TypeScript and Python route to Core
   without `grammar-dev`; the other eight remain `OutlineOnly` under
   ARCHITECTURE §2.1.
-- Qualification adapters verify pinned command and file hashes. Full pin
-  preflight and qualification self-test remain blocked by current clang,
-  dotnet, rustc and rustfmt hash drift plus absent pinned C# compiler/reference
-  files. No formal reserve materialization or run is allowed from this state.
+- Qualification adapters verify pinned command and file hashes and invoke
+  through the verified candidate path so symlink wrappers keep their requested
+  tool name. The synthetic qualification self-test now passes its Rust oracle
+  smoke using a runtime-hash-checked rustfmt. The formal pin preflight remains
+  blocked by clang, dotnet, rustc and rustfmt hash drift plus absent pinned C#
+  compiler/reference files. No formal reserve materialization or run is allowed
+  from this state.
 
 ## Verification
 
@@ -58,6 +61,9 @@
 - Staged-scope receipt:
   `.cache/qualification/core-0.1-dev/20270101-1018-restaged-current-scope/receipt.json`,
   SHA-256 `09b73b1b1f6316810cb7779e3e4dd33422d854c8165d9b439c42c40b19c8bb31`.
+- Qualification-tooling receipt:
+  `.cache/qualification/core-0.1-dev/20270101-1033-synthetic-oracle-selftest-shim/receipt.json`,
+  SHA-256 `25356cd569f03322987c62a856172c0776249972a0060b8e6c6d545bb09c4d81`.
 - `core_diagnostic_session`: 11 passed; `core_incremental_lex`: 15 passed;
   `core_incremental_inplace`: 3 passed; grammar-dev `go_generated_frontend`:
   9 passed.
@@ -74,6 +80,9 @@
   PASS is established.
 - The full pin preflight remains blocked; formal reserve access was false and
   its status remains `NOT_MEASURED`.
+- Qualification self-tests pass with the local runtime-hash shim test; the
+  exact pinned environment still fails closed on four command hashes and two
+  missing C# files. The frozen pin manifest and formal contract are unchanged.
 - `git diff --cached --check` reports trailing whitespace from generated
   RocksDB `OPTIONS-*` files inside `.zvec-grep`; the staged diff check excluding
   that generated index passed. The final local commit includes the watcher
